@@ -153,7 +153,7 @@ export function MatchNnueDownloadDialog({
                         <DialogHeader>
                             {/* 見出しと説明は、求めた AI すべての名前・大きさの文言の高さも確保する
                             （一部を保存して残りが減っても、ボタンが動かない）。 */}
-                            <DialogTitle>
+                            <DialogTitle className="[word-break:auto-phrase]">
                                 <StableText
                                     shown={stage === "error" ? "confirm" : stage}
                                     options={{
@@ -171,7 +171,7 @@ export function MatchNnueDownloadDialog({
                             <div className="grid min-h-12 pt-2">
                                 <DialogDescription
                                     className={cn(
-                                        "col-start-1 row-start-1",
+                                        "col-start-1 row-start-1 [word-break:auto-phrase]",
                                         (busy || error) && "invisible",
                                     )}
                                 >

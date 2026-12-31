@@ -167,11 +167,12 @@ export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProp
     const setupPanel = phase === "setup" && (
         <PlaySetupPanel
             rows
-            renderAdvancedSettings={({ trigger, open, onOpenChange, startButton }) => (
+            renderAdvancedSettings={({ trigger, open, onOpenChange, startButton, startNote }) => (
                 <BottomSheet
                     open={open}
                     onOpenChange={onOpenChange}
                     footer={startButton}
+                    footerNote={startNote}
                     title={t("match.playLayout.advancedSettingsButton")}
                     height="full"
                     // 一番高いタブまで送らずに見せるため、高さの低い画面では上限（85vh）を外して画面いっぱいまで使う。

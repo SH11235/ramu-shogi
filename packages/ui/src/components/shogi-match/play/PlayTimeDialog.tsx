@@ -8,7 +8,7 @@
 import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "../../dialog";
@@ -94,6 +94,10 @@ function PlayTimeForm({
     const minutes = parse(minutesText, MAX_MINUTES);
     const seconds = parse(secondsText, MAX_SECONDS);
     const isIncrement = mode === "increment";
+    const minutesRef = useRef<HTMLInputElement>(null);
+    const secondsRef = useRef<HTMLInputElement>(null);
+    // 決められない時間のまま決めようとしたか。欄を直したら、また案内に戻す。
+    const [refused, setRefused] = useState(false);
     const helpId = useId();
     // 数に読めないときだけを誤りとして知らせる。まだ足りない値は、次に入れるものの案内にとどめる。
     const invalid =
@@ -106,6 +110,8 @@ function PlayTimeForm({
                   byoyomiMs: isIncrement ? 0 : seconds * 1000,
                   incrementMs: isIncrement ? seconds * 1000 : 0,
               };
+    const isWrong =
+        invalid !== null || (refused && kind === "ai" && minutes === 0 && seconds === 0);
     const isZero = minutes === 0 && seconds === 0;
     const missing = isZero && kind === "ai" ? t("match.timeDialog.secondsRequiredMessage") : null;
     // 入れた数で言い直す（決まりの名前だけでは、初めての人に伝わらない）。
@@ -125,7 +131,13 @@ function PlayTimeForm({
                     : t("match.timeDialog.byoyomiSummary", { minutes, seconds }));
 
     const apply = () => {
-        if (missing !== null || clock === null) return;
+        if (missing !== null || clock === null) {
+            setRefused(true);
+            const wrong = minutes === null ? minutesRef.current : secondsRef.current;
+            wrong?.focus();
+            wrong?.select();
+            return;
+        }
         onApply({
             id: "custom",
             label: formatTimeRule(clock, { perMove: kind === "ai" }),
@@ -166,7 +178,7 @@ function PlayTimeForm({
                                                   ),
                                               })}
                                     </span>
-                                    <span className="text-xs font-normal text-wafuu-sumi-light">
+                                    <span className="text-xs font-normal text-wafuu-sumi-light [word-break:auto-phrase]">
                                         {t(option.description)}
                                     </span>
                                 </>
@@ -184,12 +196,16 @@ function PlayTimeForm({
                         <label className="contents">
                             <span>{t("match.timeDialog.mainTimeLabel")}</span>
                             <input
+                                ref={minutesRef}
                                 type="text"
                                 inputMode="numeric"
                                 value={minutesText}
                                 aria-invalid={minutes === null || undefined}
                                 aria-describedby={helpId}
-                                onChange={(event) => setMinutesText(event.target.value)}
+                                onChange={(event) => {
+                                    setRefused(false);
+                                    setMinutesText(event.target.value);
+                                }}
                                 className={NUMBER_INPUT_CLASS}
                             />
                             <span>{t("match.timeDialog.minuteUnit")}</span>
@@ -212,12 +228,16 @@ function PlayTimeForm({
                                 ))}
                             </span>
                             <input
+                                ref={secondsRef}
                                 type="text"
                                 inputMode="numeric"
                                 value={secondsText}
-                                aria-invalid={seconds === null || undefined}
+                                aria-invalid={seconds === null || (isWrong && isZero) || undefined}
                                 aria-describedby={helpId}
-                                onChange={(event) => setSecondsText(event.target.value)}
+                                onChange={(event) => {
+                                    setRefused(false);
+                                    setSecondsText(event.target.value);
+                                }}
                                 className={NUMBER_INPUT_CLASS}
                             />
                             <span>{t("match.timeDialog.secondUnit")}</span>
@@ -226,10 +246,10 @@ function PlayTimeForm({
                     {/* 言語と方式で行数が違うので、一番長い 3 行分を取っておく。 */}
                     <p
                         id={helpId}
-                        role={invalid ? "alert" : undefined}
+                        role={isWrong ? "alert" : undefined}
                         className={cn(
-                            "min-h-[3.75rem] text-xs leading-5",
-                            invalid ? "text-destructive" : "text-wafuu-sumi-light",
+                            "min-h-[3.75rem] text-xs leading-5 [word-break:auto-phrase]",
+                            isWrong ? "text-destructive" : "text-wafuu-sumi-light",
                         )}
                     >
                         {help}
@@ -247,7 +267,6 @@ function PlayTimeForm({
                 </Button>
                 <Button
                     type="submit"
-                    disabled={invalid !== null || missing !== null}
                     aria-describedby={helpId}
                     className={cn("h-10 flex-1 font-semibold", PLAY_PRIMARY_BUTTON)}
                 >

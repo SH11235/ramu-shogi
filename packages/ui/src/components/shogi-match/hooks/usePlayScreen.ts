@@ -354,6 +354,17 @@ export function usePlayScreen({
             setIsPlayStarting(false);
         }
     };
+    // 始める準備をやめる。取得やエンジンの初期化が応答しなくても、選んだ局面と設定のまま設定の画面に戻す。
+    const cancelStart = async () => {
+        const cancelled = cancelPendingStart();
+        await stopAllEngines();
+        await cancelled;
+        setMessage({
+            text: t("match.setup.startCancelledMessage"),
+            type: "warning",
+            aiUnavailable: true,
+        });
+    };
     const startRematch = useEffectEvent(() => {
         void startPlayMatch();
     });
@@ -606,6 +617,7 @@ export function usePlayScreen({
                   }
                   await startPlayMatch();
               },
+              cancelStart: () => void cancelStart(),
               openPositionEditor,
               closePositionEditor: () => {
                   setStartChosen(true);

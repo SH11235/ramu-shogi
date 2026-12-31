@@ -7,6 +7,7 @@ import {
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../../dialog";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
@@ -140,11 +141,18 @@ function Harness({
                 onOpenDisplaySettings={() => {}}
             >
                 <PlaySetupPanel
-                    renderAdvancedSettings={({ trigger, open, onOpenChange, startButton }) => (
+                    renderAdvancedSettings={({
+                        trigger,
+                        open,
+                        onOpenChange,
+                        startButton,
+                        startNote,
+                    }) => (
                         <Dialog open={open} onOpenChange={onOpenChange}>
                             <DialogTrigger asChild>{trigger}</DialogTrigger>
                             <DialogContent>
                                 <DialogTitle>詳細設定</DialogTitle>
+                                {startNote}
                                 {startButton}
                             </DialogContent>
                         </Dialog>
@@ -293,11 +301,38 @@ describe("PlaySetupPanel の開始ボタン", () => {
         };
         const onStarted = vi.fn();
         renderPanel(null, undefined, { gote: { presetKey: "ramu", nnueId: null }, onStarted });
-        fireEvent.click(screen.getByRole("button", { name: "簡易 AI にして始める" }));
+        const button = screen.getByRole("button", { name: "簡易 AI にして始める" });
+        // ブラウザは、捕捉の処理と泡立ちの処理の間に描き直しを済ませる。
+        button.closest("section")?.addEventListener("click", () => flushSync(() => {}), true);
+        fireEvent.click(button);
         await act(async () => {});
         expect(onStarted).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({ selection: { presetKey: null, nnueId: null } }),
         );
+    });
+
+    it("すでに簡易 AI なら、簡易 AI に替える操作は出さない", () => {
+        matchState.message = { type: "error", text: "用意できません", aiUnavailable: true };
+        renderPanel(null);
+        expect(screen.getByText("用意できません")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "簡易 AI にして始める" })).toBeNull();
+    });
+
+    it("始める準備の間だけ、準備をやめられる", () => {
+        const cancelStart = vi.fn();
+        const { rerender } = renderPanel("starting", undefined, { play: { cancelStart } });
+        fireEvent.click(screen.getByRole("button", { name: "準備をやめる" }));
+        expect(cancelStart).toHaveBeenCalledOnce();
+        rerender("loading");
+        expect(screen.queryByRole("button", { name: "準備をやめる" })).toBeNull();
+    });
+
+    it("札に収まらない長い時間は「指定」と書き、読み上げに時間を添える", () => {
+        const long = { mainMs: 1440 * 60_000, byoyomiMs: 0, incrementMs: 0, enabled: true };
+        renderPanel(null, undefined, { senteClock: long });
+        const button = screen.getByRole("button", { name: /^指定: 1,?440分 切れ負け$/ });
+        expect(button.textContent).toBe("指定");
+        expect(button.getAttribute("aria-pressed")).toBe("true");
     });
 
     describe("詳細設定の「対局開始」", () => {

@@ -10,7 +10,7 @@ import { cn } from "@shogi/design-system";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
 import { getLocale, type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { Fragment, useEffect, useEffectEvent, useId, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { type PlayRecord, playRecordNames } from "../../../record/playRecord";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
@@ -159,17 +159,43 @@ function TimeLabel({ text }: { text: string }): ReactElement {
 /** 時間を数で決める項目（押すと時間だけを聞くダイアログを開く）。 */
 const CUSTOM_TIME_ID = "custom";
 
-/** 時間の選択肢と「指定」。いまの時間がどれにも当たらなければ、「指定」の所にその時間を書いて選ばれた状態にする。 */
-const timeOptions = (choices: TimeChoice[], currentId: string | null, currentLabel: string) =>
-    [
-        ...choices.map((choice) => ({ id: choice.id, text: choice.label })),
+type Clock = ClockSettings[Player];
+
+/**
+ * 「指定」の札に 2 行で書ける時間か。3 行になると、札の高さが増えて下の行が動く。
+ * 桁の多い数と、語が 4 つ以上になる文（英語の秒単位の持ち時間と秒読み）は 2 行に収まらない。
+ */
+const fitsTimeLabel = (clock: Clock, text: string): boolean => {
+    const minutes = clock.mainMs / 60_000;
+    const perMove = Math.max(clock.byoyomiMs, clock.incrementMs) / 1000;
+    if (perMove === 0) return minutes < 1000;
+    if (clock.byoyomiMs > 0 && clock.incrementMs > 0) return false;
+    return minutes < 100 && perMove < 100 && text.split(" ").length <= 3;
+};
+
+/**
+ * 時間の選択肢と「指定」。いまの時間がどれにも当たらなければ、「指定」の所にその時間を書いて選ばれた状態にする。
+ * `currentClock` が null（両者の時間が違う）か、書くと札に収まらない時間なら、「指定」のまま選ばれた状態にする。
+ */
+const timeOptions = (
+    choices: TimeChoice[],
+    currentId: string | null,
+    currentClock: Clock | null,
+) => {
+    const custom = t("match.setup.customOption");
+    const current =
+        currentId === null && currentClock !== null ? formatTimeRule(currentClock) : null;
+    const text =
+        current !== null && currentClock && fitsTimeLabel(currentClock, current) ? current : custom;
+    return [
+        ...choices.map(({ id, label }) => ({ id, text: label, ariaLabel: label })),
         {
             id: CUSTOM_TIME_ID,
-            text: currentId === null ? currentLabel : t("match.setup.customOption"),
+            text,
+            ariaLabel: current === null || current === text ? text : `${text}: ${current}`,
         },
-    ].map(({ id, text }) => ({ id, label: <TimeLabel text={text} />, ariaLabel: text }));
-
-type Clock = ClockSettings[Player];
+    ].map(({ text, ...option }) => ({ ...option, label: <TimeLabel text={text} /> }));
+};
 
 /** 選択欄の値: 「自分と同じ」・選択肢に無いいまの時間・ノード数や深さで決めた読む量。 */
 const SAME_AS_MINE_ID = "same";
@@ -339,6 +365,10 @@ export function PlayResumeRow({
     );
 }
 
+/** 注記の場所に重ねる知らせと操作。注記の行の高さはそのまま残す。 */
+const NOTE_OVERLAY_CLASS =
+    "absolute inset-x-0 z-10 flex min-h-full flex-col justify-center bg-background";
+
 /** 詳細設定の箱（PC はダイアログ、スマホはシート）に渡す部品。 */
 export interface AdvancedSettingsSlot {
     /** 詳細設定を開くボタン */
@@ -347,6 +377,8 @@ export interface AdvancedSettingsSlot {
     onOpenChange: (open: boolean) => void;
     /** 箱の下端の「閉じる」の隣に固定する「対局開始」。どのタブを見ていても、そのまま始められるようにする */
     startButton: ReactElement;
+    /** 平手に戻してから始めるとき、その理由（`startButton` の説明として結んである）。ボタンの段の上に出す */
+    startNote: ReactElement | null;
 }
 
 interface PlaySetupPanelProps {
@@ -378,12 +410,14 @@ export function PlaySetupPanel({
     const { play } = useShogiMatchConfig();
     const { position, message } = useMatchState();
     const startProblemId = useId();
+    const advancedProblemId = useId();
     const setup = usePlaySetup();
     const { randomSide, setRandomSide } = setup;
     const { passRightsSettings } = useMatchSettings();
     const [advancedOpen, setAdvancedOpen] = useState(false);
     // 注記の場所に重ねた知らせは、次の操作で引っ込めて注記を見せる。
     const [dismissedMessage, setDismissedMessage] = useState<typeof message>(null);
+    const noticeRef = useRef<HTMLDivElement>(null);
     const [pendingStart, setPendingStart] = useState(false);
     const [pendingNotice, setPendingNotice] = useState<string | undefined>(undefined);
     // 閉じる間も題名と中身を保つため、開閉と対象を分けて持つ。
@@ -539,11 +573,22 @@ export function PlaySetupPanel({
             onClick={() => start()}
             disabled={busy}
             aria-busy={busy}
-            className={cn("h-10 text-base font-semibold sm:min-w-52", PLAY_PRIMARY_BUTTON)}
+            aria-describedby={problem ? advancedProblemId : undefined}
+            className={cn(
+                "h-10 text-base font-semibold sm:min-w-52",
+                // 「平手に戻して開始」は英語で長く、狭い幅では 1 行に入らない。
+                problem && "whitespace-normal text-balance max-sm:text-sm max-sm:leading-4",
+                PLAY_PRIMARY_BUTTON,
+            )}
         >
             {busy ? t("match.playerBar.preparingStatus") : startLabel}
         </Button>
     );
+    const advancedStartNote = problem ? (
+        <span id={advancedProblemId} className="text-xs text-wafuu-sumi [word-break:auto-phrase]">
+            {problem}
+        </span>
+    ) : null;
     // 初回にダウンロードが要る AI（AI 対 AI で両方が同じなら 1 つに数える）。
     const downloads = [
         ...new Map(
@@ -586,6 +631,9 @@ export function PlaySetupPanel({
             {t("match.setup.useLightweightAiButton")}
         </button>
     );
+    const usesSimpleAi = isVsAi
+        ? setup.opponentValue === "material"
+        : [setup.sideAi.sente, setup.sideAi.gote].every((ai) => ai.value === "material");
     // 注記と知らせは同じ場所に出す。注記が無くても場所を空けておき、相手を替えても・知らせが出入りしても
     // 設定の行と開始ボタンを動かさない。
     const note = problem ?? downloadText ?? (setup.kind === "humans" ? passRightsNotice : null);
@@ -616,15 +664,25 @@ export function PlaySetupPanel({
                     </p>
                 )
             )}
+            {play?.busyReason === "starting" && (
+                // AI の一覧やファイルの取得が応答しないままでも、設定に戻れるようにする。
+                <div className={cn(NOTE_OVERLAY_CLASS, rows ? "bottom-0" : "top-0")}>
+                    <button
+                        type="button"
+                        onClick={play.cancelStart}
+                        className={cn(TEXT_LINK_CLASS, "mx-auto text-xs")}
+                    >
+                        {t("match.setup.cancelStartButton")}
+                    </button>
+                </div>
+            )}
             {message !== dismissedMessage && (
                 <div
-                    className={cn(
-                        "absolute inset-x-0 z-10 flex min-h-full flex-col justify-center bg-background",
-                        rows ? "bottom-0" : "top-0",
-                    )}
+                    ref={noticeRef}
+                    className={cn(NOTE_OVERLAY_CLASS, rows ? "bottom-0" : "top-0")}
                 >
                     <PlayMessage />
-                    {message?.aiUnavailable && setup.kind !== "humans" && (
+                    {message?.aiUnavailable && setup.kind !== "humans" && !usesSimpleAi && (
                         <button
                             type="button"
                             onClick={() => start({ simpleAi: true })}
@@ -842,7 +900,11 @@ export function PlaySetupPanel({
     return (
         <section
             aria-labelledby="play-setup-heading"
-            onClickCapture={() => setDismissedMessage(message)}
+            onClickCapture={(event) => {
+                // 知らせの中のボタンは、捕捉の段階で引っ込めると、押した処理が届く前に消える。
+                if (!noticeRef.current?.contains(event.target as Node))
+                    setDismissedMessage(message);
+            }}
             onChangeCapture={() => setDismissedMessage(message)}
             className={cn(
                 // 設定はこの画面の主役なので、背景付きの欄にしない（見出しと項目を、地の上に並べる）。
@@ -851,7 +913,7 @@ export function PlaySetupPanel({
                 // 設定に Tab で移ったとき、下端に留めた開始ボタンの手前までスクロールする。
                 rows
                     ? "flex flex-col landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:grid-rows-[auto_auto_1fr] landscape-phone:gap-x-4"
-                    : "flex flex-col gap-4 [@media(max-height:799px)]:gap-2.5 [&_:focus]:scroll-mb-14",
+                    : "flex flex-col gap-4 [@media(min-height:641px)_and_(max-height:799px)]:gap-2.5 [@media(max-height:640px)]:gap-1.5 [&_:focus]:scroll-mb-14",
                 className,
             )}
         >
@@ -886,6 +948,7 @@ export function PlaySetupPanel({
                         open: advancedOpen,
                         onOpenChange: setAdvancedOpen,
                         startButton: advancedStartButton,
+                        startNote: advancedStartNote,
                     })}
                 </span>
             </div>
@@ -1182,11 +1245,7 @@ export function PlaySetupPanel({
                         rowLabel={rows ? t("match.setup.playerTimeShortLabel") : undefined}
                         labelAddon={<PlayTimeRulesHelp />}
                         wrapLabels
-                        options={timeOptions(
-                            MY_TIME_CHOICES,
-                            setup.myTimeId,
-                            formatTimeRule(setup.myClock),
-                        )}
+                        options={timeOptions(MY_TIME_CHOICES, setup.myTimeId, setup.myClock)}
                         value={setup.myTimeId ?? CUSTOM_TIME_ID}
                         onChange={(id) => {
                             if (id === CUSTOM_TIME_ID) {
@@ -1210,8 +1269,8 @@ export function PlaySetupPanel({
                             MY_TIME_CHOICES,
                             setup.bothTimeId,
                             isSameClock(setup.clocks.sente, setup.clocks.gote)
-                                ? formatTimeRule(setup.clocks.sente)
-                                : t("match.setup.customOption"),
+                                ? setup.clocks.sente
+                                : null,
                         )}
                         value={setup.bothTimeId ?? CUSTOM_TIME_ID}
                         onChange={(id) => {

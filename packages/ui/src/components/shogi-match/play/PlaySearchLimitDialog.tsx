@@ -7,7 +7,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Button } from "../../button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../dialog";
 import type { EngineSearchLimit } from "../types";
@@ -60,6 +60,8 @@ function PlaySearchLimitForm({
               ? current.depth
               : SEARCH_LIMIT_DEFAULTS[kind];
     const [text, setText] = useState(String(initial));
+    const inputRef = useRef<HTMLInputElement>(null);
+    const helpId = useId();
     const { limit, error } = parseSearchLimitInput(text, kind);
     const help =
         limit === null
@@ -71,7 +73,11 @@ function PlaySearchLimitForm({
                 });
 
     const apply = () => {
-        if (limit === null) return;
+        if (limit === null) {
+            inputRef.current?.focus();
+            inputRef.current?.select();
+            return;
+        }
         onApply(limit);
         onOpenChange(false);
     };
@@ -89,18 +95,22 @@ function PlaySearchLimitForm({
                     ? t("match.searchLimitDialog.nodeCountLabel")
                     : t("match.searchLimitDialog.depthLabel")}
                 <input
+                    ref={inputRef}
                     type="text"
                     inputMode="numeric"
                     value={text}
+                    aria-invalid={error !== null || undefined}
+                    aria-describedby={helpId}
                     onChange={(event) => setText(event.target.value)}
                     className={NUMBER_INPUT_CLASS}
                 />
                 {kind === "nodes" && t("match.searchLimitDialog.nodeUnit")}
             </label>
             <p
+                id={helpId}
                 role={error ? "alert" : undefined}
                 className={cn(
-                    "min-h-10 text-xs leading-relaxed",
+                    "min-h-10 text-xs leading-relaxed [word-break:auto-phrase]",
                     error ? "text-destructive" : "text-wafuu-sumi-light",
                 )}
             >
@@ -117,7 +127,6 @@ function PlaySearchLimitForm({
                 </Button>
                 <Button
                     type="submit"
-                    disabled={error !== null}
                     className={cn("h-10 flex-1 font-semibold", PLAY_PRIMARY_BUTTON)}
                 >
                     {t("match.searchLimitDialog.confirmButton")}

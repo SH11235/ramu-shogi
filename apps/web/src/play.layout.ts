@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { LOCALES, type Locale, localizePath } from "@shogi/i18n";
 import {
     expectNoPageScroll,
@@ -207,6 +207,9 @@ for (const locale of LOCALES) {
                     [0, "10", "0"],
                     [1, "10", "5"],
                     [1, "0", "5"],
+                    // 札に書くと 3 行になるか、枠からはみ出す長さ。
+                    [0, "15", "100"],
+                    [0, "1440", "86400"],
                     [1, "0", "0"],
                 ] as const) {
                     await setup.times.last().click();
@@ -440,6 +443,85 @@ for (const size of ["laptop", "se", "landscape-812"] as const) {
                 await expect(setup.section).toHaveCount(0);
             });
         }
+    });
+}
+
+for (const locale of LOCALES) {
+    test(`高さ 600px の窓でも、対局の設定が 1 画面に収まる ${locale}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize({ width: 1280, height: 600 });
+        const setup = await openSetup(page, baseURL, { locale });
+        await expect(setup.quickStart).toBeVisible();
+        await expectNoPageScroll(page);
+        await expectReachable({ 対局開始: setup.start, 簡易AI: setup.quickStart });
+    });
+
+    for (const size of ["pc", "se", "small"] as const) {
+        test(`始められない局面なら、詳細設定でもその理由を読んで平手で始められる ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(SIZES[size]);
+            const setup = await openSetup(page, baseURL, { locale });
+            await page.evaluate(() =>
+                window.sessionStorage.setItem(
+                    "ramu_review_kifu",
+                    JSON.stringify({ sfen: "4k4/9/4P4/9/9/9/9/9/9 b G 1", moves: [] }),
+                ),
+            );
+            await page.reload();
+            await expect(setup.start).toHaveAttribute("aria-describedby", /./, { timeout: 40_000 });
+            await setup.opponent.selectOption(SIMPLE_AI);
+            await setup.advanced.click();
+            const dialog = page.getByRole("dialog");
+            const start = dialog.locator("button[aria-busy]");
+            const reason = dialog.locator(`[id="${await start.getAttribute("aria-describedby")}"]`);
+            await expect(reason).toHaveText(/\S/);
+            await expectReachable({ 理由: reason, 対局開始: start });
+            await expectWholeText({ 対局開始: start });
+            await start.click();
+            await expect(matchParts(page).pause).toBeEnabled({ timeout: 40_000 });
+        });
+    }
+}
+
+for (const size of ["pc", "se", "landscape-667"] as const) {
+    const stopManifest = (page: Page, answer: (route: Route) => unknown) =>
+        page.route(/\/manifest\.json/, answer);
+
+    test(`AI の一覧を取得できなければ、知らせから簡易 AI に替えて始められる ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+        const setup = await openSetup(page, baseURL);
+        await stopManifest(page, (route) => route.abort());
+        await setup.start.click();
+        const simple = setup.section.locator("[role='alert'] + button");
+        await expectReachable({ 簡易AIにして始める: simple });
+        await simple.click();
+        await expect(matchParts(page).pause).toBeEnabled({ timeout: 40_000 });
+    });
+
+    test(`AI の一覧の取得が応答しなければ、準備をやめて設定に戻れる ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+        const setup = await openSetup(page, baseURL);
+        await stopManifest(page, () => {});
+        await expectStill({ 対局開始: setup.start, 相手: setup.opponent }, async () => {
+            await setup.start.click();
+            await expect(setup.start).toHaveAttribute("aria-busy", "true");
+            const cancel = setup.section.getByRole("button", { name: "準備をやめる" });
+            await expectReachable({ 準備をやめる: cancel });
+            await cancel.click();
+            await expect(setup.start).toBeEnabled();
+        });
+        await setup.section.locator("[role='status'] + button").click();
+        await expect(matchParts(page).pause).toBeEnabled({ timeout: 40_000 });
     });
 }
 

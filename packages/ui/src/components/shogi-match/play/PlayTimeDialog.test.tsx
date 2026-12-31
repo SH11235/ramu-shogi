@@ -107,7 +107,25 @@ describe("PlayTimeDialog", () => {
             target: { value: "あ" },
         });
         expect(screen.getByRole("alert").textContent).toContain("整数");
-        expect(submitButton().disabled).toBe(true);
+    });
+
+    it("決められない時間のまま決めようとしたら、直す欄へ移して理由を出す", () => {
+        const { onApply } = renderDialog({ kind: "ai" });
+        const minutes = screen.getByLabelText<HTMLInputElement>(/^持ち時間/);
+        const seconds = screen.getByLabelText<HTMLInputElement>(/^秒読み/);
+        fireEvent.change(minutes, { target: { value: "0" } });
+        fireEvent.change(seconds, { target: { value: "0" } });
+        fireEvent.click(submitButton());
+        expect(document.activeElement).toBe(seconds);
+        expect(screen.getByRole("alert").textContent).toContain("1 秒以上");
+        fireEvent.change(minutes, { target: { value: "あ" } });
+        fireEvent.click(submitButton());
+        expect(document.activeElement).toBe(minutes);
+        expect(onApply).not.toHaveBeenCalled();
+        fireEvent.change(minutes, { target: { value: "5" } });
+        expect(screen.queryByRole("alert")).toBeNull();
+        fireEvent.click(submitButton());
+        expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ mainMs: 300_000 }));
     });
 
     it("秒の欄の名前は、選んだ方式だけを読み上げる", () => {
