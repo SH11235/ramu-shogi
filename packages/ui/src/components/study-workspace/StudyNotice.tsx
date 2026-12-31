@@ -31,7 +31,7 @@ export function StudyNotice({
                 <div
                     role={message.type === "error" ? "alert" : "status"}
                     className={cn(
-                        "pointer-events-auto flex items-start gap-3 whitespace-pre-line rounded-lg border px-3 py-2 text-sm shadow-panel",
+                        "pointer-events-auto flex items-start gap-3 whitespace-pre-line rounded-md border px-3 py-2 text-sm shadow-panel",
                         isMobile
                             ? "max-w-[min(36rem,100%)]"
                             : "max-w-[min(36rem,50vw)] max-lg:max-w-[32vw]",

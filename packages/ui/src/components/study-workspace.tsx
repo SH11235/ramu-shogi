@@ -92,6 +92,7 @@ import {
 import { StudyGameInfo } from "./study-workspace/StudyGameInfo";
 import { StudyIconButton } from "./study-workspace/StudyIconButton";
 import {
+    AlertIcon,
     CommentIcon,
     FlipIcon,
     PencilIcon,
@@ -3040,14 +3041,15 @@ function StudyWorkspaceContent({
     const lockedNotice = locked && (
         <div
             role="alert"
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning shadow-panel"
+            className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-wafuu-sumi shadow-panel"
         >
-            <p className="min-w-0 flex-1">{t("study.workspace.signedOutNotice")}</p>
+            <AlertIcon className="text-status-warning" />
+            <p className="min-w-0 grow basis-48">{t("study.workspace.signedOutNotice")}</p>
             {onLogin && (
                 <button
                     type="button"
                     onClick={onLogin}
-                    className="min-h-10 shrink-0 rounded-md border border-current px-3 text-xs font-medium transition-colors hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="ml-auto min-h-10 shrink-0 rounded-md border border-border bg-card px-3 text-xs font-medium transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                     {t("study.workspace.signInButton")}
                 </button>

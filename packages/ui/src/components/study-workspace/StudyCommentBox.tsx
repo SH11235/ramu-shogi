@@ -568,15 +568,15 @@ export function StudyCommentBox({
                 <div
                     id={conflictNoticeId}
                     className={cn(
-                        "flex min-w-0 flex-col gap-0.5 rounded-md border border-status-warning-border bg-status-warning-bg px-2 py-1.5 text-xs text-status-warning",
+                        "flex min-w-0 flex-col gap-0.5 rounded-md border border-border bg-card px-2 py-1.5 text-xs text-wafuu-sumi",
                         compact && "min-h-10 overflow-y-auto overscroll-contain",
                     )}
                 >
-                    <p>{t(CONFLICT_TEXT[conflict])}</p>
+                    <p className="text-status-warning">{t(CONFLICT_TEXT[conflict])}</p>
                     <p>{t("study.commentBox.savedCommentLabel")}</p>
                     <p
                         className={cn(
-                            "whitespace-pre-wrap rounded border border-status-warning-border bg-background px-2 py-1 text-wafuu-sumi",
+                            "whitespace-pre-wrap border-y border-border py-1",
                             !compact && "max-h-24 overflow-y-auto",
                         )}
                     >

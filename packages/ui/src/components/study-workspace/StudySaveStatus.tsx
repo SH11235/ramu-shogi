@@ -363,14 +363,13 @@ export function StudySaveProblemBlock({
     return (
         <div
             className={cn(
-                "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs",
-                problem.tone === "error"
-                    ? "border-destructive/30 bg-destructive/10 text-destructive"
-                    : "border-status-warning-border bg-status-warning-bg text-status-warning",
+                "flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-xs text-wafuu-sumi",
                 className,
             )}
         >
-            <AlertIcon />
+            <AlertIcon
+                className={problem.tone === "error" ? "text-destructive" : "text-status-warning"}
+            />
             <p className="min-w-0 flex-1">{problem.text}</p>
             {action && <ProblemButton action={{ ...action, run: () => onAction(action.run) }} />}
         </div>
@@ -386,7 +385,7 @@ function ProblemButton({
         <button
             type="button"
             onClick={action.run}
-            className="min-h-9 shrink-0 rounded-md border border-current px-3 py-1 text-xs font-medium transition-colors hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="min-h-9 shrink-0 rounded-md border border-border bg-card px-3 py-1 text-xs font-medium text-wafuu-sumi transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             {action.label}
         </button>
