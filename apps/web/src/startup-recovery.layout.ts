@@ -67,14 +67,21 @@ test("画面の JS がずっと 404 なら、読み直しを止めてエラー�
 test("読み直しを待つ間に移った先の JS も 404 なら、移った先を読み直して開く", async ({ page }) => {
     const loads = await missAssets(
         page,
-        /\/assets\/(PrivacyPage|RshogiViewerListPage)-[^/]+\.js$/,
+        /\/assets\/(DogSoundsPage|RshogiViewerListPage)-[^/]+\.js$/,
         4,
     );
-    await page.goto("/privacy");
+    const missedTarget: string[] = [];
+    page.on("response", (response) => {
+        if (response.status() === 404 && response.url().includes("RshogiViewerListPage"))
+            missedTarget.push(response.url());
+    });
+    // 配備した環境の公開ページは、待つ間 Worker の本文のままで「観戦」が無い。本文の無い画面から始める
+    await page.goto("/dog-sounds");
     // 4 回目の失敗のあとは次の読み直しまで 4 秒あり、その間に移る。移った先の失敗も 4 秒待つ
     await expect.poll(loads, { timeout: 15_000 }).toBe(4);
     await page.getByRole("link", { name: "観戦", exact: true }).first().click();
     await expect(page).toHaveURL(/\/rshogi-viewer/);
+    await expect.poll(() => missedTarget.length).toBeGreaterThan(0);
     await expect(page.getByText("読み込み中...")).toHaveCount(0, { timeout: 20_000 });
     await expect(page.getByRole("button", { name: "再読み込み" })).toHaveCount(0);
     expect(loads()).toBe(5);
