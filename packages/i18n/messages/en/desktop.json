@@ -737,7 +737,6 @@
     "toolsForm.unlimitedWord": "no limit",
     "toolsForm.allRecordsWord": "all",
     "toolsPreflight.inputsTotalMessage": "{count} files, {bytes} in total",
-    "toolsPreflight.freeLabel": "Free space",
     "toolsPreflight.spaceShortMessage": "Not enough free space (about {needed} needed, {available} free).",
     "toolsPreflight.runSpaceHint": "Free up space or change the output location to run.",
     "toolsData.inputSectionTitle": "Input",

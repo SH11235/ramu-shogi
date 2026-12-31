@@ -579,7 +579,6 @@
     "searchLimitDialog.nodeCountLabel": "節點數",
     "searchLimitDialog.nodeLimitHelp": "每手最多搜尋 {nodes} 個局面後再下棋。思考時間會依裝置效能而異。",
     "searchLimitDialog.nodeUnit": "局面",
-    "setup.addCustomModelOption": "＋ 新增自訂評估函數",
     "setup.aiGameHeading": "AI 對局",
     "setup.aiOwnedBySide": "{side}的 AI",
     "setup.aiThinkTimeLabel": "AI 思考時間",

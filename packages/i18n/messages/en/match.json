@@ -579,7 +579,6 @@
     "searchLimitDialog.nodeCountLabel": "Node count",
     "searchLimitDialog.nodeLimitHelp": "Searches up to {nodes} nodes per move. Thinking time depends on device speed.",
     "searchLimitDialog.nodeUnit": "nodes",
-    "setup.addCustomModelOption": "+ Add custom eval",
     "setup.aiGameHeading": "Play vs. AI",
     "setup.aiOwnedBySide": "{side} AI",
     "setup.aiThinkTimeLabel": "AI think time",

@@ -737,7 +737,6 @@
     "toolsForm.unlimitedWord": "无上限",
     "toolsForm.allRecordsWord": "全部",
     "toolsPreflight.inputsTotalMessage": "{count} 个文件，共 {bytes}",
-    "toolsPreflight.freeLabel": "输出位置的可用空间",
     "toolsPreflight.spaceShortMessage": "可用空间不足（约需 {needed}，可用 {available}）。",
     "toolsPreflight.runSpaceHint": "腾出空间或更改输出位置后即可运行。",
     "toolsData.inputSectionTitle": "输入",

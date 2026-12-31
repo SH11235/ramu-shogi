@@ -96,8 +96,6 @@
     "room.openRecordError": "Could not open record",
     "room.heading": "Game room",
     "room.unlimitedClockLabel": "Unlimited",
-    "room.byoyomiClock": "{minutes} min + {seconds} sec byoyomi",
-    "room.fischerClock": "Fischer {minutes} min + {increment} sec",
     "room.hirateLabel": "Standard",
     "room.bishopHandicapLabel": "Bishop odds",
     "room.rookHandicapLabel": "Rook odds",

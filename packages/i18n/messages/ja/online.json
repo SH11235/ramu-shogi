@@ -96,8 +96,6 @@
     "room.openRecordError": "棋譜を開けませんでした",
     "room.heading": "対局ルーム",
     "room.unlimitedClockLabel": "無制限",
-    "room.byoyomiClock": "{minutes} 分 + 秒読み {seconds} 秒",
-    "room.fischerClock": "フィッシャー {minutes} 分 + {increment} 秒",
     "room.hirateLabel": "平手",
     "room.bishopHandicapLabel": "角落ち",
     "room.rookHandicapLabel": "飛車落ち",

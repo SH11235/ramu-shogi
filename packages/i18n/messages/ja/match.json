@@ -579,7 +579,6 @@
     "searchLimitDialog.nodeCountLabel": "ノード数",
     "searchLimitDialog.nodeLimitHelp": "毎手 {nodes}局面まで読んで指します。端末の速さで考える時間が変わります。",
     "searchLimitDialog.nodeUnit": "局面",
-    "setup.addCustomModelOption": "＋ 自分の評価関数を追加",
     "setup.aiGameHeading": "AI対局",
     "setup.aiOwnedBySide": "{side}の AI",
     "setup.aiThinkTimeLabel": "AI の考慮時間",
