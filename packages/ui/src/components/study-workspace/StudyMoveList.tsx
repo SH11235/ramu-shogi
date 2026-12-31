@@ -371,7 +371,10 @@ export function StudyMoveList({
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 "flex min-h-0 flex-col",
-                compact ? "gap-1 p-2" : "gap-2 p-3",
+                // 低い画面では、枠の余白を詰めて 2 行目を切らずに見せる。
+                compact
+                    ? "gap-1 p-2 [@media(max-height:600px)]:gap-0.5 [@media(max-height:600px)]:pt-1 [@media(max-height:600px)]:pb-0"
+                    : "gap-2 p-3",
                 className,
             )}
         >
