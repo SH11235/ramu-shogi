@@ -155,6 +155,16 @@ describe("importSfen: initialReview.moveData スレッディング", () => {
         expect(tree.nodes.get(tree.currentNodeId)?.ply).toBe(expected);
     });
 
+    it("開く手を関数で渡すと、取り込む棋譜の準備ができてから決める", async () => {
+        const { importSfen, loadTree } = makeHarness();
+        let ply = 2;
+        const importing = importSfen("startpos", ["7g7f", "3c3d"], { gotoPly: () => ply });
+        ply = 1;
+        await importing;
+        const [[tree]] = loadTree.mock.calls;
+        expect(tree.nodes.get(tree.currentNodeId)?.ply).toBe(1);
+    });
+
     it("先手視点 eval を normalized:true で 棋譜に保存する (奇数/偶数 ply とも符号反転しない)", async () => {
         const { importSfen, loadedMoves } = makeHarness();
         await importSfen("startpos", ["7g7f", "3c3d"], {

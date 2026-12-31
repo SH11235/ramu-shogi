@@ -121,7 +121,7 @@ export function useInitialReviewSync({
         sfen: string,
         moves: string[],
         options?: {
-            gotoPly?: number;
+            gotoPly?: number | (() => number | undefined);
             isStale?: () => boolean;
             moveData?: (ReviewMoveEval | undefined)[];
         },
@@ -186,15 +186,19 @@ export function useInitialReviewSync({
             return;
         }
 
-        // 再構築前のカーソルを捕捉する。末尾追従中 (currentPly === totalPly) なら最新手まで進める。
-        const navState = navigationRef.current.state;
-        const wasFollowingTip = navState.currentPly === navState.totalPly;
-        // さかのぼって見ている手順が新しい棋譜にも残っているときだけ、その手に留まる。
-        const shownMoves = navigationRef.current.getMovesArray();
-        const keepsShownLine =
-            (loaded === null || loaded.sfen === reviewSfen) &&
-            shownMoves.every((move, index) => move === reviewMoves[index]);
-        const restorePly = wasFollowingTip || !keepsShownLine ? undefined : navState.currentPly;
+        // 取り込みの間も手送りできるので、棋譜を入れ替える直前のカーソルから決める。
+        const getRestorePly = () => {
+            // 末尾追従中 (currentPly === totalPly) なら最新手まで進める。
+            const { currentPly, totalPly } = navigationRef.current.state;
+            if (currentPly === totalPly) return undefined;
+            // さかのぼって見ている手順が新しい棋譜にも残っているときだけ、その手に留まる。
+            const keepsShownLine =
+                (loaded === null || loaded.sfen === reviewSfen) &&
+                navigationRef.current
+                    .getMovesArray()
+                    .every((move, index) => move === reviewMoves[index]);
+            return keepsShownLine ? currentPly : undefined;
+        };
         const initialPly = getOpeningPly(loaded === null);
 
         // await 前に確定して StrictMode の二重実行を冪等化する。連続着手で先行 import が
@@ -207,7 +211,7 @@ export function useInitialReviewSync({
         loadedReviewMoveDataRef.current = importMoveData;
         void importSfenRef
             .current(reviewSfen, reviewMoves, {
-                gotoPly: initialPly ?? restorePly,
+                gotoPly: initialPly ?? getRestorePly,
                 moveData: importMoveData,
                 isStale,
             })

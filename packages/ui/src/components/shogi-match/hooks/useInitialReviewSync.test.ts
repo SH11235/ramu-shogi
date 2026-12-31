@@ -118,19 +118,23 @@ const setupInitialReviewSyncHarness = (
                 sfen: string,
                 moves: string[],
                 options?: {
-                    gotoPly?: number;
+                    gotoPly?: number | (() => number | undefined);
                     moveData?: (ReviewMoveEval | undefined)[];
                     isStale?: () => boolean;
                 },
             ) => {
-                importCalls.push({
+                const getGotoPly = () =>
+                    typeof options?.gotoPly === "function" ? options.gotoPly() : options?.gotoPly;
+                const call = {
                     sfen,
                     moves: [...moves],
                     moveData: options?.moveData,
-                    gotoPly: options?.gotoPly,
-                });
+                    gotoPly: getGotoPly(),
+                };
+                importCalls.push(call);
                 await harnessOptions?.beforeImportApply?.();
                 if (options?.isStale?.()) return;
+                call.gotoPly = getGotoPly();
 
                 navigation.reset(createInitialPositionState(), sfen);
                 let position = createInitialPositionState();
@@ -295,6 +299,28 @@ describe("useInitialReviewSync", () => {
         rerender({ review: { ...review, moveData: [moveData[0], { evalCp: -50 }] } });
         await waitFor(() => expect(result.current.kifMoves[1]?.evalCp).toBe(-50));
         expect(importCalls).toHaveLength(2);
+    });
+
+    it("丸ごと替わった棋譜を取り込む間に手を戻したら、戻した手に留まる", async () => {
+        let gate = Promise.resolve();
+        const moves = ["7g7f", "3c3d", "2g2f"];
+        const { result, rerender, importCalls } = setupInitialReviewSyncHarness(
+            { sfen: "startpos", moves, moveData: [{ evalCp: 30 }], source: {} },
+            { beforeImportApply: () => gate },
+        );
+        await waitFor(() => expect(result.current.kifMoves).toHaveLength(3));
+
+        let release = (): void => {};
+        gate = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        rerender({ review: { sfen: "startpos", moves, moveData: [{ evalCp: 40 }], source: {} } });
+        await waitFor(() => expect(importCalls).toHaveLength(2));
+        act(() => result.current.goToPly(1));
+        await act(async () => release());
+
+        await waitFor(() => expect(result.current.kifMoves[0]?.evalCp).toBe(40));
+        expect(importCalls[1]?.gotoPly).toBe(1);
     });
 
     it("丸ごと替わった棋譜を取り込む間に届いた評価値を、取り込んだ後の棋譜に残す", async () => {
