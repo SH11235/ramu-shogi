@@ -1118,7 +1118,7 @@ export default function CreateRoomPage(): ReactElement {
                     {
                         label: t("seo.feature.online.label"),
                         to: "/online",
-                        yieldsToUserName: true,
+                        yieldsWhenNarrow: true,
                     },
                     { label: t("online.create.heading") },
                 ]}

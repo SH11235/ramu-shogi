@@ -189,7 +189,7 @@ export default function NewStudyFromGamePage(): ReactElement {
                     {
                         label: t("seo.feature.studies.label"),
                         to: "/studies",
-                        yieldsToUserName: true,
+                        yieldsWhenNarrow: true,
                     },
                     { label: t("studiesPage.fromGame.breadcrumbLabel") },
                 ]}
