@@ -1,5 +1,10 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+import { expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
 import { type Locale, localizePath } from "@shogi/i18n";
+import { type ComponentType, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
+import { workspaceAliases } from "../../../tooling/workspace-aliases";
 import {
     expectNoPageScroll,
     expectReachable,
@@ -69,42 +74,48 @@ const publicGame = (publicId: string, moveCount: number) => ({
     kifuText: csaOf(moveCount),
 });
 
-const LIVE_SNAPSHOT = [
-    "##[MONITOR2] BEGIN g",
-    "BEGIN Game_Summary",
-    "Protocol_Version:1.2",
-    "Protocol_Mode:Server",
-    "Format:Shogi 1.0",
-    "Name+:RAMU",
-    "Name-:SampleEngine",
-    "To_Move:+",
-    "BEGIN Time",
-    "Time_Unit:1sec",
-    "Total_Time:300",
-    "Byoyomi:10",
-    "Least_Time_Per_Move:0",
-    "END Time",
-    "BEGIN Position",
-    "P1-KY-KE-GI-KI-OU-KI-GI-KE-KY",
-    "P2 * -HI *  *  *  *  * -KA * ",
-    "P3-FU-FU-FU-FU-FU-FU-FU-FU-FU",
-    "P4 *  *  *  *  *  *  *  *  * ",
-    "P5 *  *  *  *  *  *  *  *  * ",
-    "P6 *  *  *  *  *  *  *  *  * ",
-    "P7+FU+FU+FU+FU+FU+FU+FU+FU+FU",
-    "P8 * +KA *  *  *  *  * +HI * ",
-    "P9+KY+KE+GI+KI+OU+KI+GI+KE+KY",
-    "+",
-    "END Position",
-    "Black_Time_Remaining_Ms:300000",
-    "White_Time_Remaining_Ms:300000",
-    "END Game_Summary",
-    ...Array.from({ length: 40 }, (_, index) => [
+const liveSnapshot = (names: readonly [string, string], moves: string[]) =>
+    [
+        "##[MONITOR2] BEGIN g",
+        "BEGIN Game_Summary",
+        "Protocol_Version:1.2",
+        "Protocol_Mode:Server",
+        "Format:Shogi 1.0",
+        `Name+:${names[0]}`,
+        `Name-:${names[1]}`,
+        "To_Move:+",
+        "BEGIN Time",
+        "Time_Unit:1sec",
+        "Total_Time:300",
+        "Byoyomi:10",
+        "Least_Time_Per_Move:0",
+        "END Time",
+        "BEGIN Position",
+        "P1-KY-KE-GI-KI-OU-KI-GI-KE-KY",
+        "P2 * -HI *  *  *  *  * -KA * ",
+        "P3-FU-FU-FU-FU-FU-FU-FU-FU-FU",
+        "P4 *  *  *  *  *  *  *  *  * ",
+        "P5 *  *  *  *  *  *  *  *  * ",
+        "P6 *  *  *  *  *  *  *  *  * ",
+        "P7+FU+FU+FU+FU+FU+FU+FU+FU+FU",
+        "P8 * +KA *  *  *  *  * +HI * ",
+        "P9+KY+KE+GI+KI+OU+KI+GI+KE+KY",
+        "+",
+        "END Position",
+        "Black_Time_Remaining_Ms:300000",
+        "White_Time_Remaining_Ms:300000",
+        "END Game_Summary",
+        ...moves,
+        "##[MONITOR2] END",
+        "",
+    ].join("\n");
+const LIVE_SNAPSHOT = liveSnapshot(
+    ["RAMU", "SampleEngine"],
+    Array.from({ length: 40 }, (_, index) => [
         `${SHUTTLE[index % 4]},T3`,
         `'* ${index * 10} ${SHUTTLE[(index + 1) % 4]} ${SHUTTLE[(index + 2) % 4]}`,
     ]).flat(),
-    "##[MONITOR2] END",
-].join("\n");
+);
 
 /**
  * 棋譜の API を持たないビルドは、再生と `mock-` の観戦を同梱の見本で描く。API を持つ環境でも同じ画面に
@@ -140,7 +151,7 @@ async function routeRecords(page: Page, baseURL: string): Promise<void> {
     );
     await page.routeWebSocket(/\/spectate$/, (ws) => {
         ws.onMessage((message) => {
-            if (String(message).includes("MONITOR2ON")) ws.send(`${LIVE_SNAPSHOT}\n`);
+            if (String(message).includes("MONITOR2ON")) ws.send(LIVE_SNAPSHOT);
         });
     });
     await page.route(
@@ -752,4 +763,216 @@ for (const [name, record] of Object.entries(LOCAL_GAMES)) {
             await expectCopyStill(page, copy, remove, "コピーしました");
         });
     }
+}
+
+const LIVE_NAMES = ["Suisho5_teacher1", "十六式いろは幽ほのか将棋部門代"] as const;
+
+const NARROW_CLOCKS = {
+    sente: 0,
+    gote: 0,
+    sideToMove: "gote",
+    senteInByoyomi: true,
+    goteInByoyomi: true,
+} as const;
+/** スマホの観戦の、盤の上の欄が取りうる状態 */
+const HEADER_STATES: Record<string, Record<string, unknown>> = {
+    開始待ち: { clocks: null, waiting: true },
+    秒読み: { latestEvalCp: 120, thinkingMs: 3000 },
+    つなぎ直し中: { connectionState: "reconnecting", latestEvalCp: 120 },
+    切断: { connectionState: "closed", onReconnect: () => {}, notice: "再接続の上限" },
+    終局: {
+        clocks: null,
+        connectionState: "closed",
+        result: { kind: "resignation", winner: "gote" },
+    },
+    引き分け: { clocks: null, connectionState: "closed", result: { kind: "max_moves" } },
+    保存済み: {
+        clocks: null,
+        connectionState: "closed",
+        archived: true,
+        result: { kind: "resignation", winner: "sente" },
+    },
+};
+
+test.describe("観戦の対局者の欄", () => {
+    let markup = "";
+    test.beforeAll(async () => {
+        // Playwright は .tsx の JSX を部品の試験用の値に変えるので、React の部品としては Vite で読む。
+        const vite = await createServer({
+            configFile: false,
+            appType: "custom",
+            logLevel: "error",
+            optimizeDeps: { noDiscovery: true },
+            resolve: { alias: workspaceAliases },
+            server: { middlewareMode: true, ws: false, watch: null },
+        });
+        try {
+            const { installSourceTranslatorForTests } = (await vite.ssrLoadModule(
+                "@shogi/i18n/testing",
+            )) as { installSourceTranslatorForTests: () => void };
+            installSourceTranslatorForTests();
+            const { RshogiLiveMobileHeader: Header } = (await vite.ssrLoadModule(
+                fileURLToPath(
+                    new URL(
+                        "../../../packages/ui/src/components/rshogi-csa-live-viewer.tsx",
+                        import.meta.url,
+                    ),
+                ),
+            )) as { RshogiLiveMobileHeader: ComponentType<Record<string, unknown>> };
+            markup = Object.entries(HEADER_STATES)
+                .map(([state, props]) => {
+                    const header = createElement(Header, {
+                        meta: {
+                            gameId: "g",
+                            senteName: LIVE_NAMES[0],
+                            goteName: LIVE_NAMES[1],
+                            timeControl: {
+                                kind: "countdown",
+                                mainSeconds: 300,
+                                byoyomiSeconds: 10,
+                            },
+                        },
+                        clocks: NARROW_CLOCKS,
+                        elapsedSinceAnchor: 0,
+                        connectionState: "connected",
+                        ...props,
+                    });
+                    // 右の 128px は、画面の余白と反転・音・設定のボタンが使う。
+                    return `<div data-state="${state}" style="width: calc(100vw - 128px)">${renderToStaticMarkup(header)}</div>`;
+                })
+                .join("");
+        } finally {
+            await vite.close();
+        }
+    });
+
+    for (const size of ["sp", "short", "android"] as const) {
+        test(`高さがどの状態でも同じで、終局後は長い名前が切れない ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(SIZES[size]);
+            await routeApi(page, baseURL ?? "");
+            await page.goto("/privacy");
+            await page.locator("main h1").waitFor();
+            await page.evaluate((html) => {
+                document.body.innerHTML = html;
+            }, markup);
+            const states = page.locator("[data-state]");
+            await expect(states).toHaveCount(Object.keys(HEADER_STATES).length);
+            const heights = await states.evaluateAll((elements) =>
+                elements.map((element) => element.getBoundingClientRect().height),
+            );
+            expect(new Set(heights).size, heights.join(" ")).toBe(1);
+            for (const state of ["終局", "引き分け", "保存済み"]) {
+                const cut = await page
+                    .locator(`[data-state="${state}"] [data-side] .truncate`)
+                    .evaluateAll((names) =>
+                        names
+                            .filter((name) => name.scrollWidth > name.clientWidth)
+                            .map((name) => name.textContent),
+                    );
+                expect.soft(cut, state).toEqual([]);
+            }
+        });
+    }
+});
+
+/** 1 手目から読み筋なしで始まる観戦。読み筋・切断・終局を試験から起こす */
+async function openLive(page: Page, baseURL: string | undefined) {
+    const played: string[] = [];
+    const live = {
+        socket: null as WebSocketRoute | null,
+        refusing: false,
+        send: (...lines: string[]) => {
+            played.push(...lines.filter((line) => /^[+-]/.test(line)));
+            live.socket?.send(`${lines.join("\n")}\n`);
+        },
+    };
+    await page.clock.install();
+    await openViewer(page, baseURL, "/privacy");
+    await page.routeWebSocket(/\/spectate$/, (ws) => {
+        if (live.refusing) {
+            void ws.close({ code: 1011, reason: "drop" });
+            return;
+        }
+        live.socket = ws;
+        ws.onMessage((message) => {
+            if (String(message).includes("MONITOR2ON")) ws.send(liveSnapshot(LIVE_NAMES, played));
+        });
+    });
+    await page.goto(localizePath("/rshogi-viewer/live/layout-live", "ja"));
+    const board = page.locator("[data-square]").last();
+    const unavailable = page.getByText("切断済み");
+    await page.clock.runFor(1000);
+    await expect(async () => {
+        await page.clock.runFor(200);
+        expect((await board.count()) + (await unavailable.count())).toBeGreaterThan(0);
+    }).toPass({ timeout: 40_000 });
+    test.skip(live.socket === null, "棋譜の API を持たないビルドは、観戦の接続を開かない");
+    await expect(board).toBeVisible();
+    return live;
+}
+
+const LIVE_SIZES = {
+    pc: SIZES.pc,
+    laptop: SIZES.laptop,
+    "window-1200": { width: 1200, height: 800 },
+    ...PHONE_SIZES,
+    ...LANDSCAPE_SIZES,
+} as const;
+
+for (const [size, viewport] of entriesOf(LIVE_SIZES)) {
+    test(`観戦は、読み筋・切断・再接続・終局のどれでも、盤と操作が動かない ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(viewport);
+        const live = await openLive(page, baseURL);
+        const play = visibleButton(page, "この局面から対局");
+        const back = visibleButton(page, "1手戻る");
+        const still = {
+            盤の左上: page.locator("[data-square]").first(),
+            盤の右下: page.locator("[data-square]").last(),
+            "1手戻る": back,
+            反転: visibleButton(page, /反転/),
+            ...(viewport.width >= 1280
+                ? { 対局: play, このアプリについて: visibleButton(page, "このアプリについて") }
+                : { 対局情報: visibleButton(page, "対局情報") }),
+        };
+        const reconnect = visibleButton(page, /再接続$/);
+        live.send("+2726FU,T3");
+        await expect(back).toBeEnabled();
+
+        await expectStill(still, async () => {
+            live.send("-8384FU,T3", "'* 120 +2625FU -8485FU");
+            await expect(page.getByText(/8四歩/).first()).toBeAttached();
+            if (viewport.width >= 1280) {
+                await expect(page.getByText("2手目の読み筋")).toBeVisible();
+            }
+        });
+        await back.click();
+        await expectStill(still, async () => {
+            live.refusing = true;
+            await live.socket?.close({ code: 1011, reason: "drop" });
+            await expect(async () => {
+                await page.clock.runFor(10_000);
+                await expect(reconnect).toBeVisible({ timeout: 200 });
+            }).toPass({ timeout: 20_000 });
+        });
+        await expectReachable({ 再接続: reconnect });
+        await expect(page.getByText(/終局/)).toHaveCount(0);
+        await expectStill(still, async () => {
+            live.refusing = false;
+            await reconnect.click();
+            await expect(reconnect).toHaveCount(0);
+        });
+        // さかのぼって見ていた手に留まる。
+        await expect(visibleButton(page, "1手進む")).toBeEnabled();
+        await expectStill(still, async () => {
+            live.send("#RESIGN", "#WIN");
+            await expect(page.getByText("Win").filter({ visible: true })).toBeVisible();
+        });
+        await expectNoPageScroll(page);
+    });
 }
