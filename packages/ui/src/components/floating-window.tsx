@@ -5,7 +5,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import { createPortal } from "react-dom";
 import { cardVariants } from "./card";
 import { CloseIconButton } from "./close-icon-button";
-import { useDraggableWindow } from "./shogi-match/hooks/useDraggableWindow";
+import { useDraggableWindow, type WindowGeometry } from "./shogi-match/hooks/useDraggableWindow";
 
 interface WindowSize {
     width: number;
@@ -30,8 +30,8 @@ interface FloatingWindowProps {
     minWidth: number;
     minHeight: number;
     /**
-     * 閉じている間も位置と大きさを覚えておくときに渡す。
-     * 呼ぶ側で描くのをやめると、次に開いたときに初めの位置へ戻る。
+     * 利用者が動かした位置と大きさを、閉じている間も覚えておくときに渡す。
+     * 呼ぶ側で描くのをやめると、次に開いたときに初めの位置へ戻る。動かしていない窓は、開くたびに置き直す。
      */
     open?: boolean;
     /** 窓を出す列。渡すと位置と幅はこの列に合わせ、`initialSize` は高さの上限だけに使う。 */
@@ -59,13 +59,7 @@ const VIEWPORT_MARGIN = 8;
 const HOST_WINDOW_MAX_WIDTH = 320;
 
 /** 列の右端に合わせ、左の余白へ広げた小窓の位置と大きさ。 */
-function geometryOverHost(
-    rect: DOMRect,
-    maxHeight: number,
-): {
-    position: { x: number; y: number };
-    size: WindowSize;
-} {
+function geometryOverHost(rect: DOMRect, maxHeight: number): WindowGeometry {
     const right = rect.right + HOST_OVERHANG;
     const x = Math.max(VIEWPORT_MARGIN, right - HOST_WINDOW_MAX_WIDTH);
     const y = Math.max(VIEWPORT_MARGIN, rect.top);
@@ -111,7 +105,7 @@ export function FloatingWindow({
     findReturnFocus,
     ...props
 }: FloatingWindowProps): ReactElement | null {
-    // 列の位置は開くときに測る。一度開いた後は、閉じている間も位置を覚えておく。
+    // 一度開いた後は、利用者が動かした位置を閉じている間も覚えておく。
     const [opened, setOpened] = useState(open);
     if (open && !opened) setOpened(true);
     if (!open && !opened) return null;
@@ -207,16 +201,13 @@ function DraggableWindow({
     bodyClassName,
     children,
 }: Omit<FloatingWindowProps, "open" | "findReturnFocus"> & { open: boolean }): ReactElement | null {
-    const [initial] = useState(() =>
-        host
-            ? geometryOverHost(host.element.getBoundingClientRect(), initialSize.height)
-            : { position: initialPosition, size: initialSize },
+    const { geometry, handlers } = useDraggableWindow(
+        (anchor) =>
+            anchor
+                ? geometryOverHost(anchor.getBoundingClientRect(), initialSize.height)
+                : { position: initialPosition, size: initialSize },
+        { minWidth, minHeight, anchor: host?.element, open },
     );
-    const { geometry, handlers } = useDraggableWindow(initial.position, initial.size, {
-        minWidth: Math.min(minWidth, initial.size.width),
-        minHeight: Math.min(minHeight, initial.size.height),
-        open,
-    });
     const { position, size } = geometry;
     const { onMoveStart, createResizeHandler } = handlers;
     useCloseOnEscape(open, onClose);

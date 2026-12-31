@@ -105,6 +105,49 @@ describe("FloatingWindow", () => {
         expect([left, top, width, height]).toEqual(["8px", "65px", "292px", "200px"]);
     });
 
+    it("動かしていない窓は、開き直す・画面の大きさが変わる・列が替わるたびに列へ合わせ、動かした窓は動かさない", () => {
+        const columnAt = (rect: DOMRect) => {
+            const element = document.createElement("div");
+            element.getBoundingClientRect = () => rect;
+            return element;
+        };
+        const column = columnAt(new DOMRect(340, 65, 222, 508));
+        const view = (open: boolean, element = column) => (
+            <FloatingWindow
+                title="詳細"
+                onClose={() => {}}
+                {...GEOMETRY}
+                open={open}
+                host={{ element, mode: "window" }}
+            >
+                本文
+            </FloatingWindow>
+        );
+        const { rerender } = render(view(true));
+        expect(windowElement().style.left).toBe("250px");
+
+        rerender(view(false));
+        column.getBoundingClientRect = () => new DOMRect(70, 65, 222, 508);
+        rerender(view(true));
+        expect(windowElement().style.left).toBe("8px");
+        expect(windowElement().style.width).toBe("292px");
+
+        column.getBoundingClientRect = () => new DOMRect(340, 65, 222, 508);
+        act(() => void window.dispatchEvent(new Event("resize")));
+        expect(windowElement().style.left).toBe("250px");
+        expect(windowElement().style.width).toBe("320px");
+
+        rerender(view(true, columnAt(new DOMRect(70, 65, 222, 508))));
+        expect(windowElement().style.left).toBe("8px");
+
+        const handle = screen.getByRole("toolbar", { name: "ウィンドウ移動ハンドル" });
+        fireEvent.mouseDown(handle, { clientX: 50, clientY: 50 });
+        drag(90, 50);
+        rerender(view(false));
+        rerender(view(true));
+        expect(windowElement().style.left).toBe("48px");
+    });
+
     it("列いっぱいに出すときは列の中に描き、覆う側を操作の対象から外して、閉じると戻す", () => {
         const element = document.createElement("div");
         const covered = document.createElement("div");

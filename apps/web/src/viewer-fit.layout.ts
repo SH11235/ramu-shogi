@@ -474,6 +474,38 @@ for (const [from, viewport] of entriesOf({ pc: SIZES.pc, ...TWO_COLUMN_SIZES }))
     });
 }
 
+test("動かしていない拡大グラフの窓は、画面の幅が変わっても盤に重ならない", async ({
+    page,
+    baseURL,
+}) => {
+    const wide = WIDE_SIZES.wide;
+    await page.setViewportSize(wide);
+    await openViewer(page, baseURL, SCREENS.公開棋譜.path);
+    const parts = await waitForRecord(page);
+    const panel = page.locator(".z-window");
+    const expectBesideBoard = async () => {
+        await expect(panel).toHaveCount(1);
+        await expect
+            .poll(async () => overlaps(await boxOf(panel), await boardBox(parts)))
+            .toBe(false);
+    };
+    await parts.graph.click();
+    await expectBesideBoard();
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
+    await page.setViewportSize(SIZES.pc);
+    await parts.graph.click();
+    await expectBesideBoard();
+    await page.setViewportSize(wide);
+    await expectBesideBoard();
+    // 棋譜の列に重ねていた 2 列の並びから、小窓の並びへ戻る。
+    await page.setViewportSize(TWO_COLUMN_SIZES["window-1200"]);
+    await expect(panel).toHaveCount(0);
+    await expect(page.locator("[data-docked-window]")).toBeVisible();
+    await page.setViewportSize(SIZES.pc);
+    await expectBesideBoard();
+});
+
 for (const name of ["再生", "公開棋譜"] as const) {
     test(`${name}の棋譜を取り込む前に離れても、取り込めなくても、見ていた手数が残る pc`, async ({
         page,

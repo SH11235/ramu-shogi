@@ -4,7 +4,7 @@
  * position と size を useReducer で統合し、
  * mousemove/mouseup グローバルリスナーを内包する。
  */
-import { useEffect, useReducer, useRef } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useReducer, useRef } from "react";
 
 interface Position {
     x: number;
@@ -28,27 +28,36 @@ type DragMode =
     | "resize-se"
     | "resize-sw";
 
-interface WindowGeometry {
+export interface WindowGeometry {
     position: Position;
     size: Size;
 }
 
+interface WindowState extends WindowGeometry {
+    /** 最後に置き場所から決めた大きさ。これより広い下限は、縮める向きに動かしたときに窓が跳ねるので使わない。 */
+    placedSize: Size;
+    /** 利用者が動かすか大きさを変えたか。 */
+    adjusted: boolean;
+}
+
 type GeometryAction =
+    | { type: "PLACE"; geometry: WindowGeometry }
     | { type: "MOVE"; position: Position }
     | { type: "RESIZE_SIZE"; size: Size }
-    | { type: "RESIZE_POSITION"; position: Position }
     | { type: "RESIZE_BOTH"; position: Position; size: Size };
 
-function geometryReducer(state: WindowGeometry, action: GeometryAction): WindowGeometry {
+function geometryReducer(state: WindowState, action: GeometryAction): WindowState {
     switch (action.type) {
+        case "PLACE":
+            return state.adjusted
+                ? { ...state, ...fitToViewport(state) }
+                : placedState(action.geometry);
         case "MOVE":
-            return { ...state, position: action.position };
+            return { ...state, position: action.position, adjusted: true };
         case "RESIZE_SIZE":
-            return { ...state, size: action.size };
-        case "RESIZE_POSITION":
-            return { ...state, position: action.position };
+            return { ...state, size: action.size, adjusted: true };
         case "RESIZE_BOTH":
-            return { position: action.position, size: action.size };
+            return { ...state, position: action.position, size: action.size, adjusted: true };
     }
 }
 
@@ -65,6 +74,10 @@ function fitToViewport({ position, size }: WindowGeometry): WindowGeometry {
     };
 }
 
+function placedState(geometry: WindowGeometry): WindowState {
+    return { ...fitToViewport(geometry), placedSize: geometry.size, adjusted: false };
+}
+
 interface DraggableWindowHandlers {
     onMoveStart: (e: React.MouseEvent) => void;
     createResizeHandler: (mode: DragMode) => (e: React.MouseEvent) => void;
@@ -73,22 +86,27 @@ interface DraggableWindowHandlers {
 interface UseDraggableWindowOptions {
     minWidth: number;
     minHeight: number;
+    /** 置き場所にする要素。替わったら置き直す。 */
+    anchor?: HTMLElement | null;
     /** ウィンドウが開いているか（false の場合リスナーを登録しない） */
     open?: boolean;
 }
 
+/**
+ * @param getPlacement 窓の置き場所を測って返す。開くとき・画面の大きさが変わったとき・`anchor` が替わった
+ * ときに呼び、利用者が動かした窓には使わない。
+ */
 export function useDraggableWindow(
-    initialPosition: Position,
-    initialSize: Size,
+    getPlacement: (anchor: HTMLElement | null) => WindowGeometry,
     options: UseDraggableWindowOptions,
 ): { geometry: WindowGeometry; handlers: DraggableWindowHandlers } {
-    const { minWidth, minHeight, open = true } = options;
+    const { anchor = null, open = true } = options;
 
-    const [geometry, dispatch] = useReducer(
-        geometryReducer,
-        { position: initialPosition, size: initialSize },
-        fitToViewport,
+    const [geometry, dispatch] = useReducer(geometryReducer, undefined, () =>
+        placedState(getPlacement(anchor)),
     );
+    const minWidth = Math.min(options.minWidth, geometry.placedSize.width);
+    const minHeight = Math.min(options.minHeight, geometry.placedSize.height);
 
     const dragMode = useRef<DragMode>("none");
     const dragStart = useRef<Position>({ x: 0, y: 0 });
@@ -258,14 +276,17 @@ export function useDraggableWindow(
         };
     }, [open, minWidth, minHeight]);
 
-    // 開き直したときと、画面の大きさが変わったときに、画面の外へ出ていれば戻す。
-    useEffect(() => {
+    const place = useEffectEvent((anchor: HTMLElement | null) =>
+        dispatch({ type: "PLACE", geometry: getPlacement(anchor) }),
+    );
+    // 閉じている間に置き場所が動くので、開くたびに測り直す。前の位置が一瞬見えないよう、描く前に行う。
+    useLayoutEffect(() => {
         if (!open) return;
-        const fit = () => dispatch({ type: "RESIZE_BOTH", ...fitToViewport(geometryRef.current) });
-        fit();
-        window.addEventListener("resize", fit);
-        return () => window.removeEventListener("resize", fit);
-    }, [open]);
+        const update = () => place(anchor);
+        update();
+        window.addEventListener("resize", update);
+        return () => window.removeEventListener("resize", update);
+    }, [open, anchor]);
 
     return {
         geometry,
