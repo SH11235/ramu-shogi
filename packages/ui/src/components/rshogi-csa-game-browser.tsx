@@ -858,6 +858,10 @@ export function RshogiCsaGameBrowser({
         isSearchMode && shownSearch?.conditionsKey === conditionsKey ? shownSearch.page : null;
     const displayedGames = isListFailed ? [] : (shownSearch?.page.games ?? games);
     const isStale = isSearchMode ? isSearchLoading : shownSearch !== null;
+    /** 開いた行へ戻すのは、その行を開いた一覧が出てから。先に出している別の一覧にも、同じ対局があり得る。 */
+    const isAppliedListShown = isSearchMode
+        ? currentSearch?.page === appliedPage
+        : shownSearch === null;
     const failedPage = searchFailure?.kind === "page" ? searchFailure.page : null;
     const eventOptions = toEventOptions(events, displayedGames, searchForm.event);
     const detailCount = countDetailConditions(formSearch);
@@ -1237,7 +1241,11 @@ export function RshogiCsaGameBrowser({
                                     className={cn(isStale && "opacity-60")}
                                 >
                                     <RshogiCsaGameList
-                                        returnFocus={returnFocus?.live ? undefined : returnFocus}
+                                        returnFocus={
+                                            isAppliedListShown && !returnFocus?.live
+                                                ? returnFocus
+                                                : undefined
+                                        }
                                         games={displayedGames}
                                         onSelect={onSelectGame}
                                         getGameHref={getGameHref}

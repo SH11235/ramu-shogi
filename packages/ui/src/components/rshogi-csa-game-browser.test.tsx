@@ -85,6 +85,42 @@ describe("RshogiCsaGameBrowser", () => {
         fetchRshogiLiveGameList.mockResolvedValue({ liveGames: [] });
     });
 
+    it("検索結果から開いた棋譜へは、先に出している新着の同じ棋譜ではなく、検索結果の行に戻す", async () => {
+        let respond: () => void = () => {};
+        fetchRshogiGameSearch.mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    respond = () =>
+                        resolve({
+                            games: [game("shared"), game("other")],
+                            page: 1,
+                            pageSize: 20,
+                            totalCount: 2,
+                        });
+                }),
+        );
+        const orders: string[][] = [];
+        const returnTo = (element: HTMLElement | null) => {
+            if (element) orders.push(gameIds());
+        };
+        render(
+            <RshogiCsaGameBrowser
+                apiBaseUrl="https://example.test/rshogi"
+                initialRecentGames={{ games: [game("recent-1"), game("shared")] }}
+                returnFocus={{ gameId: "shared", live: false, ref: returnTo }}
+                search={{ name: "RAMU" }}
+                onSearchChange={onSearchChange}
+                onSelectGame={onSelectGame}
+            />,
+        );
+        expect(gameIds()).toEqual(["recent-1", "shared"]);
+        expect(orders).toEqual([]);
+
+        await act(async () => respond());
+        await waitFor(() => expect(orders.length).toBeGreaterThan(0));
+        expect(orders[0]).toEqual(["shared", "other"]);
+    });
+
     describe("進行中の対局と終局済み一覧の統合", () => {
         const liveChoice = (name: string | RegExp = /^進行中の対局/) =>
             screen.getByRole("button", { name });
