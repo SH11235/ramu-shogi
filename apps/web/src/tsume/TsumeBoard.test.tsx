@@ -3,9 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TsumeBoard } from "./TsumeBoard";
 import { parseTsumeProblem } from "./tsumePlay";
 
-const PROBLEM = parseTsumeProblem(
-    "8k/6n2/7L1/9/9/9/9/9/9 b Rr2b4g4s3n3l18p 1|R*2a 1a1b 2a2b+|2c2a+:1a2a 2c2b+:1a2b R*1b:1a1b/2a2b:1b1c",
-);
+const PROBLEM =
+    "8k/6n2/7L1/9/9/9/9/9/9 b Rr2b4g4s3n3l18p 1|R*2a 1a1b 2a2b+|2c2a+:1a2a 2c2b+:1a2b R*1b:1a1b/2a2b:1b1c";
 
 const square = (id: string) => {
     const found = document.querySelector(`[data-square="${id}"]`);
@@ -34,16 +33,17 @@ afterEach(() => {
 
 const onTry = vi.fn();
 const onMiss = vi.fn();
-function renderBoard() {
+function renderBoard(problem = PROBLEM) {
     onTry.mockClear();
     onMiss.mockClear();
     const onSolved = vi.fn();
     render(
         <TsumeBoard
-            problem={PROBLEM}
+            problem={parseTsumeProblem(problem)}
             onMiss={onMiss}
             onTry={onTry}
             onSolved={onSolved}
+            changedAtRef={{ current: Number.NEGATIVE_INFINITY }}
             onLeave={() => {}}
             next={() => <button type="button">次</button>}
         />,
@@ -65,21 +65,38 @@ it("正解を指すと受け方が応じ、詰ませると次へ進める", () =
     expect(button("次")).toBeTruthy();
 });
 
-it("詰まない王手は受け方が逃れ、盤を押すか「1手戻す」で指し直せる", () => {
+it("詰まない王手は受け方が逃れ、盤を止めずにそのまま指し続けられる", () => {
     const onSolved = renderBoard();
     click(rook());
     click(square("1b"));
     wait();
     expect(status()).toMatch(/後手/);
-    expect(status()).toContain("詰みません");
-    click(square("5e"));
-    expect(rook()).toBeTruthy();
+    expect(status()).toContain("この手では詰みません");
+    // 駒を選んでも手は戻らず、次の手を指せる
     click(square("2c"));
+    expect(square("1b").querySelector("img")?.getAttribute("alt")).toBe("後手の玉");
     click(square("2a"));
     wait();
+    expect(square("2c").querySelector("img")).toBeNull();
+    expect(onMiss).toHaveBeenCalledOnce();
+    expect(onSolved).not.toHaveBeenCalled();
+});
+
+it("外れてから何手指しても、「1手戻す」で外れる前まで戻れる", () => {
+    renderBoard();
+    click(square("2c"));
+    click(square("2b"));
+    click(button("成らない"));
+    wait();
+    click(rook());
+    click(square("5e"));
+    wait();
+    click(button("1手戻す"));
+    expect(rook().hasAttribute("disabled")).toBe(false);
+    expect(square("2c").querySelector("img")).toBeNull();
     click(button("1手戻す"));
     expect(square("2c").querySelector("img")).toBeTruthy();
-    expect(onSolved).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "1手戻す" })).toBeNull();
 });
 
 it("答えを見ても、解いたことにはしない", () => {
@@ -97,23 +114,61 @@ it("手を戻した直後の連打で、答えを始めない", () => {
     renderBoard();
     click(rook());
     click(square("5e"));
-    expect(status()).toContain("王手ではない手");
-    click(square("5e"));
-    expect(status()).toContain("王手ではない手");
+    wait();
+    expect(status()).toContain("王手ではありません");
     click(button("1手戻す"));
     click(button("答え"));
     expect(rook().hasAttribute("disabled")).toBe(false);
 });
 
-it("誤った手のあとに持ち駒を押すと、手を戻してその駒を選ぶ", () => {
+it("間違えた後も「答え」を残し、手を戻さなくても答えを見られる", () => {
     renderBoard();
-    click(square("2c"));
-    click(square("2b"));
-    click(button("成らない"));
+    wait();
+    const answer = button("答え");
+    click(rook());
+    click(square("1b"));
+    wait();
+    expect(button("答え")).toBe(answer);
+    click(answer);
+    expect(screen.queryByRole("button", { name: "1手戻す" })).toBeNull();
+    for (let i = 0; i < 4; i++) wait();
+    expect(status()).toContain("詰み");
+    expect(currentStep()).toBe("☗2二飛成");
+});
+
+it("受け方が応じるのを待つ間でも、「答え」を押せる", () => {
+    renderBoard();
     wait();
     click(rook());
-    expect(rook().getAttribute("aria-pressed")).toBe("true");
-    expect(square("2c").querySelector("img")).toBeTruthy();
+    click(square("1b"));
+    click(button("答え"));
+    expect(onTry).toHaveBeenLastCalledWith("answer");
+    for (let i = 0; i < 4; i++) wait();
+    expect(currentStep()).toBe("☗2二飛成");
+});
+
+it("「1手戻す」を押すと、フォーカスを「答え」へ移す", () => {
+    renderBoard();
+    click(rook());
+    click(square("5e"));
+    wait();
+    button("1手戻す").focus();
+    click(button("1手戻す"));
+    expect(document.activeElement).toBe(button("答え"));
+});
+
+it("使い切った持ち駒は、ほかの駒が残る間は場所を残して押せなくする", () => {
+    renderBoard("5G1Sk/9/9/9/9/9/9/9/9 b RSr2b3g2s4n4l18p 1|S*1b 1a2b R*2c|R*1i:1a2a/1b1a:2b1a");
+    const silver = screen.getByRole("button", { name: /銀 1枚/ });
+    click(rook());
+    click(square("1i"));
+    wait();
+    const [usedRook, keptSilver] = silver.parentElement?.children ?? [];
+    expect(keptSilver).toBe(silver);
+    expect(usedRook.classList.contains("invisible")).toBe(true);
+    expect(usedRook.hasAttribute("disabled")).toBe(true);
+    click(button("1手戻す"));
+    expect(rook()).toBe(usedRook);
 });
 
 const step = (name: RegExp) => screen.getByRole("button", { name });

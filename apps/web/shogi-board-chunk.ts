@@ -26,7 +26,10 @@ export const SHOGI_BOARD_MODULES = [
  * shogi-board chunk の外にあるが、import してよいファイル。vite.config.ts で shogi-match より前に
  * 小さな専用 chunk へ分けていて、react のほかに何も読まない（shogi-match chunk を引き込まない）。
  */
-export const SHOGI_BOARD_ALLOWED_SHARED_MODULES = ["shogi-match/hooks/useLocalStorage.ts"];
+export const SHOGI_BOARD_ALLOWED_SHARED_MODULES = [
+    "shogi-match/hooks/useLocalStorage.ts",
+    "shogi-match/hooks/useMediaQuery.ts",
+];
 
 /** `@shogi/i18n` は起動時 (main.tsx) に読み込み済みなので、盤から引いても chunk は増えない */
 export const SHOGI_BOARD_ALLOWED_PACKAGES = [
