@@ -774,5 +774,7 @@
     "advancedSettings.mainTimeMinutesLabel": "基本時間（分）",
     "advancedSettings.mainTimeSecondsLabel": "基本時間（秒）",
     "passRights.confirmationTimeLabel": "跳過前確認的剩餘時間",
-    "passRights.confirmationTimeHelp": "剩餘時間少於該秒數時，跳過前會確認。設為 0 則不確認。"
+    "passRights.confirmationTimeHelp": "剩餘時間少於該秒數時，跳過前會確認。設為 0 則不確認。",
+    "setup.incrementOnlyError": "{target}只設了加秒，請同時設定基本時間",
+    "setup.zeroTimeError": "{target}為 0 秒，請設定時間"
 }

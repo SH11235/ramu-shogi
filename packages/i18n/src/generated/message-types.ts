@@ -2185,6 +2185,7 @@ export interface MessageArgs {
     "match.setup.hirateOption": undefined;
     "match.setup.humanVsAiOption": undefined;
     "match.setup.humanVsHumanOption": undefined;
+    "match.setup.incrementOnlyError": { "target": string | number };
     "match.setup.lightweightAiOption": undefined;
     "match.setup.loadingPositionMessage": undefined;
     "match.setup.localMultiplayerOption": undefined;
@@ -2231,6 +2232,7 @@ export interface MessageArgs {
     "match.setup.useLightweightAiButton": undefined;
     "match.setup.watchAiGameOption": undefined;
     "match.setup.weakLabel": undefined;
+    "match.setup.zeroTimeError": { "target": string | number };
     "match.skillLevel.engineStrengthLabel": undefined;
     "match.skillLevel.levelValue": { "value": string | number };
     "match.skillLevel.strongLabel": undefined;

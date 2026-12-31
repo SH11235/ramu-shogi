@@ -12,7 +12,7 @@ import { useId, useState } from "react";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "../../dialog";
-import { formatTimeRule } from "../utils/timeSettings";
+import { clockProblem, formatTimeRule } from "../utils/timeSettings";
 import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 import type { TimeChoice } from "./usePlaySetup";
 
@@ -98,18 +98,6 @@ function PlayTimeForm({
     // 数に読めないときだけを誤りとして知らせる。まだ足りない値は、次に入れるものの案内にとどめる。
     const invalid =
         minutes === null || seconds === null ? t("match.timeDialog.invalidIntegerMessage") : null;
-    const missing =
-        minutes === null || seconds === null
-            ? null
-            : isIncrement && minutes === 0
-              ? t("match.timeDialog.incrementNeedsMainTimeMessage")
-              : isIncrement && seconds === 0
-                ? t("match.timeDialog.incrementNeedsSecondsMessage")
-                : minutes === 0 && seconds === 0
-                  ? kind === "ai"
-                      ? t("match.timeDialog.secondsRequiredMessage")
-                      : t("match.timeDialog.useUnlimitedMessage")
-                  : null;
     const clock =
         minutes === null || seconds === null
             ? null
@@ -118,6 +106,17 @@ function PlayTimeForm({
                   byoyomiMs: isIncrement ? 0 : seconds * 1000,
                   incrementMs: isIncrement ? seconds * 1000 : 0,
               };
+    const problem = clock && clockProblem({ ...clock, enabled: true });
+    const missing =
+        isIncrement && problem
+            ? t("match.timeDialog.incrementNeedsMainTimeMessage")
+            : isIncrement && seconds === 0
+              ? t("match.timeDialog.incrementNeedsSecondsMessage")
+              : problem
+                ? kind === "ai"
+                    ? t("match.timeDialog.secondsRequiredMessage")
+                    : t("match.timeDialog.useUnlimitedMessage")
+                : null;
     // 入れた数で言い直す（決まりの名前だけでは、初めての人に伝わらない）。
     const help =
         invalid ??

@@ -23,7 +23,11 @@ import { randomSideNotice } from "../hooks/usePlayScreen";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { EngineSearchLimit } from "../types";
 import { matchStartProblem } from "../utils/boardUtils";
-import { formatSearchLimit, type SearchLimitKind } from "../utils/searchLimits";
+import {
+    formatSearchLimit,
+    matchTimeProblemText,
+    type SearchLimitKind,
+} from "../utils/searchLimits";
 import { buildThreadOptions } from "../utils/threadOptions";
 import { formatTimeRule, isSameClock } from "../utils/timeSettings";
 import { PlayMessage } from "./PlayControls";
@@ -371,7 +375,7 @@ export function PlaySetupPanel({
     const startProblemId = useId();
     const setup = usePlaySetup();
     const { randomSide, setRandomSide } = setup;
-    const { passRightsSettings } = useMatchSettings();
+    const { passRightsSettings, sides, timeSettings, engineSearchLimits } = useMatchSettings();
     // 注記の場所に重ねた知らせは、次の操作で引っ込めて注記を見せる。
     const [dismissedMessage, setDismissedMessage] = useState<typeof message>(null);
     const [pendingStart, setPendingStart] = useState(false);
@@ -466,8 +470,12 @@ export function PlaySetupPanel({
               : play?.busyReason === "loading"
                 ? "match.setup.loadingPositionMessage"
                 : null;
-    // 対局できない局面では、始める前にボタンの中で理由を示す。
-    const problem = busyMessageId === null ? matchStartProblem(position) : null;
+    // 対局できない局面や時計では、始める前にボタンの中で理由を示す。
+    const problem =
+        busyMessageId === null
+            ? (matchStartProblem(position)?.text ??
+              matchTimeProblemText(timeSettings, sides, engineSearchLimits))
+            : null;
     const startButton = (
         <>
             <Button
@@ -501,9 +509,9 @@ export function PlaySetupPanel({
                     {problem && (
                         <span
                             id={startProblemId}
-                            className="col-start-1 row-start-1 text-xs font-normal leading-tight"
+                            className="col-start-1 row-start-1 break-keep text-balance break-words text-xs font-normal leading-tight"
                         >
-                            {problem.text}
+                            {problem}
                         </span>
                     )}
                     {BUSY_TEXTS.map((id) => (
@@ -560,7 +568,7 @@ export function PlaySetupPanel({
         <button
             type="button"
             onClick={handleQuickStart}
-            disabled={locked}
+            disabled={locked || problem !== null}
             className={cn(
                 TEXT_LINK_CLASS,
                 "font-medium text-wafuu-ai hover:text-wafuu-ai-light disabled:opacity-50",
