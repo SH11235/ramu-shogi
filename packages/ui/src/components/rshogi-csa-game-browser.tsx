@@ -925,8 +925,9 @@ export function RshogiCsaGameBrowser({
                                         venue: event.target.value as SearchFormValues["venue"],
                                     })
                                 }
-                                className="h-10 text-sm md:h-9"
-                                wrapperClassName="basis-[calc(50%-4px)] sm:basis-auto"
+                                className="h-10 text-sm max-sm:pr-8 md:h-9"
+                                // 幅 360px でも「対局場所: Floodgate」が切れない幅。残りを対局者名に使う。
+                                wrapperClassName="shrink-0 basis-[188px] sm:basis-auto"
                             >
                                 {/* 選んだ後も何の欄か分かるよう、どの選択肢にも「対局場所:」を付ける。 */}
                                 <option value="">{t("viewer.search.allVenuesOptionLabel")}</option>

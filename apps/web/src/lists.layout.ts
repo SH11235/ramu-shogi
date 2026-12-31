@@ -111,6 +111,23 @@ for (const name of sizeNames) {
         };
         await expectReachable(controls);
         if (isFill(name)) await expectNoPageScroll(page);
+        // 選択欄の文字は箱の中で切られてもページの幅に出ないので、文字の幅を別に測る。
+        const venueSpace = await page
+            .getByRole("combobox")
+            .first()
+            .evaluate((select) => {
+                const style = getComputedStyle(select);
+                const context = document.createElement("canvas").getContext("2d");
+                if (!(select instanceof HTMLSelectElement) || !context)
+                    throw new Error("選択欄がありません");
+                context.font = style.font;
+                const inner =
+                    select.clientWidth -
+                    parseFloat(style.paddingLeft) -
+                    parseFloat(style.paddingRight);
+                return inner - context.measureText(select.selectedOptions[0]?.text ?? "").width;
+            });
+        expect(venueSpace, "対局場所の文字の右の余り（px）").toBeGreaterThanOrEqual(0);
 
         // 一覧に重ねて開くので、下の行も動かない。
         await expectStill({ ...controls, 一覧の1行目: firstRow(page) }, async () => {
