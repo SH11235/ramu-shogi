@@ -779,13 +779,14 @@ async function expectStepsApart(page: Page, reach = 0): Promise<void> {
         .locator("xpath=..")
         .locator("button:has(svg)");
     await buttons.first().scrollIntoViewIfNeeded();
-    const boxes = await buttons.evaluateAll((elements, outside) => {
+    const { row, boxes } = await buttons.evaluateAll((elements, outside) => {
+        const line = elements[0].parentElement?.getBoundingClientRect();
         const rects = elements.map((element) => element.getBoundingClientRect());
         const hits = (index: number, x: number) => {
             const { top, height } = rects[index];
             return elements[index].contains(document.elementFromPoint(x, top + height / 2));
         };
-        return rects.map(({ left, right, top, width }, index) => ({
+        const measured = rects.map(({ left, right, top, width }, index) => ({
             left,
             right,
             top,
@@ -797,20 +798,24 @@ async function expectStepsApart(page: Page, reach = 0): Promise<void> {
                   ? hits(index, right + outside - 0.5)
                   : hits(index, left + 0.5) && hits(index, right - 0.5),
         }));
+        return { row: { left: line?.left ?? 0, right: line?.right ?? 0 }, boxes: measured };
     }, reach);
     expect(boxes).toHaveLength(6);
     const [first, backTen, back, forward, forwardTen, last] = boxes;
     const shown = JSON.stringify(boxes);
     expect(new Set(boxes.map(({ top }) => Math.round(top))).size, shown).toBe(1);
-    expect(first.left, shown).toBeGreaterThanOrEqual(0);
+    // 端数の丸めで 1px 未満ずれることがある
+    expect(first.left, shown).toBeGreaterThan(Math.max(0, row.left) - 1);
+    expect(last.right, shown).toBeLessThan(row.right + 1);
     expect(last.right, shown).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
     expect(
         boxes.map(({ reaches }) => reaches),
         shown,
     ).toEqual(boxes.map(() => true));
-    expect(Math.min(back.width, forward.width), shown).toBeGreaterThan(
-        Math.max(first.width, backTen.width, forwardTen.width, last.width),
-    );
+    const smallestStep = Math.min(back.width, forward.width);
+    const largestJump = Math.max(first.width, backTen.width, forwardTen.width, last.width);
+    expect(smallestStep, shown).toBeGreaterThan(largestJump);
+    expect(smallestStep, shown).toBeGreaterThan(largestJump + reach - 1);
     expect(
         Math.min(back.left - backTen.right, forwardTen.left - forward.right),
         shown,
@@ -861,14 +866,15 @@ test.describe("手送りの行", () => {
         });
     }
 
-    for (const [width, height] of [
-        [320, 812],
-        [375, 812],
-        [430, 812],
-        [800, 360],
-        [844, 390],
+    for (const [width, height, fontSize] of [
+        [320, 812, 16],
+        [320, 812, 20],
+        [375, 812, 16],
+        [430, 812, 16],
+        [800, 360, 16],
+        [844, 390, 16],
     ]) {
-        test(`研究ノートの変化 ${width}x${height}`, async ({ page, baseURL }) => {
+        test(`研究ノートの変化 ${width}x${height} 文字 ${fontSize}`, async ({ page, baseURL }) => {
             await page.setViewportSize({ width, height });
             await routeApi(page, baseURL ?? "");
             await page.goto("/studies");
@@ -881,6 +887,7 @@ test.describe("手送りの行", () => {
                 .dispatchEvent("click");
             if (width < 768) await page.getByRole("button", { name: "本譜に戻る" }).waitFor();
             else await page.getByText("変化を表示中").waitFor();
+            await page.addStyleTag({ content: `html { font-size: ${fontSize}px }` });
             await expectStepsApart(page, 4);
         });
     }

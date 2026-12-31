@@ -19,13 +19,14 @@ export function PrevIcon({ className }: IconProps): ReactElement {
     );
 }
 
-// 山形の数だけでは 1 手の図と紛れるので、動く手数を添える。
+// 山形の数だけでは 1 手の図と紛れるので、動く手数を添える。ボタンの最小の幅が px なので、文字を大きくする
+// 設定で枠からはみ出さないよう、図の大きさも px で決める。
 function TenLabel(): ReactElement {
-    return <span className="text-xs font-semibold leading-none tabular-nums">10</span>;
+    return <span className="text-[12px] font-semibold leading-none tabular-nums">10</span>;
 }
 
 /** 10 手戻る。className は山形の大きさ。 */
-export function BackTenIcon({ className = "h-3.5 w-3.5" }: IconProps): ReactElement {
+export function BackTenIcon({ className = "h-[14px] w-[14px]" }: IconProps): ReactElement {
     return (
         <span aria-hidden="true" className="inline-flex items-center">
             <StrokeIcon className={className}>
@@ -37,7 +38,7 @@ export function BackTenIcon({ className = "h-3.5 w-3.5" }: IconProps): ReactElem
 }
 
 /** 10 手進む。className は山形の大きさ。 */
-export function ForwardTenIcon({ className = "h-3.5 w-3.5" }: IconProps): ReactElement {
+export function ForwardTenIcon({ className = "h-[14px] w-[14px]" }: IconProps): ReactElement {
     return (
         <span aria-hidden="true" className="inline-flex items-center">
             <TenLabel />

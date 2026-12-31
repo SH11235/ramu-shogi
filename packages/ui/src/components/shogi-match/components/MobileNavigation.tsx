@@ -34,11 +34,11 @@ interface MobileNavigationProps {
 }
 
 const buttonClass = {
-    // 幅の余りは、大きく動くボタンを 36px まで広げたあと、続けて押す 1 手送りだけに配る。基準の幅を px に
-    // するのは、文字を大きくする設定でも 1 行に収め、1 手送りの方を大きく保つため。10 手送りとの間は
-    // 行の幅に合わせて 3〜20px 足す（余りの無い 320px の画面でも 1 行に収める）。
-    back: "max-w-[5rem] flex-[1_1_36px] ms-[clamp(3px,15%-40px,20px)]",
-    forward: "max-w-[5rem] flex-[1_1_36px] me-[clamp(3px,15%-40px,20px)]",
+    // 続けて押す 1 手送りに 40px を取り、幅の余りは、大きく動くボタンを 36px（当たりは 40px）まで広げた
+    // あと、1 手送りだけに配る。基準の幅を px にするのは、文字を大きくする設定でも 1 行に収め、当たりも
+    // 1 手送りの方を大きく保つため。10 手送りとの間は行の幅に合わせて 3〜20px 足す。
+    back: "max-w-[5rem] flex-[1_1_40px] ms-[clamp(3px,15%-40px,20px)]",
+    forward: "max-w-[5rem] flex-[1_1_40px] me-[clamp(3px,15%-40px,20px)]",
     farExtendedLeft: cn("max-w-[36px] flex-[100_1_28px]", HIT_AREA_LEFT),
     farExtendedRight: cn("max-w-[36px] flex-[100_1_28px]", HIT_AREA_RIGHT),
 } as const;

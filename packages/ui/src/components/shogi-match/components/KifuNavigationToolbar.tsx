@@ -168,7 +168,7 @@ export function KifuNavigationToolbar({
                         title={t("match.kifuNavigation.backTenButton")}
                         large={large}
                     >
-                        <BackTenIcon className={large ? undefined : "h-3 w-3"} />
+                        <BackTenIcon className={large ? undefined : "h-[12px] w-[12px]"} />
                     </NavButton>
                 )}
                 {/* 1手戻る */}
@@ -219,7 +219,7 @@ export function KifuNavigationToolbar({
                         title={t("match.kifuNavigation.forwardTenButton")}
                         large={large}
                     >
-                        <ForwardTenIcon className={large ? undefined : "h-3 w-3"} />
+                        <ForwardTenIcon className={large ? undefined : "h-[12px] w-[12px]"} />
                     </NavButton>
                 )}
                 {/* 最後へ */}
@@ -265,7 +265,7 @@ export function KifuNavigationToolbar({
                                 side="bottom"
                                 align="end"
                                 sideOffset={4}
-                                className="w-auto min-w-[100px] overflow-hidden p-0"
+                                className="w-auto max-h-[var(--radix-popover-content-available-height)] min-w-[100px] overflow-y-auto p-0"
                                 // 先頭ではなく今の分岐から矢印キーで動けるようにする
                                 onOpenAutoFocus={(event) => {
                                     event.preventDefault();
@@ -276,6 +276,7 @@ export function KifuNavigationToolbar({
                             >
                                 <div
                                     ref={branchMenuRef}
+                                    className="flex flex-col"
                                     role="menu"
                                     aria-label={t("match.kifuNavigation.selectBranchLabel")}
                                     onKeyDown={(event) =>
