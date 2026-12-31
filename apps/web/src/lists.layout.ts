@@ -27,6 +27,14 @@ async function prepare(page: Page, name: SizeName, baseURL: string | undefined):
     if (!baseURL) throw new Error("baseURL がありません");
     await page.setViewportSize(SIZES[name]);
     await routeApi(page, baseURL);
+    // 棋士の詳細は別のサービスに問い合わせる。結果は配置に関わらず、届かなくてよい。
+    await page.route("**/api/public/csa-players/**", (route) =>
+        route.fulfill({
+            status: 404,
+            headers: { "access-control-allow-origin": "*" },
+            json: {},
+        }),
+    );
 }
 
 /** 行を複製して長い一覧にする。見本の棋譜は数局しか無く、そのままでは欄に収まる。 */
