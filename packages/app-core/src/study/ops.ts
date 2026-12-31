@@ -15,6 +15,7 @@ import {
 } from "./analysis-validation";
 import { canonicalJSON, studyChildNodeId, studyLayerId } from "./ids";
 import { isStudyUsiMove, StudyLimitError, StudyOpError } from "./op-input";
+import { isStudyResultUnset } from "./score";
 import {
     STUDY_LIMITS,
     type StudyAnalysisRequest,
@@ -146,6 +147,9 @@ export function mergeStudyAnalysisResults(
     existing: StudyAnalysisResult,
     incoming: StudyAnalysisResult,
 ): StudyAnalysisResult {
+    // 評価値が初期値のままの結果は何も読めていないので、付いている範囲も引き継がない。
+    const existingUnset = isStudyResultUnset(existing);
+    if (existingUnset !== isStudyResultUnset(incoming)) return existingUnset ? incoming : existing;
     const kept = compareStudyAnalysisPriority(incoming, existing) > 0 ? incoming : existing;
     const completed = existing.completion === "completed" || incoming.completion === "completed";
     return withCoverage(
