@@ -20,6 +20,7 @@ import { readReturnPathFromSearch } from "../../lib/loginReturn";
 
 function AuthenticatedProfileSection({
     sessionUser,
+    isSessionUnconfirmed,
     isLoadingSession,
     isSubmitting,
     onRefreshSession,
@@ -27,6 +28,8 @@ function AuthenticatedProfileSection({
     onLogout,
 }: {
     sessionUser: SessionUser;
+    /** 最後の取り直しに失敗していて、今ログインしているのが `sessionUser` か分からない */
+    isSessionUnconfirmed: boolean;
     isLoadingSession: boolean;
     isSubmitting: boolean;
     onRefreshSession: () => Promise<void>;
@@ -41,9 +44,10 @@ function AuthenticatedProfileSection({
         if (profileDisplayName === savedDisplayName) setProfileDisplayName(displayName);
         setSavedDisplayName(displayName);
     }
-    // 確かめ直している間に保存すると、替わった後の利用者の名前を書き換えかねない。
-    // disabled にすると焦点が外れるので、押せないことだけを伝える
     const isBusy = isLoadingSession || isSubmitting;
+    // 保存とログアウトは今の Cookie の利用者に効く。画面の利用者と同じと確かめられるまでは、別の利用者の
+    // 名前を書き換えかねない。disabled にすると焦点が外れるので、押せないことだけを伝える
+    const cannotChange = isBusy || isSessionUnconfirmed;
     const busyClass = "aria-disabled:cursor-default aria-disabled:opacity-50";
 
     return (
@@ -71,7 +75,7 @@ function AuthenticatedProfileSection({
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
-                    if (isBusy) return;
+                    if (cannotChange) return;
                     // サーバーは前後の空白を除いて保存する。欄も揃えないと、保存した後も編集中とみなされる
                     const trimmedDisplayName = profileDisplayName.trim();
                     setProfileDisplayName(trimmedDisplayName);
@@ -97,7 +101,7 @@ function AuthenticatedProfileSection({
                     <Button
                         type="submit"
                         disabled={!profileDisplayName.trim()}
-                        aria-disabled={isBusy}
+                        aria-disabled={cannotChange}
                         className={cn("px-3 sm:px-4", busyClass)}
                     >
                         {t("auth.page.saveDisplayNameButton")}
@@ -105,8 +109,8 @@ function AuthenticatedProfileSection({
                     <Button
                         type="button"
                         variant="outline"
-                        onClick={isBusy ? undefined : () => void onLogout()}
-                        aria-disabled={isBusy}
+                        onClick={cannotChange ? undefined : () => void onLogout()}
+                        aria-disabled={cannotChange}
                         className={cn("px-3 sm:px-4", busyClass)}
                     >
                         {t("auth.page.logoutButton")}
@@ -308,6 +312,7 @@ export default function AuthPage(): ReactElement {
                     <AuthenticatedProfileSection
                         key={session.user.id}
                         sessionUser={session.user}
+                        isSessionUnconfirmed={sessionError !== null}
                         isLoadingSession={isLoadingSession}
                         isSubmitting={isSubmitting}
                         onRefreshSession={refreshSession}

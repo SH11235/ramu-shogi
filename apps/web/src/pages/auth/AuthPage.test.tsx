@@ -9,6 +9,7 @@ interface TestSession {
 
 let session: TestSession = { authenticated: false, user: null };
 let isLoadingSession = false;
+let sessionError: string | null = null;
 const historyPush = vi.fn();
 const invalidate = vi.fn(async () => undefined);
 const refreshSession = vi.fn(async () => undefined);
@@ -26,7 +27,7 @@ vi.mock("../../components/PageHeader", () => ({
 vi.mock("../../hooks/useAuthSession", () => ({
     useAuthSession: () => ({
         session,
-        sessionError: null,
+        sessionError,
         isLoadingSession,
         refreshSession,
     }),
@@ -58,6 +59,7 @@ describe("AuthPage", () => {
     beforeEach(() => {
         session = { authenticated: false, user: null };
         isLoadingSession = false;
+        sessionError = null;
         historyPush.mockClear();
         invalidate.mockClear();
         refreshSession.mockClear();
@@ -252,6 +254,27 @@ describe("AuthPage", () => {
             reload(signedInAs("user-1", "編集中"));
             reload(signedInAs("user-1", "もう一度変えた名前"));
             expect(input.value).toBe("もう一度変えた名前");
+        });
+
+        it("取り直しに失敗したら、確かめられるまで保存もログアウトもせず、編集中の名前と再読み込みは残す", () => {
+            const fetchMock = vi.fn(async () => Response.json({ user: {} }));
+            vi.stubGlobal("fetch", fetchMock);
+            const reload = editThenReload();
+            sessionError = "セッションを確認できませんでした";
+            reload(signedInAs("user-1", "ラム"));
+            const input = nameInput();
+            expect(input.value).toBe("編集中");
+            fireEvent.click(screen.getByRole("button", { name: "ユーザー名を保存" }));
+            fireEvent.submit(input);
+            fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
+            expect(fetchMock).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByRole("button", { name: "再読み込み" }));
+            expect(refreshSession).toHaveBeenCalledTimes(1);
+
+            sessionError = null;
+            reload(signedInAs("user-1", "ラム"));
+            fireEvent.click(screen.getByRole("button", { name: "ユーザー名を保存" }));
+            expect(fetchMock).toHaveBeenCalledTimes(1);
         });
 
         it("前後の空白だけを足して保存すると、欄も保存される名前に揃い、その後に変わった名前を出す", async () => {
