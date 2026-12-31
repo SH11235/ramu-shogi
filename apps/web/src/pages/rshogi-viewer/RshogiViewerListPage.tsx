@@ -10,6 +10,7 @@ import { type ReactElement, useEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
+import { PUBLIC_LIST_FRAMES } from "../../components/pageFrame";
 import { useListReturn } from "../../hooks/useListReturn";
 
 const resolveApiBaseUrl = (): string | undefined => {
@@ -85,7 +86,7 @@ export default function RshogiViewerListPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer fill>
+            <PageContainer {...PUBLIC_LIST_FRAMES.viewer}>
                 {/* 一覧をすぐ見せるため、見出しは画面には出さない (現在地はパンくずにある)。 */}
                 <h1 className="sr-only">{t("seo.record.viewer.label")}</h1>
 
@@ -109,6 +110,10 @@ export default function RshogiViewerListPage(): ReactElement {
                     initialLiveGames={initialLists.live}
                     onLiveGamesChange={(snapshot) => {
                         lists.current.live = snapshot;
+                    }}
+                    initialDraft={initialLists.draft}
+                    onDraftChange={(draft) => {
+                        lists.current.draft = draft;
                     }}
                     search={search}
                     onSearchChange={handleSearchChange}

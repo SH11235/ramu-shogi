@@ -12,17 +12,33 @@ interface GameListPage {
 /** 続きを読めなかった理由。`expired` はログインが切れていて、読み直すにはログインが要る。 */
 export type LoadMoreFailure = "failed" | "expired";
 
-const previousDepth = new Map<Endpoint, { key: string; pages: number }>();
+/** 続きを何ページ読んだかを、履歴の場所ごとに覚える。 */
+const previousDepth = new Map<number, { entryKey: string; pages: number }>();
 
 export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
     const { pathname, state } = useLocation();
-    const entryKey = state.__TSR_key;
+    const { __TSR_key: entryKey, __TSR_index: index } = state;
     const [listPathname] = useState(pathname);
+    const [source, setSource] = useState(firstPage);
     const [page, setPage] = useState(firstPage);
     const [isLoadingMore, setLoading] = useState(false);
     const [failure, setFailure] = useState<LoadMoreFailure | null>(null);
     const request = useRef<AbortController | null>(null);
     const loadedPages = useRef(1);
+    /** この一覧の履歴の場所。読んでいる間に変わるので、書く時点の値を引く。 */
+    const entry = useRef({ entryKey, index });
+    // 描画の中で入れ替え、前の最初のページの行を 1 度も出さない。
+    if (source !== firstPage) {
+        setSource(firstPage);
+        setPage(firstPage);
+        setFailure(null);
+        setLoading(false);
+    }
+
+    function depthToRestore(): number {
+        const saved = previousDepth.get(entry.current.index);
+        return saved && saved.entryKey === entry.current.entryKey ? saved.pages : 1;
+    }
 
     async function appendPages(cursor: string, count: number) {
         if (request.current) return;
@@ -53,12 +69,11 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
                 }));
                 nextCursor = payload.nextCursor;
                 loadedPages.current += 1;
-                if (entryKey) {
-                    const previous = previousDepth.get(endpoint);
-                    const target = previous?.key === entryKey && nextCursor ? previous.pages : 1;
-                    previousDepth.set(endpoint, {
-                        key: entryKey,
-                        pages: Math.max(target, loadedPages.current),
+                const current = entry.current;
+                if (current.entryKey) {
+                    previousDepth.set(current.index, {
+                        entryKey: current.entryKey,
+                        pages: Math.max(nextCursor ? depthToRestore() : 1, loadedPages.current),
                     });
                 }
             }
@@ -72,16 +87,23 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
         }
     }
     const restorePages = useEffectEvent(() => {
-        const previous = previousDepth.get(endpoint);
-        if (firstPage.needsAuth) previousDepth.delete(endpoint);
-        else if (entryKey && previous?.key === entryKey && firstPage.nextCursor)
-            void appendPages(firstPage.nextCursor, previous.pages - 1);
+        if (firstPage.needsAuth) previousDepth.delete(entry.current.index);
+        else if (firstPage.nextCursor && depthToRestore() > 1)
+            void appendPages(firstPage.nextCursor, depthToRestore() - 1);
     });
 
+    // 一覧の切り替えは履歴の同じ場所を置き換え、キーだけが変わる。読んだページ数を新しいキーで持ち直す。
+    // 行を開くと、一覧が消える前に行き先のキーに変わるので、この一覧の間だけ書く。
     useEffect(() => {
-        setPage(firstPage);
-        setFailure(null);
-        setLoading(false);
+        const previous = entry.current;
+        if (!entryKey || pathname !== listPathname || previous.entryKey === entryKey) return;
+        entry.current = { entryKey, index };
+        const saved = previousDepth.get(previous.index);
+        if (saved && saved.entryKey === previous.entryKey)
+            previousDepth.set(index, { entryKey, pages: saved.pages });
+    }, [entryKey, index, pathname, listPathname]);
+
+    useEffect(() => {
         loadedPages.current = 1;
         restorePages();
         return () => {
@@ -90,17 +112,13 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
         };
     }, [endpoint, firstPage]);
 
-    // 一覧の切り替えは履歴の同じ場所を置き換え、キーだけが変わる。読んだページ数を新しいキーで持ち直す。
-    // 行を開くと、一覧が消える前に行き先のキーに変わるので、この一覧の間だけ書く。
-    useEffect(() => {
-        if (entryKey && pathname === listPathname && loadedPages.current > 1)
-            previousDepth.set(endpoint, { key: entryKey, pages: loadedPages.current });
-    }, [endpoint, entryKey, pathname, listPathname]);
-
     return {
         ...page,
         isLoadingMore,
         failure,
-        handleLoadMore: () => page.nextCursor && appendPages(page.nextCursor, 1),
+        // 戻ったときの読み直しが途中で失敗していたら、押し直しで前に読んだところまで読む。
+        handleLoadMore: () =>
+            page.nextCursor &&
+            appendPages(page.nextCursor, Math.max(1, depthToRestore() - loadedPages.current)),
     };
 }

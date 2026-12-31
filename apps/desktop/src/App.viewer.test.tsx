@@ -68,3 +68,12 @@ it.each([
     await screen.findByRole("button", { name: /done-0 / });
     expect(screen.queryByRole("button", { name: new RegExp(c.row) })).toBeNull();
 });
+
+it("検索していない入力は、棋譜を開いて戻っても残る", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "rshogi viewer" }));
+    fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RA" } });
+    fireEvent.click(await screen.findByRole("button", { name: /done-0 / }));
+    fireEvent.click(await screen.findByRole("button", { name: /一覧へ戻る/ }));
+    expect(screen.getByLabelText<HTMLInputElement>("名前").value).toBe("RA");
+});

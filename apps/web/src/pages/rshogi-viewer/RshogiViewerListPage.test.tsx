@@ -249,6 +249,27 @@ describe("RshogiViewerListPage", () => {
         expect(screen.queryByRole("link", { name: /second-sente/ })).toBeNull();
     });
 
+    it("検索していない入力は、棋譜を開いて戻っても残り、違う条件や開き直した一覧には出さない", async () => {
+        const name = () => screen.getByLabelText<HTMLInputElement>("名前").value;
+        const initial = render(<RshogiViewerListPage />);
+        fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RA" } });
+        initial.unmount();
+        const returned = render(<RshogiViewerListPage />);
+        expect(name()).toBe("RA");
+        returned.unmount();
+
+        currentSearch = { name: "Panda" };
+        const other = render(<RshogiViewerListPage />);
+        expect(name()).toBe("Panda");
+        other.unmount();
+
+        currentSearch = {};
+        entryKey = crypto.randomUUID();
+        render(<RshogiViewerListPage />);
+        expect(name()).toBe("");
+        await screen.findByRole("link", { name: /recent-1-sente/ });
+    });
+
     it("棋譜へ移り始めて履歴のキーが先に変わっても、戻ると追加で読んだ棋譜が残る", async () => {
         fetchRshogiGameList
             .mockResolvedValueOnce({ games: [game("first")], nextCursor: "c2" })

@@ -1,12 +1,16 @@
 import type { GetGameResponse, ListGamesResponse } from "@shogi/api-contract";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
-import { fetchRshogiGame, type RshogiGameListPage } from "@shogi/match-client";
+import { fetchRshogiGame } from "@shogi/match-client";
 import { ChoiceGroup } from "@shogi/ui/components/choice-group";
 import { ListFooterText, ListNotice } from "@shogi/ui/components/list-footer";
 import { ListFrame } from "@shogi/ui/components/list-frame";
 import { OverlayError, OverlayNotice } from "@shogi/ui/components/overlay-notice";
-import { RshogiCsaGameBrowser, type RshogiGameBrowserSearch } from "@shogi/ui/game-viewer/browser";
+import {
+    RshogiCsaGameBrowser,
+    type RshogiGameBrowserSearch,
+    type RshogiReadGameLists,
+} from "@shogi/ui/game-viewer/browser";
 import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
 import { getRouteApi, useLocation, useNavigate } from "@tanstack/react-router";
 import type { KeyboardEvent, ReactElement } from "react";
@@ -31,7 +35,6 @@ import {
 import { GameListFooter } from "../games/GameListFooter";
 import { GameRecordSummaryContent } from "../games/GameRecordSummaryContent";
 import { LocalGameRowText } from "../games/LocalGamesSection";
-import { localGameTitle } from "../games/localGameText";
 import { useGameListPages } from "../games/useGameListPages";
 
 const routeApi = getRouteApi("/studies/new");
@@ -47,13 +50,12 @@ const SOURCES: { id: NewStudySource; label: SimpleMessageId }[] = [
 type SavedGamesView = "account" | "local";
 
 /** ノートを開いて履歴で戻ったときに戻す、一覧の見え方。リンクで開き直したときは使わない。 */
-interface PickerState {
+interface PickerState extends Pick<RshogiReadGameLists, "recent" | "draft"> {
     entryKey: string;
     search: RshogiGameBrowserSearch;
-    recent: RshogiGameListPage | undefined;
     savedView: SavedGamesView | null;
 }
-let previousPicker: PickerState | undefined;
+const previousPickers = new Map<number, PickerState>();
 
 const resolveRshogiApiBaseUrl = (): string | undefined => {
     const raw = import.meta.env.VITE_RSHOGI_API_BASE as string | undefined;
@@ -71,23 +73,36 @@ export default function NewStudyFromGamePage(): ReactElement {
     const { openStudy, isBusy, error, dismissError } = useOpenStudy();
     // 絞り込みは、この画面の中だけで持つ（URL に置くのは、どちらの棋譜から選ぶかだけ）。
     const { pathname, state: historyState } = useLocation();
-    const entryKey = historyState.__TSR_key;
-    const [initial] = useState(() =>
-        entryKey && previousPicker?.entryKey === entryKey ? previousPicker : undefined,
-    );
+    const { __TSR_key: entryKey, __TSR_index: index } = historyState;
+    const [initial] = useState(() => {
+        const previous = previousPickers.get(index);
+        return previous?.entryKey === entryKey ? previous : undefined;
+    });
     const [rshogiSearch, setRshogiSearch] = useState<RshogiGameBrowserSearch>(
         initial?.search ?? {},
     );
     const [savedView, setSavedView] = useState<SavedGamesView | null>(initial?.savedView ?? null);
     const [recent, setRecent] = useState(initial?.recent);
+    const [draft, setDraft] = useState(initial?.draft);
     // タブの切り替えは履歴の同じ場所を置き換え、キーだけが変わるので、新しいキーで持ち直す。ノートへ
     // 移り始めると行き先のキーに変わるので、この画面の間だけ書く。
     useEffect(() => {
         if (entryKey && pathname === "/studies/new")
-            previousPicker = { entryKey, search: rshogiSearch, recent, savedView };
-    }, [entryKey, pathname, rshogiSearch, recent, savedView]);
+            previousPickers.set(index, {
+                entryKey,
+                search: rshogiSearch,
+                recent,
+                draft,
+                savedView,
+            });
+    }, [entryKey, index, pathname, rshogiSearch, recent, draft, savedView]);
     const listReturn = useListReturn();
     const saved = useSavedGames(source === "games");
+    // 観戦の棋譜やこの端末の対局へ切り替えても続きの行を失わないよう、一覧の外で持つ。
+    const accountPages = useGameListPages(
+        "/api/games",
+        saved.account.status === "ready" ? saved.account.page : NO_GAMES,
+    );
     const localGames = useLocalGames();
     const isLoginOnly = saved.needsLogin && localGames.games.length === 0;
     const suggestedView =
@@ -262,6 +277,8 @@ export default function NewStudyFromGamePage(): ReactElement {
                             initialRecentGames={recent}
                             onLoadRecentGames={setRecent}
                             onExpandRecentGames={setRecent}
+                            initialDraft={draft}
+                            onDraftChange={setDraft}
                             returnFocus={
                                 listReturn.selectedId?.startsWith(RSHOGI_ROW_PREFIX)
                                     ? {
@@ -305,7 +322,7 @@ export default function NewStudyFromGamePage(): ReactElement {
                                 </ListFrame>
                             ) : (
                                 <AccountGamesFrame
-                                    firstPage={saved.account.page}
+                                    pages={accountPages}
                                     listReturn={listReturn}
                                     onSelectGame={openOwnGame}
                                 />
@@ -323,6 +340,7 @@ const SAVED_GAMES_PATH = "/studies/new?from=games";
 const RSHOGI_ROW_PREFIX = "rshogi/";
 const ACCOUNT_ROW_PREFIX = "account/";
 const LOCAL_ROW_PREFIX = "local/";
+const NO_GAMES: ListGamesResponse = { games: [], nextCursor: null };
 
 type AccountGames =
     | { status: "loading" }
@@ -342,8 +360,20 @@ function useSavedGames(enabled: boolean) {
     const { session, isLoadingSession } = useAuthSession();
     const [account, setAccount] = useState<AccountGames>({ status: "loading" });
     const [attempt, setAttempt] = useState(0);
+    const userId = session?.authenticated ? session.user.id : null;
+    const [ownerId, setOwnerId] = useState(userId);
+    if (userId !== null && userId !== ownerId) {
+        setOwnerId(userId);
+        // 別のアカウントに替わったら、前のアカウントの棋譜を残さない。
+        if (ownerId !== null) {
+            setAccount({ status: "loading" });
+            setAttempt((count) => count + 1);
+        }
+    }
+    // 読めた一覧は、側を切り替えて戻っても取り直さない。ログアウトが分かったら確かめ直す。
+    const isLoaded = account.status === "ready" && session?.authenticated !== false;
     useEffect(() => {
-        if (!enabled) return;
+        if (!enabled || isLoaded) return;
         const controller = new AbortController();
         fetchFirstPage(controller.signal)
             .then((result) => {
@@ -353,7 +383,7 @@ function useSavedGames(enabled: boolean) {
                 if (!controller.signal.aborted) setAccount({ status: "error" });
             });
         return () => controller.abort();
-    }, [enabled, attempt]);
+    }, [enabled, isLoaded, attempt]);
     // 棋譜の応答とセッションの応答は、どちらが先に届くか決まっていない。棋譜が読めていればログインしている。
     const isAuthenticated =
         account.status === "ready" ||
@@ -412,10 +442,6 @@ function LocalGamesFrame({
                                         listReturn.remember(rowId, event.currentTarget);
                                         onSelectGame(game);
                                     }}
-                                    aria-label={t("studiesPage.fromGame.openRecordButton", {
-                                        players: localGameTitle(game.record),
-                                    })}
-                                    aria-describedby={`local-game-state-${id}`}
                                     className={cn(
                                         listRowTargetClassName,
                                         "disabled:pointer-events-none disabled:opacity-50",
@@ -434,15 +460,14 @@ function LocalGamesFrame({
 
 /** アカウントに保存した対局。押すと、その対局を研究ノートで開く。 */
 function AccountGamesFrame({
-    firstPage,
+    pages,
     listReturn,
     onSelectGame,
 }: {
-    firstPage: ListGamesResponse;
+    pages: ReturnType<typeof useGameListPages>;
     listReturn: ListReturn;
     onSelectGame: (gameId: string) => void;
 }): ReactElement {
-    const pages = useGameListPages("/api/games", firstPage);
     const { games } = pages;
     return (
         <ListFrame footer={<GameListFooter pages={pages} loginNextPath={SAVED_GAMES_PATH} />}>
@@ -465,11 +490,6 @@ function AccountGamesFrame({
                                         listReturn.remember(rowId, event.currentTarget);
                                         onSelectGame(game.id);
                                     }}
-                                    aria-label={t("studiesPage.fromGame.openRecordButton", {
-                                        players: game.participants
-                                            .map((participant) => participant.displayNameSnapshot)
-                                            .join(t("studiesPage.fromGame.versusSeparator")),
-                                    })}
                                     className={listRowTargetClassName}
                                 >
                                     <GameRecordSummaryContent game={game} />

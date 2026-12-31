@@ -1548,6 +1548,17 @@ describe("RshogiCsaGameBrowser", () => {
             expect(screen.queryByText("この条件に合う棋譜はありません。")).toBeNull();
         });
 
+        it("詳細条件の面に隠れた行へフォーカスが移ると、面を閉じる", async () => {
+            render(<Harness />);
+            const row = await screen.findByRole("button", { name: /recent-1-sente/ });
+            const toggle = screen.getByRole("button", { name: /詳細条件/ });
+            fireEvent.click(toggle);
+            act(() => screen.getByLabelText("イベント").focus());
+            expect(toggle.getAttribute("aria-expanded")).toBe("true");
+            act(() => row.focus());
+            expect(toggle.getAttribute("aria-expanded")).toBe("false");
+        });
+
         it("詳細条件は Esc で閉じて開いたボタンへ戻り、検索を押したときも閉じる", async () => {
             render(<Harness />);
             await screen.findByText("もっと見る");
