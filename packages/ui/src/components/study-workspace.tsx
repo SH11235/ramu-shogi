@@ -2861,7 +2861,11 @@ function StudyWorkspaceContent({
             <StudyGameInfo meta={doc.meta} originKind={doc.origin.kind} />
             {readOnly && <span>{t("study.workspace.readOnlyLabel")}</span>}
             {saveProblem ? (
-                <StudySaveProblemBlock problem={saveProblem} onAction={closeThen} />
+                <StudySaveProblemBlock
+                    problem={saveProblem}
+                    onAction={closeThen}
+                    className="mb-1"
+                />
             ) : (
                 !readOnly && (
                     <StudySaveIndicator
