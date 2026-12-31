@@ -88,7 +88,7 @@ describe("formatTimeRule", () => {
     it("秒読みと加算を書き分ける（+ は加算だけ）", () => {
         expect(formatTimeRule(clock(600_000, 30_000))).toBe("10分 秒読み30秒");
         expect(formatTimeRule(clock(300_000, 0, 10_000))).toBe("5分 +10秒");
-        expect(formatTimeRule(clock(0, 0, 5_000))).toBe("指すたびに+5秒");
+        expect(formatTimeRule(clock(0, 0, 5_000))).toBe("1手ごと +5秒");
     });
 
     it("持ち時間なしの秒読みは、AI の考慮時間なら「1手◯秒」", () => {

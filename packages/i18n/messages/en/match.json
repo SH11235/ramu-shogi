@@ -752,7 +752,7 @@
     "advancedSettings.exactTimeHeading": "Set exact time",
     "advancedSettings.mainTimeMinutesLabel": "Main time (min)",
     "advancedSettings.mainTimeSecondsLabel": "Main time (sec)",
-    "clockRule.incrementOnly": "+{increment, plural, one {#s} other {#s}} after each move",
+    "clockRule.incrementOnly": "+{increment, plural, one {#s} other {#s}} per move",
     "timeDialog.unlimitedSummary": "Both are 0, so there is no time limit.",
     "advancedSettings.incrementOnlyHelp": "Starts at {seconds, plural, one {#s} other {#s}}, +{seconds, plural, one {#s} other {#s}} after each move",
     "advancedSettings.zeroTimeHelp": "All 0, so there is no time limit",

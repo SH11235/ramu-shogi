@@ -73,7 +73,7 @@ describe("describeTimeRule", () => {
 
     it("加算は「分 +◯秒」", () => {
         expect(describeTimeRule(rule(300_000, 0, 10_000))).toBe("5分 +10秒");
-        expect(describeTimeRule(rule(0, 0, 5_000), { perMove: true })).toBe("指すたびに+5秒");
+        expect(describeTimeRule(rule(0, 0, 5_000), { perMove: true })).toBe("1手ごと +5秒");
     });
 
     it("持ち時間なしは、人は「秒読み◯秒」、AI は「1手◯秒」", () => {

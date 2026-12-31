@@ -135,8 +135,8 @@ afterEach(() => {
 
 describe("CreateRoomPage", () => {
     it.each([
-        ["SFEN 直接入力が空", "", "正しい SFEN を入れると、その局面で作れます"],
-        ["使えない局面", KINGLESS_SFEN, "開始局面を直すと、その局面で作れます"],
+        ["SFEN 直接入力が空", "", "正しい SFEN なら使えます"],
+        ["使えない局面", KINGLESS_SFEN, "開始局面を直すと使えます"],
     ])(
         "%s なら、別の局面では作らないことをボタンに出し、1 回押すと平手で作る",
         async (_case, sfen, reason) => {

@@ -752,7 +752,7 @@
     "advancedSettings.exactTimeHeading": "時間を細かく指定",
     "advancedSettings.mainTimeMinutesLabel": "持ち時間（分）",
     "advancedSettings.mainTimeSecondsLabel": "持ち時間（秒）",
-    "clockRule.incrementOnly": "指すたびに+{increment, plural, other {#秒}}",
+    "clockRule.incrementOnly": "1手ごと +{increment, plural, other {#秒}}",
     "timeDialog.unlimitedSummary": "どちらも 0 なので、時間は無制限になります。",
     "advancedSettings.incrementOnlyHelp": "最初は {seconds, plural, other {# 秒}}で、指すたびに {seconds, plural, other {# 秒}}増えます",
     "advancedSettings.zeroTimeHelp": "すべて 0 なので、時間は無制限になります",

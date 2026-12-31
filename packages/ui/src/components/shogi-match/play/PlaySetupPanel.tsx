@@ -538,6 +538,7 @@ export function PlaySetupPanel({
             type="button"
             onClick={() => start()}
             disabled={busy}
+            aria-busy={busy}
             className={cn("h-10 text-base font-semibold sm:min-w-52", PLAY_PRIMARY_BUTTON)}
         >
             {busy ? t("match.playerBar.preparingStatus") : startLabel}

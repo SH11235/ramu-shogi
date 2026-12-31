@@ -31,7 +31,7 @@
     "create.saveNameError": "Could not save your name. Please check it and try again.",
     "create.networkError": "Could not create the room. Check your connection and try again.",
     "create.nameRequiredHint": "Enter a name to create",
-    "create.sfenRequiredHint": "Enter a valid SFEN to use that position",
+    "create.sfenRequiredHint": "Enter a valid SFEN to use it",
     "create.startPositionRequiredHint": "Fix the position to use it",
     "create.heading": "Create room",
     "create.description": "Creating a room generates an invite link. Send the link to your opponent to play in the same room.",

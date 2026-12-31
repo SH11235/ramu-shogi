@@ -57,7 +57,7 @@ interface PlayTimeDialogProps {
 export function PlayTimeDialog(props: PlayTimeDialogProps): ReactElement {
     return (
         <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-            <DialogContent className="w-[min(380px,calc(100%-24px))] landscape-phone:max-h-[calc(100dvh-16px)] landscape-phone:w-[min(680px,calc(100%-24px))] landscape-phone:gap-2 landscape-phone:p-4">
+            <DialogContent className="w-[min(380px,calc(100%-24px))] [@media(max-height:600px)]:max-h-[calc(100dvh-24px)] landscape-phone:max-h-[calc(100dvh-16px)] landscape-phone:w-[min(680px,calc(100%-24px))] landscape-phone:gap-2 landscape-phone:p-4">
                 <DialogHeader>
                     <DialogTitle>{props.title}</DialogTitle>
                 </DialogHeader>

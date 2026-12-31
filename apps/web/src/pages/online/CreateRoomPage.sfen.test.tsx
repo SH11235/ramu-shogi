@@ -57,7 +57,7 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         fireEvent.click(
             screen.getByRole("button", {
                 name: "平手に戻して作る",
-                description: "正しい SFEN を入れると、その局面で作れます",
+                description: "正しい SFEN なら使えます",
             }),
         );
         await screen.findByRole("alert");
@@ -86,7 +86,7 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         fireEvent.change(sfen, { target: { value: "4k4/9/9 x" } });
 
         expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.getByText("正しい SFEN を入れると、その局面で作れます")).toBeTruthy();
+        expect(screen.getByText("正しい SFEN なら使えます")).toBeTruthy();
     });
 
     it("SFEN の欄は説明と誤りの枠に結ばれている", () => {

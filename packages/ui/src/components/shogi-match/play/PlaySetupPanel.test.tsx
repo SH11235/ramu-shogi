@@ -281,7 +281,7 @@ describe("PlaySetupPanel の開始ボタン", () => {
         cleanup();
         renderPanel(null, undefined, { senteClock: INCREMENT_ONLY });
         expect(
-            screen.getByRole("button", { name: "指すたびに+5秒" }).getAttribute("aria-pressed"),
+            screen.getByRole("button", { name: "1手ごと +5秒" }).getAttribute("aria-pressed"),
         ).toBe("true");
     });
 
