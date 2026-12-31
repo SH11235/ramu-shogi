@@ -1800,7 +1800,6 @@ export interface MessageArgs {
     "match.kifuNavigation.forwardTenButton": undefined;
     "match.kifuNavigation.lastButton": undefined;
     "match.kifuNavigation.mainLineSuffix": undefined;
-    "match.kifuNavigation.moveProgress": { "current": number; "total": number };
     "match.kifuNavigation.nextButton": undefined;
     "match.kifuNavigation.previousButton": undefined;
     "match.kifuNavigation.promoteBranchButton": undefined;

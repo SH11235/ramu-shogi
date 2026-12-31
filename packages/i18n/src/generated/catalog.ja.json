@@ -1798,7 +1798,6 @@
     "match.kifuNavigation.forwardTenButton": "10手進む",
     "match.kifuNavigation.lastButton": "最後へ進む",
     "match.kifuNavigation.mainLineSuffix": "(メイン)",
-    "match.kifuNavigation.moveProgress": "{current, number}/{total, plural, other {#手}}",
     "match.kifuNavigation.nextButton": "1手進む",
     "match.kifuNavigation.previousButton": "1手戻る",
     "match.kifuNavigation.promoteBranchButton": "★ メインに昇格",

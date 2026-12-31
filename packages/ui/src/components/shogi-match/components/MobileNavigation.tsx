@@ -33,28 +33,24 @@ interface MobileNavigationProps {
     className?: string;
 }
 
-const buttonClass = {
-    // 続けて押す 1 手送りに 40px を取り、幅の余りは、大きく動くボタンを 36px（当たりは 40px）まで広げた
-    // あと、1 手送りだけに配る。基準の幅を px にするのは、文字を大きくする設定でも 1 行に収め、当たりも
-    // 1 手送りの方を大きく保つため。10 手送りとの間は行の幅に合わせて 3〜20px 足す。
-    back: "max-w-[5rem] flex-[1_1_40px] ms-[clamp(3px,15%-40px,20px)]",
-    forward: "max-w-[5rem] flex-[1_1_40px] me-[clamp(3px,15%-40px,20px)]",
-    farExtendedLeft: cn("max-w-[36px] flex-[100_1_28px]", HIT_AREA_LEFT),
-    farExtendedRight: cn("max-w-[36px] flex-[100_1_28px]", HIT_AREA_RIGHT),
-} as const;
+// 続けて押す 1 手送りに 40px を取り、幅の余りは、大きく動くボタンを 36px（当たりは 40px）まで広げた
+// あと、1 手送りだけに配る。基準の幅を px にするのは、文字を大きくする設定でも 1 行に収め、当たりも
+// 1 手送りの方を大きく保つため。
+const STEP_SIZE = "max-w-[5rem] flex-[1_1_40px]";
+const FAR_SIZE = "max-w-[36px] flex-[100_1_28px]";
 
 // 見た目は研究ノートの手送り（StudyIconButton）と合わせている。変えるときは両方をそろえる。
 function MobileNavButton({
     title,
     onClick,
     disabled,
-    kind,
+    className,
     children,
 }: {
     title: string;
     onClick: () => void;
     disabled: boolean;
-    kind: keyof typeof buttonClass;
+    className: string;
     children: ReactNode;
 }): ReactElement {
     return (
@@ -67,8 +63,8 @@ function MobileNavButton({
             className={cn(
                 "inline-flex h-10 min-w-0 touch-manipulation items-center justify-center rounded-md border border-border bg-background text-wafuu-sumi transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                buttonClass[kind],
                 disabled ? "cursor-not-allowed opacity-40" : "hover:bg-muted/60 active:bg-muted",
+                className,
             )}
         >
             {children}
@@ -105,7 +101,7 @@ export function MobileNavigation({
             className={cn("flex w-full flex-wrap items-center justify-center gap-[2px]", className)}
         >
             <MobileNavButton
-                kind="farExtendedLeft"
+                className={cn(FAR_SIZE, HIT_AREA_LEFT)}
                 title={t("match.mobileNavigation.firstButton")}
                 onClick={onToStart}
                 disabled={!canGoBack}
@@ -113,15 +109,16 @@ export function MobileNavigation({
                 <FirstIcon className="h-5 w-5" />
             </MobileNavButton>
             <MobileNavButton
-                kind="farExtendedRight"
+                className={cn(FAR_SIZE, HIT_AREA_RIGHT)}
                 title={t("match.kifuNavigation.backTenButton")}
                 onClick={onBackTen}
                 disabled={!canGoBack}
             >
                 <BackTenIcon />
             </MobileNavButton>
+            {/* 10 手送りとの間は、行の幅に合わせて 3〜20px 足す。 */}
             <MobileNavButton
-                kind="back"
+                className={cn(STEP_SIZE, "ms-[clamp(3px,15%-40px,20px)]")}
                 title={t("match.kifuNavigation.previousButton")}
                 onClick={onBack}
                 disabled={!canGoBack}
@@ -142,7 +139,7 @@ export function MobileNavigation({
                 )}
             </div>
             <MobileNavButton
-                kind="forward"
+                className={cn(STEP_SIZE, "me-[clamp(3px,15%-40px,20px)]")}
                 title={t("match.kifuNavigation.nextButton")}
                 onClick={onForward}
                 disabled={!canGoForward}
@@ -150,7 +147,7 @@ export function MobileNavigation({
                 <NextIcon className="h-6 w-6" />
             </MobileNavButton>
             <MobileNavButton
-                kind="farExtendedLeft"
+                className={cn(FAR_SIZE, HIT_AREA_LEFT)}
                 title={t("match.kifuNavigation.forwardTenButton")}
                 onClick={onForwardTen}
                 disabled={!canGoForward}
@@ -158,7 +155,7 @@ export function MobileNavigation({
                 <ForwardTenIcon />
             </MobileNavButton>
             <MobileNavButton
-                kind="farExtendedRight"
+                className={cn(FAR_SIZE, HIT_AREA_RIGHT)}
                 title={t("match.mobileNavigation.lastButton")}
                 onClick={onToEnd}
                 disabled={!canGoForward}

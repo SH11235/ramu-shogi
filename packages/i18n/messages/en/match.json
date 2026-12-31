@@ -284,7 +284,6 @@
     "kifuNavigation.forwardTenButton": "Forward 10",
     "kifuNavigation.lastButton": "Go to end",
     "kifuNavigation.mainLineSuffix": "(Main)",
-    "kifuNavigation.moveProgress": "{current, number}/{total, plural, one {# move} other {# moves}}",
     "kifuNavigation.nextButton": "Next move",
     "kifuNavigation.previousButton": "Prev move",
     "kifuNavigation.promoteBranchButton": "★ Set as main",

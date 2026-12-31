@@ -284,7 +284,6 @@
     "kifuNavigation.forwardTenButton": "前進10手",
     "kifuNavigation.lastButton": "前往結尾",
     "kifuNavigation.mainLineSuffix": "(主線)",
-    "kifuNavigation.moveProgress": "{current, number}/{total, plural, other {#手}}",
     "kifuNavigation.nextButton": "前進1手",
     "kifuNavigation.previousButton": "後退1手",
     "kifuNavigation.promoteBranchButton": "★ 升為主線",

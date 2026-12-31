@@ -1798,7 +1798,6 @@
     "match.kifuNavigation.forwardTenButton": "Forward 10",
     "match.kifuNavigation.lastButton": "Go to end",
     "match.kifuNavigation.mainLineSuffix": "(Main)",
-    "match.kifuNavigation.moveProgress": "{current, number}/{total, plural, one {# move} other {# moves}}",
     "match.kifuNavigation.nextButton": "Next move",
     "match.kifuNavigation.previousButton": "Prev move",
     "match.kifuNavigation.promoteBranchButton": "★ Set as main",

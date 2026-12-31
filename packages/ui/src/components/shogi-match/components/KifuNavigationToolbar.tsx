@@ -183,13 +183,9 @@ export function KifuNavigationToolbar({
                     <PrevIcon className={large ? "h-5 w-5" : undefined} />
                 </NavButton>
 
-                {/* 狭い欄でも 1 行に収まるよう数字だけにし、単位は読み上げに渡す。桁が変わっても
-                    ボタンが動かないよう、最大の桁数の幅を取っておく。 */}
-                <output
-                    aria-label={t("match.kifuNavigation.moveProgress", {
-                        current: currentPly,
-                        total: totalPly,
-                    })}
+                {/* 桁が変わってもボタンが動かないよう、最大の桁数の幅を取っておく。手が進むたびに
+                    読み上げて接続の知らせなどに割り込まないよう、output（role=status）にはしない。 */}
+                <div
                     className={cn(
                         "shrink-0 whitespace-nowrap text-center font-mono text-sm font-medium tabular-nums",
                         large ? "min-w-16" : "grow",
@@ -198,7 +194,7 @@ export function KifuNavigationToolbar({
                     style={large ? undefined : { minWidth: `${String(totalPly).length * 2 + 1}ch` }}
                 >
                     {currentPly}/{totalPly}
-                </output>
+                </div>
 
                 {/* 1手進む */}
                 <NavButton
