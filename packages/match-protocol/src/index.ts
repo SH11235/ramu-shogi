@@ -348,6 +348,8 @@ export interface JoinPayload {
      * 埋まっている自分の席へ戻れる。旧サーバーは読まない
      */
     joinId?: string;
+    /** true なら joinId の席へ戻るだけで、席が空いていても新しく参加せず ROOM_FULL を返す */
+    returnOnly?: boolean;
 }
 
 export interface ClientMessage<T = unknown> {

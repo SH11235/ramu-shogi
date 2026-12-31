@@ -854,6 +854,7 @@ export function useRoomConnection({
             returningTo,
             watchNameIfRefused,
         }: {
+            /** 返事の届いていない席へ戻るときの、部屋の状態。渡すと、席が空いていても新しく参加しない */
             returningTo?: SnapshotPayload["status"];
             /** 観戦を押した人を席へ戻すとき、観戦に使う名前。自分の席でなければ観戦に切り替える */
             watchNameIfRefused?: string;
@@ -895,7 +896,11 @@ export function useRoomConnection({
                 client.join({
                     seat: seatToJoin,
                     name,
-                    ...(pendingJoin && { joinId: pendingJoin.joinId }),
+                    ...(pendingJoin && {
+                        joinId: pendingJoin.joinId,
+                        // 埋まっているのを見てから届くまでに空くと、ほかの人の名前で参加してしまう
+                        ...(returningTo && { returnOnly: true }),
+                    }),
                 });
             },
             onMessage: (context) => {

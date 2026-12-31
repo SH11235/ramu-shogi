@@ -1245,7 +1245,12 @@ describe("useRoomConnection", () => {
                 });
                 expect(result.current).toMatchObject({ isJoining: true, joinSeat: "b" });
                 open();
-                expect(lastJoin()).toEqual({ seat: "b", name: "Alice", joinId });
+                expect(lastJoin()).toEqual({
+                    seat: "b",
+                    name: "Alice",
+                    joinId,
+                    returnOnly: true,
+                });
                 act(() => {
                     connection.emit({
                         v: 1,
@@ -1365,7 +1370,12 @@ describe("useRoomConnection", () => {
                         joinSeat: "b",
                     });
                     open();
-                    expect(lastJoin()).toEqual({ seat: "b", name: "Alice", joinId });
+                    expect(lastJoin()).toEqual({
+                        seat: "b",
+                        name: "Alice",
+                        joinId,
+                        returnOnly: true,
+                    });
                     act(() => {
                         connection.emit(joinedAs("b"));
                         connection.emit(snapshotOf("playing"));
