@@ -910,66 +910,32 @@ describe("RshogiCsaGameBrowser", () => {
             ]);
         });
 
-        it("途中の日付を残して進行中の対局へ切り替えて戻っても、残った側の日付で検索せず、誤りを出す", async () => {
-            render(<Harness />);
-            await wait(0);
-            fill(from(), "2026-10-01");
-            setBadInput(to(), true);
-            fireEvent.blur(to());
-            press(screen.getByRole("button", { name: /^進行中の対局/ }));
-            await wait(2000);
-            press(screen.getByRole("button", { name: "終局済みの棋譜" }));
-            await wait(2000);
-            expect(onSearchChange.mock.calls.map(([search]) => search)).toEqual([{ live: 1 }, {}]);
-            expect(from().value).toBe("2026-10-01");
-            expect(screen.getByRole("alert").textContent).toBe("日付の入力が途中です。");
-
-            // 途中だと伝えている日付は、ほかの条件の操作では効かない。
-            fill(screen.getByLabelText("終わり方"), "resignation");
-            expect(onSearchChange).toHaveBeenLastCalledWith(
-                { result: "resignation" },
-                { keepScroll: true },
-            );
-            fill(name(), "RAMU");
-            submitForm();
-            expect(onSearchChange).toHaveBeenLastCalledWith(
-                { name: "RAMU", result: "resignation" },
-                { keepScroll: true },
-            );
-            expect(from().value).toBe("2026-10-01");
-            expect(screen.getByRole("alert").textContent).toBe("日付の入力が途中です。");
-
-            fill(to(), "2026-10-20");
-            await wait(700);
-            expect(screen.queryByRole("alert")).toBeNull();
-            expect(onSearchChange).toHaveBeenLastCalledWith(
-                { name: "RAMU", result: "resignation", from: "2026-10-01", to: "2026-10-20" },
-                { keepScroll: true },
-            );
-        });
-
         it.each([
-            ["年の途中の日付", { from: "0020-12-20", to: "" }, "日付の入力が途中です。"],
-            ["片側が途中だった日付", { from: "2026-10-01", to: "" }, "日付の入力が途中です。"],
-            ["逆の日付", { from: "2026-10-05", to: "2026-10-01" }, REVERSED],
+            ["片側が途中の日付", "", true, "日付の入力が途中です。"],
+            ["逆の日付", "2026-09-01", false, REVERSED],
         ])(
-            "棋譜から戻ると、%sは誤りと一緒に残し、勝手に検索しない",
-            async (_label, dates, error) => {
-                render(
-                    <RshogiCsaGameBrowser
-                        search={{}}
-                        initialDraft={{
-                            conditionsKey: "{}",
-                            values: { name: "", result: "", venue: "", event: "", ...dates },
-                        }}
-                        onSearchChange={onSearchChange}
-                        onSelectGame={onSelectGame}
-                    />,
-                );
-                expect({ from: from().value, to: to().value }).toEqual(dates);
+            "%sを残して進行中の対局へ切り替えて戻ると、欄は効いている条件に戻り、誤りも残らない",
+            async (_label, toValue, isBadInput, error) => {
+                render(<Harness initial={{ from: "2026-09-10" }} />);
+                await wait(0);
+                fill(from(), "2026-10-01");
+                fill(to(), toValue);
+                setBadInput(to(), isBadInput);
+                fireEvent.blur(to());
                 expect(screen.getByRole("alert").textContent).toBe(error);
+                press(screen.getByRole("button", { name: /^進行中の対局/ }));
                 await wait(2000);
-                expect(onSearchChange).not.toHaveBeenCalled();
+                press(screen.getByRole("button", { name: "終局済みの棋譜" }));
+                await wait(2000);
+                expect({ from: from().value, to: to().value }).toEqual({
+                    from: "2026-09-10",
+                    to: "",
+                });
+                expect(screen.queryByRole("alert")).toBeNull();
+                expect(onSearchChange.mock.calls.map(([search]) => search)).toEqual([
+                    { from: "2026-09-10", live: 1 },
+                    { from: "2026-09-10" },
+                ]);
             },
         );
 

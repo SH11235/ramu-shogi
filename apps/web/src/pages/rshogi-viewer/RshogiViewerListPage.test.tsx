@@ -258,26 +258,15 @@ describe("RshogiViewerListPage", () => {
         expect(screen.queryByRole("link", { name: /second-sente/ })).toBeNull();
     });
 
-    it("検索に使えない日付は、棋譜を開いて戻っても残り、違う条件や開き直した一覧には出さない。一覧に効いていない名前は残さない", async () => {
+    it("一覧に効いていない日付と名前は、棋譜を開いて戻ると残らない", async () => {
         const from = () => screen.getByLabelText<HTMLInputElement>("終局した日（この日から）");
         const initial = render(<RshogiViewerListPage />);
         fireEvent.change(from(), { target: { value: "0020-12-20" } });
         fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RA" } });
         initial.unmount();
-        const returned = render(<RshogiViewerListPage />);
-        expect(from().value).toBe("0020-12-20");
-        expect(screen.getByLabelText<HTMLInputElement>("対局者名").value).toBe("");
-        returned.unmount();
-
-        currentSearch = { name: "Panda" };
-        const other = render(<RshogiViewerListPage />);
-        expect(from().value).toBe("");
-        other.unmount();
-
-        currentSearch = {};
-        entryKey = crypto.randomUUID();
         render(<RshogiViewerListPage />);
         expect(from().value).toBe("");
+        expect(screen.getByLabelText<HTMLInputElement>("対局者名").value).toBe("");
         await screen.findByRole("link", { name: /recent-1-sente/ });
     });
 
