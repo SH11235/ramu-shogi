@@ -29,7 +29,7 @@ export function LayerStacksFields({
             ? value
             : null;
     return (
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1">
             <label htmlFor={id} className="text-sm font-medium">
                 {t("nnue.layerStacks.routingLabel")}
             </label>
@@ -60,103 +60,124 @@ export function LayerStacksFields({
                     {t("nnue.layerStacks.q16ProgressOptionLabel")}
                 </option>
             </NativeSelect>
-            <p className="text-xs text-wafuu-sumi-light">{t("nnue.layerStacks.routingHint")}</p>
-            {/* 進行度の方式でだけ使う。ほかの方式でも場所は取っておき、選び直しても決定の行を動かさない。 */}
-            <div
-                aria-hidden={progress === null || undefined}
-                className={cn(
-                    "grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]",
-                    progress === null && "invisible",
-                )}
-            >
-                <div className="flex flex-col justify-between gap-1">
-                    <label htmlFor={`${id}-buckets`} className="text-sm">
-                        {progress?.bucketMode === "progresskpabs"
-                            ? t("nnue.layerStacks.bucketCountLabel")
-                            : t("nnue.layerStacks.q16BucketCountLabel")}
-                    </label>
-                    {progress?.bucketMode === "progresskpabs" ? (
-                        <Input
-                            id={`${id}-buckets`}
-                            type="number"
-                            min={1}
-                            max={16}
-                            disabled={loading}
-                            value={progress.progressBuckets ?? ""}
-                            onChange={(e) =>
-                                onChange({
-                                    ...progress,
-                                    progressBuckets:
-                                        e.target.value === "" ? undefined : Number(e.target.value),
-                                })
-                            }
-                        />
-                    ) : (
-                        <NativeSelect
-                            id={`${id}-buckets`}
-                            className="h-10 text-sm"
-                            disabled={loading || progress === null}
-                            value={progress?.progressBuckets ?? ""}
-                            onChange={(e) => {
-                                if (!progress) return;
-                                onChange({
-                                    ...progress,
-                                    progressBuckets:
-                                        e.target.value === "" ? undefined : Number(e.target.value),
-                                });
-                            }}
-                        >
-                            <option value="">{t("nnue.layerStacks.bucketCountPlaceholder")}</option>
-                            {[2, 4, 8, 16].map((count) => (
-                                <option key={count} value={count}>
-                                    {count}
-                                </option>
-                            ))}
-                        </NativeSelect>
+            {/* 選び方の案内と、進行度の方式でだけ使う欄は、同じ場所に重ねる。選び直しても決定の行を動かさず、
+                案内を読む必要のなくなった後の高さを欄に使う。 */}
+            <div className="grid">
+                <p
+                    className={cn(
+                        "col-start-1 row-start-1 text-xs text-wafuu-sumi-light",
+                        progress && "invisible",
                     )}
-                </div>
-                <div className="flex flex-col justify-between gap-1">
-                    <label htmlFor={`${id}-coefficients`} className="text-sm">
-                        {t("nnue.layerStacks.coefficientFileLabel")}
-                    </label>
-                    <Input
-                        id={`${id}-coefficients`}
-                        type="file"
-                        disabled={loading || progress === null}
-                        onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            if (!file || !progress) return;
-                            onError(null);
-                            setLoading(true);
-                            onLoadingChange?.(true);
-                            try {
-                                if (file.size !== PROGRESS_COEFFICIENTS_SIZE)
-                                    throw new Error(
-                                        t("nnue.layerStacks.coefficientSizeError", {
-                                            count: PROGRESS_COEFFICIENTS_SIZE,
-                                        }),
+                >
+                    {t("nnue.layerStacks.routingHint")}
+                </p>
+                <div
+                    aria-hidden={progress === null || undefined}
+                    className={cn(
+                        "col-start-1 row-start-1 grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-3 gap-y-1",
+                        progress === null && "invisible",
+                    )}
+                >
+                    <div className="flex flex-col justify-between gap-1">
+                        <label htmlFor={`${id}-buckets`} className="text-xs">
+                            {progress?.bucketMode === "progresskpabs"
+                                ? t("nnue.layerStacks.bucketCountLabel")
+                                : t("nnue.layerStacks.q16BucketCountLabel")}
+                        </label>
+                        {progress?.bucketMode === "progresskpabs" ? (
+                            <Input
+                                id={`${id}-buckets`}
+                                type="number"
+                                min={1}
+                                max={16}
+                                disabled={loading}
+                                value={progress.progressBuckets ?? ""}
+                                onChange={(e) =>
+                                    onChange({
+                                        ...progress,
+                                        progressBuckets:
+                                            e.target.value === ""
+                                                ? undefined
+                                                : Number(e.target.value),
+                                    })
+                                }
+                            />
+                        ) : (
+                            <NativeSelect
+                                id={`${id}-buckets`}
+                                className="h-10 pl-2 pr-8 text-sm sm:pl-3"
+                                disabled={loading || progress === null}
+                                value={progress?.progressBuckets ?? ""}
+                                onChange={(e) => {
+                                    if (!progress) return;
+                                    onChange({
+                                        ...progress,
+                                        progressBuckets:
+                                            e.target.value === ""
+                                                ? undefined
+                                                : Number(e.target.value),
+                                    });
+                                }}
+                            >
+                                <option value="">
+                                    {t("nnue.layerStacks.bucketCountPlaceholder")}
+                                </option>
+                                {[2, 4, 8, 16].map((count) => (
+                                    <option key={count} value={count}>
+                                        {count}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        )}
+                    </div>
+                    <div className="flex flex-col justify-between gap-1">
+                        <label htmlFor={`${id}-coefficients`} className="text-xs">
+                            {t("nnue.layerStacks.coefficientFileLabel")}
+                        </label>
+                        <Input
+                            // 方式を変えると係数は消える。欄にファイル名が残ると、同じファイルを選び直しても
+                            // ブラウザが change を出さず、読み込めなくなるので、欄も作り直して空に戻す。
+                            key={progress?.bucketMode}
+                            id={`${id}-coefficients`}
+                            type="file"
+                            disabled={loading || progress === null}
+                            onChange={async (e) => {
+                                const input = e.currentTarget;
+                                const file = input.files?.[0];
+                                if (!file || !progress) return;
+                                onError(null);
+                                setLoading(true);
+                                onLoadingChange?.(true);
+                                try {
+                                    if (file.size !== PROGRESS_COEFFICIENTS_SIZE)
+                                        throw new Error(
+                                            t("nnue.layerStacks.coefficientSizeError", {
+                                                count: PROGRESS_COEFFICIENTS_SIZE,
+                                            }),
+                                        );
+                                    const progressCoeffBase64 = encodeProgressCoefficients(
+                                        new Uint8Array(await file.arrayBuffer()),
+                                        progress.bucketMode,
                                     );
-                                const progressCoeffBase64 = encodeProgressCoefficients(
-                                    new Uint8Array(await file.arrayBuffer()),
-                                    progress.bucketMode,
-                                );
-                                onChange({ ...progress, progressCoeffBase64 });
-                            } catch (error) {
-                                onError(getLayerStacksErrorMessage(error));
-                            } finally {
-                                setLoading(false);
-                                onLoadingChange?.(false);
-                            }
-                        }}
-                    />
+                                    onChange({ ...progress, progressCoeffBase64 });
+                                } catch (error) {
+                                    input.value = "";
+                                    onError(getLayerStacksErrorMessage(error));
+                                } finally {
+                                    setLoading(false);
+                                    onLoadingChange?.(false);
+                                }
+                            }}
+                        />
+                    </div>
+                    <span className="col-start-2 text-xs text-wafuu-sumi-light">
+                        {loading
+                            ? t("common.loadingEllipsisMessage")
+                            : progress?.progressCoeffBase64
+                              ? t("nnue.layerStacks.coefficientPresentLabel")
+                              : t("nnue.layerStacks.coefficientMissingLabel")}
+                    </span>
                 </div>
-                <span className="text-xs text-wafuu-sumi-light sm:col-start-2">
-                    {loading
-                        ? t("common.loadingEllipsisMessage")
-                        : progress?.progressCoeffBase64
-                          ? t("nnue.layerStacks.coefficientPresentLabel")
-                          : t("nnue.layerStacks.coefficientMissingLabel")}
-                </span>
             </div>
         </div>
     );

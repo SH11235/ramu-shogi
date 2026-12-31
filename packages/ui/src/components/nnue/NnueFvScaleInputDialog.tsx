@@ -1,7 +1,7 @@
 import { type LayerStacksConfig, validateLayerStacks } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -26,8 +26,8 @@ interface NnueFvScaleInputDialogProps {
     embeddedRouting?: boolean;
     requireLayerStacks?: boolean;
     retainDraftWhileSaving?: boolean;
-    /** 見出しの下に出す案内（同じファイルが追加済み、など） */
-    notice?: string;
+    /** 見出しの下に出す案内（同じファイルが追加済み、など）。`shortText` は中の名前を縮めた文 */
+    notice?: { text: string; shortText?: string };
     /** 閉じた後のフォーカスの行き先を決める */
     onCloseAutoFocus?: (event: Event) => void;
     /** 確定時のコールバック */
@@ -70,6 +70,7 @@ export function NnueFvScaleInputDialog({
     const draftBusy = retainDraftWhileSaving && saving;
     const DraftFields = retainDraftWhileSaving ? "fieldset" : "div";
     const [error, setError] = useState<string | null>(null);
+    const reasonId = useId();
 
     // 表示名入力（マウント時にファイル名から自動生成）
     const [displayName, setDisplayName] = useState(() => fileName.replace(/\.(nnue|bin)$/i, ""));
@@ -83,37 +84,33 @@ export function NnueFvScaleInputDialog({
         }
     };
 
-    const handleConfirm = async () => {
-        if (confirmPending.current || uploading) return;
-        if (requireLayerStacks && !layerStacks) return;
-        // 表示名のバリデーション
-        const trimmedName = displayName.trim();
-        if (trimmedName === "") {
-            setError(t("nnue.modelSettings.displayNameRequiredError"));
-            return;
-        }
-
-        // FV_SCALE のバリデーション
-        const num = Number(value);
-        if (value === "" || Number.isNaN(num)) {
-            setError(t("nnue.modelSettings.fvScaleRequiredError"));
-            return;
-        }
-        if (!Number.isInteger(num) || num < 1 || num > 100) {
-            setError(t("nnue.modelSettings.fvScaleRangeError"));
-            return;
-        }
-
+    const trimmedName = displayName.trim();
+    const fvScale = Number(value);
+    /** 決定できない理由（足りない項目・範囲の外の値） */
+    const missingReason = ((): string | null => {
+        if (trimmedName === "") return t("nnue.modelSettings.displayNameRequiredError");
+        if (value === "") return t("nnue.modelSettings.fvScaleRequiredError");
+        if (!Number.isInteger(fvScale) || fvScale < 1 || fvScale > 100)
+            return t("nnue.modelSettings.fvScaleRangeError");
+        if (requireLayerStacks && !layerStacks)
+            return t("core.layerStacks.bucketModeRequiredError");
         try {
             if (layerStacks) validateLayerStacks(layerStacks);
         } catch (error) {
-            setError(getLayerStacksErrorMessage(error));
+            return getLayerStacksErrorMessage(error);
+        }
+        return null;
+    })();
+    const handleConfirm = async () => {
+        if (confirmPending.current || uploading) return;
+        if (missingReason) {
+            setError(missingReason);
             return;
         }
         confirmPending.current = true;
         setSaving(true);
         try {
-            await onConfirm(num, trimmedName, layerStacks);
+            await onConfirm(fvScale, trimmedName, layerStacks);
         } catch (error) {
             setError(getLayerStacksErrorMessage(error));
         } finally {
@@ -129,51 +126,43 @@ export function NnueFvScaleInputDialog({
         }
     };
 
-    // インポートボタンの有効/無効判定
-    const canConfirm = (() => {
-        if (saving || uploading || (requireLayerStacks && !layerStacks)) return false;
-        const trimmedName = displayName.trim();
-        if (trimmedName === "") return false;
-        const num = Number(value);
-        if (value === "" || Number.isNaN(num)) return false;
-        if (!Number.isInteger(num) || num < 1 || num > 100) return false;
-        try {
-            if (layerStacks) validateLayerStacks(layerStacks);
-        } catch {
-            return false;
-        }
-        return true;
-    })();
-
     return (
         <AlertDialog defaultOpen>
             <AlertDialogContent
-                className="gap-3 p-5 sm:w-[min(600px,calc(100%-32px))] sm:p-6"
+                className="gap-3 p-5 sm:w-[min(600px,calc(100%-32px))] sm:p-6 landscape-phone:w-[min(760px,calc(100%-32px))] landscape-phone:gap-2 landscape-phone:p-4"
                 aria-busy={draftBusy || undefined}
                 onEscapeKeyDown={onCancel}
                 onCloseAutoFocus={onCloseAutoFocus}
             >
-                <AlertDialogHeader>
-                    <AlertDialogTitle>
+                <AlertDialogHeader className="landscape-phone:flex-row landscape-phone:items-baseline landscape-phone:gap-4 landscape-phone:space-y-0">
+                    <AlertDialogTitle className="shrink-0">
                         {editing
                             ? t("nnue.modelSettings.editTitle")
                             : t("nnue.modelSettings.createTitle")}
                     </AlertDialogTitle>
-                    <AlertDialogDescription className="truncate" title={fileName}>
+                    {/* 案内の中に同じ名前が入るので、案内を出すときは読み上げにだけ残す。 */}
+                    <AlertDialogDescription
+                        className={notice ? "sr-only" : "min-w-0 truncate"}
+                        title={fileName}
+                    >
                         {fileName}
                     </AlertDialogDescription>
                     {notice && (
-                        <p role="status" className="text-sm font-medium text-wafuu-sumi">
-                            {notice}
+                        <p
+                            role="status"
+                            title={notice.text}
+                            className="line-clamp-2 break-all text-sm font-medium text-wafuu-sumi"
+                        >
+                            {notice.shortText ?? notice.text}
                         </p>
                     )}
                 </AlertDialogHeader>
                 <AlertDialogBody>
                     <DraftFields
                         disabled={retainDraftWhileSaving ? draftBusy : undefined}
-                        className="flex min-w-0 flex-col gap-4"
+                        className="flex min-w-0 flex-col gap-3 sm:gap-4 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-5"
                     >
-                        <div className="grid grid-cols-[minmax(0,1fr)_8.5rem] gap-x-3 gap-y-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] sm:gap-x-4">
+                        <div className="grid content-start grid-cols-[minmax(0,1fr)_8.5rem] gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] sm:gap-x-4 landscape-phone:grid-cols-[minmax(0,1fr)_8.5rem]">
                             {/* 表示名入力 */}
                             <div>
                                 <label
@@ -214,7 +203,7 @@ export function NnueFvScaleInputDialog({
                                     placeholder={t("nnue.modelSettings.fvScalePlaceholder")}
                                 />
                             </div>
-                            <p className="col-span-2 -mt-3 text-xs text-wafuu-sumi-light">
+                            <p className="col-span-2 text-xs text-wafuu-sumi-light">
                                 {t("nnue.modelSettings.fvScaleHint")}
                             </p>
                         </div>
@@ -232,11 +221,19 @@ export function NnueFvScaleInputDialog({
                         )}
                     </DraftFields>
                 </AlertDialogBody>
-                {/* 失敗の文は、出ても決定の行が動かないように 2 行分の場所を先に取る。 */}
-                <div className="min-h-8 text-xs leading-4 text-destructive">
-                    {error && <p role="alert">{error}</p>}
-                </div>
-                <AlertDialogFooter className="grid grid-cols-2 gap-3 sm:flex">
+                <AlertDialogFooter className="grid grid-cols-2 items-center gap-3 sm:flex">
+                    {/* 失敗の文と押せない理由は、出ても決定の行が動かないように 2 行分の場所を先に取る。 */}
+                    <div className="col-span-2 min-h-8 text-xs leading-4 sm:flex sm:min-w-0 sm:flex-1 sm:items-center">
+                        {error ? (
+                            <p role="alert" className="text-destructive">
+                                {error}
+                            </p>
+                        ) : (
+                            <p id={reasonId} className="text-wafuu-sumi-light">
+                                {!uploading && !saving && missingReason}
+                            </p>
+                        )}
+                    </div>
                     <AlertDialogCancel onClick={onCancel}>
                         {t(draftBusy ? "common.closeButton" : "common.dismissButton")}
                     </AlertDialogCancel>
@@ -245,7 +242,8 @@ export function NnueFvScaleInputDialog({
                             event.preventDefault();
                             void handleConfirm();
                         }}
-                        disabled={!canConfirm}
+                        disabled={saving || uploading || missingReason !== null}
+                        aria-describedby={error ? undefined : reasonId}
                     >
                         {editing
                             ? t("nnue.modelSettings.saveButton")

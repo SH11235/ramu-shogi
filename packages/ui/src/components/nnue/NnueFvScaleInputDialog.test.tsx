@@ -156,7 +156,7 @@ describe("LayerStacks model settings", () => {
         render(
             <NnueFvScaleInputDialog
                 fileName="model.nnue"
-                notice="すでに追加されています"
+                notice={{ text: "すでに追加されています" }}
                 onConfirm={vi.fn()}
                 onCancel={() => {}}
             />,
@@ -170,8 +170,64 @@ describe("LayerStacks model settings", () => {
         );
         const alert = await screen.findByRole("alert");
         const footer = screen.getByRole("button", { name: "追加" }).parentElement;
-        expect(alert.parentElement?.nextElementSibling).toBe(footer);
+        expect(footer?.contains(alert)).toBe(true);
         fireEvent.change(mode, { target: { value: "kingrank9" } });
         expect(screen.queryByRole("alert")).toBeNull();
+    });
+    it.each(["", "progresskpabs"])(
+        "方式を Q16 から「%s」に変えて戻すと、係数ファイルの欄も空に戻り、同じファイルを選び直せる",
+        async (other) => {
+            render(
+                <NnueFvScaleInputDialog
+                    fileName="model.nnue"
+                    initialFvScale={16}
+                    onConfirm={vi.fn()}
+                    onCancel={() => {}}
+                />,
+            );
+            const mode = screen.getByLabelText("LayerStacks の振り分け方式");
+            const coefficients = () =>
+                screen.getByLabelText<HTMLInputElement>(
+                    "進行度係数ファイル（f64 LE、2 バケット以上では必須）",
+                );
+            const file = new File([new Uint8Array(PROGRESS_COEFFICIENTS_SIZE)], "coef.bin");
+            fireEvent.change(mode, { target: { value: "progresskpabsq16" } });
+            fireEvent.change(coefficients(), { target: { files: [file] } });
+            await screen.findByText("係数ファイル設定済み");
+            expect(coefficients().files).toHaveLength(1);
+
+            fireEvent.change(mode, { target: { value: other } });
+            fireEvent.change(mode, { target: { value: "progresskpabsq16" } });
+            expect(screen.getByText("係数ファイル未設定")).toBeDefined();
+            expect(coefficients().files).toHaveLength(0);
+            fireEvent.change(coefficients(), { target: { files: [file] } });
+            expect(await screen.findByText("係数ファイル設定済み")).toBeDefined();
+        },
+    );
+    it("押せない間は足りない項目を示し、そろうと消す", async () => {
+        render(
+            <NnueFvScaleInputDialog
+                fileName="model.nnue"
+                onConfirm={vi.fn()}
+                onCancel={() => {}}
+            />,
+        );
+        const add = screen.getByRole("button", { name: "追加" }) as HTMLButtonElement;
+        const reason = () =>
+            document.getElementById(add.getAttribute("aria-describedby") ?? "")?.textContent;
+        expect(reason()).toBe("FV_SCALE を入力してください");
+        fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "24" } });
+        expect(reason()).toBe("");
+        expect(add.disabled).toBe(false);
+
+        fireEvent.change(screen.getByLabelText("LayerStacks の振り分け方式"), {
+            target: { value: "progresskpabsq16" },
+        });
+        expect(reason()).toContain("2、4、8、16");
+        fireEvent.change(screen.getByLabelText("進行度バケット数（2・4・8・16）"), {
+            target: { value: "8" },
+        });
+        expect(reason()).toContain("進行度係数ファイルが必要です");
+        expect(add.disabled).toBe(true);
     });
 });
