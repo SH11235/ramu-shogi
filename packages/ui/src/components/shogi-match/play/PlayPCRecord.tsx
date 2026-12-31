@@ -23,7 +23,7 @@ export function PlayPCRecord({ phase, hasEngine, className }: PlayPCRecordProps)
             className={cn(
                 "flex flex-col gap-2",
                 cardVariants({ variant: "washi" }),
-                "p-4",
+                "p-4 [@media(max-height:799px)]:px-4 [@media(max-height:799px)]:py-2.5",
                 className,
             )}
         >
@@ -55,7 +55,11 @@ export function PlayPCRecord({ phase, hasEngine, className }: PlayPCRecordProps)
                 selectable={phase === "finished"}
                 upToCurrent={phase !== "finished"}
                 showSearch={hasEngine && displaySettings.showKifuSearch}
-                className="min-h-[5.5rem] flex-1 basis-0 [@media(max-height:700px)]:min-h-[3.75rem]"
+                className={cn(
+                    "min-h-[5.5rem] flex-1 basis-0 [@media(max-height:700px)]:min-h-[3.75rem]",
+                    // 結果と操作を上に出す終局後は、高さの低い窓では行を詰めて多く見せる。
+                    phase === "finished" && "[@media(max-height:700px)]:[&_li>*]:min-h-6",
+                )}
             />
         </section>
     );

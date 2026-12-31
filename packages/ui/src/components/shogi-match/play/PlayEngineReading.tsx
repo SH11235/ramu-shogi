@@ -544,6 +544,7 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
                 {...moveReading(shown, positionHistory[currentPly - 1])}
                 reveal={reveal}
                 shortOnLowWindow
+                denseOnLowWindow
                 className={className}
             />
         );
@@ -568,6 +569,7 @@ export function KifuReading({
     emptyMessage,
     reveal,
     shortOnLowWindow = false,
+    denseOnLowWindow = false,
     className,
 }: {
     heading: string;
@@ -577,11 +579,20 @@ export function KifuReading({
     reveal: boolean;
     /** 高さの低い窓では読み筋を 1 行にし、下の一覧に場所を残す */
     shortOnLowWindow?: boolean;
+    /** 高さの低い窓では、見出しと読みの数字も 1 行に並べる（入らない数字は後ろから省く） */
+    denseOnLowWindow?: boolean;
     className?: string;
 }): ReactElement {
     const hasEval = reading && (reading.scoreCp !== undefined || reading.scoreMate !== undefined);
     const body = reading ? (
-        <p className="text-xs tabular-nums text-wafuu-sumi-light">
+        <p
+            className={cn(
+                "text-xs tabular-nums text-wafuu-sumi-light",
+                // 並べる幅が 7rem も残らなければ、次の段へ落として隠す。
+                denseOnLowWindow &&
+                    "[@media(max-height:700px)]:h-6 [@media(max-height:700px)]:min-w-28 [@media(max-height:700px)]:flex-1 [@media(max-height:700px)]:overflow-hidden [@media(max-height:700px)]:leading-6",
+            )}
+        >
             <StatsText reading={reading} />
         </p>
     ) : (
@@ -593,6 +604,8 @@ export function KifuReading({
             className={cn(
                 // 棋譜の欄の中に別の面を重ねず、罫線だけで棋譜と分ける。
                 "flex flex-col gap-1.5 border-b border-border pb-2.5 text-sm text-wafuu-sumi",
+                denseOnLowWindow &&
+                    "[@media(max-height:700px)]:gap-0.5 [@media(max-height:700px)]:pb-1.5",
                 className,
             )}
         >
@@ -613,13 +626,24 @@ export function KifuReading({
                                 ? formatEval(reading.scoreCp, reading.scoreMate)
                                 : "—"}
                         </span>
-                        <span className="mt-1 text-xs text-wafuu-sumi-light">
+                        <span
+                            className={cn(
+                                "mt-1 text-xs text-wafuu-sumi-light",
+                                denseOnLowWindow && "[@media(max-height:700px)]:sr-only",
+                            )}
+                        >
                             {t("match.engineReading.evaluationLabel")}
                         </span>
                     </div>
                 )}
-                <div className="flex min-w-0 flex-col gap-0.5">
-                    <h3 className="truncate font-semibold">{heading}</h3>
+                <div
+                    className={cn(
+                        "flex min-w-0 flex-col gap-0.5",
+                        denseOnLowWindow &&
+                            "[@media(max-height:700px)]:h-6 [@media(max-height:700px)]:flex-1 [@media(max-height:700px)]:flex-row [@media(max-height:700px)]:flex-wrap [@media(max-height:700px)]:gap-x-2 [@media(max-height:700px)]:overflow-hidden [@media(max-height:700px)]:leading-6",
+                    )}
+                >
+                    <h3 className="max-w-full truncate font-semibold">{heading}</h3>
                     {body}
                 </div>
             </div>

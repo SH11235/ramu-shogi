@@ -4,7 +4,8 @@
  * 2 列: 盤 | 進み具合ごとの欄（設定 → 棋譜とヒント → 結果）。
  * 棋譜の読み込み・駒を動かす検討・棋譜の解析は置かない（研究ノートで行う）。
  * 盤の位置は、設定 → 対局 → 終局を通して動かさない。幅が足りない画面では、設定中は設定の欄だけを出し、
- * ほかの段階では欄を盤の下に置く（編集中は、横長なら盤の横、縦長なら画面の下端に留める）。
+ * 対局中と終局後は、欄を細くして盤の横に置く（縦に長い窓だけは盤の下）。編集中は、横長なら盤の横、
+ * 縦長なら画面の下端に留める。
  *
  * Context の前提: MatchSettings / Analysis / MatchState / Navigation を親で Provider 済み。
  */
@@ -105,10 +106,14 @@ export function PlayPCLayout({
     const stacked = useMediaQuery(PLAY_STACKED_QUERY);
     const isLandscape = useMediaQuery("(orientation: landscape)");
     const isLowWindow = useMediaQuery("(max-height: 799px)");
+    // 高さ 960px は、最小の盤とその下に積む欄が送らずに収まる高さ。
+    const isTallWindow = useMediaQuery("(orientation: portrait) and (min-height: 960px)");
     const editsBesideBoard = isEditing && stacked && isLandscape;
     const editsBelowBoard = isEditing && stacked && !isLandscape;
     // 盤の隣に置く間は、欄を盤の列と同じ高さの箱にし、棋譜の欄に残りの高さを渡す。
-    const besideBoard = inGame && !stacked;
+    const besideBoard = inGame && !(stacked && isTallWindow);
+    const belowBoard = inGame && !besideBoard;
+    const narrowPanel = editsBesideBoard || (besideBoard && stacked);
     // 受け口を渡した駒だけを、つかめるように見せる。
     const canDrag =
         isEditing ||
@@ -227,9 +232,9 @@ export function PlayPCLayout({
             className={cn(
                 "relative shrink-0",
                 besideBoard && "self-stretch",
-                editsBesideBoard
+                narrowPanel
                     ? "w-[300px]"
-                    : inGame && stacked
+                    : belowBoard
                       ? "w-full max-w-3xl"
                       : "w-full max-w-[var(--panel-width)] min-[1000px]:w-[var(--panel-width)]",
             )}
@@ -237,6 +242,7 @@ export function PlayPCLayout({
             <div
                 className={cn(
                     "flex flex-col gap-4 pt-1",
+                    besideBoard && isLowWindow && "gap-2.5",
                     // 送れる箱は端で切れるので、フォーカスの枠の分だけ左右へ広げる。
                     besideBoard && "absolute inset-y-0 -inset-x-1 overflow-y-auto px-1",
                 )}
@@ -301,7 +307,7 @@ export function PlayPCLayout({
                 {inGame && (
                     <div
                         className={cn(
-                            stacked ? "grid gap-4" : "contents",
+                            belowBoard ? "grid gap-4" : "contents",
                             hasPairedCard && "grid-cols-2",
                         )}
                     >
@@ -313,12 +319,12 @@ export function PlayPCLayout({
                             />
                         )}
                         {phase !== "finished" && hasHumanPlayer && (
-                            <PlayHintCard className="min-w-0" />
+                            <PlayHintCard collapsible={isLowWindow} className="min-w-0" />
                         )}
                         <PlayPCRecord
                             phase={phase}
                             hasEngine={hasEngine}
-                            className={stacked ? "h-[252px] min-w-0" : "flex-1"}
+                            className={belowBoard ? "h-[252px] min-w-0" : "flex-1"}
                         />
                     </div>
                 )}
@@ -331,20 +337,17 @@ export function PlayPCLayout({
             // 盤は画面の高さと幅に合わせる（低い画面で縦にはみ出さず、高い画面で小さく残らないように）。
             // 盤の列の幅はマスの 10.6 倍 + 87px（持ち駒・枠・座標もマスに比例して大きくなる）。欄を横に
             // 並べるときは、さらに列の間 56px・欄 400px（1700px 以上は 460px）・左右の余白 32px と、
-            // 縦のスクロールバー 15px を引く。幅 1000px 未満では欄を横に置けないので、盤の下に回す。
-            // 編集中だけは幅 1000px 未満でも、横長なら欄 300px を盤の横に置き（列の間 24px）、縦長なら下端に留める帯の
-            // 分だけ盤を低くする。
+            // 縦のスクロールバー 15px を引く。
+            // 幅 1000px 未満でも、対局中・終局後と横長の編集では欄 300px を盤の横に置き（列の間 24px）、縦長の編集では
+            // 下端に留める帯の分、縦長の対局では下に積む欄の分だけ盤を低くする。
             className={`${matchLayoutClasses} ${
-                editsBesideBoard
+                narrowPanel
                     ? "[--shogi-cell-size:clamp(26px,min(calc((100dvh-300px)/9),calc((100vw-458px)/10.6)),72px)]"
                     : editsBelowBoard
                       ? "[--shogi-cell-size:clamp(34px,min(calc((100dvh-440px)/9),calc((100vw-250px)/9)),72px)]"
-                      : cn(
-                            "[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)]",
-                            // 背の高い窓では、盤の下に積む欄（手番・ヒント・棋譜）まで送らずに見える大きさにする。
-                            inGame &&
-                                "[@media(min-height:1000px)]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-650px)/9),calc((100vw-250px)/9)),72px)]",
-                        )
+                      : belowBoard
+                        ? "[--shogi-cell-size:clamp(34px,min(calc((100dvh-650px)/9),calc((100vw-250px)/9)),72px)]"
+                        : "[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)]"
             } min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-590px)/10.6)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-650px)/10.6)),72px)]`}
         >
             {/* overflow を付けると、設定の開始ボタンを画面の下端に留める sticky が効かなくなる。 */}
@@ -352,7 +355,7 @@ export function PlayPCLayout({
                 <div
                     className={cn(
                         "mx-auto flex px-4 py-2",
-                        editsBesideBoard
+                        narrowPanel
                             ? "w-max items-start gap-6"
                             : "w-full flex-col items-center gap-6 min-[1000px]:w-max min-[1000px]:flex-row min-[1000px]:items-start min-[1000px]:gap-14",
                     )}

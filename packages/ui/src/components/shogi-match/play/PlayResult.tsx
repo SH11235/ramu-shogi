@@ -172,7 +172,11 @@ export function PlayResultCard({
             // 見出しを別の場所に出すときは、操作だけの欄なので「対局結果」の領域にしない（同じ名前の領域を 2 つ作らない）。
             aria-label={hideSummary ? undefined : t("match.result.heading")}
             aria-live={hideSummary ? undefined : "polite"}
-            className={cn("flex flex-col", compact ? "gap-2.5" : "gap-4", className)}
+            className={cn(
+                "flex flex-col",
+                compact ? "gap-2.5" : "gap-4 [@media(max-height:700px)]:gap-2.5",
+                className,
+            )}
         >
             {!hideSummary && <ResultSummary result={result} compact={compact} />}
             <PlayTurningPoint className="-my-1.5" />

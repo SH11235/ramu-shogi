@@ -106,7 +106,7 @@ export function KifuCopyButtons({
         <div className={cn("flex flex-col gap-1", centered && "text-center", className)}>
             <div
                 className={cn(
-                    "flex flex-wrap items-center gap-x-2 gap-y-1",
+                    "flex flex-wrap items-center gap-x-1.5 gap-y-1",
                     centered && "justify-center",
                 )}
             >
@@ -152,7 +152,7 @@ export function KifuCopyButtons({
                                 PLAY_OUTLINE_BUTTON,
                                 inSheet
                                     ? "h-10 min-w-12 px-2 text-sm font-semibold"
-                                    : "h-8 min-w-12 px-2 text-xs font-semibold",
+                                    : "h-8 min-w-11 px-2 text-xs font-semibold",
                             )}
                             onClick={() => copy(format.id)}
                         >
