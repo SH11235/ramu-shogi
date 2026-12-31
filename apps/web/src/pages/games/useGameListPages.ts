@@ -66,23 +66,30 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
             }
         }
     }
-    const restorePages = useEffectEvent(appendPages);
+    const restorePages = useEffectEvent(() => {
+        const previous = previousDepth.get(endpoint);
+        if (firstPage.needsAuth) previousDepth.delete(endpoint);
+        else if (entryKey && previous?.key === entryKey && firstPage.nextCursor)
+            void appendPages(firstPage.nextCursor, previous.pages - 1);
+    });
 
     useEffect(() => {
         setPage(firstPage);
         setFailed(false);
         setLoading(false);
         loadedPages.current = 1;
-        const previous = previousDepth.get(endpoint);
-        if (firstPage.needsAuth) previousDepth.delete(endpoint);
-        else if (entryKey && previous?.key === entryKey && firstPage.nextCursor) {
-            void restorePages(firstPage.nextCursor, previous.pages - 1);
-        }
+        restorePages();
         return () => {
             request.current?.abort();
             request.current = null;
         };
-    }, [endpoint, entryKey, firstPage]);
+    }, [endpoint, firstPage]);
+
+    // 一覧の切り替えは履歴の同じ場所を置き換え、キーだけが変わる。読んだページ数を新しいキーで持ち直す。
+    useEffect(() => {
+        if (entryKey && loadedPages.current > 1)
+            previousDepth.set(endpoint, { key: entryKey, pages: loadedPages.current });
+    }, [endpoint, entryKey]);
 
     return {
         ...page,

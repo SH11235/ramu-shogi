@@ -5,13 +5,29 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const useLoaderData = vi.fn();
 const useEntryKey = vi.fn<() => string | undefined>();
+const useSearch = vi.fn<() => { from?: "account" | "local" }>();
+const navigate = vi.fn();
+const invalidate = vi.fn();
+const useLocalGames = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
-    useLocation: () => useEntryKey(),
-    getRouteApi: () => ({ useLoaderData }),
+    useLocation: (options?: { select: (location: unknown) => unknown }) => {
+        const location = { state: { __TSR_key: useEntryKey(), __TSR_index: 0 } };
+        return options ? options.select(location) : location;
+    },
+    useRouter: () => ({ invalidate }),
+    getRouteApi: () => ({ useLoaderData, useSearch, useNavigate: () => navigate }),
     Link: ({ children }: { children: ReactNode }) => <a href="/games/example">{children}</a>,
 }));
 
+vi.mock("../../hooks/useLocalGames", () => ({ useLocalGames }));
+vi.mock("./LocalGamesSection", () => ({
+    LocalGameRows: ({ games }: { games: string[] }) =>
+        games.map((name) => <p key={name}>{name}</p>),
+}));
+vi.mock("../../components/LoginPromptRow", () => ({
+    LoginPromptRow: () => <div>ログインの案内</div>,
+}));
 vi.mock("../../components/AuthRequiredCard", () => ({
     AuthRequiredCard: () => <div>認証が必要です</div>,
 }));
@@ -19,10 +35,6 @@ vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
 vi.mock("../../components/PageContainer", () => ({
     PageContainer: ({ children }: { children: ReactNode }) => <main>{children}</main>,
-}));
-vi.mock("../../components/PageHeading", () => ({
-    PageHeading: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-    SECTION_TITLE_CLASS: "",
 }));
 vi.mock("../../components/Section", () => ({
     Section: ({ children }: { children: ReactNode }) => <section>{children}</section>,
@@ -50,12 +62,17 @@ describe("GamesPage keyset pagination", () => {
         needsAuth: boolean;
         games: GameRecordSummary[];
         nextCursor: string | null;
+        accountFailed?: boolean;
     };
 
     beforeEach(() => {
         vi.restoreAllMocks();
         useLoaderData.mockReset();
         useEntryKey.mockReset();
+        useSearch.mockReset().mockReturnValue({});
+        useLocalGames.mockReset().mockReturnValue({ games: [], inPlay: null });
+        navigate.mockReset();
+        invalidate.mockReset().mockResolvedValue(undefined);
         loaderData = {
             needsAuth: false,
             games: [game("game-1", "先手1")],
@@ -63,6 +80,8 @@ describe("GamesPage keyset pagination", () => {
         };
         useLoaderData.mockImplementation(() => loaderData);
     });
+
+    const moreButton = () => screen.getByRole<HTMLButtonElement>("button", { name: "もっと見る" });
 
     it("nextCursorで次ページを取得し、既存一覧へ追記する", async () => {
         vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -82,7 +101,7 @@ describe("GamesPage keyset pagination", () => {
         });
         expect(screen.getByText("先手1")).toBeTruthy();
         expect(screen.getByText("2件を表示中")).toBeTruthy();
-        expect(screen.queryByRole("button", { name: "もっと見る" })).toBeNull();
+        expect(moreButton().disabled).toBe(true);
     });
 
     it("元の履歴で追加ページを再取得し、新しい入口では先頭ページから開く", async () => {
@@ -149,20 +168,23 @@ describe("GamesPage keyset pagination", () => {
         expect(screen.getByText("4件を表示中")).toBeTruthy();
     });
 
-    it("追加取得に失敗した場合は再試行可能なエラーを表示する", async () => {
-        vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+    it("追加取得に失敗したら、行を残したまま同じボタンで再試行できる", async () => {
+        vi.spyOn(globalThis, "fetch")
+            .mockResolvedValueOnce(new Response(null, { status: 503 }))
+            .mockResolvedValueOnce(
+                Response.json({ games: [game("game-2", "先手2")], nextCursor: null }),
+            );
 
         render(<GamesPage />);
-        fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+        const button = moreButton();
+        fireEvent.click(button);
 
-        expect((await screen.findByRole("alert")).textContent).toBe(
-            "棋譜の追加取得に失敗しました。時間をおいて再度お試しください。",
-        );
-        await waitFor(() =>
-            expect(
-                (screen.getByRole("button", { name: "もっと見る" }) as HTMLButtonElement).disabled,
-            ).toBe(false),
-        );
+        expect((await screen.findByRole("alert")).textContent).toBe("棋譜の追加取得に失敗しました");
+        expect(button.textContent).toBe("再試行");
+        fireEvent.click(button);
+        expect(await screen.findByText("先手2")).toBeTruthy();
+        expect(screen.getByText("先手1")).toBeTruthy();
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 
     it("追加取得中にsessionが切れた場合は認証要求表示へ戻す", async () => {
@@ -197,7 +219,7 @@ describe("GamesPage keyset pagination", () => {
 
         await screen.findByText("再検証後");
         expect(screen.queryByText("先手1")).toBeNull();
-        expect(screen.queryByRole("button", { name: "もっと見る" })).toBeNull();
+        expect(moreButton().disabled).toBe(true);
 
         resolveRequest?.(
             new Response(
@@ -222,5 +244,44 @@ describe("GamesPage keyset pagination", () => {
         unmount();
 
         expect(signal?.aborted).toBe(true);
+    });
+
+    it("アカウントの棋譜とこの端末の対局は、上の切り替えで入れ替わる", () => {
+        useLocalGames.mockReturnValue({ games: ["端末の対局"], inPlay: null });
+        const { rerender } = render(<GamesPage />);
+        expect(screen.getByText("先手1")).toBeTruthy();
+        expect(screen.queryByText("端末の対局")).toBeNull();
+
+        fireEvent.click(screen.getByRole("button", { name: "この端末の対局" }));
+        expect(navigate).toHaveBeenCalledWith({
+            search: { from: "local" },
+            replace: true,
+            resetScroll: false,
+        });
+        useSearch.mockReturnValue({ from: "local" });
+        rerender(<GamesPage />);
+        expect(screen.getByText("端末の対局")).toBeTruthy();
+        expect(screen.queryByText("先手1")).toBeNull();
+    });
+
+    it("未ログインで端末の対局があれば、端末の対局から見せてログインの案内を添える", () => {
+        loaderData = { needsAuth: true, games: [], nextCursor: null };
+        useLocalGames.mockReturnValue({ games: ["端末の対局"], inPlay: null });
+        render(<GamesPage />);
+        expect(screen.getByText("端末の対局")).toBeTruthy();
+        expect(screen.getByText("ログインの案内")).toBeTruthy();
+        expect(screen.queryByText("認証が必要です")).toBeNull();
+    });
+
+    it("アカウントの棋譜を取得できなくても切り替えは残り、欄の中の再試行で取り直す", async () => {
+        loaderData = { needsAuth: false, games: [], nextCursor: null, accountFailed: true };
+        render(<GamesPage />);
+        const alert = screen.getByRole("alert");
+        expect(alert.textContent).toContain("マイ棋譜の取得に失敗しました");
+        expect(screen.getByRole("button", { name: "この端末の対局" })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+        expect(invalidate).toHaveBeenCalledTimes(1);
+        await screen.findByRole("alert");
     });
 });

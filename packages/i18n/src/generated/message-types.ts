@@ -1471,7 +1471,6 @@ export interface MessageArgs {
     "games.detail.privateDescription": undefined;
     "games.detail.publicDescription": undefined;
     "games.detail.shareLinkHint": undefined;
-    "games.detail.shareLinkLabel": undefined;
     "games.detail.sharingRequiresVerifiedEmail": undefined;
     "games.detail.showKifButton": undefined;
     "games.detail.startedAt": { "date": string | number };
@@ -1480,6 +1479,7 @@ export interface MessageArgs {
     "games.detail.visibilityLabel": undefined;
     "games.detail.visibilitySaved": undefined;
     "games.detail.visibilitySectionLabel": undefined;
+    "games.list.accountLoginHint": undefined;
     "games.list.emptyMessage": undefined;
     "games.list.loginDescription": undefined;
     "games.list.loginHeading": undefined;
@@ -3724,7 +3724,6 @@ export interface MessageArgs {
     "viewer.live.watchingLabel": undefined;
     "viewer.liveList.emptyMessage": undefined;
     "viewer.liveList.listLabel": undefined;
-    "viewer.liveList.loadError": { "detail": string | number };
     "viewer.liveList.playingLabel": undefined;
     "viewer.liveSection.autoRefreshMessage": undefined;
     "viewer.liveSection.heading": undefined;
@@ -3817,7 +3816,6 @@ export interface MessageArgs {
     "viewer.search.resultSelectLabel": undefined;
     "viewer.search.resultsLabel": undefined;
     "viewer.search.searchError": undefined;
-    "viewer.search.searchingButton": undefined;
     "viewer.search.searchingMessage": undefined;
     "viewer.search.submitButton": undefined;
     "viewer.search.toDateLabel": undefined;
@@ -3845,8 +3843,6 @@ export interface MessageArgs {
     "viewerPage.playerDetail.olderGamesLink": undefined;
     "viewerPage.playerDetail.paginationLabel": undefined;
     "viewerPage.playerDetail.playerError": undefined;
-    "viewerPage.playerDetail.rankingsLink": undefined;
-    "viewerPage.playerDetail.ratingError": { "detail": string | number };
     "viewerPage.playerDetail.winsLabel": undefined;
     "viewerPage.ranking.calculationNote": { "legacy": string | number };
     "viewerPage.ranking.emptyMessage": undefined;
@@ -3855,7 +3851,6 @@ export interface MessageArgs {
     "viewerPage.ranking.leaderLabel": undefined;
     "viewerPage.ranking.legacyLabel": undefined;
     "viewerPage.ranking.listError": undefined;
-    "viewerPage.ranking.loadError": { "detail": string | number };
     "viewerPage.ranking.loadingMessage": undefined;
     "viewerPage.ranking.lowerRanksLink": undefined;
     "viewerPage.ranking.noGamesMessage": undefined;

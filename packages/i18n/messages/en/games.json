@@ -3,12 +3,11 @@
     "detail.unlistedDescription": "Anyone with the share link can view it (not listed in public game records).",
     "detail.publicDescription": "Listed publicly; anyone can view.",
     "detail.visibilitySaved": "Visibility updated.",
-    "detail.visibilityError": "Could not confirm the visibility change. Check your connection and try again.",
+    "detail.visibilityError": "Could not confirm the change. Please try again.",
     "detail.breadcrumbLabel": "Game details",
     "detail.visibilitySectionLabel": "Visibility",
     "detail.visibilityLabel": "Visibility",
     "detail.sharingRequiresVerifiedEmail": "Only accounts with a verified email can set records to unlisted or public.",
-    "detail.shareLinkLabel": "Share link",
     "detail.copyShareLinkButton": "Copy share link",
     "detail.openShareLinkButton": "Open",
     "detail.kifLabel": "KIF text",
@@ -19,7 +18,7 @@
     "list.loginHeading": "Online game records",
     "list.loginDescription": "Sign in to view them on any device.",
     "list.emptyMessage": "No saved game records yet.",
-    "pagination.loadError": "Failed to load more game records. Please try again later.",
+    "pagination.loadError": "Failed to load more game records",
     "result.noContestLabel": "No contest",
     "publicList.emptyMessage": "No public game records yet.",
     "visibility.unlistedLabel": "Unlisted",
@@ -55,5 +54,6 @@
     "local.notFoundHeading": "This game is not on this device",
     "result.declarationLabel": "entering-king declaration",
     "detail.shareLinkHint": "Choose Unlisted or Public to get a share link",
-    "detail.showKifButton": "Show record"
+    "detail.showKifButton": "Show record",
+    "list.accountLoginHint": "Sign in to see your online game records here."
 }

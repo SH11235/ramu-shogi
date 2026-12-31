@@ -15,10 +15,34 @@ const load = async (url: string) => {
     return router.state.location;
 };
 
+describe("router: マイ棋譜", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("取得に失敗しても画面を開き、一覧の切り替えでは取り直さず、開き直せば取り直す", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const fetch = vi.fn().mockImplementation(async () => new Response(null, { status: 500 }));
+        vi.stubGlobal("fetch", fetch);
+        await load("/games");
+        const loaderData = () => router.state.matches.at(-1)?.loaderData;
+        expect(loaderData()).toMatchObject({ needsAuth: false, accountFailed: true });
+        const requests = () => fetch.mock.calls.filter(([url]) => url === "/api/games").length;
+        expect(requests()).toBe(1);
+
+        await router.navigate({ to: "/games", search: { from: "local" }, replace: true });
+        expect(router.state.location.search).toEqual({ from: "local" });
+        expect(requests()).toBe(1);
+
+        await router.navigate({ to: "/privacy" });
+        await router.navigate({ to: "/games" });
+        expect(requests()).toBe(2);
+    });
+});
+
 describe("router: rshogi viewer", () => {
-    it("廃止した進行中一覧 /rshogi-viewer/live は /rshogi-viewer へ送る", async () => {
+    it("廃止した進行中一覧 /rshogi-viewer/live は一覧の進行中の側へ送る", async () => {
         const location = await load("/rshogi-viewer/live");
         expect(location.pathname).toBe("/rshogi-viewer");
+        expect(location.searchStr).toBe("?live=1");
     }, 15_000);
 
     it("単局の観戦ページ /rshogi-viewer/live/$gameId は残す", () => {

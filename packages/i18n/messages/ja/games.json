@@ -3,12 +3,11 @@
     "detail.unlistedDescription": "共有リンクを知っている人が見られます（公開棋譜には載りません）。",
     "detail.publicDescription": "公開棋譜に載り、誰でも見られます。",
     "detail.visibilitySaved": "公開設定を更新しました。",
-    "detail.visibilityError": "公開設定の変更を確認できませんでした。通信状況を確認して、もう一度お試しください。",
+    "detail.visibilityError": "変更できたか確認できません。もう一度お試しください。",
     "detail.breadcrumbLabel": "棋譜詳細",
     "detail.visibilitySectionLabel": "公開設定",
     "detail.visibilityLabel": "公開範囲",
     "detail.sharingRequiresVerifiedEmail": "限定公開・公開にできるのはメール確認済みのアカウントだけです。",
-    "detail.shareLinkLabel": "共有リンク",
     "detail.copyShareLinkButton": "共有リンクをコピー",
     "detail.openShareLinkButton": "開く",
     "detail.kifLabel": "KIF テキスト",
@@ -19,7 +18,7 @@
     "list.loginHeading": "オンライン対局の棋譜",
     "list.loginDescription": "ログインすると、別の端末からも見られます。",
     "list.emptyMessage": "まだ保存済みの棋譜はありません。",
-    "pagination.loadError": "棋譜の追加取得に失敗しました。時間をおいて再度お試しください。",
+    "pagination.loadError": "棋譜の追加取得に失敗しました",
     "result.noContestLabel": "無勝負",
     "publicList.emptyMessage": "公開されている棋譜はまだありません。",
     "visibility.unlistedLabel": "限定公開",
@@ -55,5 +54,6 @@
     "local.notFoundHeading": "この対局は、この端末にありません",
     "result.declarationLabel": "入玉宣言",
     "detail.shareLinkHint": "限定公開か公開にすると、共有リンクが出ます",
-    "detail.showKifButton": "棋譜を表示"
+    "detail.showKifButton": "棋譜を表示",
+    "list.accountLoginHint": "ログインすると、ここにオンライン対局の棋譜が並びます。"
 }
