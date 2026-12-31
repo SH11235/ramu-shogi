@@ -205,6 +205,7 @@ describe("starting a review", () => {
 describe("pass rights of a match", () => {
     const settings = { enabled: true, senteInitialCount: 5, goteInitialCount: 0 };
     const chosen = { sente: 5, gote: 0 };
+    const off = { ...settings, enabled: false };
     const run = async (options: Parameters<typeof renderControls>[0]) => {
         const c = renderControls({ passRightsSettings: settings, ...options });
         const started = await c.start();
@@ -248,9 +249,27 @@ describe("pass rights of a match", () => {
         expect(c.props.positionRef.current.passRights).toEqual({ sente: 5, gote: 1 });
     });
 
+    it("starts from the edited position, not from the start of the old record", async () => {
+        const c = renderControls({ passRightsSettings: settings, isEditMode: true });
+        vi.mocked(c.props.refreshStartSfen).mockResolvedValue("edited");
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
+        await c.settle(() => c.engines.resolve(true));
+        await started();
+        expect(c.props.navigation.reset).toHaveBeenLastCalledWith(
+            expect.objectContaining({ passRights: chosen }),
+            "edited",
+        );
+    });
+
     it.each([
         ["a record continued from its middle", { leftRights: chosen }, 4],
         ["a middle position that becomes the new start", {}, 0],
+        [
+            "a position edited in the middle of a record",
+            { isEditMode: true, passRightsSettings: off },
+            0,
+        ],
     ])("remembers where %s began", async (_, options, startPly) => {
         const { props } = await run({ currentPly: 4, ...options });
         expect(props.setMatchStartPly).toHaveBeenCalledExactlyOnceWith(startPly);

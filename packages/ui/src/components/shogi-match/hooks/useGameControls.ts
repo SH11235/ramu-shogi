@@ -340,11 +340,8 @@ export function useGameControls({
             matchEndedRef.current = false;
 
             // 編集モードからの再開：棋譜をリセットして新しい対局を開始
-            if (isEditMode && !isPaused) {
-                await finalizeEditedPosition();
-                if (signal.aborted) return;
-                setIsEditMode(false);
-            }
+            const edited = isEditMode && !isPaused;
+            if (edited && (!(await finalizeEditedPosition()) || signal.aborted)) return;
 
             // 時計を動かす前にエンジンを初期化しておく（一時停止したときにエンジンは破棄されている）。
             // WASM init / NNUE ロードの時間を、手番の側の秒読みから差し引かせない。
@@ -371,7 +368,8 @@ export function useGameControls({
                 const { currentPly } = latest.navigation.state;
                 setMatchStartPly((startPly) => Math.min(startPly, currentPly));
             } else {
-                let startPly = latest.navigation.state.currentPly;
+                // 編集を確定した直後は、棋譜のリセットがまだ latest に届いていないことがある。
+                let startPly = edited ? 0 : latest.navigation.state.currentPly;
                 // パス権は、この対局の設定の回数で始める。局面に残った前の対局や前の設定の回数は使わない。
                 // 始められなかったときに残さないよう、対局を動かす直前に入れる。
                 const passRights = {
@@ -380,7 +378,7 @@ export function useGameControls({
                 };
                 // 棋譜の途中から指し継ぐとき、その棋譜が同じ回数で始まっていれば、残りの回数ごと引き継ぐ。
                 const continuesRecord =
-                    !isEditMode && isSamePassRights(rootPassRights(latest.navigation), passRights);
+                    !edited && isSamePassRights(rootPassRights(latest.navigation), passRights);
                 if (latest.passRightsSettings.enabled && !continuesRecord) {
                     const updatedPosition = { ...positionRef.current, passRights };
                     // ナビゲーションのルートノードをパス権付きの局面で更新する。
@@ -388,7 +386,7 @@ export function useGameControls({
                     // 新しい開始局面にする。開始局面を元のままにすると、棋譜の手順を捨てたあとの
                     // ルート（いまの局面）と食い違い、合法手の判定が元の開始局面から行われてしまう。
                     const rootSfen =
-                        latest.navigation.state.currentPly > 0
+                        edited || startPly > 0
                             ? await refreshStartSfen(updatedPosition)
                             : latest.startSfen;
                     if (signal.aborted) return;
