@@ -389,8 +389,12 @@ describe("RoomPage", () => {
                 "fetch",
                 vi.fn(async () => Response.json({ files: [] })),
             );
-            const saving = Promise.withResolvers<void>();
-            vi.mocked(syncProfileDisplayNameIfNeeded).mockReturnValueOnce(saving.promise);
+            const saving = { resolve: () => {}, reject: (_error: Error) => {} };
+            const saved = new Promise<void>((resolve, reject) => {
+                saving.resolve = resolve;
+                saving.reject = reject;
+            });
+            vi.mocked(syncProfileDisplayNameIfNeeded).mockReturnValueOnce(saved);
             const rendered = render(<RoomPage />);
             fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Bob" } });
             await act(async () => {
@@ -426,7 +430,7 @@ describe("RoomPage", () => {
                     screen.getByRole<HTMLButtonElement>("button", { name: /^先手で参加/ });
                 expect(join().disabled).toBe(false);
 
-                await act(async () => saving[outcome](new Error("failed") as never));
+                await act(async () => saving[outcome](new Error("failed")));
                 expect(sockets).toEqual([]);
                 expect(join().disabled).toBe(false);
                 expect(screen.queryByText(/名前を保存できませんでした/)).toBeNull();
