@@ -869,6 +869,8 @@ export function RshogiCsaGameBrowser({
         // タグは「そのイベントの一覧へ飛ぶ」操作。入力中・適用中の他の条件 (対局場所・名前・
         // 結果・日付) は引き継がず、イベントだけの絞り込みにする。条件を重ねたいときは
         // イベントの欄で選ぶ。
+        // 押したタグは、絞り込んだ一覧では出さない。
+        focusResults();
         startStatusOperation({ event });
         onSearchChange({ event });
     };

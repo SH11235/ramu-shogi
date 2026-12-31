@@ -473,7 +473,7 @@ describe("RshogiCsaGameBrowser", () => {
             },
         );
 
-        it("カードのタグを押すとそのイベントで絞り込み、単局ページへは進まない", async () => {
+        it("カードのタグを押すとそのイベントで絞り込み、単局ページへは進まず、結果の欄へフォーカスを移す", async () => {
             fetchRshogiGameList.mockResolvedValue({
                 games: [game("tagged-1", { source: "upload", event: "WCSC36" })],
             });
@@ -482,10 +482,11 @@ describe("RshogiCsaGameBrowser", () => {
             const tag = await screen.findByRole("button", {
                 name: "イベント「WCSC36」で絞り込む",
             });
-            fireEvent.click(tag);
+            press(tag);
 
             expect(onSearchChange).toHaveBeenCalledWith({ event: "WCSC36" });
             expect(onSelectGame).not.toHaveBeenCalled();
+            expect(document.activeElement).toBe(screen.getByRole("region", { name: "検索結果" }));
             await waitFor(() =>
                 expect(fetchRshogiGameSearch).toHaveBeenCalledWith(
                     expect.objectContaining({ event: "WCSC36" }),
