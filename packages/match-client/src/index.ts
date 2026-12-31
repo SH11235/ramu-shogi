@@ -30,6 +30,7 @@ export type {
     RshogiGameResultKind,
     RshogiGameSearchPage,
     RshogiGameSummary,
+    RshogiLiveGameListPage,
     RshogiLiveGameSummary,
     RshogiPlayerDetail,
     RshogiPlayerList,

@@ -1,7 +1,6 @@
 import { t } from "@shogi/i18n";
 import type { RshogiGameListPage } from "@shogi/match-client";
 import {
-    normalizeRshogiGameBrowserSearch,
     RshogiCsaGameBrowser,
     type RshogiGameBrowserChangeOptions,
     type RshogiGameBrowserSearch,
@@ -11,6 +10,7 @@ import { type ReactElement, useEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
+import { useListReturn } from "../../hooks/useListReturn";
 
 const resolveApiBaseUrl = (): string | undefined => {
     const raw = import.meta.env.VITE_RSHOGI_API_BASE as string | undefined;
@@ -19,7 +19,8 @@ const resolveApiBaseUrl = (): string | undefined => {
 
 const routeApi = getRouteApi("/rshogi-viewer");
 
-let lastOpenedGame: { entryKey: string; gameId: string; live: boolean } | undefined;
+// 進行中の対局と終局済みの棋譜は同じ ID を持ち得るので、戻る行を分けて覚える。
+const LIVE_ROW_PREFIX = "live/";
 
 // 開き直した一覧は新着を取り直し、履歴を戻ったときだけ追加取得済みの棋譜を戻す。
 let expandedRecent:
@@ -31,7 +32,7 @@ let expandedRecent:
     | undefined;
 
 /**
- * rshogi viewer の一覧ページ。進行中の対局と終局済みの棋譜を 1 ページに出す。
+ * rshogi viewer の一覧ページ。終局済みの棋譜と進行中の対局を切り替えて出す。
  *
  * 絞り込み条件 (対局場所・イベント・名前・結果・終了日) は URL のクエリに置く。
  * `/rshogi-viewer?event=WCSC36` のようなリンクで同じ絞り込みを再現できる。
@@ -43,46 +44,37 @@ export default function RshogiViewerListPage(): ReactElement {
     const search = routeApi.useSearch();
     const apiBaseUrl = resolveApiBaseUrl();
     const entryKey = useLocation().state.__TSR_key;
-    const [returnTo] = useState(() => lastOpenedGame);
+    const { selectedId, remember, restore } = useListReturn();
+    const [initialRecentGames] = useState(() =>
+        expandedRecent?.entryKey === entryKey && expandedRecent?.apiBaseUrl === apiBaseUrl
+            ? expandedRecent?.page
+            : undefined,
+    );
+    const recentPage = useRef(initialRecentGames);
+    // 進行中の対局との切り替えは履歴の同じ場所を置き換え、キーだけが変わる。追加取得済みの棋譜を新しいキーで持ち直す。
     useEffect(() => {
-        if (returnTo && returnTo.entryKey === entryKey && lastOpenedGame === returnTo) {
-            lastOpenedGame = undefined;
-        }
-    }, [returnTo, entryKey]);
-    const restoredFocus = useRef(false);
-    const restoreFocus = (element: HTMLElement | null) => {
-        if (!element || restoredFocus.current) return;
-        restoredFocus.current = true;
-        if (document.activeElement === document.body) element.focus();
-    };
-    const openGame = (gameId: string, live: boolean) => {
-        if (entryKey) lastOpenedGame = { entryKey, gameId, live };
+        if (entryKey && recentPage.current)
+            expandedRecent = { entryKey, apiBaseUrl, page: recentPage.current };
+    }, [entryKey, apiBaseUrl]);
+    const openGame = (gameId: string, live: boolean, element: HTMLElement) => {
+        remember(live ? `${LIVE_ROW_PREFIX}${gameId}` : gameId, element);
         void navigate({
             to: live ? "/rshogi-viewer/live/$gameId" : "/rshogi-viewer/$gameId",
             params: { gameId },
         });
     };
+    const returnsToLive = selectedId?.startsWith(LIVE_ROW_PREFIX) ?? false;
 
     const handleSearchChange = (
         next: RshogiGameBrowserSearch,
         options?: RshogiGameBrowserChangeOptions,
     ): void => {
-        // ルーターの search には未知のキーや不正な値が残り得るので、遷移先と同じ形に揃えてから比べる。
-        const { page: _currentPage, ...currentConditions } = normalizeRshogiGameBrowserSearch({
-            ...search,
-        });
-        const { page: _nextPage, ...nextConditions } = next;
-        const isPageOnlyChange =
-            JSON.stringify(currentConditions) === JSON.stringify(nextConditions);
         void navigate({
             to: "/rshogi-viewer",
             search: next,
             ...(options?.replace ? { replace: true } : {}),
-            // ページ送りと自動の補正では、一覧側が表示位置を決める。ルーターに先頭へ戻させない。
-            // 条件を外したときは一覧側が結果欄へフォーカスを移している。
-            ...(isPageOnlyChange || options?.replace || options?.keepScroll
-                ? { resetScroll: false }
-                : {}),
+            // 一覧の中の操作では、一覧側が表示位置を決める。ルーターに先頭へ戻させない。
+            ...(options?.replace || options?.keepScroll ? { resetScroll: false } : {}),
         });
     };
 
@@ -95,35 +87,36 @@ export default function RshogiViewerListPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer>
+            <PageContainer fill>
                 {/* 一覧をすぐ見せるため、見出しは画面には出さない (現在地はパンくずにある)。 */}
                 <h1 className="sr-only">{t("seo.record.viewer.label")}</h1>
 
                 <RshogiCsaGameBrowser
                     returnFocus={
-                        returnTo && returnTo.entryKey === entryKey
-                            ? { ...returnTo, ref: restoreFocus }
-                            : undefined
+                        selectedId === undefined
+                            ? undefined
+                            : {
+                                  gameId: returnsToLive
+                                      ? selectedId.slice(LIVE_ROW_PREFIX.length)
+                                      : selectedId,
+                                  live: returnsToLive,
+                                  ref: restore,
+                              }
                     }
                     apiBaseUrl={apiBaseUrl}
-                    initialRecentGames={
-                        expandedRecent &&
-                        expandedRecent.entryKey === entryKey &&
-                        expandedRecent.apiBaseUrl === apiBaseUrl
-                            ? expandedRecent.page
-                            : undefined
-                    }
+                    initialRecentGames={initialRecentGames}
                     onExpandRecentGames={(page) => {
+                        recentPage.current = page;
                         if (entryKey) expandedRecent = { entryKey, apiBaseUrl, page };
                     }}
                     search={search}
                     onSearchChange={handleSearchChange}
-                    onSelectGame={(gameId) => openGame(gameId, false)}
+                    onSelectGame={(gameId, element) => openGame(gameId, false, element)}
                     getGameHref={(gameId) =>
                         router.buildLocation({ to: "/rshogi-viewer/$gameId", params: { gameId } })
                             .href
                     }
-                    onSelectLiveGame={(gameId) => openGame(gameId, true)}
+                    onSelectLiveGame={(gameId, element) => openGame(gameId, true, element)}
                 />
             </PageContainer>
         </>

@@ -192,17 +192,10 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
         setAppMode("rshogi-viewer-list");
     };
 
-    const handleSelectRshogiGame = (gameId: string) => {
-        setRshogiViewerReturnTo({ gameId, live: false });
-        setRshogiViewerGameId(gameId);
-        setAppMode("rshogi-viewer-detail");
-    };
-
-    // 一覧上部の「進行中の対局」から live 観戦へ。
-    const handleSelectRshogiLiveGame = (gameId: string) => {
-        setRshogiViewerReturnTo({ gameId, live: true });
-        setRshogiViewerGameId(gameId);
-        setAppMode("rshogi-viewer-live");
+    const handleSelectRshogiGame = (target: RshogiViewerListTarget) => {
+        setRshogiViewerReturnTo(target);
+        setRshogiViewerGameId(target.gameId);
+        setAppMode(target.live ? "rshogi-viewer-live" : "rshogi-viewer-detail");
     };
 
     const handleBackToRshogiList = () => {
@@ -341,7 +334,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
     if (appMode === "rshogi-viewer-list") {
         return (
             <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
-                <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
+                <main className="mx-auto flex min-h-svh max-w-[1100px] flex-col px-4 pt-4 md:px-5 page-fill:h-dvh page-fill:overflow-hidden page-fill:pb-4">
                     <RshogiViewerListView
                         search={rshogiViewerSearch}
                         onSearchChange={(search) => {
@@ -351,7 +344,6 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                         returnTo={rshogiViewerReturnTo}
                         onBackToLocal={() => setAppMode("local")}
                         onSelectGame={handleSelectRshogiGame}
-                        onSelectLiveGame={handleSelectRshogiLiveGame}
                     />
                 </main>
             </NnueProvider>

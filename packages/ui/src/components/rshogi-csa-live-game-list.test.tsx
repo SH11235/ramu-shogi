@@ -1,5 +1,5 @@
 import type { RshogiLiveGameSummary } from "@shogi/match-client";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { RshogiCsaLiveGameList } from "./rshogi-csa-live-game-list";
 
@@ -33,7 +33,13 @@ const SAMPLE_LIVE_GAMES: RshogiLiveGameSummary[] = [
 
 describe("RshogiCsaLiveGameList", () => {
     it("renders one row per live game with sente/gote names, clock and source", () => {
-        render(<RshogiCsaLiveGameList games={SAMPLE_LIVE_GAMES} onSelectGame={vi.fn()} />);
+        render(
+            <RshogiCsaLiveGameList
+                games={SAMPLE_LIVE_GAMES}
+                endedIds={new Set()}
+                onSelectGame={vi.fn()}
+            />,
+        );
         expect(screen.getByRole("button", { name: /☗ alice vs ☖ bob/ })).toBeDefined();
         expect(screen.getByRole("button", { name: /☗ carol vs ☖ dave/ })).toBeDefined();
         // 進行中バッジは 1 行につき 1 つ。
@@ -50,6 +56,7 @@ describe("RshogiCsaLiveGameList", () => {
         render(
             <RshogiCsaLiveGameList
                 games={[{ ...SAMPLE_LIVE_GAMES[0], senteName, goteName }]}
+                endedIds={new Set()}
                 onSelectGame={vi.fn()}
             />,
         );
@@ -60,45 +67,31 @@ describe("RshogiCsaLiveGameList", () => {
 
     it("invokes onSelectGame with the gameId when a row is clicked", () => {
         const onSelectGame = vi.fn();
-        render(<RshogiCsaLiveGameList games={SAMPLE_LIVE_GAMES} onSelectGame={onSelectGame} />);
-        const button = screen.getByRole("button", { name: /☗ alice vs ☖ bob/ });
-        fireEvent.click(button);
-        expect(onSelectGame).toHaveBeenCalledWith("live-room-1-1234");
-    });
-
-    it("shows empty message when there are no live games and not loading", () => {
         render(
             <RshogiCsaLiveGameList
-                games={[]}
-                onSelectGame={vi.fn()}
-                emptyMessage="進行中の対局はありません"
+                games={SAMPLE_LIVE_GAMES}
+                endedIds={new Set()}
+                onSelectGame={onSelectGame}
             />,
         );
-        expect(screen.getByText("進行中の対局はありません")).toBeDefined();
+        const button = screen.getByRole("button", { name: /☗ alice vs ☖ bob/ });
+        fireEvent.click(button);
+        expect(onSelectGame).toHaveBeenCalledWith("live-room-1-1234", button);
     });
 
-    it("shows load-more button only when hasMore=true and onLoadMore is provided", () => {
-        const onLoadMore = vi.fn();
-        const { rerender } = render(
+    it("終局した対局は印だけを「終局」に替え、押せるまま残す", () => {
+        const onSelectGame = vi.fn();
+        render(
             <RshogiCsaLiveGameList
                 games={SAMPLE_LIVE_GAMES}
-                onSelectGame={vi.fn()}
-                onLoadMore={onLoadMore}
-                hasMore={true}
+                endedIds={new Set(["live-room-1-1234"])}
+                onSelectGame={onSelectGame}
             />,
         );
-        const button = screen.getByText("もっと読み込む");
-        fireEvent.click(button);
-        expect(onLoadMore).toHaveBeenCalledTimes(1);
-
-        rerender(
-            <RshogiCsaLiveGameList
-                games={SAMPLE_LIVE_GAMES}
-                onSelectGame={vi.fn()}
-                onLoadMore={onLoadMore}
-                hasMore={false}
-            />,
-        );
-        expect(screen.queryByText("もっと読み込む")).toBeNull();
+        const ended = screen.getByRole("button", { name: /☗ alice vs ☖ bob/ });
+        expect(within(ended).getByText("終局")).toBeDefined();
+        expect(screen.getAllByText("対局中")).toHaveLength(1);
+        fireEvent.click(ended);
+        expect(onSelectGame).toHaveBeenCalledWith("live-room-1-1234", ended);
     });
 });

@@ -142,13 +142,14 @@ describe("RshogiPlayerRankingPage", () => {
         fetchRshogiPlayerList.mockRejectedValueOnce(new Error("page unavailable"));
         fireEvent.click(screen.getByRole("button", { name: "下位 →" }));
 
-        expect((await screen.findByRole("alert")).textContent).toContain("page unavailable");
-        expect(screen.getByText("1 / 2")).toBeTruthy();
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "ランキングの取得に失敗しました",
+        );
         expect(screen.getByRole("list", { name: "レーティング一覧" }).getAttribute("start")).toBe(
             "1",
         );
 
-        fireEvent.click(screen.getByRole("button", { name: "下位 →" }));
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
         await waitFor(() =>
             expect(
                 screen.getByRole("list", { name: "レーティング一覧" }).getAttribute("start"),
@@ -159,7 +160,9 @@ describe("RshogiPlayerRankingPage", () => {
     it("取得失敗をエラー表示する", async () => {
         fetchRshogiPlayerList.mockRejectedValueOnce(new Error("rating unavailable"));
         await showRanking("/rshogi-viewer/players?page=2");
-        expect((await screen.findByRole("alert")).textContent).toContain("rating unavailable");
+        expect((await screen.findByRole("alert")).textContent).toContain(
+            "ランキングの取得に失敗しました",
+        );
         fireEvent.click(screen.getByRole("button", { name: "再試行" }));
         await waitFor(() =>
             expect(

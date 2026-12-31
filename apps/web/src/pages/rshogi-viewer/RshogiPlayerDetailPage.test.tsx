@@ -1,8 +1,15 @@
 import { RshogiPlayerNotFoundError } from "@shogi/match-client";
-import { createMemoryHistory, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
+import {
+    createMemoryHistory,
+    createRouter,
+    Link,
+    Outlet,
+    RouterProvider,
+} from "@tanstack/react-router";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BreadcrumbItem } from "../../components/PageHeader";
 
 const fetchRshogiPlayerDetail = vi.hoisted(() => vi.fn());
 
@@ -35,7 +42,18 @@ vi.mock("@shogi/ui/components/rshogi-csa-game-list", () => ({
     ),
 }));
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
-vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
+vi.mock("../../components/PageHeader", () => ({
+    PageHeader: ({ items }: { items: BreadcrumbItem[] }) =>
+        items.map(({ label, to, search }) => (
+            <span key={label}>
+                {to && (
+                    <Link to={to} search={search}>
+                        {label}
+                    </Link>
+                )}
+            </span>
+        )),
+}));
 vi.mock("../../components/PageContainer", () => ({
     PageContainer: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
@@ -76,7 +94,6 @@ describe("RshogiPlayerDetailPage", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
-        Element.prototype.scrollIntoView = vi.fn();
         vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ status: 404 }));
         fetchRshogiPlayerDetail.mockImplementation(
             (_playerId: string, options: { page?: number }) => {
@@ -105,7 +122,6 @@ describe("RshogiPlayerDetailPage", () => {
     it("レーティング、対局履歴、ページ移動を表示する", async () => {
         await showDetails();
         expect(await screen.findByRole("heading", { name: "銀将" })).toBeTruthy();
-        expect(screen.getByRole("link", { name: "← レーティングへ戻る" })).toBeTruthy();
         expect(screen.getByText("1,612")).toBeTruthy();
         expect(screen.getByText("全 21 局")).toBeTruthy();
         expect(fetchRshogiPlayerDetail).toHaveBeenCalledWith(
@@ -113,6 +129,8 @@ describe("RshogiPlayerDetailPage", () => {
             expect.objectContaining({ page: 1, pageSize: 20 }),
         );
 
+        const list = document.querySelector("[data-list-scroll]") as HTMLElement;
+        list.scrollTop = 500;
         fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
         await waitFor(() =>
             expect(fetchRshogiPlayerDetail).toHaveBeenLastCalledWith(
@@ -123,13 +141,8 @@ describe("RshogiPlayerDetailPage", () => {
         expect(await screen.findByRole("button", { name: "game-2" })).toBeTruthy();
         expect(screen.getByText("2 / 2")).toBeTruthy();
         const heading = screen.getByRole("heading", { name: "対局記録" });
-        await waitFor(() => {
-            expect(document.activeElement).toBe(heading);
-            expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
-                behavior: "smooth",
-                block: "start",
-            });
-        });
+        await waitFor(() => expect(document.activeElement).toBe(heading));
+        expect(list.scrollTop).toBe(0);
         expect(heading.getAttribute("tabindex")).toBe("-1");
         fireEvent.click(screen.getByRole("button", { name: "← 新しい対局" }));
         expect(await screen.findByRole("button", { name: "game-1" })).toBeTruthy();
@@ -152,22 +165,8 @@ describe("RshogiPlayerDetailPage", () => {
         expect(await screen.findByRole("button", { name: "game-2" })).toBe(document.activeElement);
         expect(scrollBy).toHaveBeenCalledWith({ top: -404, behavior: "instant" });
         expect(testRouter.state.location.search).toMatchObject({ page: "2", rankingPage: "3" });
-        expect(
-            screen.getByRole("link", { name: "← レーティングへ戻る" }).getAttribute("href"),
-        ).toBe("/rshogi-viewer/players?page=3");
-    });
-
-    it("動きを減らす設定では即座にスクロールする", async () => {
-        vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({ matches: true }));
-        await showDetails();
-        await screen.findByRole("button", { name: "game-1" });
-        fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
-        await screen.findByRole("button", { name: "game-2" });
-        await waitFor(() =>
-            expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
-                behavior: "instant",
-                block: "start",
-            }),
+        expect(screen.getByRole("link", { name: "レーティング" }).getAttribute("href")).toBe(
+            "/rshogi-viewer/players?page=3",
         );
     });
 
@@ -178,11 +177,12 @@ describe("RshogiPlayerDetailPage", () => {
         fetchRshogiPlayerDetail.mockRejectedValueOnce(new Error("page unavailable"));
         fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
 
-        expect((await screen.findByRole("alert")).textContent).toContain("page unavailable");
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "対局者の情報を取得できませんでした",
+        );
         expect(screen.getByRole("button", { name: "game-1" })).toBeTruthy();
-        expect(screen.getByText("1 / 2")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
         expect(await screen.findByRole("button", { name: "game-2" })).toBeTruthy();
         expect(screen.getByText("2 / 2")).toBeTruthy();
     });
@@ -190,7 +190,9 @@ describe("RshogiPlayerDetailPage", () => {
     it("取得失敗を表示する", async () => {
         fetchRshogiPlayerDetail.mockRejectedValueOnce(new Error("player unavailable"));
         await showDetails("?page=2");
-        expect((await screen.findByRole("alert")).textContent).toContain("player unavailable");
+        expect((await screen.findByRole("alert")).textContent).toContain(
+            "対局者の情報を取得できませんでした",
+        );
         fireEvent.click(screen.getByRole("button", { name: "再試行" }));
         expect(await screen.findByRole("button", { name: "game-2" })).toBeTruthy();
     });
@@ -222,7 +224,6 @@ describe("RshogiPlayerDetailPage", () => {
         await act(async () => {
             await fetchRshogiPlayerDetail.mock.results.at(-1)?.value;
         });
-        expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
         expect(document.activeElement).not.toBe(screen.getByRole("heading", { name: "対局記録" }));
     });
 

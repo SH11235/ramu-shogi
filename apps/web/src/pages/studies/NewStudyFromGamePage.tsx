@@ -119,7 +119,7 @@ export default function NewStudyFromGamePage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer>
+            <PageContainer fill>
                 <PageHeading
                     title={t("studiesPage.fromGame.heading")}
                     description={t("studiesPage.fromGame.description")}
@@ -179,7 +179,11 @@ export default function NewStudyFromGamePage(): ReactElement {
                     role="tabpanel"
                     aria-labelledby={`new-study-tab-${source}`}
                     inert={isBusy}
-                    className={cn(isBusy && "opacity-60")}
+                    className={cn(
+                        "flex flex-1 flex-col page-fill:min-h-0",
+                        source === "games" && "page-fill:overflow-y-auto",
+                        isBusy && "opacity-60",
+                    )}
                 >
                     {source === "rshogi" ? (
                         <RshogiCsaGameBrowser

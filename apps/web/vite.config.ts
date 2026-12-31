@@ -61,7 +61,10 @@ const UI_PRIMITIVES = [
     "dialog",
     "heading-styles",
     "input",
+    "list-footer",
+    "list-frame",
     "list-row",
+    "list-scroll",
     "native-select",
     "popover",
     "progress",
@@ -112,7 +115,9 @@ function chunkName(id: string): string | undefined {
     }
     if (
         UI_PRIMITIVES.some((name) =>
-            normalizedId.endsWith(`/packages/ui/src/components/${name}.tsx`),
+            [".ts", ".tsx"].some((extension) =>
+                normalizedId.endsWith(`/packages/ui/src/components/${name}${extension}`),
+            ),
         )
     ) {
         return "ui-base";

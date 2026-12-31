@@ -11,8 +11,11 @@ vi.mock("@shogi/match-client", () => ({
     ): ReturnType<typeof mockFetchRshogiLiveGameList> => mockFetchRshogiLiveGameList(...args),
 }));
 
-const game = (gameId: string) => ({
+const HIDDEN = { enabled: true, isShown: false };
+
+const game = (gameId: string, startedAtMs?: number) => ({
     gameId,
+    startedAtMs,
     senteName: "sente",
     goteName: "gote",
 });
@@ -27,12 +30,14 @@ describe("useRshogiLiveGameList", () => {
             liveGames: [game("g1"), game("g2")],
             nextCursor: "2",
         });
-        const { result, unmount } = renderHook(() => useRshogiLiveGameList("https://example.com"));
+        const { result, unmount } = renderHook(() =>
+            useRshogiLiveGameList("https://example.com", HIDDEN),
+        );
 
         await waitFor(() => expect(result.current.isLoading).toBe(false));
         expect(result.current.games.map((g) => g.gameId)).toEqual(["g1", "g2"]);
         expect(result.current.hasMore).toBe(true);
-        expect(result.current.errorMessage).toBeNull();
+        expect(result.current.failure).toBeNull();
         unmount();
     });
 
@@ -40,7 +45,9 @@ describe("useRshogiLiveGameList", () => {
         mockFetchRshogiLiveGameList
             .mockResolvedValueOnce({ liveGames: [game("g1")], nextCursor: "1" })
             .mockResolvedValueOnce({ liveGames: [game("g2")], nextCursor: undefined });
-        const { result, unmount } = renderHook(() => useRshogiLiveGameList("https://example.com"));
+        const { result, unmount } = renderHook(() =>
+            useRshogiLiveGameList("https://example.com", HIDDEN),
+        );
         await waitFor(() => expect(result.current.isLoading).toBe(false));
 
         await act(async () => {
@@ -55,11 +62,14 @@ describe("useRshogiLiveGameList", () => {
         unmount();
     });
 
-    it("取得エラーで errorMessage が入る", async () => {
+    it("取得に失敗しても、対局の数を 0 とは言わない", async () => {
         mockFetchRshogiLiveGameList.mockRejectedValueOnce(new Error("boom"));
-        const { result, unmount } = renderHook(() => useRshogiLiveGameList("https://example.com"));
+        const { result, unmount } = renderHook(() =>
+            useRshogiLiveGameList("https://example.com", HIDDEN),
+        );
 
-        await waitFor(() => expect(result.current.errorMessage).toBe("boom"));
+        await waitFor(() => expect(result.current.failure).toBe("refresh"));
+        expect(result.current.count).toBeNull();
         expect(result.current.isLoading).toBe(false);
         unmount();
     });
@@ -68,7 +78,9 @@ describe("useRshogiLiveGameList", () => {
         mockFetchRshogiLiveGameList
             .mockResolvedValueOnce({ liveGames: [game("g1")], nextCursor: undefined })
             .mockResolvedValueOnce({ liveGames: [game("g9")], nextCursor: undefined });
-        const { result, unmount } = renderHook(() => useRshogiLiveGameList("https://example.com"));
+        const { result, unmount } = renderHook(() =>
+            useRshogiLiveGameList("https://example.com", HIDDEN),
+        );
         await waitFor(() => expect(result.current.games).toHaveLength(1));
 
         act(() => {
@@ -84,7 +96,9 @@ describe("useRshogiLiveGameList", () => {
             liveGames: [game("g1")],
             nextCursor: "1",
         });
-        const { result, unmount } = renderHook(() => useRshogiLiveGameList("https://example.com"));
+        const { result, unmount } = renderHook(() =>
+            useRshogiLiveGameList("https://example.com", HIDDEN),
+        );
         await waitFor(() => expect(result.current.isLoading).toBe(false));
 
         // 解決を保留したまま loadMore を発火し、途中でアンマウントする。
@@ -111,6 +125,51 @@ describe("useRshogiLiveGameList", () => {
             await pending;
         });
     });
+    it("見ている間は終局した対局の行を残して新しい対局を末尾に足し、次に開いたときに詰める", async () => {
+        mockFetchRshogiLiveGameList
+            .mockResolvedValueOnce({ liveGames: [game("g1", 2), game("g2", 1)] })
+            .mockResolvedValueOnce({ liveGames: [game("g3", 3), game("g2", 1)] });
+        const { result, rerender, unmount } = renderHook(
+            (isShown: boolean) =>
+                useRshogiLiveGameList("https://example.com", { enabled: true, isShown }),
+            { initialProps: true },
+        );
+        const ids = () => result.current.games.map((g) => g.gameId);
+        await waitFor(() => expect(result.current.count).toBe(2));
+
+        act(() => result.current.refresh());
+        await waitFor(() => expect(ids()).toEqual(["g1", "g2", "g3"]));
+        expect([...result.current.endedIds]).toEqual(["g1"]);
+        expect(result.current.count).toBe(2);
+
+        rerender(false);
+        rerender(true);
+        expect(ids()).toEqual(["g3", "g2"]);
+        expect(result.current.endedIds.size).toBe(0);
+        unmount();
+    });
+
+    it("続きのページにあるかもしれない古い対局は、終局と決めない", async () => {
+        mockFetchRshogiLiveGameList
+            .mockResolvedValueOnce({ liveGames: [game("g3", 3), game("g1", 1)] })
+            .mockResolvedValueOnce({ liveGames: [game("g4", 4), game("g2", 2)], nextCursor: "2" });
+        const { result, unmount } = renderHook(() =>
+            useRshogiLiveGameList("https://example.com", { enabled: true, isShown: true }),
+        );
+        await waitFor(() => expect(result.current.count).toBe(2));
+        act(() => result.current.refresh());
+        await waitFor(() => expect(result.current.games).toHaveLength(4));
+        expect([...result.current.endedIds]).toEqual(["g3"]);
+        unmount();
+    });
+
+    it("使わない画面では取得しない", () => {
+        renderHook(() =>
+            useRshogiLiveGameList("https://example.com", { enabled: false, isShown: false }),
+        ).unmount();
+        expect(mockFetchRshogiLiveGameList).not.toHaveBeenCalled();
+    });
+
     it.each([
         { manual: false, refreshFails: false, paginationFails: false },
         { manual: false, refreshFails: false, paginationFails: true },
@@ -141,7 +200,7 @@ describe("useRshogiLiveGameList", () => {
                         }),
                 )
                 .mockResolvedValueOnce({ liveGames: [game("next")], nextCursor: undefined });
-            const { result, unmount } = renderHook(() => useRshogiLiveGameList(undefined));
+            const { result, unmount } = renderHook(() => useRshogiLiveGameList(undefined, HIDDEN));
             try {
                 await act(async () => {});
                 let pagination: Promise<void> = Promise.resolve();
@@ -162,7 +221,7 @@ describe("useRshogiLiveGameList", () => {
                         await pagination;
                     });
                     expect(result.current.isLoading).toBe(true);
-                    expect(result.current.errorMessage).toBeNull();
+                    expect(result.current.failure).toBeNull();
                 }
                 await act(async () => {
                     if (refreshFails) {
@@ -184,7 +243,7 @@ describe("useRshogiLiveGameList", () => {
                 expect(result.current.games.map((g) => g.gameId)).toEqual([
                     refreshFails ? "old-first" : "fresh-first",
                 ]);
-                expect(result.current.errorMessage).toBe(refreshFails ? "refresh-error" : null);
+                expect(result.current.failure).toBe(refreshFails ? "refresh" : null);
                 expect(result.current.hasMore).toBe(true);
                 expect(result.current.isLoading).toBe(false);
                 expect(signal.aborted).toBe(true);
