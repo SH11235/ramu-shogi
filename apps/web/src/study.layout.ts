@@ -1214,7 +1214,16 @@ for (const [name, size] of Object.entries({
     }
 }
 
-for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se, ...LANDSCAPE_SIZES })) {
+for (const [name, size] of Object.entries({
+    ...PHONES,
+    se: SIZES.se,
+    ...LANDSCAPE_SIZES,
+    pc: SIZES.pc,
+    laptop: SIZES.laptop,
+    tablet: { width: 820, height: 1100 },
+    "tablet-low": { width: 1000, height: 600 },
+})) {
+    const isPhone = name in PHONES || name === "se" || name in LANDSCAPE_SIZES;
     test(`見ている間にログインが切れても、盤とメニューが動かず、理由とログインが見える ${name}`, async ({
         page,
         baseURL,
@@ -1233,10 +1242,13 @@ for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se, ...LANDSCAP
                 );
             },
         });
-        const menu = page.getByRole("button", { name: "メニュー", exact: true });
-        const parts = {
-            メニュー: menu,
-            候補手のタブ: page.locator("#study-tab-candidates"),
+        // 止めている間も使える操作
+        const usable: Record<string, Locator> = isPhone
+            ? { メニュー: page.getByRole("button", { name: "メニュー", exact: true }) }
+            : { ここから対局: action(page, "play_from_position") };
+        const parts: Record<string, Locator> = {
+            ...usable,
+            ...(isPhone && { 候補手のタブ: page.locator("#study-tab-candidates") }),
             "9 一": page.locator("[data-square='9a']:visible"),
             "5 九": square(page),
             最後へ: page.getByRole("button", { name: /最後へ|最後の局面へ/ }),
@@ -1248,7 +1260,7 @@ for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se, ...LANDSCAP
             await notice.waitFor();
         });
         await expectReachable({
-            メニュー: menu,
+            ...usable,
             ログインし直す: notice.getByRole("button", { name: "ログインし直す" }),
         });
         await expect(notice).toBeInViewport({ ratio: 0.99 });

@@ -53,6 +53,30 @@ function Lockable({
 }
 
 /**
+ * 編集を止めている理由を、操作を止めた右の列の下端に重ねる。盤と、止めていない書き出しの行を動かさず、覆わない。
+ * 画面より長い右の列でも、送った位置によらず見える。
+ */
+function LockedNotice({
+    aboveActionBar = false,
+    children,
+}: {
+    /** 書き出しの行が右の列の下まで続く。 */
+    aboveActionBar?: boolean;
+    children: ReactNode;
+}): ReactElement {
+    return (
+        <div
+            className={cn(
+                "pointer-events-none absolute inset-0 -col-end-1 col-start-2 row-start-1 z-30 flex flex-col justify-end",
+                aboveActionBar && "row-end-2",
+            )}
+        >
+            <div className="pointer-events-auto sticky bottom-2">{children}</div>
+        </div>
+    );
+}
+
+/**
  * PC（2〜3 列）とタブレットの縦持ち（2 列）の画面。
  *
  * 編集できない間は、盤の下の操作の行（棋譜・局面の書き出し）を除いて操作を止める。
@@ -60,6 +84,7 @@ function Lockable({
 export function StudyDesktopLayout({
     comparing,
     locked,
+    lockedNotice,
     actionBar,
     isTablet,
     fitTablet,
@@ -78,6 +103,8 @@ export function StudyDesktopLayout({
     moveList,
 }: {
     locked: boolean;
+    /** 編集を止めている理由（止めていないときは空）。 */
+    lockedNotice: ReactNode;
     comparing: boolean;
     /** 盤の下（局面の移動の下）に置く、棋譜と、いまの局面の操作。 */
     actionBar: ReactNode;
@@ -111,7 +138,7 @@ export function StudyDesktopLayout({
     if (isTablet) {
         // タブレットの縦持ち: 盤を小さくして左に置き、右に候補手と棋譜の列を並べる。
         return (
-            <div className="grid grid-cols-[22.5rem_minmax(0,1fr)] items-start gap-3">
+            <div className="relative grid grid-cols-[22.5rem_minmax(0,1fr)] items-start gap-3">
                 <div className="flex min-w-0 flex-col gap-3">
                     <div className="flex flex-col items-center gap-2">
                         <Lockable
@@ -130,6 +157,7 @@ export function StudyDesktopLayout({
                     {candidatesPanel}
                     {moveList}
                 </Lockable>
+                {lockedNotice && <LockedNotice>{lockedNotice}</LockedNotice>}
             </div>
         );
     }
@@ -158,7 +186,7 @@ export function StudyDesktopLayout({
     return (
         <div
             className={cn(
-                "grid items-start gap-3 [--shogi-cell-size:var(--study-cell-fit)] supports-[width:round(down,1px,1px)]:[--shogi-cell-size:round(down,var(--study-cell-fit),1px)] [--study-cell-fit:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc(var(--study-board-width)/11.2)),72px)]",
+                "relative grid items-start gap-3 [--shogi-cell-size:var(--study-cell-fit)] supports-[width:round(down,1px,1px)]:[--shogi-cell-size:round(down,var(--study-cell-fit),1px)] [--study-cell-fit:clamp(var(--study-min-cell,34px),min(calc((var(--study-board-space,100dvh_-_266px)-var(--study-action-bar-height))/9),calc(var(--study-board-width)/11.2)),72px)]",
                 columnsClass,
                 isWide &&
                     "h-[var(--study-grid-height,calc(100dvh-9.75rem))] grid-rows-[auto_minmax(0,1fr)]",
@@ -234,6 +262,7 @@ export function StudyDesktopLayout({
                 </Lockable>
             )}
             {fitTablet && <div className="col-span-2">{actionBar}</div>}
+            {lockedNotice && <LockedNotice aboveActionBar={fitTablet}>{lockedNotice}</LockedNotice>}
         </div>
     );
 }

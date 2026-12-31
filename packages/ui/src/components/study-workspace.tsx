@@ -3104,11 +3104,6 @@ function StudyWorkspaceContent({
                     />
                 )}
 
-                {/* PC はスクロール位置によらず見えるよう、画面の上端に貼り付ける。 */}
-                {!isMobile && lockedNotice && (
-                    <div className="sticky top-2 z-30">{lockedNotice}</div>
-                )}
-
                 {/* 編集できない間は、画面を残したまま操作だけを止める。棋譜・局面の書き出し（PC は盤の下、
                     スマートフォンは「操作」）は止めない（編集できない間も中身を持ち出せるように）。
                     止める範囲は、それぞれの画面の組み立てで決める。 */}
@@ -3199,6 +3194,7 @@ function StudyWorkspaceContent({
                         <StudyDesktopLayout
                             comparing={comparison.ais.length > 1}
                             locked={locked}
+                            lockedNotice={lockedNotice}
                             actionBar={actionBar}
                             isTablet={isTablet}
                             fitTablet={fitTablet}
