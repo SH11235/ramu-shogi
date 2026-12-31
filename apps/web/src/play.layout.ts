@@ -491,6 +491,24 @@ const VS_AI_GAME = {
     },
     hintCount: 2,
 };
+/** 簡易 AI 同士の、評価の分かれ目があり、次の 1 手で詰んで終わる対局 */
+const AI_VS_AI_GAME = {
+    ...VS_AI_GAME,
+    startSfen: "r7k/9/7G1/9/9/9/9/9/4K4 b 2G 1",
+    moves: [
+        searched("5i5h", 60),
+        searched("9a8a", 40),
+        searched("5h5i", 90),
+        searched("8a7a", 1650),
+        searched("5i4i", 1700),
+        searched("7a6a", 1900),
+    ],
+    sides: both({ role: "engine", engineId: "wasm" }),
+    players: both("簡易AI"),
+    timeSettings: both(clock(1_000)),
+    clocks: both({ mainMs: 0, byoyomiMs: 1_000 }),
+    hintCount: 0,
+};
 /** 人 対 人の、先手が王手を受けている局面。時計は先手だけ動く */
 const CHECKED_GAME = {
     ...UNFINISHED_GAME,
@@ -800,6 +818,46 @@ for (const locale of LOCALES) {
             await expect(match.turn).not.toBeEmpty();
             await expectWholeText({ 手番: match.turn, 投了: match.last });
             await expectNoPageScroll(page);
+        });
+    }
+}
+
+for (const locale of ["ja", "en"] as const) {
+    for (const size of ["se", "small", "landscape-740", "landscape-667", "laptop"] as const) {
+        const viewport = { ...SIZES, ...LANDSCAPE_SIZES }[size];
+        const expectTurningPointShown = async (page: Page) => {
+            const dialog = page.getByRole("dialog");
+            const turningPoint = dialog.locator("[data-usage-action='play.turning_point']");
+            await turningPoint.waitFor({ timeout: 40_000 });
+            await expectReachable({
+                分かれ目: turningPoint,
+                対局の条件の1行目: dialog.locator("dl dd").first(),
+                もう一局: dialog.locator("[data-usage-action='play.rematch']"),
+                KIF: dialog.getByRole("button", { name: /KIF/ }),
+            });
+            await turningPoint.click();
+            await expect(dialog).toHaveCount(0);
+        };
+
+        test(`投了した対局の結果で、分かれ目へ移るボタンが送らずに見える ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(viewport);
+            await resign(page, await resumeMatch(page, baseURL, VS_AI_GAME, locale));
+            await expectTurningPointShown(page);
+        });
+
+        test(`条件の行が多い AI 同士の結果でも、分かれ目へ移るボタンが送らずに見える ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(viewport);
+            const unfinished = { ...UNFINISHED_GAME, ...AI_VS_AI_GAME };
+            const setup = await openSetup(page, baseURL, { locale, unfinished });
+            // すぐ終わるので、対局中の操作は待たない。
+            await setup.resume.click();
+            await expectTurningPointShown(page);
         });
     }
 }
