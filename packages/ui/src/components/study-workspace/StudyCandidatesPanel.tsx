@@ -172,6 +172,8 @@ interface StudyCandidatesPanelProps {
     elsewhere?: StudyElsewhereActivity;
     /** 選んでいる読み方。欄の本体には、選んでいる方の答え（候補手か詰みの結果）だけを出す。 */
     readKind?: StudyReadKind;
+    /** 開いている局面の詰みを、これから自動で読むか。始まるまでの間に候補手を挟まないために使う。 */
+    mateStarting?: boolean;
     /** 先に場所を取っておく候補手の行の数（設定の候補手の数）。 */
     rowCount?: number;
     /** 棋譜の値を持つ手がノートにある。値の無い手でも、その行の場所を空けておく。 */
@@ -700,6 +702,7 @@ export function StudyCandidatesPanel({
     mate,
     elsewhere,
     readKind = "read",
+    mateStarting = false,
     rowCount = 1,
     reservesSource = false,
     sourceInHeader = false,
@@ -923,55 +926,56 @@ export function StudyCandidatesPanel({
         ) : (
             content
         );
-    const answer =
-        readKind === "mate" ? (
-            withTreeToggle(
-                mate?.state && onAddPvAsVariation ? (
-                    <StudyMateResult
-                        node={node}
-                        moveLabel={mate.moveLabel}
-                        state={mate.state}
-                        allowThreatVariation={visibleMainLine === null}
-                        shortest={{ ...mate.shortest, disabled: startDisabled }}
-                        onPreviewPv={onPreviewPv}
-                        onAddPvAsVariation={onAddPvAsVariation}
-                    />
-                ) : (
-                    emptyView
-                ),
-            )
-        ) : header || headerSource ? (
-            <>
-                <div className={headerClass}>
-                    {header}
-                    {headerSource}
-                    {treeToggle}
-                </div>
-                {!header && emptyView}
-                {shownResult && (
-                    // 今の読みと記録は同じ場所の同じ行に出し、入れ替わっても行を動かさない。
-                    <ol className="flex flex-col">
-                        {shownResult.candidates.map((candidate) => (
-                            <CandidateRow
-                                compact={compact}
-                                key={candidate.rank}
-                                node={node}
-                                candidate={candidate}
-                                visibleMainLine={visibleMainLine}
-                                stale={isStudyCandidateStale(shownResult, candidate)}
-                                inProgress={isLiveResult}
-                                arrowEmphasis={arrowEmphasisOf(candidate.rank)}
-                                onDisabledReason={onDisabledReason}
-                                onPreviewPv={onPreviewPv}
-                                onAddPvAsVariation={onAddPvAsVariation}
-                            />
-                        ))}
-                    </ol>
-                )}
-            </>
-        ) : (
-            withTreeToggle(emptyView)
-        );
+    // 詰みの結果が無い局面では、保存した候補手を「詰み」を選んだだけで隠さない。
+    const showsMateAnswer = readKind === "mate" && (mate?.state !== undefined || mateStarting);
+    const answer = showsMateAnswer ? (
+        withTreeToggle(
+            mate?.state && onAddPvAsVariation ? (
+                <StudyMateResult
+                    node={node}
+                    moveLabel={mate.moveLabel}
+                    state={mate.state}
+                    allowThreatVariation={visibleMainLine === null}
+                    shortest={{ ...mate.shortest, disabled: startDisabled }}
+                    onPreviewPv={onPreviewPv}
+                    onAddPvAsVariation={onAddPvAsVariation}
+                />
+            ) : (
+                emptyView
+            ),
+        )
+    ) : header || headerSource ? (
+        <>
+            <div className={headerClass}>
+                {header}
+                {headerSource}
+                {treeToggle}
+            </div>
+            {!header && emptyView}
+            {shownResult && (
+                // 今の読みと記録は同じ場所の同じ行に出し、入れ替わっても行を動かさない。
+                <ol className="flex flex-col">
+                    {shownResult.candidates.map((candidate) => (
+                        <CandidateRow
+                            compact={compact}
+                            key={candidate.rank}
+                            node={node}
+                            candidate={candidate}
+                            visibleMainLine={visibleMainLine}
+                            stale={isStudyCandidateStale(shownResult, candidate)}
+                            inProgress={isLiveResult}
+                            arrowEmphasis={arrowEmphasisOf(candidate.rank)}
+                            onDisabledReason={onDisabledReason}
+                            onPreviewPv={onPreviewPv}
+                            onAddPvAsVariation={onAddPvAsVariation}
+                        />
+                    ))}
+                </ol>
+            )}
+        </>
+    ) : (
+        withTreeToggle(emptyView)
+    );
     // 見出しと行の場所。読み始め・手を送った直後・詰みの結果の間も、この高さは空けておく。
     const slots = (
         <div aria-hidden="true" className="pointer-events-none invisible">

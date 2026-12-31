@@ -387,8 +387,8 @@ function lastMoveOf(usiMove: string | null): LastMove | undefined {
     };
 }
 
-/** 棋譜の一覧や木で、いまの局面を指すボタン。 */
 const THREE_COLUMNS_QUERY = "(min-width: 73.75rem), (min-width: 64rem) and (max-height: 900px)";
+/** 棋譜の一覧や木で、いまの局面を指すボタン。 */
 const CURRENT_MOVE_BUTTON = 'button[aria-current="true"], button[aria-current="step"]';
 const ACTIVE_READ_MODE_BUTTON = '[data-study-read-mode] button[aria-pressed="true"]:not(:disabled)';
 
@@ -2632,6 +2632,7 @@ function StudyWorkspaceContent({
                             lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
                             rootMoveCount={rootMoveCount}
                             readKind={answerKind}
+                            mateStarting={mateMode && !modeLocked && !readingPaused}
                             rowCount={form.settings.deepMultiPv}
                             reservesSource={reservesSource}
                             sourceInHeader={isWide && lowWindow}

@@ -224,6 +224,23 @@ it("選んでいる読み方の答えだけを出し、「読む」に戻せば�
     expect(rows()).toBe(1);
 });
 
+it("「詰み」を選んでいても、詰みの結果が無い局面では、保存した候補手を出し続ける", () => {
+    const mate: ComponentProps<typeof StudyCandidatesPanel>["mate"] = {
+        state: undefined,
+        moveLabel: null,
+        shortest: { state: undefined, onStart: vi.fn(), onStop: vi.fn() },
+    };
+    const { rerender } = render(panelFor([{}], { mate, readKind: "mate" }));
+    expect(rows()).toBe(1);
+    expect(screen.queryByText("始め方の案内")).toBeNull();
+    // 候補手も無いときだけ、始め方を案内する。
+    rerender(panelFor([], { mate, readKind: "mate" }));
+    expect(screen.getByText("始め方の案内")).toBeTruthy();
+    // 詰み探索がすぐ始まるときは、始まるまでの一瞬だけ候補手を挟まない。
+    rerender(panelFor([{}], { mate, readKind: "mate", mateStarting: true }));
+    expect(rows()).toBe(0);
+});
+
 it("詰みまで読み切った候補は深さの数を出さず、前の段の値と詰みでない候補は深さを出す", () => {
     const mate = { kind: "mate", winner: "sente", plies: 5 } as const;
     render(panelFor([{ score: mate }, { pv: ["2g2f"] }, { score: mate, depth: 14, pv: ["5g5f"] }]));
