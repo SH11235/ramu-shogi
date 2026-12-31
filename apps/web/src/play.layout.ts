@@ -862,6 +862,29 @@ for (const locale of ["ja", "en"] as const) {
     }
 }
 
+for (const size of ["pc", "laptop", "window-820"] as const) {
+    test(`ヒントの候補手を 5 にしても、全部が送らずに見えて、下の棋譜は動かない ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(matchSizes[size]);
+        await page.addInitScript(() => window.localStorage.setItem("shogi-play-hint-multipv", "5"));
+        const match = await resumeMatch(page, baseURL, VS_AI_GAME);
+        await waitForMyTurn(match);
+        const candidates = page.locator("ol[aria-live] > li");
+        await expectStill({ 棋譜: match.record, 盤の右下: match.square("1i") }, async () => {
+            await match.hint.click();
+            await expect(candidates).toHaveCount(5, { timeout: 40_000 });
+        });
+        // 読んでいる間は候補が並べ替わり、測っている途中で要素が入れ替わる。
+        await match.stopHint.click();
+        await expect(match.stopHint).toHaveCount(0);
+        await expect(candidates).toHaveCount(5);
+        await expectReachable({ 一番目: candidates.first(), 五番目: candidates.last() });
+        await expectNoPageScroll(page);
+    });
+}
+
 for (const viewport of [
     { width: 1280, height: 800 },
     { width: 1680, height: 1050 },
