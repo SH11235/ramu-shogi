@@ -21,7 +21,7 @@ vi.mock("@shogi/engine-tauri", async (importOriginal) => ({
 }));
 
 const rows = (prefix: string, start: number) =>
-    Array.from({ length: 50 }, (_, index) => ({
+    Array.from({ length: 5 }, (_, index) => ({
         game_id: `${prefix}-${start + index}`,
         black_handle: `${prefix}-${start + index}`,
         white_handle: "RAMU",
@@ -31,7 +31,7 @@ beforeEach(() => {
     vi.stubGlobal("fetch", async (input: string) => {
         const url = new URL(input);
         const cursor = Number(url.searchParams.get("cursor") ?? 0);
-        const next_cursor = cursor === 0 ? "50" : undefined;
+        const next_cursor = cursor === 0 ? "5" : undefined;
         if (url.pathname.endsWith("/events")) return Response.json({ events: [] });
         return Response.json(
             url.pathname.endsWith("/live")
@@ -44,9 +44,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 it.each([
-    { list: "終局済み", row: "done-70", opensLive: false },
-    { list: "進行中", row: "live-70", opensLive: true },
-])("続きまで読んだ$listの一覧から棋譜を開いて戻ると、その行に戻る", async (c) => {
+    { list: "終局済み", row: "done-7", opensLive: false },
+    { list: "進行中", row: "live-7", opensLive: true },
+])("続きまで読んだ $list の一覧から棋譜を開いて戻ると、その行に戻る", async (c) => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "rshogi viewer" }));
     if (c.opensLive) {
