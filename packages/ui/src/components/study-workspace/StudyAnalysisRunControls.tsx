@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Button } from "../button";
@@ -144,9 +145,11 @@ export function StudyCompactAnalysisAction({
 export function StudyDesktopAnalysisAction({
     run,
     compact = false,
+    className,
 }: {
     run: StudyAnalysisRunState;
     compact?: boolean;
+    className?: string;
 }): ReactElement | null {
     const active = run.mode === "full";
     if (!active && run.locked) return null;
@@ -155,7 +158,12 @@ export function StudyDesktopAnalysisAction({
     const progress = t("study.candidates.fullRunProgressLabel", { completed, total });
     const short = compact && total > 999;
     return (
-        <div className="flex h-7 shrink-0 items-center gap-1 whitespace-nowrap text-xs">
+        <div
+            className={cn(
+                "flex h-7 shrink-0 items-center gap-1 whitespace-nowrap text-xs",
+                className,
+            )}
+        >
             {active && (
                 <>
                     {!short && (

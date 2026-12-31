@@ -397,7 +397,13 @@ function DesktopGraphHeader({
                         {counts}
                     </div>
                 )}
-                {showRun && <StudyDesktopAnalysisAction run={run} />}
+                {showRun && (
+                    <StudyDesktopAnalysisAction
+                        run={run}
+                        // 件数がまだ無い間も右端の列に置く（最初の結果が届いたときに、押すボタンが動かないように）。
+                        className={twoRows || comparing ? undefined : "@min-[26rem]:col-start-3"}
+                    />
+                )}
             </div>
         </div>
     );
