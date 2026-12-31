@@ -21,6 +21,7 @@
     "openStudy.openError": "研究ノートを開けませんでした: {detail}",
     "playHandoff.errorTitle": "局面を引き継げませんでした",
     "playHandoff.storageError": "ブラウザの保存領域が使えません。",
+    "positionEditor.openErrorTitle": "局面の編集を開けませんでした",
     "studyLink.tooLargeError": "この棋譜は大きすぎます（展開後の上限は 4 MB です）。",
     "studyLink.unsupportedError": "この取り込みリンクの形式に対応していません。",
     "studyLink.missingRecordError": "取り込みリンクに棋譜がありません。",

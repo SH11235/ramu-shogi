@@ -21,6 +21,7 @@
     "openStudy.openError": "无法打开研究笔记：{detail}",
     "playHandoff.errorTitle": "无法继承局面",
     "playHandoff.storageError": "无法使用浏览器存储空间。",
+    "positionEditor.openErrorTitle": "无法打开局面编辑",
     "studyLink.tooLargeError": "此棋谱体积过大（解压后上限为 4 MB）。",
     "studyLink.unsupportedError": "不支持此导入链接格式。",
     "studyLink.missingRecordError": "导入链接中没有棋谱。",

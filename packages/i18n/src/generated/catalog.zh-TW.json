@@ -22,6 +22,7 @@
     "app.play.studySuggestion": "<intro>若要查閱或分析棋譜，</intro><destination>請前往<studyLink>研究筆記</studyLink></destination>",
     "app.playHandoff.errorTitle": "無法銜接局面",
     "app.playHandoff.storageError": "無法使用瀏覽器的儲存空間。",
+    "app.positionEditor.openErrorTitle": "無法開啟局面編輯",
     "app.router.createRoomButton": "建立房間",
     "app.router.errorBreadcrumbLabel": "載入錯誤",
     "app.router.gameNotFoundHeading": "找不到棋譜",

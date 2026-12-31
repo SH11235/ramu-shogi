@@ -21,6 +21,7 @@
     "openStudy.openError": "Could not open Study Notes: {detail}",
     "playHandoff.errorTitle": "Position transfer failed",
     "playHandoff.storageError": "Browser storage is unavailable.",
+    "positionEditor.openErrorTitle": "Could not open the position editor",
     "studyLink.tooLargeError": "This game record is too large (limit is 4 MB after decompression).",
     "studyLink.unsupportedError": "This import link format is not supported.",
     "studyLink.missingRecordError": "Import link has no game record.",

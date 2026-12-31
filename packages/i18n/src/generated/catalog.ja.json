@@ -22,6 +22,7 @@
     "app.play.studySuggestion": "<intro>棋譜を調べる・検討するなら</intro> <destination><studyLink>研究ノート</studyLink> へ</destination>",
     "app.playHandoff.errorTitle": "局面を引き継げませんでした",
     "app.playHandoff.storageError": "ブラウザの保存領域が使えません。",
+    "app.positionEditor.openErrorTitle": "局面の編集を開けませんでした",
     "app.router.createRoomButton": "ルームを作る",
     "app.router.errorBreadcrumbLabel": "読み込みエラー",
     "app.router.gameNotFoundHeading": "棋譜が見つかりません",

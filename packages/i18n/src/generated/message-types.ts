@@ -24,6 +24,7 @@ export interface MessageArgs {
     "app.play.studySuggestion": undefined;
     "app.playHandoff.errorTitle": undefined;
     "app.playHandoff.storageError": undefined;
+    "app.positionEditor.openErrorTitle": undefined;
     "app.router.createRoomButton": undefined;
     "app.router.errorBreadcrumbLabel": undefined;
     "app.router.gameNotFoundHeading": undefined;

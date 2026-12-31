@@ -15,7 +15,7 @@ export function useOpenPositionEditor(): () => void {
             return;
         }
         void alertDialog({
-            title: t("app.playHandoff.errorTitle"),
+            title: t("app.positionEditor.openErrorTitle"),
             description: t("app.playHandoff.storageError"),
         });
     };

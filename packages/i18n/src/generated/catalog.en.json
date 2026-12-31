@@ -22,6 +22,7 @@
     "app.play.studySuggestion": "<intro>To review and analyze game records, go to</intro> <destination><studyLink>Study Notes</studyLink></destination>",
     "app.playHandoff.errorTitle": "Position transfer failed",
     "app.playHandoff.storageError": "Browser storage is unavailable.",
+    "app.positionEditor.openErrorTitle": "Could not open the position editor",
     "app.router.createRoomButton": "Create room",
     "app.router.errorBreadcrumbLabel": "Load error",
     "app.router.gameNotFoundHeading": "Game record not found",

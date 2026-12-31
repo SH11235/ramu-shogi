@@ -22,6 +22,7 @@
     "app.play.studySuggestion": "<intro>如需查询或研究棋谱，</intro><destination>请前往<studyLink>研究笔记</studyLink></destination>",
     "app.playHandoff.errorTitle": "无法继承局面",
     "app.playHandoff.storageError": "无法使用浏览器存储空间。",
+    "app.positionEditor.openErrorTitle": "无法打开局面编辑",
     "app.router.createRoomButton": "创建房间",
     "app.router.errorBreadcrumbLabel": "加载错误",
     "app.router.gameNotFoundHeading": "找不到棋谱",
