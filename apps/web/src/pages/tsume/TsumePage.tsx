@@ -42,6 +42,9 @@ export default function TsumePage(): ReactElement {
     const length = search.moves ?? initialLength;
 
     const [choosing, setChoosing] = useState(false);
+    // 暦が盤の横に出る幅。開いたまま幅を広げると、見えない暦がダイアログとして残り、答えの手順のキー操作を止める
+    const calendarBeside = useMediaQuery("(min-width: 1024px)");
+    if (choosing && calendarBeside) setChoosing(false);
     const isLandscapePhone = useIsLandscapePhone();
     // 上の階層と並べると、英語の画面の名前が切れる幅
     const isNarrow = useMediaQuery("(max-width: 374px)");
@@ -129,7 +132,7 @@ export default function TsumePage(): ReactElement {
                                                 aria-label={t("tsume.chooseDayLabel", {
                                                     date: dayLabel(day),
                                                 })}
-                                                className="max-h-[var(--radix-popover-content-available-height)] w-[min(100vw-16px,22rem)] overflow-y-auto p-3 lg:hidden landscape-phone:w-[30rem] landscape-phone:p-2"
+                                                className="max-h-[var(--radix-popover-content-available-height)] w-[min(100vw-16px,22rem)] overflow-y-auto p-3 landscape-phone:w-[30rem] landscape-phone:p-2"
                                             >
                                                 <TsumeCalendar
                                                     compact

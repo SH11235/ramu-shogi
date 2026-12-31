@@ -347,6 +347,19 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
     });
 }
 
+for (const locale of ["ja", "en"] as const) {
+    test(`2 枚ある持ち駒を 1 枚使っても、隣の駒が動かない ${locale}`, async ({ page }) => {
+        await page.setViewportSize(SIZES.sp);
+        await open(page, "/tsume?date=2026-12-03&moves=5", locale);
+        await expect(hand(page)).toHaveCount(2);
+        await expectStill({ 金: hand(page).nth(0), 桂: hand(page).nth(1) }, async () => {
+            await hand(page).first().click();
+            await square(page, "1b").click();
+            await expect(square(page, "1b").locator("img")).toBeVisible();
+        });
+    });
+}
+
 const calendar = (page: Page) => page.getByRole("dialog");
 const openCalendar = async (page: Page) => {
     await page.locator("h1 button").click();
@@ -402,21 +415,27 @@ for (const [size, viewport] of Object.entries(POPOVER_SIZES)) {
             });
         }
 
-        test(`週の数が違う月へ送っても、暦の月送りと集計が動かない ${size}`, async ({ page }) => {
-            await page.clock.setFixedTime(new Date("2027-05-20T03:00:00Z"));
-            await open(page, "/tsume", "ja");
-            await openCalendar(page);
-            await sendMonths(calendar(page));
-            await expectNoPageScroll(page);
-        });
+        for (const locale of ["ja", "en"] as const) {
+            test(`週の数や名前の長さが違う月へ送っても、暦の月送りと集計が動かない ${locale} ${size}`, async ({
+                page,
+            }) => {
+                await page.clock.setFixedTime(new Date("2027-10-31T03:00:00Z"));
+                await open(page, "/tsume", locale);
+                await openCalendar(page);
+                await sendMonths(calendar(page), locale);
+                await expectNoPageScroll(page);
+            });
+        }
     });
 }
 
-/** 6 週ある 5 月から 5 か月さかのぼる間、月送りのボタンと集計が動かない */
-async function sendMonths(root: Locator): Promise<void> {
-    const previous = root.getByRole("button", { name: "前の月" });
+/** 6 週ある 2027 年 10 月から 10 か月さかのぼる間、月送りのボタンと集計が動かない */
+async function sendMonths(root: Locator, locale: "ja" | "en" = "ja"): Promise<void> {
+    const previous = root.getByRole("button", {
+        name: translators[locale].t("tsume.previousMonth"),
+    });
     const totals = root.locator("p");
-    await expect(root.getByRole("heading", { level: 2 })).toHaveText("2027年5月");
+    await expect(root.getByRole("heading", { level: 2 })).toHaveText(/^(2027年10月|Oct.* 2027)$/);
     await expectReachable({
         前の月: previous,
         集計: totals,
@@ -425,12 +444,25 @@ async function sendMonths(root: Locator): Promise<void> {
     await expectStill(
         { 前の月: previous, 集計: totals },
         async () => {
-            for (let i = 0; i < 5; i++) await previous.click();
-            await expect(root.getByRole("heading", { level: 2 })).toHaveText("2026年12月");
+            for (let i = 0; i < 10; i++) await previous.click();
+            await expect(root.getByRole("heading", { level: 2 })).toHaveText(
+                /^(2026年12月|Dec.* 2026)$/,
+            );
         },
         { sizeMayChange: ["集計"] },
     );
 }
+
+test("暦を開いたまま窓を広げると暦が閉じ、答えの手順を左右のキーで動かせる", async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 650 });
+    await open(page, "/tsume", "ja");
+    await playAnswer(page);
+    await openCalendar(page);
+    await page.setViewportSize(SIZES.pc);
+    await expect(calendar(page)).toHaveCount(0);
+    await page.keyboard.press("ArrowLeft");
+    await expect(steps(page).nth(1)).toHaveAttribute("aria-current", "step");
+});
 
 for (const [size, viewport] of Object.entries(PC_SIZES)) {
     test.describe(size, () => {
@@ -439,7 +471,7 @@ for (const [size, viewport] of Object.entries(PC_SIZES)) {
         test(`暦が盤の横に送らずに見え、週の数が違う月へ送っても動かない ${size}`, async ({
             page,
         }) => {
-            await page.clock.setFixedTime(new Date("2027-05-20T03:00:00Z"));
+            await page.clock.setFixedTime(new Date("2027-10-31T03:00:00Z"));
             await open(page, "/tsume", "ja");
             const root = page.locator("main section", {
                 has: page.getByRole("button", { name: "前の月" }),

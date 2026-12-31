@@ -69,7 +69,8 @@ export function TsumeCalendar({
                 )}
             >
                 <h2 id={headingId} className={SECTION_TITLE_CLASS}>
-                    {formatDateTime(month, { year: "numeric", month: "long" })}
+                    {/* 横に倒した低い形では、長い月の名前が折り返して月送りのボタンを動かす */}
+                    {formatDateTime(month, { year: "numeric", month: compact ? "short" : "long" })}
                 </h2>
                 <div className="flex">
                     <Button

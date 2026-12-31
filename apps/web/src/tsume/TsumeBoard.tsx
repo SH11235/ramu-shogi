@@ -149,6 +149,10 @@ export function TsumeBoard({
           ]
         : [];
 
+    /** 枚数の数字は、答えの途中で 2 枚以上になる駒ではいつも場所を取り、1 枚に減っても隣の駒を動かさない */
+    const stacks = (piece: PieceType): boolean =>
+        solution.some((state) => (state.position.hands.sente[piece] ?? 0) > 1);
+
     /** 誤った手を戻し、押した駒が攻め方のものならそのまま選ぶ */
     const undo = (next: Selection | null = null) => {
         const before = takeBack(play);
@@ -283,8 +287,13 @@ export function TsumeBoard({
                                     draggable={false}
                                     className="h-[calc(var(--shogi-cell-size,48px)*0.82)] w-[calc(var(--shogi-cell-size,48px)*0.82)] min-w-0 object-contain drop-shadow-piece"
                                 />
-                                {count > 1 && (
-                                    <span className="self-end pb-0.5 text-sm font-bold leading-none tabular-nums text-wafuu-sumi">
+                                {(count > 1 || stacks(piece)) && (
+                                    <span
+                                        className={cn(
+                                            "self-end pb-0.5 text-sm font-bold leading-none tabular-nums text-wafuu-sumi",
+                                            count < 2 && "invisible",
+                                        )}
+                                    >
                                         {count}
                                     </span>
                                 )}
