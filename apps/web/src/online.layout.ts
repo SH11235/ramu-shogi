@@ -163,7 +163,7 @@ async function openGame(
     await page.goto(`/online/${ROOM_ID}`);
     if (seat === "s") {
         await page.locator("#join-name").fill("みるひと");
-        await page.getByRole("button", { name: "観戦する" }).click();
+        await joinButtons(page).last().click();
     }
     // 開発サーバーの初回は、変換を待つ
     await expect(square(page, "5e")).toBeVisible({ timeout: 30_000 });
@@ -733,6 +733,20 @@ for (const size of FORM_LOCALE_SIZES) {
                     const main = page.locator("main");
                     await expectNoPageScroll(page);
                     await expectTextFits(page, main);
+                    const details = page.locator(
+                        "button[aria-haspopup='dialog'][aria-describedby]",
+                    );
+                    const inSheet = (await details.count()) > 0;
+                    if (inSheet) await details.click();
+                    const timeTypes = page.locator("label:has([name='time-type'])");
+                    await expect(timeTypes.last()).toBeVisible();
+                    // 開く動きの途中の場所を比べない
+                    if (inSheet) await page.waitForTimeout(400);
+                    // 選んだ項目の太字は幅を変えるので、隣の項目が押し出されないこと
+                    await expectStill({ 無制限: timeTypes.last() }, async () => {
+                        await timeTypes.nth(1).locator("input").check();
+                    });
+                    if (inSheet) await page.keyboard.press("Escape");
                     await chooseSfen(page);
                     await expectNoPageScroll(page);
                     await expectReachable({ 作る: createButton(page) });
@@ -751,6 +765,39 @@ for (const size of FORM_LOCALE_SIZES) {
         });
     });
 }
+
+test.describe("観戦の操作の行", () => {
+    test.use({ viewport: SIZES.android });
+
+    test("どの言語でも、観戦をやめるボタンの文字が 1 行に入る android", async ({
+        page,
+        baseURL,
+    }) => {
+        for (const locale of LOCALES) {
+            await test.step(locale, async () => {
+                await openGame(page, baseURL, {
+                    seat: "s",
+                    ply: 4,
+                    settings: FULL_SETTINGS,
+                    locale,
+                });
+                await expectTextFits(page, actions(page));
+                const lines = await actions(page)
+                    .locator("button")
+                    .evaluateAll((buttons) =>
+                        buttons.map((button) => {
+                            const range = document.createRange();
+                            range.selectNodeContents(button);
+                            return new Set(
+                                [...range.getClientRects()].map(({ bottom }) => Math.round(bottom)),
+                            ).size;
+                        }),
+                    );
+                expect.soft(Math.max(...lines), "ボタンの文字の行数").toBe(1);
+            });
+        }
+    });
+});
 
 for (const [size, viewport] of Object.entries(FORM_SIZES)) {
     test.describe(`オンライン対局の入口 ${size}`, () => {
