@@ -276,7 +276,7 @@ function SearchButton({ className, ...props }: ComponentPropsWithRef<typeof Butt
     );
 }
 
-/** 適用中の条件の印。1 行に並べ、入りきらないときは名前を縮める（狭い幅では縮めず、行ごと横に送る）。 */
+/** 適用中の条件の印。1 行に並べ、入りきらないときは対局者名とイベントだけを縮める（狭い幅では縮めず、行ごと横に送る）。 */
 function AppliedConditions({
     conditions,
     onRemove,
@@ -287,15 +287,16 @@ function AppliedConditions({
     return (
         <ul
             aria-label={t("viewer.search.activeFiltersLabel")}
-            className="flex gap-2 max-sm:shrink-0 sm:min-w-0"
+            className="flex gap-2 max-md:shrink-0 md:min-w-0"
         >
             {conditions.map((condition) => (
                 <li
                     key={condition.key}
                     className={cn(
-                        "flex max-w-64 max-sm:shrink-0 sm:min-w-0",
-                        // 省略しても意味が通る名前から先に縮める。
-                        (condition.key === "name" || condition.key === "event") && "sm:shrink-[9]",
+                        "flex max-w-64 shrink-0",
+                        // 終わり方と日付は、省略すると値が読めなくなる。比を大きく離し、イベントを縮めきるまで名前を縮めない。
+                        condition.key === "event" && "md:min-w-32 md:shrink-[9999]",
+                        condition.key === "name" && "md:min-w-0 md:shrink",
                     )}
                 >
                     <button
@@ -859,6 +860,7 @@ export function RshogiCsaGameBrowser({
                 <div className="flex flex-wrap items-center justify-between gap-2 md:min-h-9">
                     <ChoiceGroup
                         size="sm"
+                        steadyWidth
                         value={isLive ? "live" : "finished"}
                         onChange={(value) => {
                             if ((value === "live") === isLive) return;
@@ -991,7 +993,7 @@ export function RshogiCsaGameBrowser({
                             </div>
                         </div>
                         {/* 高さを決めておき、条件の数・誤り・リンクが届くかどうかで一覧を動かさない。狭い幅では行ごと横に送る。 */}
-                        <div className="relative flex h-8 items-center gap-3 whitespace-nowrap max-sm:overflow-x-auto max-sm:overflow-y-hidden max-sm:[scrollbar-width:none]">
+                        <div className="relative flex h-8 items-center gap-3 whitespace-nowrap max-md:overflow-x-auto max-md:overflow-y-hidden max-md:[scrollbar-width:none]">
                             {conditionsRow}
                         </div>
                         <div

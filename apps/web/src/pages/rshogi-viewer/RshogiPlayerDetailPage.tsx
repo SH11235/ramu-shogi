@@ -281,8 +281,10 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                         <span className="truncate max-sm:sr-only">
                                             {nnueLabExperiment.experiment_name}
                                         </span>
-                                        <span className="shrink-0">
-                                            {t("viewerPage.playerDetail.experimentsLink")}
+                                        <span className="flex min-w-0 sm:shrink-0">
+                                            <span className="truncate">
+                                                {t("viewerPage.playerDetail.experimentsLink")}
+                                            </span>
                                             <span aria-hidden="true">↗</span>
                                         </span>
                                     </a>

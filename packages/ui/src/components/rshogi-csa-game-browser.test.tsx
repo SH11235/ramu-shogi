@@ -86,7 +86,8 @@ describe("RshogiCsaGameBrowser", () => {
     });
 
     describe("進行中の対局と終局済み一覧の統合", () => {
-        const liveChoice = () => screen.getByRole("button", { name: /^進行中の対局/ });
+        const liveChoice = (name: string | RegExp = /^進行中の対局/) =>
+            screen.getByRole("button", { name });
 
         it("進行中の対局へ切り替えると一覧を入れ替え、条件を持ったまま戻れる", async () => {
             fetchRshogiLiveGameList.mockResolvedValue({
@@ -95,7 +96,7 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness initial={{ name: "RAMU" }} />);
 
             await screen.findByText("23件中 1-20件");
-            await waitFor(() => expect(liveChoice().textContent).toBe("進行中の対局 1"));
+            await waitFor(() => expect(liveChoice("進行中の対局 1")).toBeTruthy());
             const row = screen.getByRole("button", { name: /search-1-sente vs.*search-1-gote/ });
             fireEvent.click(row);
             expect(onSelectGame).toHaveBeenCalledWith("search-1", row);
@@ -122,8 +123,8 @@ describe("RshogiCsaGameBrowser", () => {
         it("切り替えは進行中の対局が届く前から 0 件でも同じ場所にある", async () => {
             render(<Harness />);
 
-            expect(liveChoice().textContent).toBe("進行中の対局 ");
-            await waitFor(() => expect(liveChoice().textContent).toBe("進行中の対局 0"));
+            expect(liveChoice("進行中の対局")).toBeTruthy();
+            await waitFor(() => expect(liveChoice("進行中の対局 0")).toBeTruthy());
             fireEvent.click(liveChoice());
             expect(await screen.findByText("進行中の対局はありません。")).toBeTruthy();
         });

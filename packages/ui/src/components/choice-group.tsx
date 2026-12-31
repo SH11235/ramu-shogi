@@ -77,6 +77,8 @@ interface ChoiceGroupProps<T extends string | number> {
     layout?: keyof typeof layoutClasses;
     className?: string;
     optionClassName?: string;
+    /** 選ぶと太字になる分の幅を先に取り、選び直しても隣のボタンを動かさない。 */
+    steadyWidth?: boolean;
 }
 
 export function ChoiceGroup<T extends string | number>({
@@ -88,6 +90,7 @@ export function ChoiceGroup<T extends string | number>({
     layout = "wrap",
     className,
     optionClassName,
+    steadyWidth = false,
 }: ChoiceGroupProps<T>): ReactElement {
     return (
         <div className={cn(layoutClasses[layout], className)}>
@@ -107,7 +110,19 @@ export function ChoiceGroup<T extends string | number>({
                             optionClassName,
                         )}
                     >
-                        {option.label}
+                        {steadyWidth ? (
+                            <span className="inline-grid justify-items-center">
+                                <span className="col-start-1 row-start-1">{option.label}</span>
+                                <span
+                                    aria-hidden="true"
+                                    className="invisible col-start-1 row-start-1 font-semibold"
+                                >
+                                    {option.label}
+                                </span>
+                            </span>
+                        ) : (
+                            option.label
+                        )}
                     </button>
                 );
             })}

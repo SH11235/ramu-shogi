@@ -100,23 +100,34 @@ export function ListPageButtons({
     onPrevious,
     onNext,
 }: ListPageButtonsProps): ReactElement {
-    const labelOf = (direction: "previous" | "next", label: string): string => {
-        if (loading === direction) return t("common.loadingMessage");
-        return failed === direction ? t("common.retryButton") : label;
+    const labelOf = (direction: "previous" | "next", label: string): ReactNode => {
+        const isPending = loading === direction;
+        if (!isPending && failed !== direction) return label;
+        // 元の文言の幅を残し、替わった文言が短くてもボタンを動かさない。
+        return (
+            <span className="grid justify-items-center">
+                <span aria-hidden="true" className="invisible col-start-1 row-start-1">
+                    {label}
+                </span>
+                <span className="col-start-1 row-start-1">
+                    {isPending ? t("common.loadingMessage") : t("common.retryButton")}
+                </span>
+            </span>
+        );
     };
     return (
         <div className="flex shrink-0 gap-2">
             <FooterButton
                 disabled={!hasPrevious || isLoading}
                 onClick={onPrevious}
-                className="min-w-24 px-1"
+                className="min-w-24 px-2 sm:px-3"
             >
                 {labelOf("previous", previousLabel)}
             </FooterButton>
             <FooterButton
                 disabled={!hasNext || isLoading}
                 onClick={onNext}
-                className="min-w-24 px-1"
+                className="min-w-24 px-2 sm:px-3"
             >
                 {labelOf("next", nextLabel)}
             </FooterButton>

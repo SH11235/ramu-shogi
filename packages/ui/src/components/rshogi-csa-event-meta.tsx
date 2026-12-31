@@ -112,10 +112,10 @@ export function RshogiEventLinks({ meta }: { meta: RshogiGameEventMeta }): React
     return (
         <p
             data-testid="rshogi-event-links"
-            className="ml-auto flex items-center gap-3 text-xs max-sm:shrink-0 sm:min-w-0 sm:shrink-[9]"
+            className="flex items-center justify-end gap-3 text-xs max-md:ml-auto max-md:shrink-0 md:min-w-max md:flex-1"
         >
             {meta.organizer && (
-                <span className="min-w-0 truncate text-wafuu-sumi-light max-sm:hidden">
+                <span className="w-0 flex-1 truncate text-right text-wafuu-sumi-light max-md:hidden">
                     {t("viewer.event.organizerLabel", { organizer: meta.organizer })}
                 </span>
             )}

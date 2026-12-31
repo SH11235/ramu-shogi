@@ -139,6 +139,7 @@ export default function GamesPage(): ReactElement {
                     {!isLoginOnly && (
                         <ChoiceGroup
                             size="sm"
+                            steadyWidth
                             value={view}
                             onChange={(next) =>
                                 void navigate({

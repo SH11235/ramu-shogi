@@ -326,6 +326,36 @@ for (const name of sizeNames) {
         await expectReachable({ 再試行: more, 理由: page.getByRole("alert") });
     });
 
+    test(`英語でも、選んだ切り替えの太字で隣が動かず、条件とページ送りが切れない ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepare(page, name, baseURL);
+        await page.goto(
+            "/en/rshogi-viewer?name=RAMU&result=resignation&from=2026-01-01&to=2026-12-31",
+        );
+        const live = button(page, /^Live games/);
+        await button(page, "Clear").waitFor();
+        for (const chip of await page
+            .getByRole("list", { name: "Active filters" })
+            .locator("button > span:first-child")
+            .all())
+            expect(
+                await chip.evaluate((element) => element.scrollWidth - element.clientWidth),
+            ).toBe(0);
+        await expectReachable({ 前へ: button(page, "Previous"), 次へ: button(page, "Next") });
+        await expectStill(
+            { 終局済みの棋譜: button(page, "Finished games"), 進行中の対局: live },
+            async () => {
+                await live.click();
+                await expect(live).toHaveAttribute("aria-pressed", "true");
+            },
+        );
+        expect(
+            await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+        ).toBeLessThanOrEqual(0);
+    });
+
     test(`棋譜の詳細は、送らずに全部の操作が使え、公開範囲を変えても動かない ${name}`, async ({
         page,
         baseURL,

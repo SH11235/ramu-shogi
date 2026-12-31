@@ -365,9 +365,27 @@ export default function GameDetailPage(): ReactElement {
                                 onClick={() => setIsKifOpen(!isKifOpen)}
                                 className="min-w-24 px-2 text-wafuu-sumi page-fill:hidden"
                             >
-                                {isKifOpen
-                                    ? t("common.closeButton")
-                                    : t("games.detail.showKifButton")}
+                                {/* 開閉で文言の幅が変わっても、左のコピーのボタンを動かさない。 */}
+                                <span className="grid justify-items-center">
+                                    <span
+                                        aria-hidden={isKifOpen}
+                                        className={cn(
+                                            "col-start-1 row-start-1",
+                                            isKifOpen && "invisible",
+                                        )}
+                                    >
+                                        {t("games.detail.showKifButton")}
+                                    </span>
+                                    <span
+                                        aria-hidden={!isKifOpen}
+                                        className={cn(
+                                            "col-start-1 row-start-1",
+                                            !isKifOpen && "invisible",
+                                        )}
+                                    >
+                                        {t("common.closeButton")}
+                                    </span>
+                                </span>
                             </Button>
                         </div>
                         <pre
