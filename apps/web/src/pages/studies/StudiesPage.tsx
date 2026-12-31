@@ -617,7 +617,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                             onClick={() => setIsImportOpen(true)}
                             className={cn(
                                 CREATE_BUTTON_CLASS,
-                                "md:-order-1",
+                                "md:-order-1 landscape-phone:-order-1",
                                 isEmpty && "invisible",
                             )}
                         >

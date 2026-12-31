@@ -987,6 +987,19 @@ for (const [name, size] of studySizes) {
         });
     }
 
+    if (size.width > size.height) {
+        test(`0 件のとき、作る操作が欄の右端に揃う ${name}`, async ({ page, baseURL }) => {
+            await prepareStudies(page, baseURL);
+            await page.goto("/studies");
+            await kifuText(page).waitFor();
+            const right = (target: Locator) =>
+                target.evaluate((element) => Math.round(element.getBoundingClientRect().right));
+            expect(await right(button(page, "局面を並べて作る"))).toBe(
+                await right(page.locator("section").filter({ has: kifuText(page) })),
+            );
+        });
+    }
+
     test(`クラウドの一覧が遅れて届いても、作る操作が動かず、0 件の画面を挟まない ${name}`, async ({
         page,
         baseURL,
