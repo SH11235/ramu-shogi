@@ -1,6 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { LOCALES, type Locale } from "@shogi/i18n";
-import { expectNoPageScroll, expectReachable, expectStill, SIZES } from "./layout-fit";
+import {
+    expectNoPageScroll,
+    expectReachable,
+    expectStill,
+    LANDSCAPE_SIZES,
+    SIZES,
+} from "./layout-fit";
 import { installLayoutHooks, routeApi } from "./layout-setup";
 
 installLayoutHooks();
@@ -614,5 +620,198 @@ for (const [name, size] of Object.entries({ hd: SIZES.hd, laptop: SIZES.laptop }
             局面を盤で開く: dock.locator("button").last(),
             読む: dock.locator('[data-study-read-option="read"]'),
         });
+    });
+}
+
+const COMMENT_10_LINES = Array.from({ length: 10 }, (_, index) => `${index + 1} 行目`).join("\n");
+const ACTIONS_MENU = { ja: "研究ノートの操作", en: "Note actions" };
+const openActions = async (page: Page, locale: keyof typeof ACTIONS_MENU = "ja") => {
+    await page.getByRole("button", { name: new RegExp(`^${ACTIONS_MENU[locale]}`) }).click();
+    const sheet = page.getByRole("dialog");
+    // シートが下から上がりきってから測る。
+    await sheet.evaluate((element) =>
+        Promise.all(element.getAnimations().map((animation) => animation.finished)),
+    );
+    return sheet;
+};
+const openComment = async (page: Page, isPhone: boolean) => {
+    if (isPhone) await openActions(page);
+    await page.getByRole("button", { name: /^コメントを開く/ }).click();
+    return page.locator("#study-comment textarea");
+};
+const failSaving = (page: Page) =>
+    page.evaluate(() => {
+        IDBObjectStore.prototype.put = () => {
+            throw new DOMException("full", "QuotaExceededError");
+        };
+    });
+
+for (const [name, size] of Object.entries({
+    ...DESKTOPS,
+    ...PHONES,
+    se: SIZES.se,
+    ...LANDSCAPE_SIZES,
+})) {
+    const isPhone = !(name in DESKTOPS);
+    test(`長いコメントを書いても盤が動かず、「完了」が見える ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, { kifu: BISHOP_KIFU, ply: 1 });
+        const parts = { "9 一": page.locator("[data-square='9a']:visible"), "5 九": square(page) };
+        await expectStill(parts, async () => {
+            const input = await openComment(page, isPhone);
+            await expect(input).toBeFocused();
+            await input.fill(COMMENT_10_LINES);
+        });
+        const input = page.locator("#study-comment textarea");
+        const done = page.locator("#study-comment").getByRole("button", { name: "完了" });
+        await expectReachable({ コメントの入力欄: input, 完了: done });
+        if (!isPhone || name in LANDSCAPE_SIZES || name === "sp") {
+            const lines = await input.evaluate((element) => {
+                const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(element);
+                const padding = Number.parseFloat(paddingTop) + Number.parseFloat(paddingBottom);
+                return (element.clientHeight - padding) / Number.parseFloat(lineHeight);
+            });
+            expect(lines, "見えている行数").toBeGreaterThanOrEqual(5);
+        }
+        await done.click();
+        await expect(input).toBeHidden();
+        if (!isPhone) await expectNoPageScroll(page);
+    });
+
+    test(`保存に失敗しても盤が動かず、理由まで送らずに読める ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, { kifu: BISHOP_KIFU });
+        await failSaving(page);
+        const nav = page.getByRole("button", { name: /最後へ|最後の局面へ/ });
+        await expectStill({ 盤: square(page), 最後へ: nav }, async () => {
+            await page.locator("[data-square='1g']:visible").click();
+            await page.locator("[data-square='1f']:visible").click();
+            await page.getByRole("alert").first().waitFor();
+        });
+        const reason = page.getByText(/不要なデータを消してから/);
+        if (isPhone) {
+            await expectReachable({ 最後へ: nav });
+            await expect(page.getByRole("button", { name: /確認が必要/ })).toBeVisible();
+            await openActions(page);
+        } else {
+            const problem = page.getByRole("button", { name: "保存に失敗" });
+            await expectReachable({
+                保存に失敗: problem,
+                新しいノート: page.getByRole("button", { name: "新しいノート" }),
+                共有: page.getByRole("button", { name: "共有", exact: true }),
+                最後へ: nav,
+            });
+            await problem.click();
+        }
+        await expect(reason).toBeInViewport({ ratio: 0.99 });
+    });
+}
+
+for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se, ...LANDSCAPE_SIZES })) {
+    for (const locale of ["ja", "en"] as const) {
+        test(`ノートの操作が、パスを使う設定でも送らずに全部見える ${locale} ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(size);
+            await page.addInitScript(() => localStorage.setItem("shogi:studyPassEnabled", "true"));
+            await openNote(page, baseURL, { kifu: BISHOP_KIFU, locale, ply: 1 });
+            const buttons = (await openActions(page, locale)).getByRole("button");
+            const targets: Record<string, Locator> = {};
+            for (const button of await buttons.all()) {
+                targets[(await button.textContent()) ?? ""] = button;
+            }
+            expect(Object.keys(targets).length).toBeGreaterThanOrEqual(8);
+            await expectReachable(targets);
+        });
+    }
+}
+
+for (const [name, size] of Object.entries(PHONES)) {
+    test(`変化に入っても、局面の移動のボタンが動かない ${name}`, async ({ page, baseURL }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, { kifu: VARIATION_KIFU });
+        await page.locator("#study-tab-moves").click();
+        const parts = {
+            最初へ: page.getByRole("button", { name: "最初へ" }),
+            最後へ: page.getByRole("button", { name: "最後へ" }),
+            盤: square(page),
+        };
+        await expectStill(parts, async () => {
+            await page.locator("section ol ul button:visible").first().dispatchEvent("click");
+            await expect(page.getByRole("button", { name: /本譜へ/ })).toContainText("3/5");
+        });
+    });
+}
+
+for (const [name, size] of Object.entries(LANDSCAPE_SIZES)) {
+    test(`横に倒すと、盤の右に移動・切り替え・欄が並び、表示を替えても盤が動かない ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, {
+            kifu: BISHOP_KIFU,
+            ply: 1,
+            positions: [{}, { candidates: [cp(50, ["3c3d"]), cp(80, ["8c8d"])] }],
+        });
+        const corner = page.locator("[data-square='1i']:visible");
+        const nav = Object.fromEntries(
+            ["最初へ", "10手戻る", "1手戻る", "1手進む", "10手進む", "最後へ"].map((label) => [
+                label,
+                page.getByRole("button", { name: label, exact: true }),
+            ]),
+        );
+        const tabs = Object.fromEntries(
+            ["candidates", "moves", "graph"].map((id) => [id, page.locator(`#study-tab-${id}`)]),
+        );
+        const fixed = {
+            "9 一": page.locator("[data-square='9a']:visible"),
+            "1 九": corner,
+            ...nav,
+            ...tabs,
+            書き出し: page.getByRole("button", { name: /^コピー/ }),
+            操作: page.getByRole("button", { name: /^研究ノートの操作/ }),
+            解析: page.getByRole("switch"),
+        };
+        await expectReachable({ ...fixed, ...candidateButtons(page, 1) });
+        const cell = await corner.boundingBox();
+        const first = await nav.最初へ.boundingBox();
+        expect(cell && first && first.x - (cell.x + cell.width)).toBeGreaterThan(0);
+        // 縦に積むと 17px まで縮む画面でも、駒を読める大きさにする。
+        if (size.width >= 740) expect(cell?.width).toBeGreaterThanOrEqual(30);
+        await expectStill(fixed, async () => {
+            await tabs.moves.click();
+            await action(page, "tree_view").waitFor();
+        });
+        await expectReachable({ 木で見る: action(page, "tree_view") });
+        await expectStill(fixed, async () => {
+            await tabs.graph.click();
+            await action(page, "full_analysis_open").waitFor();
+        });
+        await expectReachable({ 全体を解析: action(page, "full_analysis_open") });
+        await expectNoPageScroll(page);
+    });
+}
+
+for (const [name, size] of Object.entries({
+    "768x481": { width: 768, height: 481 },
+    "900x540": { width: 900, height: 540 },
+})) {
+    test(`低い窓でも、局面の移動が書き出しの行に重ならない ${name}`, async ({ page, baseURL }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, { kifu: BISHOP_KIFU, ply: 1 });
+        await expectReachable({
+            最初の局面へ: page.getByRole("button", { name: "最初の局面へ" }),
+            最後の局面へ: page.getByRole("button", { name: "最後の局面へ" }),
+            ここから対局: action(page, "play_from_position"),
+        });
+        await expectNoPageScroll(page);
     });
 }
