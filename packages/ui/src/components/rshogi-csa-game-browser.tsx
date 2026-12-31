@@ -320,7 +320,7 @@ export function RshogiCsaGameBrowser({
     const resultsRef = useRef<HTMLElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     // 読み上げは利用者が条件を変えた操作だけ。操作ごとに番号を振り、
-    // その操作に対する取得が成功したときだけ件数を出し、失敗したら空にする。ページ送りは読み上げない。
+    // その操作に対する取得が成功したときだけ件数を出し、失敗したら空にする。ページ送りは足の範囲を読み上げる。
     const [status, setStatus] = useState("");
     const statusOperationRef = useRef<StatusOperation | null>(null);
     const statusOperationCountRef = useRef(0);
@@ -404,7 +404,7 @@ export function RshogiCsaGameBrowser({
     useEffect(() => {
         const operation = statusOperationRef.current;
         if (!operation) {
-            // ページ送りや履歴の移動は読み上げない。前の結果の文は合わなくなるので消しておく。
+            // ページ送りや履歴の移動では件数を読み上げない。前の結果の文は合わなくなるので消しておく。
             // 取得済みの結果に URL だけを合わせたときは、文がその結果のものなので残す。
             if (skipSearchKeyRef.current !== searchKey) setStatus("");
             return;
@@ -545,9 +545,8 @@ export function RshogiCsaGameBrowser({
                 signal: controller.signal,
             });
             if (controller.signal.aborted) return;
-            // 続きがあるときの totalCount は下限なので、最後のページは続きが無いときだけ決まる。
             const lastPage = Math.max(1, Math.ceil(result.totalCount / result.pageSize));
-            const isPastEnd = !result.hasNext && result.totalCount > 0 && page > lastPage;
+            const isPastEnd = result.totalCount > 0 && page > lastPage;
             const resolvedPage = isPastEnd ? lastPage : result.page;
             const destination = pageDestination(resolvedPage);
             const destinationKey = JSON.stringify(destination);
@@ -567,9 +566,7 @@ export function RshogiCsaGameBrowser({
             settleStatusOperation(
                 statusOperationRef,
                 operation,
-                result.hasNext
-                    ? t("viewer.search.resultPartialMessage", { count: result.games.length })
-                    : t("viewer.search.resultCountMessage", { count: result.totalCount }),
+                t("viewer.search.resultCountMessage", { count: result.totalCount }),
                 setStatus,
             );
             if (destinationKey !== searchKey) {
@@ -860,7 +857,7 @@ export function RshogiCsaGameBrowser({
         if (!isSearchMode || isSearchLoading) return;
         const destination = pageDestination(page);
         pendingPageFocusRef.current = { key: JSON.stringify(destination), result: null };
-        // 取得済みの結果に URL を合わせる変更では消えない。残すと、最後のページでも「続きがあります」と伝わる。
+        // 取得済みの結果に URL を合わせる変更では消えない。残すと、足の範囲と違うページの文になる。
         setStatus("");
         void runSearch(appliedConditions, page);
     };
@@ -925,16 +922,23 @@ export function RshogiCsaGameBrowser({
                 ? t("viewer.search.searchError")
                 : currentSearch &&
                   !isListFailed &&
-                  currentSearch.totalCount > 0 &&
-                  (isSinglePage
-                      ? t("viewer.search.singlePageLabel", { count: currentSearch.totalCount })
-                      : t("viewer.search.pageRangeLabel", {
-                            from: (currentSearch.page - 1) * currentSearch.pageSize + 1,
-                            to: Math.min(
-                                currentSearch.page * currentSearch.pageSize,
-                                currentSearch.totalCount,
-                            ),
-                        }))}
+                  currentSearch.totalCount > 0 && (
+                      // 条件を変えた結果は status が件数を読む。key で作り直し、範囲を読むのは同じ条件のページ送りだけにする。
+                      <span key={conditionsKey} aria-live="polite">
+                          {isSinglePage
+                              ? t("viewer.search.singlePageLabel", {
+                                    count: currentSearch.totalCount,
+                                })
+                              : t("viewer.search.pageRangeLabel", {
+                                    total: currentSearch.totalCount,
+                                    from: (currentSearch.page - 1) * currentSearch.pageSize + 1,
+                                    to: Math.min(
+                                        currentSearch.page * currentSearch.pageSize,
+                                        currentSearch.totalCount,
+                                    ),
+                                })}
+                      </span>
+                  )}
         </ListFooterText>
     );
 

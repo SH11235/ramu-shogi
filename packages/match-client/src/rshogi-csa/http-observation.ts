@@ -138,7 +138,7 @@ interface GameSearchResponseWire {
     page?: number;
     page_size?: number;
     total_count?: number;
-    /** 総件数を数えて返すサーバーは持たない。 */
+    /** 返さないサーバーもある。 */
     has_next?: boolean;
 }
 

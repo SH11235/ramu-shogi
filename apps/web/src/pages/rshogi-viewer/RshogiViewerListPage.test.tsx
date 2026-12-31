@@ -355,7 +355,7 @@ describe("RshogiViewerListPage", () => {
             page: 1,
             pageSize: 20,
             hasNext: true,
-            totalCount: 21,
+            totalCount: 23,
         });
         render(<RshogiViewerListPage />);
 
@@ -385,7 +385,7 @@ describe("RshogiViewerListPage", () => {
             page: 1,
             pageSize: 20,
             hasNext: true,
-            totalCount: 21,
+            totalCount: 23,
         });
         render(<RshogiViewerListPage />);
 

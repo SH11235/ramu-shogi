@@ -97,7 +97,7 @@ describe("RshogiCsaGameBrowser", () => {
             page: 1,
             pageSize: 20,
             hasNext: true,
-            totalCount: 21,
+            totalCount: 23,
         });
         fetchRshogiGameEvents.mockResolvedValue([
             { event: "WCSC36", source: "upload", games: 120 },
@@ -154,7 +154,7 @@ describe("RshogiCsaGameBrowser", () => {
             });
             render(<Harness initial={{ name: "RAMU" }} />);
 
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             await waitFor(() => expect(liveChoice("進行中の対局 1")).toBeTruthy());
             const row = screen.getByRole("button", { name: /search-1-sente vs.*search-1-gote/ });
             fireEvent.click(row);
@@ -240,7 +240,7 @@ describe("RshogiCsaGameBrowser", () => {
                         page: 1,
                         pageSize: 20,
                         hasNext: true,
-                        totalCount: 21,
+                        totalCount: 23,
                     })
                     .mockImplementationOnce(async () => {
                         await new Promise<void>((resolve) => {
@@ -249,7 +249,7 @@ describe("RshogiCsaGameBrowser", () => {
                         return c.answer();
                     });
                 const view = render(<Harness initial={{ name: "RAMU" }} />);
-                await screen.findByText("1-20件目");
+                await screen.findByText("23件中 1-20件");
                 if (c.openedPage) {
                     view.unmount();
                     render(<Harness initial={{ name: "RAMU", page: c.openedPage }} />);
@@ -474,7 +474,7 @@ describe("RshogiCsaGameBrowser", () => {
 
             render(<Harness initial={{ event: "WCSC36" }} />);
 
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             expect(screen.queryByText("events API down")).toBeNull();
             expect(screen.queryByRole("alert")).toBeNull();
             // 一覧に無いイベントでも、今の条件は選択肢として見える。
@@ -506,7 +506,7 @@ describe("RshogiCsaGameBrowser", () => {
 
             render(<Harness initial={{ event: "WCSC36" }} />);
 
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             const line = await screen.findByTestId("rshogi-event-links");
             expect(line.textContent).toBe(
                 "主催: コンピュータ将棋協会大会の公式ページ ↗（新しいタブで開く）棋譜の出典 ↗（新しいタブで開く）",
@@ -537,7 +537,7 @@ describe("RshogiCsaGameBrowser", () => {
             first.unmount();
 
             render(<Harness initial={{ event: "floodgate-300-10F" }} />);
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             await screen.findByRole("option", {
                 name: /第36回世界コンピュータ将棋選手権/,
                 hidden: true,
@@ -548,7 +548,7 @@ describe("RshogiCsaGameBrowser", () => {
         it("メタに対応していない古いサーバーでは、これまでと同じ表示になる", async () => {
             render(<Harness initial={{ event: "WCSC36" }} />);
 
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             await screen.findByRole("option", { name: "WCSC36（120局）", hidden: true });
             expect(metaLine()).toBeNull();
             expect(screen.queryByRole("link")).toBeNull();
@@ -559,7 +559,7 @@ describe("RshogiCsaGameBrowser", () => {
 
             render(<Harness initial={{ event: "WCSC36" }} />);
 
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             expect(metaLine()).toBeNull();
             expect(screen.queryByRole("alert")).toBeNull();
         });
@@ -643,7 +643,7 @@ describe("RshogiCsaGameBrowser", () => {
 
             view.rerender(browser("COCO"));
             expect(first.aborted).toBe(true);
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2);
             expect(fetchRshogiGameSearch).toHaveBeenLastCalledWith(
                 expect.objectContaining({ name: "COCO" }),
@@ -659,14 +659,14 @@ describe("RshogiCsaGameBrowser", () => {
             });
             expect(gameIds()).toEqual(["search-1"]);
             submitForm();
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(3);
         });
 
         it("最初から条件があれば検索結果を出し、フォームにも反映する", async () => {
             render(<Harness initial={{ venue: "floodgate", event: "floodgate-300-10F" }} />);
 
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             expect(fetchRshogiGameSearch).toHaveBeenCalledWith(
                 expect.objectContaining({
                     source: ["wdoor"],
@@ -1001,7 +1001,7 @@ describe("RshogiCsaGameBrowser", () => {
                     }}
                 />,
             );
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             expect(screen.queryByLabelText("対局者名")).toBeNull();
             const { button, sheet } = await openFilters();
             expect(button.textContent).toBe(
@@ -1097,7 +1097,7 @@ describe("RshogiCsaGameBrowser", () => {
 
         it("すべて外すと、面を開かずに新着順の一覧へ戻る", async () => {
             render(<Harness initial={{ name: "RAMU", result: "resignation" }} />);
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
             expect(onSearchChange).toHaveBeenLastCalledWith({}, { keepScroll: true });
             await waitFor(() => expect(gameIds()).toEqual(["recent-1"]));
@@ -1108,14 +1108,14 @@ describe("RshogiCsaGameBrowser", () => {
         it("検索条件つきで開いたときは新着順の一覧を取得しない", async () => {
             render(<Harness initial={{ event: "WCSC36" }} />);
 
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1);
             expect(fetchRshogiGameList).not.toHaveBeenCalled();
         });
 
         it("検索をやめたときに、未取得なら新着順の一覧を取得する", async () => {
             render(<Harness initial={{ event: "WCSC36" }} />);
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
 
             fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
 
@@ -1130,7 +1130,7 @@ describe("RshogiCsaGameBrowser", () => {
 
             fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
             submitForm();
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
 
             await waitFor(() => expect(gameIds()).toEqual(["recent-1"]));
@@ -1152,7 +1152,7 @@ describe("RshogiCsaGameBrowser", () => {
             // 新着順の一覧が返る前に検索する。
             fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
             submitForm();
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             expect(recentSignal.aborted).toBe(true);
 
             await act(async () => {
@@ -1178,7 +1178,7 @@ describe("RshogiCsaGameBrowser", () => {
 
             fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
             submitForm();
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
 
             await act(async () => {
                 resolveRecent({ games: [game("late-recent")], nextCursor: "cursor-9" });
@@ -1224,7 +1224,7 @@ describe("RshogiCsaGameBrowser", () => {
                     pageSize: 20,
                 }),
             );
-            expect(await screen.findByText("1-20件目")).toBeTruthy();
+            expect(await screen.findByText("23件中 1-20件")).toBeTruthy();
             expect(gameIds()).toEqual(["search-1"]);
             expect(screen.queryByText("もっと見る")).toBeNull();
         });
@@ -1285,7 +1285,7 @@ describe("RshogiCsaGameBrowser", () => {
                     page: 1,
                     pageSize: 20,
                     hasNext: true,
-                    totalCount: 21,
+                    totalCount: 23,
                 })
                 .mockResolvedValueOnce({
                     games: [game("search-2")],
@@ -1299,7 +1299,7 @@ describe("RshogiCsaGameBrowser", () => {
                     page: 1,
                     pageSize: 20,
                     hasNext: true,
-                    totalCount: 21,
+                    totalCount: 23,
                 });
 
             render(<Harness />);
@@ -1307,7 +1307,7 @@ describe("RshogiCsaGameBrowser", () => {
 
             fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
             submitForm();
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
 
             fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "OTHER" } });
             listScroller().scrollTop = 500;
@@ -1318,7 +1318,7 @@ describe("RshogiCsaGameBrowser", () => {
                 2,
                 expect.objectContaining({ name: "RAMU", page: 2, pageSize: 20 }),
             );
-            expect(await screen.findByText("21-23件目")).toBeTruthy();
+            expect(await screen.findByText("23件中 21-23件")).toBeTruthy();
             expect(gameIds()).toEqual(["search-2"]);
             expect(onSearchChange).toHaveBeenLastCalledWith(
                 { name: "RAMU", page: 2 },
@@ -1338,7 +1338,7 @@ describe("RshogiCsaGameBrowser", () => {
                 3,
                 expect.objectContaining({ name: "RAMU", page: 1, pageSize: 20 }),
             );
-            expect(await screen.findByText("1-20件目")).toBeTruthy();
+            expect(await screen.findByText("23件中 1-20件")).toBeTruthy();
             expect(gameIds()).toEqual(["search-1-returned"]);
             expect(onSearchChange).toHaveBeenLastCalledWith(
                 { name: "RAMU" },
@@ -1350,24 +1350,21 @@ describe("RshogiCsaGameBrowser", () => {
         const isInactive = (name: string): boolean =>
             screen.getByRole("button", { name }).getAttribute("aria-disabled") === "true";
 
-        it("続きがあるときは先頭の件数を読み上げ、総件数を出さない", async () => {
+        it("複数ページの結果は、総件数を表示して読み上げる", async () => {
             fetchRshogiGameSearch.mockResolvedValueOnce({
                 games: Array.from({ length: 20 }, (_, index) => game(`found-${index}`)),
                 page: 1,
                 pageSize: 20,
                 hasNext: true,
-                totalCount: 21,
+                totalCount: 23,
             });
             render(<Harness />);
             await screen.findByText("もっと見る");
             fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
             submitForm();
 
-            await screen.findByText("1-20件目");
-            expect(screen.getByRole("status").textContent).toBe(
-                "検索結果の先頭 20 件を表示しました。続きがあります。",
-            );
-            expect(document.body.textContent).not.toContain("21");
+            await screen.findByText("23件中 1-20件");
+            expect(screen.getByRole("status").textContent).toBe("検索結果は 23 件です。");
             expect(isInactive("次へ")).toBe(false);
         });
 
@@ -1393,31 +1390,54 @@ describe("RshogiCsaGameBrowser", () => {
                 page,
                 pageSize: 20,
                 hasNext: page < lastPage,
-                totalCount: page < lastPage ? page * 20 + 1 : 47,
+                totalCount: 47,
             }));
             render(<Harness />);
             await screen.findByText("もっと見る");
             fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
             submitForm();
 
-            await screen.findByText("1-20件目");
+            await screen.findByText("47件中 1-20件");
             const status = screen.getByRole("status");
-            expect(status.textContent).toContain("続きがあります。");
+            expect(status.textContent).toBe("検索結果は 47 件です。");
             expect([isInactive("前へ"), isInactive("次へ")]).toEqual([true, false]);
 
             fireEvent.click(screen.getByRole("button", { name: "次へ" }));
-            await screen.findByText("21-40件目");
+            await screen.findByText("47件中 21-40件");
             await waitFor(() =>
                 expect([isInactive("前へ"), isInactive("次へ")]).toEqual([false, false]),
             );
             expect(status.textContent).toBe("");
 
             fireEvent.click(screen.getByRole("button", { name: "次へ" }));
-            await screen.findByText("41-47件目");
+            await screen.findByText("47件中 41-47件");
             await waitFor(() =>
                 expect([isInactive("前へ"), isInactive("次へ")]).toEqual([false, true]),
             );
             expect(status.textContent).toBe("");
+        });
+
+        it("ページを移ると足の範囲が読み上げの欄の中で変わり、条件を変えた結果では件数だけを読み上げる", async () => {
+            fetchRshogiGameSearch.mockImplementation(async ({ page = 1 }) => ({
+                games: [game(`page-${page}`)],
+                page,
+                pageSize: 20,
+                hasNext: page < 3,
+                totalCount: 47,
+            }));
+            render(<Harness initial={{ name: "RAMU" }} />);
+            const range = await screen.findByText("47件中 1-20件");
+            expect(range.getAttribute("aria-live")).toBe("polite");
+
+            fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+            // 要素を作り直すと、変わった文が読み上げられない。
+            await waitFor(() => expect(range.textContent).toBe("47件中 21-40件"));
+            expect(range.isConnected).toBe(true);
+
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "OTHER" } });
+            submitForm();
+            expect(await screen.findByText("47件中 1-20件")).not.toBe(range);
+            expect(screen.getByRole("status").textContent).toBe("検索結果は 47 件です。");
         });
 
         it("先頭のページへ戻る検索では、URL を合わせた後も結果の読み上げを残す", async () => {
@@ -1426,39 +1446,23 @@ describe("RshogiCsaGameBrowser", () => {
                 page,
                 pageSize: 20,
                 hasNext: page < 3,
-                totalCount: page < 3 ? page * 20 + 1 : 47,
+                totalCount: 47,
             }));
             render(<Harness initial={{ name: "RAMU", page: 3 }} />);
-            await screen.findByText("41-47件目");
+            await screen.findByText("47件中 41-47件");
             submitForm();
-            await screen.findByText("1-20件目");
+            await screen.findByText("47件中 1-20件");
             expect(onSearchChange).toHaveBeenLastCalledWith(
                 { name: "RAMU" },
                 { keepScroll: true, isResponse: true },
             );
-            expect(screen.getByRole("status").textContent).toBe(
-                "検索結果の先頭 1 件を表示しました。続きがあります。",
-            );
-        });
-
-        it("続きがあると返ったページは、件数の下限より後ろでも最終ページへ直さない", async () => {
-            fetchRshogiGameSearch.mockResolvedValue({
-                games: [game("page-5")],
-                page: 5,
-                pageSize: 20,
-                hasNext: true,
-                totalCount: 21,
-            });
-            render(<Harness initial={{ name: "RAMU", page: 5 }} />);
-            await waitFor(() => expect(gameIds()).toEqual(["page-5"]));
-            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1);
-            expect(onSearchChange).not.toHaveBeenCalled();
+            expect(screen.getByRole("status").textContent).toBe("検索結果は 47 件です。");
         });
 
         it("次の条件の結果を待つ間は、出しているページのボタンを押せない形で残し、0 件なら消す", async () => {
             let finish: ((page: unknown) => void) | undefined;
             render(<Harness initial={{ name: "RAMU" }} />);
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             fetchRshogiGameSearch.mockImplementationOnce(
                 () =>
                     new Promise((resolve) => {
@@ -1516,7 +1520,7 @@ describe("RshogiCsaGameBrowser", () => {
                     expect.objectContaining({ name: "RAMU", page: 2 }),
                 ),
             );
-            await screen.findByText("21-23件目");
+            await screen.findByText("23件中 21-23件");
             await act(async () => {
                 await fetchRshogiGameSearch.mock.results.at(-1)?.value;
             });
@@ -1543,7 +1547,7 @@ describe("RshogiCsaGameBrowser", () => {
                     page: 1,
                     pageSize: 20,
                     hasNext: true,
-                    totalCount: 21,
+                    totalCount: 23,
                 })
                 .mockRejectedValueOnce(new Error("failed"))
                 .mockResolvedValueOnce({
@@ -1554,13 +1558,13 @@ describe("RshogiCsaGameBrowser", () => {
                     totalCount: 23,
                 });
             render(<Harness initial={{ name: "RAMU" }} />);
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             fireEvent.click(screen.getByRole("button", { name: "次へ" }));
             expect((await screen.findByRole("alert")).textContent).toBe("棋譜検索に失敗しました");
             expect(onSearchChange).not.toHaveBeenCalled();
             expect(gameIds()).toEqual(["one"]);
             fireEvent.click(screen.getByRole("button", { name: "再試行" }));
-            await screen.findByText("21-23件目");
+            await screen.findByText("23件中 21-23件");
             expect(gameIds()).toEqual(["two"]);
             expect(onSearchChange).toHaveBeenCalledExactlyOnceWith(
                 { name: "RAMU", page: 2 },
@@ -1575,20 +1579,20 @@ describe("RshogiCsaGameBrowser", () => {
                 page: number,
                 pageSize: 20,
                 hasNext: true,
-                totalCount: number * 20 + 1,
+                totalCount: 100,
             });
             fetchRshogiGameSearch
                 .mockResolvedValueOnce(page(3))
                 .mockRejectedValueOnce(new Error("failed"))
                 .mockResolvedValueOnce(page(1));
             render(<Harness initial={{ name: "RAMU", page: 3 }} />);
-            await screen.findByText("41-60件目");
+            await screen.findByText("100件中 41-60件");
             submitForm();
             await screen.findByRole("alert");
             expect(gameIds()).toEqual(["page-3"]);
 
             fireEvent.click(screen.getByRole("button", { name: "再試行" }));
-            await screen.findByText("1-20件目");
+            await screen.findByText("100件中 1-20件");
             expect(fetchRshogiGameSearch).toHaveBeenLastCalledWith(
                 expect.objectContaining({ name: "RAMU", page: 1 }),
             );
@@ -1611,7 +1615,7 @@ describe("RshogiCsaGameBrowser", () => {
                     totalCount: 23,
                 });
             render(<Harness initial={{ name: "RAMU", page: 999 }} />);
-            await screen.findByText("21-23件目");
+            await screen.findByText("23件中 21-23件");
             expect(onSearchChange).toHaveBeenLastCalledWith(
                 { name: "RAMU", page: 2 },
                 { replace: true, keepScroll: true, isResponse: true },
@@ -1631,7 +1635,7 @@ describe("RshogiCsaGameBrowser", () => {
                 totalCount: 23,
             });
             render(<Harness initial={{ name: "RAMU", page: 999 }} />);
-            await screen.findByText("21-23件目");
+            await screen.findByText("23件中 21-23件");
             await waitFor(() =>
                 expect(onSearchChange).toHaveBeenLastCalledWith(
                     { name: "RAMU", page: 2 },
@@ -1681,7 +1685,7 @@ describe("RshogiCsaGameBrowser", () => {
                     page: 1,
                     pageSize: 20,
                     hasNext: true,
-                    totalCount: 21,
+                    totalCount: 23,
                 })
                 .mockResolvedValueOnce({
                     games: [],
@@ -1697,7 +1701,7 @@ describe("RshogiCsaGameBrowser", () => {
                         }),
                 );
             render(<Harness initial={{ name: "RAMU" }} />);
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             fireEvent.click(screen.getByRole("button", { name: "次へ" }));
             await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(3));
             expect(document.activeElement).not.toBe(
@@ -1728,7 +1732,7 @@ describe("RshogiCsaGameBrowser", () => {
                           page: 1,
                           pageSize: 20,
                           hasNext: true,
-                          totalCount: 21,
+                          totalCount: 23,
                       }),
             );
             const props = {
@@ -1739,7 +1743,7 @@ describe("RshogiCsaGameBrowser", () => {
             const { rerender } = render(
                 <RshogiCsaGameBrowser {...props} search={{ name: "RAMU" }} />,
             );
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             fireEvent.click(screen.getByRole("button", { name: "次へ" }));
             rerender(<RshogiCsaGameBrowser {...props} search={{ name: "RAMU", page: 2 }} />);
             await waitFor(() =>
@@ -1761,7 +1765,7 @@ describe("RshogiCsaGameBrowser", () => {
                 totalCount: 23,
             });
             rerender(<RshogiCsaGameBrowser {...props} search={{ name: "RAMU", page: 2 }} />);
-            await screen.findByText("21-23件目");
+            await screen.findByText("23件中 21-23件");
             await act(async () => {
                 await fetchRshogiGameSearch.mock.results.at(-1)?.value;
             });
@@ -1797,7 +1801,7 @@ describe("RshogiCsaGameBrowser", () => {
                     }}
                 />,
             );
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
             expect(
                 screen
                     .getAllByRole("button", { name: /を外す$/ })
@@ -2138,7 +2142,7 @@ describe("RshogiCsaGameBrowser", () => {
             await screen.findByText("もっと見る");
             fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
             submitForm();
-            await screen.findByText("1-20件目");
+            await screen.findByText("23件中 1-20件");
 
             fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
 
@@ -2146,7 +2150,7 @@ describe("RshogiCsaGameBrowser", () => {
             await waitFor(() =>
                 expect((screen.getByLabelText("対局者名") as HTMLInputElement).value).toBe(""),
             );
-            expect(screen.queryByText("1-20件目")).toBeNull();
+            expect(screen.queryByText("23件中 1-20件")).toBeNull();
             expect(screen.getByText("もっと見る")).toBeTruthy();
             expect(gameIds()).toEqual(["recent-1"]);
         });

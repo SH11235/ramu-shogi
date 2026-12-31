@@ -290,7 +290,7 @@ async function routeViewerApi(
                         page: number,
                         page_size: 20,
                         has_next: hasNext,
-                        total_count: hasNext ? number * 20 + 1 : total,
+                        total_count: total,
                     },
                 });
             }
@@ -494,20 +494,20 @@ for (const name of sizeNames) {
         test.skip(!api.used(), NEEDS_VIEWER_API);
         const footer = page.locator("[data-list-footer]");
         const still = { ...filterControls(page, name), 足: footer };
-        await expect(footer).toHaveText(/^1-20件目/);
+        await expect(footer).toHaveText(/^47件中 1-20件/);
         await expectReachable({ 前へ: button(page, "前へ"), 次へ: button(page, "次へ") });
         await expectStill(still, async () => {
             await button(page, "次へ").click();
-            await expect(footer).toHaveText(/^21-40件目/);
+            await expect(footer).toHaveText(/^47件中 21-40件/);
             await button(page, "次へ").click();
-            await expect(footer).toHaveText(/^41-47件目/);
+            await expect(footer).toHaveText(/^47件中 41-47件/);
         });
         await expect(button(page, "次へ")).toHaveAttribute("aria-disabled", "true");
 
         const player = filterFields(page).対局者名;
         for (const [value, text, buttons] of [
             ["ONE", /^7件$/, 0],
-            ["RAMU", /^1-20件目/, 2],
+            ["RAMU", /^47件中 1-20件/, 2],
             ["NONE", /^$/, 0],
             ["ONE", /^7件$/, 0],
         ] as const) {

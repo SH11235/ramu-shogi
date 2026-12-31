@@ -876,7 +876,6 @@ export interface MessageArgs {
     "desktop.toolsHome.interruptedCountValue": { "count": string | number };
     "desktop.toolsHome.jobsTitle": undefined;
     "desktop.toolsHome.loadError": { "detail": string | number };
-    "desktop.toolsHome.loadMoreButton": undefined;
     "desktop.toolsHome.makeGroupLabel": undefined;
     "desktop.toolsHome.navActiveButton": { "count": string | number };
     "desktop.toolsHome.navButton": undefined;
@@ -3747,7 +3746,7 @@ export interface MessageArgs {
     "viewer.search.loadingLatestMessage": undefined;
     "viewer.search.nextPageButton": undefined;
     "viewer.search.openFiltersButton": undefined;
-    "viewer.search.pageRangeLabel": { "from": number; "to": number };
+    "viewer.search.pageRangeLabel": { "from": number; "to": number; "total": number };
     "viewer.search.paginationLabel": undefined;
     "viewer.search.playerFilterLabel": { "name": string | number };
     "viewer.search.playerInputLabel": undefined;
@@ -3759,7 +3758,6 @@ export interface MessageArgs {
     "viewer.search.removeFilterButton": { "filter": string | number };
     "viewer.search.resultCountMessage": { "count": number };
     "viewer.search.resultFilterLabel": { "result": string | number };
-    "viewer.search.resultPartialMessage": { "count": number };
     "viewer.search.resultSelectLabel": undefined;
     "viewer.search.resultsLabel": undefined;
     "viewer.search.searchError": undefined;

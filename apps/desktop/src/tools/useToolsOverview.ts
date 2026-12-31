@@ -13,6 +13,7 @@ export interface ToolsOverview {
     loaded: boolean;
     error: string | null;
     hasMore: boolean;
+    isLoadingMore: boolean;
     /** アプリを開いたときに、まだ見ていない終了があったジョブ。知らせを出したら `acknowledgeAway` で空にする。 */
     awayJobs: JobSummary[];
     acknowledgeAway(): void;
@@ -29,6 +30,7 @@ interface OverviewState {
     loaded: boolean;
     error: string | null;
     hasMore: boolean;
+    isLoadingMore: boolean;
     awayJobs: JobSummary[];
     endedJobs: JobSummary[];
 }
@@ -38,6 +40,7 @@ const INITIAL: OverviewState = {
     loaded: false,
     error: null,
     hasMore: false,
+    isLoadingMore: false,
     awayJobs: [],
     endedJobs: [],
 };
@@ -65,6 +68,8 @@ export function useToolsOverview(): ToolsOverview {
     const [state, setState] = useState<OverviewState>(INITIAL);
     const reload = useRef<() => void>(() => {});
     const seen = useRef(new Set<string>());
+    // 描画を待たずに次の押下を止めるため、表示用の isLoadingMore とは別に持つ。
+    const loadingMore = useRef(false);
     // 動いていると知っているジョブ。ここから終わった状態へ変わったときに、1 回だけ知らせる。
     const running = useRef(new Set<string>());
 
@@ -170,9 +175,12 @@ export function useToolsOverview(): ToolsOverview {
         refresh: () => reload.current(),
         loadMore: () => {
             const last = state.jobs.at(-1);
-            if (!last || !state.hasMore) return;
+            if (!last || !state.hasMore || loadingMore.current) return;
+            loadingMore.current = true;
+            setState((previous) => ({ ...previous, isLoadingMore: true }));
             client.listJobs(PAGE_SIZE, last.job_id).then(
                 (page) => {
+                    loadingMore.current = false;
                     const jobs = page.jobs.map((job) => withSeen(job, seen.current));
                     setState((previous) => ({
                         ...previous,
@@ -183,11 +191,19 @@ export function useToolsOverview(): ToolsOverview {
                                     !previous.jobs.some((known) => known.job_id === job.job_id),
                             ),
                         ],
+                        error: null,
                         hasMore: page.has_more,
+                        isLoadingMore: false,
                     }));
                 },
-                (error: unknown) =>
-                    setState((previous) => ({ ...previous, error: errorText(error) })),
+                (error: unknown) => {
+                    loadingMore.current = false;
+                    setState((previous) => ({
+                        ...previous,
+                        error: errorText(error),
+                        isLoadingMore: false,
+                    }));
+                },
             );
         },
         markSeen: (jobIds) => {

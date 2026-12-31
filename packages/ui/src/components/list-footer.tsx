@@ -49,7 +49,7 @@ function FooterButton({
             aria-disabled={inactive || undefined}
             onClick={inactive ? undefined : onClick}
             className={cn(
-                "shrink-0 text-wafuu-sumi aria-disabled:pointer-events-none aria-disabled:opacity-50 max-md:h-10",
+                "shrink-0 text-wafuu-sumi aria-disabled:pointer-events-none aria-disabled:opacity-50 max-md:h-11",
                 className,
             )}
             {...props}
