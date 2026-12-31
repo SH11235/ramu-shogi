@@ -113,39 +113,44 @@ export function OnlineNoticeSlot({
     children?: ReactNode;
 }): ReactElement {
     const notice = selectNotice(source);
-    return (
-        <div data-notice-slot="" className={cn("w-full shrink-0", className)}>
-            {notice ? (
-                <div
-                    // 別の知らせに替わったら要素ごと作り直し、読み上げを確実に働かせる
-                    key={notice.text}
-                    role={notice.urgent ? "alert" : "status"}
-                    className={cn("flex h-full gap-1", layout === "grid" && "flex-col")}
-                >
-                    <p
-                        className={cn(
-                            "flex min-h-0 min-w-0 flex-1 items-center rounded-md bg-muted px-2 text-xs leading-4",
-                            notice.urgent ? "text-destructive" : "text-wafuu-sumi",
-                        )}
-                    >
-                        {notice.text}
-                    </p>
-                    {notice.action && (
-                        <button
-                            type="button"
-                            onClick={notice.action.onClick}
-                            className={cn(
-                                "shrink-0 whitespace-nowrap rounded-md border border-border bg-background px-3 text-xs font-medium text-wafuu-sumi hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                layout === "grid" && "h-9",
-                            )}
-                        >
-                            {notice.action.label}
-                        </button>
-                    )}
-                </div>
-            ) : (
-                children
+    const text = notice && (
+        <p
+            className={cn(
+                "flex min-h-0 min-w-0 flex-1 items-center rounded-md bg-muted px-2 text-xs leading-4 [word-break:auto-phrase]",
+                notice.urgent ? "text-destructive" : "text-wafuu-sumi",
             )}
+        >
+            {notice.text}
+        </p>
+    );
+    return (
+        <div
+            data-notice-slot=""
+            className={cn("flex w-full shrink-0 gap-1", layout === "grid" && "flex-col", className)}
+        >
+            {/* 読み上げは、要素が先にあって中身が変わったときに働く。空の間は並びの間隔も取らせない */}
+            <div role="status" className="flex min-h-0 min-w-0 flex-1 empty:absolute">
+                {!notice?.urgent && text}
+            </div>
+            {notice?.urgent && (
+                // 別の知らせに替わったら要素ごと作り直し、差し込みとして読み上げさせる
+                <div key={notice.text} role="alert" className="flex min-h-0 min-w-0 flex-1">
+                    {text}
+                </div>
+            )}
+            {notice?.action && (
+                <button
+                    type="button"
+                    onClick={notice.action.onClick}
+                    className={cn(
+                        "shrink-0 whitespace-nowrap rounded-md border border-border bg-background px-3 text-xs font-medium text-wafuu-sumi hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                        layout === "grid" && "h-9",
+                    )}
+                >
+                    {notice.action.label}
+                </button>
+            )}
+            {!notice && children && <div className="min-h-0 min-w-0 flex-1">{children}</div>}
         </div>
     );
 }

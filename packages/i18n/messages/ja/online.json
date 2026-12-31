@@ -21,7 +21,7 @@
     "create.supportTimePrecisionError": "考える時間の小数は 0.001 秒単位までにしてください",
     "create.supportTimeRangeError": "考える時間は 1〜{maximum} 秒で入れてください（1.5 秒のような小数も使えます）",
     "join.nameHint": "相手と観戦する人に表示されます",
-    "create.supportHint": "回数は 0 回以上（0 回なら聞けません）、考える時間は 1〜{maximum} 秒",
+    "create.supportHint": "0 回にすると聞けません。考える時間は 1〜{maximum} 秒",
     "create.createButton": "ルームを作る",
     "create.creatingMessage": "作成中...",
     "create.confirmationHint": "チェックボックスの確認を済ませてください",
@@ -51,11 +51,11 @@
     "create.allowPassRightsLabel": "あり",
     "create.passRightsCountLabel": "パス権の回数",
     "create.countUnit": "回",
-    "create.passRightsHint": "自分の手番で指さずに、相手へ手番を渡せる回数です（1〜{maximum} 回）",
+    "create.passRightsHint": "自分の番を指さずに渡せる回数（1〜{maximum} 回）",
     "create.takebackLabel": "待った",
     "create.takebackHint": "相手が認めると、直前の手を取り消せます",
     "create.supportLabel": "AI サポート",
-    "create.supportDescription": "対局中に、AI へ候補手と評価値を聞けます。聞ける回数は先手・後手で別に決められます",
+    "create.supportDescription": "対局中に候補手と評価値を聞けます",
     "create.supportSettingsLabel": "AI サポートの設定",
     "create.senteSupportLabel": "先手（▲）",
     "create.goteSupportLabel": "後手（△）",
@@ -128,5 +128,7 @@
     "room.watchButton": "観戦する",
     "room.passRightsOffLabel": "パス権なし",
     "room.supportOffLabel": "AI サポートなし",
-    "room.currentStartPosition": "今の開始局面: {position}"
+    "room.currentStartPosition": "今の開始局面: {position}",
+    "create.customClockButton": "ほかの時間を決める",
+    "create.aiOnShortLabel": "AI あり"
 }

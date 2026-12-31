@@ -877,7 +877,7 @@ test.describe("オンライン対局", () => {
         const s = await contextS.newPage();
         await joinRoom(s, match.roomId, "s", "観戦者テスト");
         await expectBoard(s);
-        const count = match.b.getByText("観戦者: 1 人").filter({ visible: true });
+        const count = match.b.getByText("観戦 1 人").filter({ visible: true });
         await expect(count).toHaveCount(1);
 
         await s.getByRole("button", { name: "観戦をやめる" }).click();

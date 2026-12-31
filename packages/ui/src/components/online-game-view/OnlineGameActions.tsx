@@ -51,7 +51,8 @@ export function OnlineGameActions({
     className,
 }: OnlineGameActionsProps): ReactElement {
     const button = cn(ACTION_BUTTON, layout === "row" ? "flex-1 text-xs" : "text-sm");
-    const fillsRow = !onOpenKifu && !analysis;
+    // 観戦中と終局後は、棋譜・解析より先に使う操作を 1 段目の幅いっぱいに置く
+    const leadButton = cn(button, layout === "grid" && "col-span-2");
     return (
         <div
             data-game-actions=""
@@ -89,17 +90,11 @@ export function OnlineGameActions({
                 </>
             )}
             {onStopWatching && (
-                <button
-                    type="button"
-                    onClick={onStopWatching}
-                    className={cn(button, fillsRow && "col-span-2")}
-                >
+                <button type="button" onClick={onStopWatching} className={leadButton}>
                     {t("onlineGame.actions.stopWatchingButton")}
                 </button>
             )}
-            {result && (
-                <ShowResultButton {...result} className={cn(button, fillsRow && "col-span-2")} />
-            )}
+            {result && <ShowResultButton {...result} className={leadButton} />}
             {onOpenKifu && (
                 <button type="button" onClick={onOpenKifu} className={button}>
                     {t("onlineGame.match.kifuTab")}

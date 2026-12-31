@@ -2464,6 +2464,7 @@ export interface MessageArgs {
     "nnuePage.account.removeError": undefined;
     "nnuePage.account.saveError": undefined;
     "online.create.accessCheckError": undefined;
+    "online.create.aiOnShortLabel": undefined;
     "online.create.allowPassRightsLabel": undefined;
     "online.create.byoyomiClockHint": undefined;
     "online.create.byoyomiClockLabel": undefined;
@@ -2478,6 +2479,7 @@ export interface MessageArgs {
     "online.create.createButton": undefined;
     "online.create.createError": undefined;
     "online.create.creatingMessage": undefined;
+    "online.create.customClockButton": undefined;
     "online.create.description": undefined;
     "online.create.durationPrecision": { "field": string | number; "unit": string | number };
     "online.create.durationTooLarge": { "field": string | number };

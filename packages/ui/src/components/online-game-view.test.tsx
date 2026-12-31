@@ -12,8 +12,8 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockBoardToSfen = vi.fn<() => Promise<string>>().mockResolvedValue("startpos");
-/** 並び。three は盤の左右に列、two は盤の横に 1 列、stacked は縦向きのスマートフォン */
-const mockLayout = vi.fn((): "three" | "two" | "stacked" => "three");
+/** 並び。three は盤の左右に列、two は盤の横に 1 列、tall は縦向きのタブレット、stacked は縦向きのスマートフォン */
+const mockLayout = vi.fn((): "three" | "two" | "tall" | "stacked" => "three");
 const mockGetLegalMoves = vi.fn<(sfen: string, moves?: string[]) => Promise<string[]>>();
 
 const PARSED_POSITION = {
@@ -129,6 +129,7 @@ vi.mock("./shogi-match/components/BottomSheet", () => ({
 }));
 vi.mock("./shogi-match/utils/positionUtils", () => ({ boardToGrid: vi.fn(() => []) }));
 vi.mock("./shogi-match/hooks/useMediaQuery", () => ({
+    ONLINE_TALL_QUERY: "tall",
     ONLINE_THREE_COLUMNS_QUERY: "three",
     ONLINE_TWO_COLUMNS_QUERY: "two",
     useMediaQuery: (query: string) => query === mockLayout(),
@@ -729,11 +730,11 @@ describe("OnlineGameView", () => {
         it("対局中に観戦者が出入りしたら、人数を今の値にする", async () => {
             mockLayout.mockReturnValue("stacked");
             const { emit } = await renderPlaying({ spectators: 1 });
-            expect(screen.getByText("観戦者: 1 人")).toBeTruthy();
+            expect(screen.getByText("観戦 1 人")).toBeTruthy();
             await emit({ v: 1, t: "spectators", payload: { count: 3 } });
-            expect(screen.getByText("観戦者: 3 人")).toBeTruthy();
+            expect(screen.getByText("観戦 3 人")).toBeTruthy();
             await emit({ v: 1, t: "spectators", payload: { count: 0 } });
-            expect(screen.queryByText(/観戦者: \d 人/)).toBeNull();
+            expect(screen.queryByText(/観戦 \d 人/)).toBeNull();
         });
     });
 
@@ -762,6 +763,19 @@ describe("OnlineGameView", () => {
             await subscribable.emit(requested(6));
             return subscribable;
         }
+
+        it("急がない知らせは、前から置いてある同じ status の文を替えて読み上げさせる", async () => {
+            const { client, emit } = await renderRequester();
+            const status = screen
+                .getByText("待った申請中。20 秒で取り下げます")
+                .closest("[role=status]");
+            expect(status).not.toBeNull();
+            fireEvent.click(screen.getByRole("button", { name: "取り消す" }));
+            expect(client.takebackCancel).toHaveBeenCalled();
+            await emit(eventMessage({ kind: "takeback_cancelled", eventId: 7, serverTs: 0 }));
+            expect(status?.isConnected).toBe(true);
+            expect(status?.textContent).toBe("");
+        });
 
         it("重なったら、対処の要る方を 1 つだけ出し、消えたら次を出す", async () => {
             const { emit } = await renderRequester();
@@ -824,7 +838,7 @@ describe("OnlineGameView", () => {
             await emit(requested(6));
 
             const dialog = screen.getByRole("alertdialog", { name: "待ったの申請" });
-            expect(dialog.textContent).toMatch(/相手が .*7六歩.* の取り消しを申請しています/);
+            expect(dialog.textContent).toMatch(/7六歩.* の取り消し申請（20 秒以内）/);
             fireEvent.keyDown(dialog, { key: "Escape" });
             expect(screen.getByRole("alertdialog")).toBeTruthy();
 
@@ -938,7 +952,7 @@ describe("OnlineGameView", () => {
             await act(async () => {});
 
             expect(screen.getByText("接続が戻るまで解析できません。")).toBeTruthy();
-            fireEvent.click(screen.getByRole("button", { name: "解析する" }));
+            fireEvent.click(screen.getByRole("button", { name: /^解析する/ }));
 
             expect(client.consumeAnalysis).not.toHaveBeenCalled();
             expect(analysis.startAnalysis).not.toHaveBeenCalled();

@@ -21,7 +21,7 @@
     "create.supportTimePrecisionError": "思考時間的小數最多僅支援至 0.001 秒單位。",
     "create.supportTimeRangeError": "思考時間請輸入 1～{maximum} 秒（可使用如 1.5 秒的小數）。",
     "join.nameHint": "將顯示給對手與觀戰者",
-    "create.supportHint": "次數為 0 次以上（0 次表示無法詢問），思考時間為 1～{maximum} 秒",
+    "create.supportHint": "設為 0 次則無法詢問。思考時間為 1～{maximum} 秒",
     "create.createButton": "建立房間",
     "create.creatingMessage": "建立中...",
     "create.confirmationHint": "請先完成核取方塊的確認",
@@ -51,11 +51,11 @@
     "create.allowPassRightsLabel": "有",
     "create.passRightsCountLabel": "跳過權次數",
     "create.countUnit": "次",
-    "create.passRightsHint": "輪到自己時不下棋，直接交給對手下的次數（1～{maximum} 次）",
+    "create.passRightsHint": "輪到自己時可以不下棋的次數（1～{maximum} 次）",
     "create.takebackLabel": "悔棋",
     "create.takebackHint": "經對手同意後可撤銷上一手",
     "create.supportLabel": "AI 輔助",
-    "create.supportDescription": "對局中可向 AI 詢問候選棋步與評估值，先手與後手的可詢問次數可分別設定。",
+    "create.supportDescription": "對局中可查看候選棋步與評估值",
     "create.supportSettingsLabel": "AI 輔助設定",
     "create.senteSupportLabel": "先手（▲）",
     "create.goteSupportLabel": "後手（△）",
@@ -128,5 +128,7 @@
     "room.watchButton": "觀戰",
     "room.passRightsOffLabel": "無跳過權",
     "room.supportOffLabel": "無 AI 輔助",
-    "room.currentStartPosition": "目前局面：{position}"
+    "room.currentStartPosition": "目前局面：{position}",
+    "create.customClockButton": "自訂時間",
+    "create.aiOnShortLabel": "有 AI"
 }

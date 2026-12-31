@@ -10,12 +10,10 @@ import { formatEval, formatMoveSimple, mateScoreSide } from "../shogi-match/util
 import type { AnalysisMoveResult } from "./onlineAnalysis";
 
 interface OnlineAiPanelProps {
-    /** 使える残りの回数。回数の決まりが無ければ null */
+    /** 「解析する」に添える残りの回数。回数の決まりが無ければ null */
     remaining: number | null;
     isAnalyzing: boolean;
     topMoves: AnalysisMoveResult[];
-    /** 残り回数を見出しに出すか。シートでは、シートの見出しに添えるので出さない */
-    showsRemaining: boolean;
     canAnalyze: boolean;
     analyzeHint: string;
     /** 省くと「解析する」を出さない（シートでは、下端の固定の段に置く） */
@@ -33,7 +31,6 @@ interface OnlineAiPanelProps {
 
 export function OnlineAiPanel({
     remaining,
-    showsRemaining,
     isAnalyzing,
     topMoves,
     canAnalyze,
@@ -74,10 +71,11 @@ export function OnlineAiPanel({
     return (
         <AiHintPanel
             title={null}
-            remainingLabel={
-                showsRemaining && remaining !== null
-                    ? t("onlineGame.analysis.remainingUsesLabel", { count: remaining })
-                    : null
+            // 行を分けて書くと、終局で残り回数が消えたときに下の「解析する」が動く
+            analyzeButtonLabel={
+                remaining === null
+                    ? undefined
+                    : `${t("match.aiHint.analyzeButton")} (${t("onlineGame.analysis.remainingUsesLabel", { count: remaining })})`
             }
             resultHeading={resultHeading}
             isAnalyzing={isAnalyzing}

@@ -23,7 +23,7 @@ interface PlayerHeaderProps {
     isOffline: boolean;
     /** undefined = パス権機能が無効、数値 = 残りパス権数 */
     passRightsCount?: number;
-    /** 終局の結果。負けた側には出さない */
+    /** 終局の結果。負けた側には出さない。パス権と一緒には渡さない（狭い列では同じ場所に出る） */
     outcome?: "won" | "draw";
     /** 渡すと、1 人以上のときに観戦者の人数を出す */
     spectators?: number;
@@ -89,12 +89,14 @@ export function PlayerHeader({
     const clockCell = (
         <span
             className={cn(
-                "shrink-0 text-sm leading-5 tabular-nums",
-                isActive ? "text-primary" : "text-wafuu-sumi-light",
+                "shrink-0 font-mono text-base leading-5 tabular-nums",
+                isActive ? "font-semibold text-primary" : "text-wafuu-sumi-light",
             )}
         >
             {unlimited ? (
-                <span className="text-xs">{t("onlineGame.playerHeader.unlimitedTimeLabel")}</span>
+                <span className="font-sans text-xs">
+                    {t("onlineGame.playerHeader.unlimitedTimeLabel")}
+                </span>
             ) : (
                 <ClockCell clock={clock} timeLimit={timeLimit} isActive={isActive} />
             )}
@@ -126,11 +128,11 @@ export function PlayerHeader({
                 <span className="ml-auto flex shrink-0 gap-2">
                     {offlineMark}
                     {spectatorCount}
-                    {outcomeMark}
                 </span>
             </div>
             <div className="flex min-w-0 items-center gap-2">
                 {passRights}
+                {outcomeMark}
                 <span className="ml-auto">{clockCell}</span>
             </div>
         </div>
@@ -151,7 +153,7 @@ export function SpectatorCount({ count }: { count: number }): ReactElement {
     );
 }
 
-/** 残り時間。文の長さ・残りわずかの強調で幅が変わらないよう、いちばん広い見た目を重ねておく */
+/** 残り時間。文の長さ・手番の太字・残りわずかの強調で幅が変わらないよう、いちばん広い見た目を重ねておく */
 function ClockCell({
     clock: { mainMs, byoyomiMs },
     timeLimit,
@@ -161,22 +163,25 @@ function ClockCell({
     timeLimit: OnlineClockFace;
     isActive: boolean;
 }): ReactElement {
+    // フィッシャーでは、加算で初期値を超えることがある
+    const longestText = describeRemaining(
+        Math.max(timeLimit.mainMs, clockSeconds(mainMs) * 1000),
+        byoyomiMs,
+    );
     return (
         <span className="inline-grid justify-items-end whitespace-nowrap [&>*]:col-start-1 [&>*]:row-start-1">
             <span aria-hidden="true" className="invisible">
                 <ClockText text={describeRemaining(0, COUNTDOWN_SECONDS * 1000)} urgent />
             </span>
-            <span aria-hidden="true" className="invisible">
+            <span aria-hidden="true" className="invisible font-semibold">
                 {describeRemaining(0, timeLimit.byoyomiMs)}
+            </span>
+            <span aria-hidden="true" className="invisible font-semibold">
+                {longestText}
             </span>
             <ClockText
                 text={describeRemaining(mainMs, byoyomiMs)}
                 urgent={isActive && isClockUrgent(mainMs, byoyomiMs)}
-                // フィッシャーでは、加算で初期値を超えることがある
-                reserveText={describeRemaining(
-                    Math.max(timeLimit.mainMs, clockSeconds(mainMs) * 1000),
-                    byoyomiMs,
-                )}
             />
         </span>
     );

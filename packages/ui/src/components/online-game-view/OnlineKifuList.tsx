@@ -31,7 +31,8 @@ export function OnlineKifuList({
     return (
         <div
             ref={listRef}
-            className="flex h-full min-h-0 flex-col gap-1 overflow-y-auto overscroll-contain"
+            // 高さが端数の箱では最後まで送っても 1px 未満が残るので、余白に受けて最新の手を欠かさない
+            className="flex h-full min-h-0 flex-col gap-1 pb-px overflow-y-auto overscroll-contain"
         >
             {usiMoveLog.length === 0 ? (
                 <p className="text-sm text-wafuu-sumi-light text-center py-4">

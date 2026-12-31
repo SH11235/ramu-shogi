@@ -49,6 +49,7 @@ import { readStoredShowMoveTargets } from "./shogi-match/displaySettingsFields";
 import { DISPLAY_SETTINGS_STORAGE_KEY } from "./shogi-match/hooks/useBoardPattern";
 import { useStoredString } from "./shogi-match/hooks/useLocalStorage";
 import {
+    ONLINE_TALL_QUERY,
     ONLINE_THREE_COLUMNS_QUERY,
     ONLINE_TWO_COLUMNS_QUERY,
     useMediaQuery,
@@ -91,6 +92,12 @@ const COLUMN_LAYOUTS = {
     },
 } as const;
 const ACTION_HEIGHT = 40;
+/**
+ * 縦向きのタブレット。盤と駒台を幅いっぱいに出し、対局者・知らせの枠・操作を上下に積む。
+ * 263px は、その高さに余白と盤の座標の行を足したもの
+ */
+const TALL_CELL_CLASS =
+    "[--online-cell-fit:clamp(28px,min(calc((100svh-263px)/9),calc((100vw-121px)/10.6)),72px)]";
 
 /** 縦向きのスマホで、盤と持ち駒のほかに要る高さ（名前の行 2 つ・知らせの枠・操作の行・間と上の余白） */
 const STACKED_FIXED_HEIGHT = 184;
@@ -570,6 +577,7 @@ export function OnlineGameView({
     const [nnueManagerOpen, setNnueManagerOpen] = useState(false);
     const threeColumns = useMediaQuery(ONLINE_THREE_COLUMNS_QUERY);
     const twoColumns = useMediaQuery(ONLINE_TWO_COLUMNS_QUERY);
+    const tall = useMediaQuery(ONLINE_TALL_QUERY);
     const columns = threeColumns ? COLUMN_LAYOUTS.three : twoColumns ? COLUMN_LAYOUTS.two : null;
     const { maxWidth: stackedBoardMaxWidth } = useStableBoardMaxWidth(stackedHeight);
     // 行き先の印は、AI 対局・研究ノートの表示設定で切ったものをこの盤にも効かせる
@@ -742,7 +750,6 @@ export function OnlineGameView({
     const aiPanelContent = canUseAnalysis ? (
         <OnlineAiPanel
             remaining={analysisRemaining}
-            showsRemaining={threeColumns}
             isAnalyzing={isAnalyzing}
             topMoves={topMoves}
             canAnalyze={canAnalyzeNow}
@@ -776,6 +783,8 @@ export function OnlineGameView({
 
     // ─── 盤のまわりの部品（どの並びでも同じもの） ────────────────────────────
     const controlsRef = useRef<HTMLDivElement | null>(null);
+    // 待ったに答える箱が上に重なるあいだ、箱の縁から文やボタンの端だけが見えないようにする
+    const coveredControlsClass = showTakebackApproval && "invisible";
     const partLayout = columns ? "grid" : "row";
 
     const bottomSeat = flipBoard ? "w" : "b";
@@ -794,7 +803,7 @@ export function OnlineGameView({
             timeLimit={timeLimit}
             unlimited={unlimitedClock}
             isOffline={offlineSeats.has(side)}
-            passRightsCount={passRights?.[side]}
+            passRightsCount={gameResult ? undefined : passRights?.[side]}
             outcome={
                 gameResult
                     ? gameResult.winner === side
@@ -886,16 +895,11 @@ export function OnlineGameView({
     );
 
     const { takeback: takebackAllowed } = snapshot.settings;
-    const hasAnalysis = Boolean(aiSupport || analysis);
-    const sheetButtonCount = (withAnalysis: boolean) => (threeColumns ? 0 : withAnalysis ? 2 : 1);
-    const inPlayCount = isSpectator
-        ? 1 + sheetButtonCount(hasAnalysis)
-        : 1 +
-          (takebackAllowed ? 1 : 0) +
-          (passRights ? 1 : 0) +
-          sheetButtonCount(aiSupport !== null);
-    const afterEndCount = 1 + sheetButtonCount(hasAnalysis);
-    const actionRows = Math.ceil(Math.max(inPlayCount, afterEndCount) / 2);
+    const sheetButtonCount = threeColumns ? 0 : aiSupport ? 2 : 1;
+    const inPlayCount = 1 + (takebackAllowed ? 1 : 0) + (passRights ? 1 : 0) + sheetButtonCount;
+    // 観戦中と終局後は、1 段目を 1 つのボタンで使う
+    const leadRows = threeColumns ? 1 : 2;
+    const actionRows = isSpectator ? leadRows : Math.max(Math.ceil(inPlayCount / 2), leadRows);
     const actions = (
         <div
             // 終局でボタンの段が減っても、上の知らせの枠を動かさない
@@ -968,44 +972,44 @@ export function OnlineGameView({
 
     // ─── 並び ────────────────────────────────────────────────────────────────
 
-    const board = columns ? (
-        <div
-            className={cn(
-                "flex shrink-0 items-center justify-center",
-                BOARD_HEIGHT_CLASS,
-                BOARD_WIDTH_CLASS,
-            )}
-        >
-            {displayPosition ? (
-                <PCBoardContent {...boardProps} handPlacement="sides" handSize="medium" />
-            ) : (
-                positionLoading
-            )}
-        </div>
-    ) : (
-        <div
-            className="flex w-full justify-center self-center"
-            style={{ maxWidth: stackedBoardMaxWidth }}
-        >
-            {displayPosition ? (
-                <MobileBoardSection
-                    {...boardProps}
-                    position={displayPosition}
-                    boardSectionRef={boardSectionRef}
-                    isDraggingPiece={false}
-                    minCellSize={STACKED_MIN_CELL}
-                    compactVertical
-                />
-            ) : (
-                <div className="flex aspect-square w-full items-center justify-center">
-                    {positionLoading}
-                </div>
-            )}
-        </div>
-    );
+    const board =
+        columns || tall ? (
+            <div
+                className={cn(
+                    "flex shrink-0 items-center justify-center",
+                    BOARD_HEIGHT_CLASS,
+                    BOARD_WIDTH_CLASS,
+                )}
+            >
+                {displayPosition ? (
+                    <PCBoardContent {...boardProps} handPlacement="sides" handSize="medium" />
+                ) : (
+                    positionLoading
+                )}
+            </div>
+        ) : (
+            <div
+                className="flex w-full justify-center self-center"
+                style={{ maxWidth: stackedBoardMaxWidth }}
+            >
+                {displayPosition ? (
+                    <MobileBoardSection
+                        {...boardProps}
+                        position={displayPosition}
+                        boardSectionRef={boardSectionRef}
+                        isDraggingPiece={false}
+                        minCellSize={STACKED_MIN_CELL}
+                        compactVertical
+                    />
+                ) : (
+                    <div className="flex aspect-square w-full items-center justify-center">
+                        {positionLoading}
+                    </div>
+                )}
+            </div>
+        );
     const controls = (
         <div
-            ref={controlsRef}
             className={cn(
                 "flex min-w-0 flex-col gap-2",
                 MIN_BOARD_HEIGHT_CLASS,
@@ -1016,8 +1020,10 @@ export function OnlineGameView({
         >
             {topHeader}
             <div className="mt-auto flex flex-col gap-2">
-                {noticeSlot}
-                {actions}
+                <div ref={controlsRef} className={cn("flex flex-col gap-2", coveredControlsClass)}>
+                    {noticeSlot}
+                    {actions}
+                </div>
                 {bottomHeader}
             </div>
         </div>
@@ -1086,13 +1092,30 @@ export function OnlineGameView({
                     )}
                 </div>
             ) : (
-                <div className="mx-auto flex min-h-[100svh] w-full max-w-xl flex-col gap-1 px-2 pt-2">
+                <div
+                    className={cn(
+                        "mx-auto flex min-h-[100svh] w-full flex-col",
+                        tall
+                            ? cn(
+                                  "items-center justify-center gap-2 p-4 [&>*]:max-w-[calc(var(--shogi-cell-size)*10.6+89px)]",
+                                  TALL_CELL_CLASS,
+                                  CELL_SIZE_CLASS,
+                              )
+                            : "max-w-xl gap-1 px-2 pt-2",
+                    )}
+                >
                     {topHeader}
                     {board}
                     {bottomHeader}
                     <div
                         ref={controlsRef}
-                        className="sticky bottom-0 z-10 mt-auto flex flex-col gap-1 bg-background pb-[max(env(safe-area-inset-bottom),8px)]"
+                        className={cn(
+                            "flex flex-col gap-1",
+                            coveredControlsClass,
+                            tall
+                                ? "w-full"
+                                : "sticky bottom-0 z-10 mt-auto bg-background pb-[max(env(safe-area-inset-bottom),8px)]",
+                        )}
                     >
                         {noticeSlot}
                         {actions}
@@ -1104,6 +1127,7 @@ export function OnlineGameView({
                 open={showTakebackApproval}
                 move={takebackMove}
                 areaRef={controlsRef}
+                compact={columns === null}
                 onRespond={handleTakebackResponse}
             />
 
@@ -1150,8 +1174,8 @@ export function OnlineGameView({
                         onOpenChange={(open) => dispatchUI({ type: "set_kifu_sheet_open", open })}
                         title={t("onlineGame.match.kifuPanelTitle")}
                         height="half"
-                        // 横向きのスマートフォンでは、半分の高さだと一覧に 1 手しか入らない
-                        className="[@media(max-height:480px)]:min-h-[85dvh]"
+                        // 低い画面では、半分の高さだと一覧に数手しか入らない
+                        className="[@media(max-height:700px)]:min-h-[85dvh]"
                     >
                         {kifuPanelContent}
                     </BottomSheet>
