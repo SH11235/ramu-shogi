@@ -42,17 +42,17 @@ export function validateLayerStacks(config: LayerStacksConfig): void {
     if (config.bucketMode !== "progresskpabs" && config.bucketMode !== "progresskpabsq16")
         throw new LayerStacksError("bucketModeRequired");
     if (
+        config.bucketMode === "progresskpabsq16" &&
+        ![2, 4, 8, 16].includes(config.progressBuckets ?? 0)
+    ) {
+        throw new LayerStacksError("q16BucketCount");
+    }
+    if (
         !Number.isInteger(config.progressBuckets) ||
         (config.progressBuckets ?? 0) < 1 ||
         (config.progressBuckets ?? 0) > 16
     ) {
         throw new LayerStacksError("bucketCountRange");
-    }
-    if (
-        config.bucketMode === "progresskpabsq16" &&
-        ![2, 4, 8, 16].includes(config.progressBuckets ?? 0)
-    ) {
-        throw new LayerStacksError("q16BucketCount");
     }
     if ((config.progressBuckets ?? 0) > 1 && !config.progressCoeffBase64) {
         throw new LayerStacksError("coefficientsRequired");

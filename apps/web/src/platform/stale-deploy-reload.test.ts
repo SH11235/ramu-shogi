@@ -183,6 +183,49 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         expect(reloadSpy).toHaveBeenCalledTimes(1);
     });
 
+    it("圏外の失敗では読み直さず、回数も使わない", () => {
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        for (let i = 0; i < 7; i++) expect(reloadForStaleDeploy(true)).toBe(false);
+        vi.runAllTimers();
+        expect(reloadSpy).not.toHaveBeenCalled();
+
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+        expect(reloadForStaleDeploy()).toBe(true);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("読み直しを待つ間に圏外になったら、通信が戻ってから読み直す", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        vi.advanceTimersByTime(11_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        online.mockReturnValue(true);
+        vi.advanceTimersByTime(10_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("圏外で予約を戻すと、通信が戻ってから 1 回だけ数えて読み直す", () => {
+        const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        expect(reloadForStaleDeploy(true, true)).toBe(true);
+        vi.advanceTimersByTime(60_000);
+        expect(reloadSpy).not.toHaveBeenCalled();
+        online.mockReturnValue(true);
+        vi.advanceTimersByTime(10_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        expect(window.sessionStorage.getItem("ramu-shogi:stale-asset-reloads")).toMatch(/^1:/);
+    });
+
+    it("圏外で戻した予約も、取り消せば通信が戻っても読み直さない", () => {
+        const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        reloadForStaleDeploy(true, true);
+        expect(cancelStaleReload()).toBe(true);
+        online.mockReturnValue(true);
+        vi.advanceTimersByTime(60_000);
+        expect(reloadSpy).not.toHaveBeenCalled();
+    });
+
     it("最後の読み直しから 1 分経った失敗は、すぐ読み直すところから数え直す", () => {
         reloadForStaleDeploy();
         openNextPage();

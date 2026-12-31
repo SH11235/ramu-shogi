@@ -34,6 +34,7 @@ const practice = (
         markOf={() => null}
         onMark={() => {}}
         finished={() => null}
+        heading={null}
     />
 );
 
@@ -70,6 +71,7 @@ function Solver() {
             markOf={(n) => markOf(0, n)}
             onMark={(n, reached) => mark(0, n, reached)}
             finished={() => null}
+            heading={null}
         />
     );
 }

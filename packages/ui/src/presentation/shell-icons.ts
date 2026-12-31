@@ -11,4 +11,5 @@ export {
     NavTsumeIcon,
     NavViewerIcon,
     StudyNoteIcon,
+    WarningIcon,
 } from "../components/line-icons.js";

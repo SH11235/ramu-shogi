@@ -37,7 +37,7 @@ export const AlertDialogContent = forwardRef<
             <AlertDialogOverlay {...overlayProps} />
             <AlertDialogPrimitive.Content
                 className={cn(
-                    "fixed left-1/2 top-1/2 z-modal grid w-[min(420px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-card p-6 text-wafuu-sumi shadow-modal has-[[data-dialog-body]]:flex has-[[data-dialog-body]]:max-h-[calc(100dvh-32px)] has-[[data-dialog-body]]:flex-col duration-200 data-[state=open]:animate-in data-[state=open]:motion-reduce:animate-none data-[state=closed]:animate-out data-[state=closed]:motion-reduce:animate-none data-[state=closed]:fade-out data-[state=open]:fade-in data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+                    "fixed left-1/2 top-1/2 z-modal grid w-[min(420px,calc(100%-32px))] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl border border-border bg-card p-6 text-wafuu-sumi shadow-modal has-[[data-dialog-body]]:flex has-[[data-dialog-body]]:max-h-[calc(100dvh-32px)] has-[[data-dialog-body]]:flex-col [&_[data-dialog-body]]:-m-1 duration-200 data-[state=open]:animate-in data-[state=open]:motion-reduce:animate-none data-[state=closed]:animate-out data-[state=closed]:motion-reduce:animate-none data-[state=closed]:fade-out data-[state=open]:fade-in data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
                     className,
                 )}
                 ref={ref}

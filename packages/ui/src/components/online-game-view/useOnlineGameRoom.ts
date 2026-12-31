@@ -10,6 +10,7 @@ import type {
 } from "@shogi/match-client";
 import {
     getStoredResumeToken,
+    getStoredSeat,
     isResumeTokenRejected,
     removeStoredResumeToken,
     removeStoredSeat,
@@ -72,7 +73,8 @@ export type GameConnection =
  */
 type Incoming =
     | { t: "snapshot"; payload: SnapshotPayload; initial: boolean; resync?: number }
-    | { t: "event"; payload: RoomEvent };
+    | { t: "event"; payload: RoomEvent }
+    | { t: "spectators"; count: number };
 
 interface UseOnlineGameRoomOptions {
     client: RoomClient;
@@ -87,7 +89,11 @@ interface UseOnlineGameRoomOptions {
     /** 指し手を反映した。nextTurn は着手後の手番 */
     onMoveApplied: (usi: string, nextTurn: Seat) => void;
     /** サーバーが操作を拒んだ。appliedMovesKey は、その時点で反映し終えた指し手列 */
-    onCommandRejected: (code: ErrorCode, appliedMovesKey: string) => void;
+    onCommandRejected: (
+        code: ErrorCode,
+        appliedMovesKey: string,
+        clientMsgId: number | undefined,
+    ) => void;
 }
 
 interface OnlineGameRoom {
@@ -102,6 +108,8 @@ interface OnlineGameRoom {
     appliedEventIdRef: RefObject<number>;
     connectionEpochRef: RefObject<number>;
     positionVersionRef: RefObject<number>;
+    /** 自分の待ったの申請を取り消す */
+    withdrawTakeback: () => void;
 }
 
 /**
@@ -145,8 +153,8 @@ export function useOnlineGameRoom({
     const positionReset = useEffectEvent(onPositionReset);
     const moveApplied = useEffectEvent(onMoveApplied);
 
-    const commandRejected = useEffectEvent((code: ErrorCode): void => {
-        onCommandRejected(code, movesRef.current.join(" "));
+    const commandRejected = useEffectEvent((code: ErrorCode, clientMsgId?: number): void => {
+        onCommandRejected(code, movesRef.current.join(" "), clientMsgId);
         // 見ている局面が古いと指し直しても通らないので、取りこぼしたイベントを取り直す。
         // 詰みの申告が拒まれるのも、手元の局面がサーバーと食い違っているとき
         if (code === "DESYNC" || code === "CHECKMATE_NOT_CONFIRMED") {
@@ -162,10 +170,13 @@ export function useOnlineGameRoom({
         }
     });
 
+    // 同じブラウザの別のタブが反対の席に着くと、保存してある席とトークンはそのタブのものになる
+    const isOwnSeatStored = (): boolean => seat !== "s" && getStoredSeat(roomId) === seat;
+
     const showConnectionLost = (): void => {
         setConnection({
             state: "lost",
-            canResume: seat !== "s" && getStoredResumeToken(roomId) !== null,
+            canResume: isOwnSeatStored() && getStoredResumeToken(roomId) !== null,
         });
     };
 
@@ -196,7 +207,7 @@ export function useOnlineGameRoom({
         stopResync();
         // useRoomConnection は対局開始で購読をやめていて、この応答を見ない。二度と使えない
         // トークンをここで捨てないと、再読み込みのたびに同じ resume が拒まれる
-        if (isResumeTokenRejected(code)) {
+        if (isResumeTokenRejected(code) && isOwnSeatStored()) {
             removeStoredResumeToken(roomId);
             removeStoredSeat(roomId);
         }
@@ -307,6 +318,12 @@ export function useOnlineGameRoom({
             );
         }
 
+        // 古い snapshot の復元が終わる前に反映すると、その snapshot の人数で上書きされるので、列に並べる
+        if (incoming.t === "spectators") {
+            dispatch({ type: "spectators", count: incoming.count });
+            return;
+        }
+
         const e = incoming.payload;
         // 終局済みルームへ再接続すると、snapshot に反映済みのイベントが後から届く。
         // 二重に適用しないよう、終局の通知以外は読み飛ばす
@@ -323,7 +340,12 @@ export function useOnlineGameRoom({
             if (e.gameRecordId) {
                 gameRecordIdRef.current = e.gameRecordId;
             }
-            dispatch({ type: "result", result: e.result });
+            // 棋譜 ID 付きの知らせの時刻は、終局ではなく棋譜を保存した時刻
+            dispatch({
+                type: "result",
+                result: e.result,
+                serverTs: e.gameRecordId ? undefined : e.serverTs,
+            });
         } else if (
             e.kind === "resign" ||
             e.kind === "timeout" ||
@@ -332,7 +354,7 @@ export function useOnlineGameRoom({
             e.kind === "illegal_move" ||
             e.kind === "disconnect_loss"
         ) {
-            dispatch({ type: "result", result: e.result });
+            dispatch({ type: "result", result: e.result, serverTs: e.serverTs });
         } else if (alreadyApplied) {
             return;
         } else if (e.kind === "takeback_accepted") {
@@ -410,12 +432,14 @@ export function useOnlineGameRoom({
                     initial: false,
                     resync: resyncRef.current ?? undefined,
                 });
+            } else if (msg.t === "spectators") {
+                incoming.push({ t: "spectators", count: msg.payload.count });
             } else if (msg.t === "error") {
                 if (resyncRef.current !== null && SEAT_LOST_CODES.has(msg.payload.code)) {
                     rejectResync(msg.payload.code);
                     return;
                 }
-                commandRejected(msg.payload.code);
+                commandRejected(msg.payload.code, msg.payload.clientMsgId);
             }
         });
         const initialStatus = client.getStatus();
@@ -432,6 +456,11 @@ export function useOnlineGameRoom({
         };
     }, [client]);
 
+    const withdrawTakeback = (): void => {
+        client.takebackCancel({ eventId: appliedEventIdRef.current });
+        dispatch({ type: "takeback_withdrawn" });
+    };
+
     return {
         gameState,
         connection,
@@ -442,5 +471,6 @@ export function useOnlineGameRoom({
         appliedEventIdRef,
         connectionEpochRef,
         positionVersionRef,
+        withdrawTakeback,
     };
 }

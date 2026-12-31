@@ -31,22 +31,26 @@ export default function OnlinePage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer width="form">
+            <PageContainer
+                width="form"
+                className="landscape-phone:grid landscape-phone:max-w-[960px] landscape-phone:grid-cols-2 landscape-phone:gap-x-8 landscape-phone:gap-y-4 landscape-phone:py-4"
+            >
                 <PageHeading
                     title={t("seo.feature.online.label")}
                     description={t("online.lobby.description")}
+                    className="landscape-phone:col-span-full landscape-phone:gap-1"
                 />
 
                 <button
                     data-usage-action="online.create_open"
                     type="button"
                     onClick={() => void navigate({ to: "/online/create" })}
-                    className="w-full rounded-md bg-primary py-3 text-base font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    className="w-full self-start rounded-md bg-primary py-3 text-base font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 >
                     {t("online.lobby.createRoomLink")}
                 </button>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 landscape-phone:hidden">
                     <div className="h-px flex-1 bg-border" />
                     <span className="text-sm text-wafuu-sumi-light">
                         {t("online.lobby.orSeparator")}

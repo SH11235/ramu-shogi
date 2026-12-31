@@ -1,11 +1,12 @@
 import type { RoomInfo } from "@shogi/api-contract";
+import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import {
     type GameResult,
+    getStoredSeat,
     removeStoredResumeToken,
     removeStoredSeat,
     type Seat,
-    type SnapshotPayload,
 } from "@shogi/match-client";
 import {
     ConnectionLostNotice,
@@ -14,23 +15,25 @@ import {
     PositionPresetSelector,
     useRoomConnection,
 } from "@shogi/ui";
-import { isUnlimitedTimeControl } from "@shogi/ui/components/online-game-state";
+import { Button } from "@shogi/ui/components/button";
 import { useClipboardCopy } from "@shogi/ui/hooks/useClipboardCopy";
 import { studyErrorText } from "@shogi/ui/study/errors";
-import { getRouteApi, Link, useNavigate, useParams } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import { getRouteApi, Link, useNavigate, useParams, useRouter } from "@tanstack/react-router";
+import type { ReactElement, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { alertDialog } from "../../components/AppDialogs";
 import { HeaderNav } from "../../components/HeaderNav";
+import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
-import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "../../components/PageHeading";
+import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
 import { useAccountNnue } from "../../hooks/useAccountNnue";
 import { syncProfileDisplayNameIfNeeded, useAuthSession } from "../../hooks/useAuthSession";
 import { getLocalPlayerName, saveLocalPlayerName } from "../../hooks/useLocalPlayerName";
 import { useOnlineAnalysis } from "../../hooks/useOnlineAnalysis";
 import { isUnauthorizedError } from "../../lib/sessionExpiredMessage";
 import { usageClient } from "../../platform/usage";
-import { formatRoomTimeControl } from "./roomTimeControl";
+import { MessageSizers } from "./MessageSizers";
+import { RoomSettingsSummary } from "./RoomSettingsSummary";
 
 const nnueManifestUrl: string = (() => {
     const value = import.meta.env.VITE_NNUE_MANIFEST_URL as string | undefined;
@@ -49,6 +52,7 @@ const routeApi = getRouteApi("/online/$roomId");
 function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
     const inputRef = useRef<HTMLInputElement>(null);
     const { result, copy } = useClipboardCopy();
+    const failed = result === "failed";
     // 狭い幅では URL の全体が入らないので、見分けに使う末尾の部屋の ID が見える位置に寄せておく
     useEffect(() => {
         const input = inputRef.current;
@@ -56,9 +60,28 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
     }, [inviteUrl]);
     return (
         <div className="flex flex-col gap-1">
-            <label htmlFor="room-invite-url" className="text-sm font-medium text-wafuu-sumi">
-                {t("online.room.inviteLinkLabel")}
-            </label>
+            {/* 失敗の文は題と入れ替える。長いほうの高さを初めから取り、押しても欄とボタンを動かさない */}
+            <div className="grid items-end">
+                <label
+                    htmlFor="room-invite-url"
+                    className={cn(
+                        "col-start-1 row-start-1 text-sm font-medium text-wafuu-sumi",
+                        failed && "opacity-0",
+                    )}
+                >
+                    {t("online.room.inviteLinkLabel")}
+                </label>
+                <p
+                    role={failed ? "alert" : undefined}
+                    aria-hidden={!failed}
+                    className={cn(
+                        "col-start-1 row-start-1 text-xs text-destructive",
+                        !failed && "invisible",
+                    )}
+                >
+                    {t("online.room.inviteCopyError")}
+                </p>
+            </div>
             <div className="flex gap-2">
                 <input
                     id="room-invite-url"
@@ -67,8 +90,9 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
                     value={inviteUrl}
                     className="flex h-10 min-w-0 flex-1 rounded-md border border-input bg-muted px-3 py-2 text-xs text-wafuu-sumi-light"
                 />
-                <button
+                <Button
                     type="button"
+                    className="shrink-0"
                     onClick={(event) => {
                         const previousFocus = document.activeElement;
                         const button = event.currentTarget;
@@ -82,7 +106,6 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
                             inputRef.current?.select();
                         });
                     }}
-                    className="shrink-0 whitespace-nowrap rounded-md bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 transition-colors"
                 >
                     {/* 成功の文言の幅を初めから取り、押しても URL の欄を縮めない */}
                     <span className="grid text-center">
@@ -95,100 +118,111 @@ function InviteLinkSection({ inviteUrl }: { inviteUrl: string }): ReactElement {
                                 : t("common.copyButton")}
                         </span>
                     </span>
-                </button>
+                </Button>
             </div>
-            <p
-                role={result === "failed" ? "alert" : undefined}
-                aria-hidden={result !== "failed"}
-                className={`text-xs text-destructive ${result === "failed" ? "" : "invisible"}`}
-            >
-                {t("online.room.inviteCopyError")}
-            </p>
         </div>
     );
 }
 
-function PlayersStatusSection({
-    roomInfoPlayers,
-    snapshotPlayers,
-}: {
-    roomInfoPlayers: RoomInfo["players"];
-    snapshotPlayers?: SnapshotPayload["players"] | null;
-}): ReactElement {
-    // スナップショットがあればリアルタイム情報を優先して表示
-    if (snapshotPlayers) {
-        return (
-            <div className="rounded-lg border border-border bg-card p-4">
-                <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-wafuu-shu">
-                            {t("online.room.senteSlotLabel")}{" "}
-                            {snapshotPlayers.b?.name ?? (
-                                <span className="text-wafuu-sumi-light">
-                                    {t("online.room.waitingMessage")}
-                                </span>
-                            )}
-                        </span>
-                        {snapshotPlayers.b?.online && (
-                            <span className="text-xs text-status-success">
-                                {t("online.room.onlineStatus")}
-                            </span>
-                        )}
-                    </div>
-                    <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-wafuu-ai">
-                            {t("online.room.goteSlotLabel")}{" "}
-                            {snapshotPlayers.w?.name ?? (
-                                <span className="text-wafuu-sumi-light">
-                                    {t("online.room.waitingMessage")}
-                                </span>
-                            )}
-                        </span>
-                        {snapshotPlayers.w?.online && (
-                            <span className="text-xs text-status-success">
-                                {t("online.room.onlineStatus")}
-                            </span>
-                        )}
-                    </div>
-                </div>
-            </div>
-        );
-    }
+type RoomPlayer = { name: string; online: boolean } | null;
 
+function presenceLabel(player: NonNullable<RoomPlayer>): string {
+    return player.online ? t("online.room.presentLabel") : t("online.room.awayLabel");
+}
+
+/** 対局者の欄。children は、同じ箱の下の行に置く待機中の案内と操作 */
+function PlayersStatusSection({
+    players,
+    showsPresence,
+    presenceStale = false,
+    children,
+}: {
+    players: { b: RoomPlayer; w: RoomPlayer };
+    showsPresence: boolean;
+    /** 接続が切れて、今の在席が分からない。場所は残し、名前の切れ方を変えない */
+    presenceStale?: boolean;
+    children?: ReactNode;
+}): ReactElement {
+    const row = (player: RoomPlayer, label: string, labelClass: string): ReactElement => (
+        <div className="flex h-7 items-center gap-2 text-sm">
+            <span className={cn("shrink-0 font-medium", labelClass)}>{label}</span>
+            {player ? (
+                <span className="min-w-0 truncate font-medium text-wafuu-sumi">{player.name}</span>
+            ) : (
+                <span className="text-wafuu-sumi-light">{t("online.room.openSeatLabel")}</span>
+            )}
+            {player && showsPresence && (
+                <span
+                    className={cn(
+                        "ml-auto shrink-0 text-xs",
+                        player.online ? "text-status-success" : "text-wafuu-sumi-light",
+                        presenceStale && "invisible",
+                    )}
+                >
+                    {presenceLabel(player)}
+                </span>
+            )}
+        </div>
+    );
     return (
-        <div className="rounded-lg border border-border bg-card p-4">
-            <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-wafuu-shu">
-                        {t("online.room.senteSlotLabel")}{" "}
-                        {roomInfoPlayers.b?.name ?? (
-                            <span className="text-wafuu-sumi-light">
-                                {t("online.room.waitingMessage")}
-                            </span>
-                        )}
-                    </span>
-                    {roomInfoPlayers.b && (
-                        <span className="text-xs text-wafuu-sumi-light">
-                            {t("online.room.registeredStatus")}
-                        </span>
-                    )}
-                </div>
-                <div className="flex items-center justify-between">
-                    <span className="text-sm font-medium text-wafuu-ai">
-                        {t("online.room.goteSlotLabel")}{" "}
-                        {roomInfoPlayers.w?.name ?? (
-                            <span className="text-wafuu-sumi-light">
-                                {t("online.room.waitingMessage")}
-                            </span>
-                        )}
-                    </span>
-                    {roomInfoPlayers.w && (
-                        <span className="text-xs text-wafuu-sumi-light">
-                            {t("online.room.registeredStatus")}
-                        </span>
-                    )}
-                </div>
+        <div className="rounded-lg border border-border bg-card px-3">
+            <div className="py-1">
+                {row(players.b, t("online.room.senteSlotLabel"), "text-wafuu-shu")}
+                {row(players.w, t("online.room.goteSlotLabel"), "text-wafuu-ai")}
             </div>
+            {children}
+        </div>
+    );
+}
+
+// 待機中の案内の枠に出る文。これが収まる高さを枠に取る
+const WAITING_MESSAGE_SIZERS = [
+    "onlineGame.connection.reconnectingMessage",
+    "online.room.connectedMessage",
+    "online.room.waitingForReturnMessage",
+    "online.room.leavingSeatMessage",
+    "online.room.leaveSeatError",
+] satisfies SimpleMessageId[];
+
+function WaitingStatusRow({
+    message,
+    failed,
+    canLeave,
+    onLeave,
+}: {
+    message: SimpleMessageId;
+    failed: boolean;
+    canLeave: boolean;
+    /** 観戦者は席を持たないので省く */
+    onLeave?: () => void;
+}): ReactElement {
+    return (
+        <div className="flex min-h-12 items-center gap-3 border-t border-border py-1.5">
+            {/* 折り返しの決まりを枠に付け、高さを決める文と見せる文を同じ行数にする */}
+            <div className="grid min-w-0 flex-1 items-center text-balance text-xs [word-break:auto-phrase]">
+                <MessageSizers messages={WAITING_MESSAGE_SIZERS.map((id) => t(id))} />
+                <p
+                    role="status"
+                    className={cn(
+                        "col-start-1 row-start-1",
+                        failed ? "text-destructive" : "text-wafuu-sumi-light",
+                    )}
+                >
+                    {t(message)}
+                </p>
+            </div>
+            {onLeave && (
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="shrink-0"
+                    disabled={!canLeave}
+                    onClick={onLeave}
+                >
+                    {t("online.room.leaveSeatButton")}
+                </Button>
+            )}
         </div>
     );
 }
@@ -199,8 +233,62 @@ const JOIN_MESSAGE_SIZERS = [
     "online.room.timeoutError",
     "online.room.saveNameError",
     "online.room.waitingForJoinReplyMessage",
+    "online.room.nameRequiredMessage",
+    "onlineGame.room.seatLeftElsewhereMessage",
     "common.sessionExpiredError",
 ] satisfies SimpleMessageId[];
+
+function SeatButton({
+    side,
+    player,
+    rejoinable,
+    connecting,
+    disabled,
+    describedBy,
+    onJoin,
+}: {
+    side: "b" | "w";
+    player: RoomPlayer;
+    /** 埋まっていても、返事を受け取れなかった自分の席かもしれない */
+    rejoinable: boolean;
+    connecting: boolean;
+    disabled: boolean;
+    describedBy: string | undefined;
+    onJoin: () => void;
+}): ReactElement {
+    const joinLabel =
+        side === "b" ? t("online.room.joinAsSenteButton") : t("online.room.joinAsGoteButton");
+    const seatLabel = side === "b" ? t("common.senteLabel") : t("common.goteLabel");
+    const taken = player !== null && !rejoinable;
+    return (
+        <Button
+            type="button"
+            variant={taken ? "outline" : "secondary"}
+            disabled={disabled || taken}
+            aria-describedby={describedBy}
+            onClick={onJoin}
+            className={cn(
+                "h-14 min-w-0 flex-col gap-0.5 px-2 py-1",
+                // 埋まった席は、押せないことより誰がいるかを読ませる
+                taken && "disabled:opacity-100",
+            )}
+        >
+            <span className="font-semibold">
+                {connecting ? t("online.room.connectingMessage") : taken ? seatLabel : joinLabel}
+            </span>
+            <span className="flex w-full min-w-0 justify-center gap-1.5 text-xs font-normal text-wafuu-sumi-light">
+                {player ? (
+                    <>
+                        <span className="min-w-0 truncate">{player.name}</span>
+                        <span className="shrink-0">{presenceLabel(player)}</span>
+                    </>
+                ) : (
+                    t("online.room.openSeatLabel")
+                )}
+            </span>
+        </Button>
+    );
+}
 
 function JoinFormSection({
     joinName,
@@ -210,7 +298,8 @@ function JoinFormSection({
     nameSaveError,
     joinError,
     waitingForJoinReply,
-    isSeatTaken,
+    unansweredSeats,
+    players,
     onJoin,
 }: {
     joinName: string;
@@ -220,15 +309,33 @@ function JoinFormSection({
     nameSaveError: string | null;
     joinError: string | null;
     waitingForJoinReply: boolean;
-    isSeatTaken: (seat: "b" | "w") => boolean;
+    unansweredSeats: readonly ("b" | "w")[];
+    players: { b: RoomPlayer; w: RoomPlayer };
     onJoin: (seat: "b" | "w" | "s") => void;
 }): ReactElement {
-    const message = nameSaveError ?? joinError;
+    const nameMissing = !joinName.trim();
+    // 押せない理由が出ているあいだは、前に断られた理由より今直すべきことを出す
+    const message = nameMissing ? null : (nameSaveError ?? joinError);
+    const disabled = isJoining || nameMissing;
+    const describedBy = nameMissing ? "join-name-hint" : undefined;
+    const seatButton = (side: "b" | "w"): ReactElement => (
+        <SeatButton
+            side={side}
+            player={players[side]}
+            rejoinable={unansweredSeats.includes(side)}
+            connecting={isJoining && joinSeat === side}
+            disabled={disabled}
+            describedBy={describedBy}
+            onJoin={() => onJoin(side)}
+        />
+    );
     return (
-        <div className="flex flex-col gap-4 rounded-lg border border-border bg-card p-4">
-            <h2 className={SECTION_TITLE_CLASS}>{t("online.room.joinHeading")}</h2>
+        <section aria-labelledby="join-heading" className="flex flex-col gap-3">
+            <h2 id="join-heading" className="sr-only">
+                {t("online.room.joinHeading")}
+            </h2>
             <div className="flex flex-col gap-1">
-                <label htmlFor="join-name" className="text-sm text-wafuu-sumi">
+                <label htmlFor="join-name" className="text-sm font-medium text-wafuu-sumi">
                     {t("online.room.nameLabel")}
                     <span className="text-destructive">*</span>
                 </label>
@@ -241,22 +348,16 @@ function JoinFormSection({
                     maxLength={20}
                     disabled={isJoining}
                     aria-describedby={
-                        nameSaveError ? "join-name-hint join-name-error" : "join-name-hint"
+                        message && nameSaveError
+                            ? "join-name-hint join-name-error"
+                            : "join-name-hint"
                     }
                     className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                 />
-                {/* 名前の説明と失敗の理由を同じ枠で入れ替える。長い理由を見えない形で重ねて高さにし、
-                    理由が出てもボタンを動かさない。名前欄に結ぶのは名前の保存に失敗した理由だけ */}
+                {/* 名前の説明・押せない理由・失敗の理由を同じ枠で入れ替える。長い文を見えない形で重ねて
+                    高さにし、文が替わってもボタンを動かさない。名前欄に結ぶのは名前の保存に失敗した理由だけ */}
                 <div className="grid text-xs">
-                    {JOIN_MESSAGE_SIZERS.map((message) => (
-                        <p
-                            key={message}
-                            aria-hidden="true"
-                            className="invisible col-start-1 row-start-1"
-                        >
-                            {t(message)}
-                        </p>
-                    ))}
+                    <MessageSizers messages={JOIN_MESSAGE_SIZERS.map((id) => t(id))} />
                     <p
                         id="join-name-hint"
                         className={
@@ -265,7 +366,9 @@ function JoinFormSection({
                                 : "col-start-1 row-start-1 text-wafuu-sumi-light"
                         }
                     >
-                        {t("online.join.nameHint")}
+                        {nameMissing
+                            ? t("online.room.nameRequiredMessage")
+                            : t("online.join.nameHint")}
                     </p>
                     <p role="status" className="col-start-1 row-start-1 text-wafuu-sumi-light">
                         {waitingForJoinReply &&
@@ -282,125 +385,23 @@ function JoinFormSection({
                     </p>
                 </div>
             </div>
-            <div className="flex flex-col gap-2">
-                <button
+            <div className="grid grid-cols-2 gap-2">
+                {seatButton("b")}
+                {seatButton("w")}
+                <Button
                     type="button"
-                    onClick={() => onJoin("b")}
-                    disabled={isJoining || !joinName.trim() || isSeatTaken("b")}
-                    className="w-full rounded-lg bg-wafuu-shu py-2.5 text-sm font-semibold text-wafuu-shu-fg shadow hover:opacity-90 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                >
-                    {isJoining && joinSeat === "b"
-                        ? t("online.room.connectingMessage")
-                        : isSeatTaken("b")
-                          ? t("online.room.senteFullLabel")
-                          : t("online.room.joinSenteButton")}
-                </button>
-                <button
-                    type="button"
-                    onClick={() => onJoin("w")}
-                    disabled={isJoining || !joinName.trim() || isSeatTaken("w")}
-                    className="w-full rounded-lg bg-wafuu-ai py-2.5 text-sm font-semibold text-wafuu-ai-fg shadow hover:opacity-90 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                >
-                    {isJoining && joinSeat === "w"
-                        ? t("online.room.connectingMessage")
-                        : isSeatTaken("w")
-                          ? t("online.room.goteFullLabel")
-                          : t("online.room.joinGoteButton")}
-                </button>
-                <button
-                    type="button"
+                    variant="ghost"
+                    disabled={disabled}
+                    aria-describedby={describedBy}
                     onClick={() => onJoin("s")}
-                    disabled={isJoining || !joinName.trim()}
-                    className="w-full rounded-lg bg-secondary py-2.5 text-sm font-semibold text-secondary-foreground shadow-sm hover:bg-secondary/80 disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+                    className="col-span-2"
                 >
                     {isJoining && joinSeat === "s"
                         ? t("online.room.connectingMessage")
-                        : t("online.room.joinSpectatorButton")}
-                </button>
+                        : t("online.room.watchButton")}
+                </Button>
             </div>
-        </div>
-    );
-}
-
-function formatSupportLimit({
-    mode,
-    limitCount,
-}: NonNullable<RoomInfo["settings"]["aiSupport"]>["b"]): string {
-    return mode === "unlimited"
-        ? t("online.room.unlimitedSupportLabel")
-        : t("online.room.supportCount", { count: limitCount ?? 0 });
-}
-
-function GameSettingsSection({
-    settings,
-    timeControlLabel,
-    startSfenLabel,
-    joined,
-    currentStatus,
-    displayStartSfen,
-    onUpdateStartSfen,
-}: {
-    settings: RoomInfo["settings"];
-    timeControlLabel: string;
-    startSfenLabel: string;
-    joined: boolean;
-    currentStatus: string;
-    displayStartSfen: string;
-    onUpdateStartSfen: (sfen: string) => void;
-}): ReactElement {
-    const startSfenProblem = onlineStartSfenProblem(displayStartSfen);
-    return (
-        <>
-            {joined && currentStatus === "waiting" && (
-                <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4">
-                    <span className="text-sm font-semibold text-wafuu-sumi">
-                        {t("online.room.changeStartPositionButton")}
-                    </span>
-                    <PositionPresetSelector
-                        value={displayStartSfen}
-                        onChange={onUpdateStartSfen}
-                        problem={
-                            startSfenProblem &&
-                            t("online.room.invalidStartPosition", { problem: startSfenProblem })
-                        }
-                    />
-                </div>
-            )}
-            <div className="rounded-lg border border-border bg-card p-4">
-                <h2 className={SECTION_TITLE_CLASS}>{t("online.room.settingsHeading")}</h2>
-                <div className="flex flex-col gap-1 text-sm text-wafuu-sumi-light">
-                    <div className="flex justify-between">
-                        <span>{t("online.room.clockLabel")}</span>
-                        <span>{timeControlLabel}</span>
-                    </div>
-                    <div className="flex justify-between">
-                        <span>{t("online.room.startPositionLabel")}</span>
-                        <span>{startSfenLabel}</span>
-                    </div>
-                    {settings.passRights && (
-                        <div className="flex justify-between">
-                            <span>{t("online.room.passRightsLabel")}</span>
-                            <span>
-                                {t("online.room.passRightsCount", {
-                                    count: settings.passRights.initialCount,
-                                })}
-                            </span>
-                        </div>
-                    )}
-                    {settings.aiSupport && (
-                        <div className="flex justify-between">
-                            <span>{t("online.room.supportLabel")}</span>
-                            <span>
-                                {t("online.room.supportLimits", {
-                                    sente: formatSupportLimit(settings.aiSupport.b),
-                                    gote: formatSupportLimit(settings.aiSupport.w),
-                                })}
-                            </span>
-                        </div>
-                    )}
-                </div>
-            </div>
-        </>
+        </section>
     );
 }
 
@@ -429,12 +430,15 @@ export default function RoomPage(): ReactElement {
     const nnueAccount = useAccountNnue();
 
     const navigate = useNavigate();
+    const router = useRouter();
     // 「棋譜を開く」で棋譜のページを開けるか確かめている間だけ持つ
     const openingReviewRef = useRef<{ roomId: string; controller: AbortController } | null>(null);
     const didAutofillNameRef = useRef(false);
     const [nameSaveError, setNameSaveError] = useState<string | null>(null);
     const [isPreparingJoin, setIsPreparingJoin] = useState(false);
     const [pendingJoinSeat, setPendingJoinSeat] = useState<"b" | "w" | "s" | null>(null);
+    // 名前を保存している間だけ持つ参加の要求。部屋を離れると中止する
+    const joinRequestRef = useRef<AbortController | null>(null);
     // 参加のフォームから対局者として参加を求めた部屋。切れたあとの再接続や、別の部屋への自動の復帰は数えない
     const joinRequestedRef = useRef<string | null>(null);
 
@@ -445,6 +449,7 @@ export default function RoomPage(): ReactElement {
         isJoining,
         joinError,
         waitingForJoinReply,
+        unansweredSeats,
         snapshot,
         joined,
         connectionLost,
@@ -452,10 +457,19 @@ export default function RoomPage(): ReactElement {
         appliedStartSfen,
         gamePhase,
         client,
+        reconnecting,
+        rejectedStartSfen,
         handleJoin,
         requestFullSnapshot,
         handleUpdateStartSfen,
-    } = useRoomConnection({ roomId });
+        leaveState,
+        handleLeave,
+    } = useRoomConnection({
+        roomId,
+        roomStatus: roomInfo.status,
+        roomPlayers: roomInfo.players,
+        onSeatsChanged: () => void router.invalidate(),
+    });
 
     useEffect(() => {
         if (didAutofillNameRef.current || joined) return;
@@ -487,10 +501,14 @@ export default function RoomPage(): ReactElement {
         setIsPreparingJoin(true);
         setPendingJoinSeat(seat);
 
+        const request = new AbortController();
+        joinRequestRef.current = request;
         const isNotAuthenticated = !session?.authenticated;
         try {
             if (isNotAuthenticated) saveLocalPlayerName(trimmedName);
             await syncProfileDisplayNameIfNeeded(session, trimmedName);
+            // 保存を待つ間に部屋を離れていたら、本人のいない席に着かない
+            if (request.signal.aborted) return;
             // 観戦（"s"）は対局への参加として数えない。参加はサーバーが受け付けた時点で数える
             joinRequestedRef.current = seat !== "s" ? roomId : null;
             handleJoin(seat);
@@ -499,6 +517,7 @@ export default function RoomPage(): ReactElement {
             setIsPreparingJoin(false);
             setPendingJoinSeat(null);
         } catch (saveError) {
+            if (request.signal.aborted) return;
             setNameSaveError(
                 isUnauthorizedError(saveError)
                     ? t("common.sessionExpiredError")
@@ -509,13 +528,24 @@ export default function RoomPage(): ReactElement {
         }
     }
 
-    // 確かめている間に画面を離れたら、応答が来ても遷移しない
     useEffect(() => {
         return () => {
+            joinRequestRef.current?.abort();
+            setIsPreparingJoin(false);
+            setPendingJoinSeat(null);
+            setNameSaveError(null);
+            // 確かめている間に画面を離れたら、応答が来ても遷移しない
             const opening = openingReviewRef.current;
             if (opening?.roomId === roomId) opening.controller.abort();
         };
     }, [roomId]);
+
+    /** 同じブラウザの別のタブが対局中の席は、観戦や反対の席のこのタブを終えても残す */
+    function forgetSeat(): void {
+        if (getStoredSeat(roomId) !== joinSeat) return;
+        removeStoredResumeToken(roomId);
+        removeStoredSeat(roomId);
+    }
 
     async function handleStartReview(data: {
         sfen: string;
@@ -530,10 +560,6 @@ export default function RoomPage(): ReactElement {
         const opening = { roomId, controller: new AbortController() };
         openingReviewRef.current = opening;
         const { signal } = opening.controller;
-        const forgetSeat = (): void => {
-            removeStoredResumeToken(roomId);
-            removeStoredSeat(roomId);
-        };
         try {
             const { gameRecordId } = data;
             const canOpen =
@@ -592,12 +618,6 @@ export default function RoomPage(): ReactElement {
     const inviteUrl =
         typeof window !== "undefined" ? `${window.location.origin}/online/${roomId}` : "";
 
-    // ─── ヘルパー ──────────────────────────────────────────────────────────────
-
-    function isSeatTaken(seat: "b" | "w"): boolean {
-        return (snapshot?.players ?? roomInfo?.players)?.[seat] != null;
-    }
-
     // ─── レンダリング ──────────────────────────────────────────────────────────
 
     // 対局フェーズ: OnlineGameView にインプレース切り替え（WebSocket 維持）
@@ -613,11 +633,11 @@ export default function RoomPage(): ReactElement {
                 analysis={analysis}
                 manifestUrl={nnueManifestUrl}
                 nnueAccount={nnueAccount}
+                aiIconUrl={`${import.meta.env.BASE_URL}ramu.jpeg`}
                 onStartReview={(data) => void handleStartReview(data)}
                 onExit={() => {
                     openingReviewRef.current?.controller.abort();
-                    removeStoredResumeToken(roomId);
-                    removeStoredSeat(roomId);
+                    forgetSeat();
                     void navigate({ to: "/" });
                 }}
             />
@@ -643,28 +663,33 @@ export default function RoomPage(): ReactElement {
         );
     }
 
-    const timeControlLabel = formatRoomTimeControl(
-        roomInfo.settings.timeControl,
-        isUnlimitedTimeControl(roomInfo.settings.timeControl),
-    );
-
     const displayStartSfen = localStartSfen ?? roomInfo.settings.startSfen;
+    const currentStartSfen = appliedStartSfen ?? roomInfo.settings.startSfen;
     const startSfenLabel = (() => {
-        const s = appliedStartSfen ?? roomInfo.settings.startSfen;
-        const label = (() => {
-            if (s === "startpos") return t("online.room.hirateLabel");
-            if (s === "handicap:bishop") return t("online.room.bishopHandicapLabel");
-            if (s === "handicap:rook") return t("online.room.rookHandicapLabel");
-            if (s === "handicap:rook-bishop") return t("online.room.twoPieceHandicapLabel");
-            return t("online.room.customPositionLabel");
-        })();
-        // SFEN 直接入力に切り替えただけではサーバーの開始局面は変わらない
-        return displayStartSfen === ""
-            ? t("online.room.waitingForSfen", { position: label })
-            : label;
+        if (currentStartSfen === "startpos") return t("online.room.hirateLabel");
+        if (currentStartSfen === "handicap:bishop") return t("online.room.bishopHandicapLabel");
+        if (currentStartSfen === "handicap:rook") return t("online.room.rookHandicapLabel");
+        if (currentStartSfen === "handicap:rook-bishop")
+            return t("online.room.twoPieceHandicapLabel");
+        return t("online.room.customPositionLabel");
     })();
-    const currentStatus = snapshot?.status ?? roomInfo.status;
-    const finished = currentStatus === "finished";
+    // 終局した部屋は、参加中なら上の対局画面で開く
+    const finished = roomInfo.status === "finished";
+    const players = snapshot?.players ?? roomInfo.players;
+    const waiting = joined && !finished;
+    const startSfenProblem = onlineStartSfenProblem(displayStartSfen);
+    const opponent = joinSeat === "s" ? null : players[joinSeat === "b" ? "w" : "b"];
+    const waitingMessage: SimpleMessageId = waitingForJoinReply
+        ? "online.room.waitingForJoinReplyMessage"
+        : reconnecting
+          ? "onlineGame.connection.reconnectingMessage"
+          : leaveState === "failed"
+            ? "online.room.leaveSeatError"
+            : leaveState === "leaving"
+              ? "online.room.leavingSeatMessage"
+              : opponent?.online === false
+                ? "online.room.waitingForReturnMessage"
+                : "online.room.connectedMessage";
 
     return (
         <>
@@ -676,59 +701,115 @@ export default function RoomPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <div className="mx-auto flex max-w-[480px] flex-col gap-5 px-4 py-8">
-                <h1 className={PAGE_TITLE_CLASS}>
-                    {finished ? t("online.room.finishedHeading") : t("online.room.heading")}
-                </h1>
-
-                {finished ? (
-                    <Link to="/online" className="w-fit text-sm text-primary underline">
-                        {t("online.room.backToLobbyLink")}
-                    </Link>
-                ) : (
-                    <InviteLinkSection key={roomId} inviteUrl={inviteUrl} />
-                )}
-
-                <PlayersStatusSection
-                    roomInfoPlayers={roomInfo.players}
-                    snapshotPlayers={snapshot?.players}
-                />
-
-                {!finished && !joined && (
-                    <JoinFormSection
-                        joinName={joinName}
-                        onJoinNameChange={(name) => {
-                            setNameSaveError(null);
-                            setJoinName(name);
-                        }}
-                        isJoining={isJoining || isPreparingJoin}
-                        joinSeat={pendingJoinSeat ?? joinSeat}
-                        nameSaveError={nameSaveError}
-                        joinError={joinError}
-                        waitingForJoinReply={waitingForJoinReply}
-                        isSeatTaken={isSeatTaken}
-                        onJoin={(seat) => void handleJoinWithProfileSync(seat)}
-                    />
-                )}
-
-                {!finished && joined && (
-                    <div className="rounded-lg border border-status-success-border bg-status-success-bg p-4 text-sm text-status-success">
-                        {waitingForJoinReply
-                            ? t("online.room.waitingForJoinReplyMessage")
-                            : t("online.room.connectedMessage")}
+            {waiting ? (
+                <PageContainer
+                    width="standard"
+                    className="gap-x-8 gap-y-3 py-3 [@media(max-height:600px)]:gap-y-2 md:grid md:grid-cols-2 md:py-4 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-x-6 landscape-phone:gap-y-2 landscape-phone:py-3"
+                >
+                    <h1 className={cn(PAGE_TITLE_CLASS, "col-span-full")}>
+                        {t("online.room.heading")}
+                    </h1>
+                    <div className="flex min-w-0 flex-col gap-3 [@media(max-height:600px)]:gap-2">
+                        <InviteLinkSection key={roomId} inviteUrl={inviteUrl} />
+                        <PlayersStatusSection
+                            players={players}
+                            showsPresence
+                            presenceStale={reconnecting}
+                        >
+                            <WaitingStatusRow
+                                message={waitingMessage}
+                                failed={waitingMessage === "online.room.leaveSeatError"}
+                                canLeave={!reconnecting && leaveState !== "leaving"}
+                                onLeave={joinSeat === "s" ? undefined : handleLeave}
+                            />
+                        </PlayersStatusSection>
                     </div>
-                )}
-
-                <GameSettingsSection
-                    settings={roomInfo.settings}
-                    timeControlLabel={timeControlLabel}
-                    startSfenLabel={startSfenLabel}
-                    joined={joined}
-                    currentStatus={currentStatus}
-                    displayStartSfen={displayStartSfen}
-                    onUpdateStartSfen={handleUpdateStartSfen}
-                />
-            </div>
+                    <div className="flex min-w-0 flex-col gap-3 [@media(max-height:600px)]:gap-2">
+                        <RoomSettingsSummary
+                            settings={roomInfo.settings}
+                            startSfenLabel={joinSeat === "s" ? startSfenLabel : null}
+                        />
+                        {/* 選ぶ局面と入力の誤りで高さが変わるので、最後に置く */}
+                        {joinSeat !== "s" && (
+                            <div className="flex flex-col gap-1">
+                                <div className="flex items-baseline justify-between gap-2">
+                                    <span className="shrink-0 text-sm font-medium text-wafuu-sumi">
+                                        {t("online.room.changeStartPositionButton")}
+                                    </span>
+                                    {/* 選んだ局面をサーバーが受理するまで、対局に使う局面を示す */}
+                                    {displayStartSfen !== currentStartSfen && (
+                                        // すぐ受理されるときに、一瞬だけ出て消えないよう遅らせる
+                                        <span className="min-w-0 truncate text-xs text-wafuu-sumi-light animate-in fade-in duration-150 delay-300 fill-mode-backwards motion-reduce:animate-none">
+                                            {t("online.room.currentStartPosition", {
+                                                position: startSfenLabel,
+                                            })}
+                                        </span>
+                                    )}
+                                </div>
+                                <PositionPresetSelector
+                                    value={displayStartSfen}
+                                    onChange={handleUpdateStartSfen}
+                                    // 届かない変更を選ばせない。snapshot が届くまでは、今の開始局面も分からない
+                                    disabled={reconnecting || snapshot === null}
+                                    problem={
+                                        startSfenProblem
+                                            ? t("online.room.invalidStartPosition", {
+                                                  problem: startSfenProblem,
+                                              })
+                                            : rejectedStartSfen !== null
+                                              ? t("online.room.startPositionNotChangedError")
+                                              : null
+                                    }
+                                />
+                            </div>
+                        )}
+                    </div>
+                </PageContainer>
+            ) : (
+                <PageContainer
+                    width="form"
+                    className="gap-4 py-4 landscape-phone:grid landscape-phone:max-w-[960px] landscape-phone:grid-cols-2 landscape-phone:gap-x-6 landscape-phone:py-3"
+                >
+                    <div className="flex min-w-0 flex-col gap-3">
+                        <h1 className={PAGE_TITLE_CLASS}>
+                            {finished ? t("online.room.finishedHeading") : t("online.room.heading")}
+                        </h1>
+                        {finished && (
+                            <Link to="/online" className="w-fit text-sm text-primary underline">
+                                {t("online.room.backToLobbyLink")}
+                            </Link>
+                        )}
+                        <RoomSettingsSummary
+                            settings={roomInfo.settings}
+                            startSfenLabel={startSfenLabel}
+                        />
+                        {!finished && !players.b && !players.w && (
+                            <p className="text-balance text-sm text-wafuu-sumi-light [word-break:auto-phrase]">
+                                {t("online.room.chooseSeatMessage")}
+                            </p>
+                        )}
+                    </div>
+                    {finished ? (
+                        <PlayersStatusSection players={players} showsPresence={false} />
+                    ) : (
+                        <JoinFormSection
+                            joinName={joinName}
+                            onJoinNameChange={(name) => {
+                                setNameSaveError(null);
+                                setJoinName(name);
+                            }}
+                            isJoining={isJoining || isPreparingJoin}
+                            joinSeat={pendingJoinSeat ?? joinSeat}
+                            nameSaveError={nameSaveError}
+                            joinError={joinError}
+                            waitingForJoinReply={waitingForJoinReply}
+                            unansweredSeats={unansweredSeats}
+                            players={players}
+                            onJoin={(seat) => void handleJoinWithProfileSync(seat)}
+                        />
+                    )}
+                </PageContainer>
+            )}
         </>
     );
 }

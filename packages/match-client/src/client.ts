@@ -29,11 +29,14 @@ export function createRoomClient(
     let status: RoomClientStatus = "connecting";
     let ws: WebSocket | null = null;
     let msgId = 0;
+    let lastPingTs = 0;
     let pingIntervalId: ReturnType<typeof setInterval> | null = null;
     let warnedInvalidMessage = false;
+    // isIdle の間に止めた接続。wake() で行う
+    let connectOnWake = false;
     const handlers = new Set<(msg: ServerMessage) => void>();
     const statusHandlers = new Set<(status: RoomClientStatus) => void>();
-    // 購読者がいない間に届いた event / snapshot。待機画面から対局画面へ購読者が
+    // 購読者がいない間に届いた event / snapshot / spectators。待機画面から対局画面へ購読者が
     // 入れ替わる間にも対局は進むので、捨てずに次の購読者へ届いた順に渡す。
     // 件数に上限は設けない: 捨てた分を取り直す手段がサーバーに無い（sync は差分が少ないと
     // snapshot を返さず、終局後は直近のイベントしか残らない）ので、捨てると盤面を復元できない。
@@ -64,20 +67,29 @@ export function createRoomClient(
         },
     });
 
-    function send<T>(t: ClientMessageType, payload: T): void {
+    /** 送った番号を返す。つながっていなければ送らずに null */
+    function send<T>(t: ClientMessageType, payload: T): number | null {
         if (!ws || ws.readyState !== WebSocket.OPEN) {
             console.warn(
                 `[RoomClient] Cannot send "${t}": WebSocket not open (state=${ws?.readyState})`,
             );
-            return;
+            return null;
         }
         const currentMsgId = ++msgId;
         try {
             const message: ClientMessage<T> = { v: 1, t, clientMsgId: currentMsgId, payload };
             ws.send(JSON.stringify(message));
+            return currentMsgId;
         } catch (err) {
             console.error(`[RoomClient] Failed to send "${t}":`, err);
+            return null;
         }
+    }
+
+    // pong はこの時刻だけを返すので、同じミリ秒に続けて送っても、どの ping への応答か見分けられるようにする
+    function sendPing(): number | null {
+        lastPingTs = Math.max(Date.now(), lastPingTs + 1);
+        return send("ping", { ts: lastPingTs }) === null ? null : lastPingTs;
     }
 
     function notifyHandlers(msg: ServerMessage): void {
@@ -87,7 +99,7 @@ export function createRoomClient(
         }
 
         if (handlers.size === 0) {
-            if (msg.t === "event" || msg.t === "snapshot") {
+            if (msg.t === "event" || msg.t === "snapshot" || msg.t === "spectators") {
                 undelivered.push(msg);
             }
             return;
@@ -98,15 +110,34 @@ export function createRoomClient(
         }
     }
 
-    function connect(): void {
-        ws = wsFactory(options.wsUrl);
+    function connectUnlessIdle(): void {
+        if (options.isIdle?.()) {
+            connectOnWake = true;
+            return;
+        }
+        connect();
+    }
 
-        ws.addEventListener("open", () => {
+    function connect(): void {
+        const socket = wsFactory(options.wsUrl);
+        ws = socket;
+
+        socket.addEventListener("open", () => {
+            if (ws !== socket) return;
+            if (options.isIdle?.()) {
+                // 開いたまま待つと、席へ戻る前の接続にも対局のメッセージを送るサーバーがある
+                connectOnWake = true;
+                ws = null;
+                socket.close();
+                return;
+            }
             const isReconnect = status === "reconnecting";
             // 再接続の場合は resume を試みる
             let didResume = false;
             if (isReconnect && roomId) {
-                const token = getStoredResumeToken(roomId);
+                const token = options.getResumeToken
+                    ? options.getResumeToken()
+                    : getStoredResumeToken(roomId);
                 if (token) {
                     reconnectManager.reset();
                     // 差分だけの応答は、どこまでで終わりかを購読者が判別できない。購読者が snapshot を
@@ -131,14 +162,13 @@ export function createRoomClient(
             // サーバーは lastSeenTs が 60秒以上更新されないとオフライン判定するため
             if (pingIntervalId === null) {
                 pingIntervalId = setInterval(() => {
-                    if (status === "connected") {
-                        send("ping", { ts: Date.now() });
-                    }
+                    if (status === "connected" && !options.isIdle?.()) sendPing();
                 }, 30_000);
             }
         });
 
-        ws.addEventListener("message", (event: MessageEvent<unknown>) => {
+        socket.addEventListener("message", (event: MessageEvent<unknown>) => {
+            if (ws !== socket) return;
             let parsed: unknown;
             try {
                 parsed = typeof event.data === "string" ? JSON.parse(event.data) : undefined;
@@ -156,30 +186,35 @@ export function createRoomClient(
             notifyHandlers(message);
         });
 
-        ws.addEventListener("close", () => {
+        socket.addEventListener("close", () => {
+            if (ws !== socket) return;
             ws = null;
             if (pingIntervalId !== null) {
                 clearInterval(pingIntervalId);
                 pingIntervalId = null;
             }
             if (status !== "disconnected" && options.autoReconnect !== false) {
-                reconnectManager.schedule(connect);
+                reconnectManager.schedule(connectUnlessIdle);
             } else {
                 setStatus("disconnected");
             }
         });
 
-        ws.addEventListener("error", () => {
+        socket.addEventListener("error", () => {
             // エラーは必ず close イベントが続くため、ここでは何もしない
         });
     }
 
     // 接続を開始
-    connect();
+    connectUnlessIdle();
 
     return {
         join(params) {
             send("join", params);
+        },
+
+        leave() {
+            send("leave", {});
         },
 
         resume(params) {
@@ -199,7 +234,7 @@ export function createRoomClient(
         },
 
         consumeAnalysis(params) {
-            send("use_analysis", params);
+            return send("use_analysis", params);
         },
 
         updateSettings(params) {
@@ -215,7 +250,16 @@ export function createRoomClient(
         },
 
         ping() {
-            send("ping", { ts: Date.now() });
+            return sendPing();
+        },
+
+        wake() {
+            if (connectOnWake) {
+                connectOnWake = false;
+                connect();
+            } else if (status === "connected") {
+                sendPing();
+            }
         },
 
         takebackRequest(params) {
@@ -247,6 +291,7 @@ export function createRoomClient(
 
         disconnect() {
             reconnectManager.cancel();
+            connectOnWake = false;
             statusHandlers.clear();
             setStatus("disconnected");
             if (pingIntervalId !== null) {

@@ -88,7 +88,7 @@ export function ShogiMatchLayout({
     isMatchRunning,
     isPaused,
 }: ShogiMatchLayoutProps): ReactElement {
-    const { viewerMode, play } = useShogiMatchConfig();
+    const { viewerMode, play, aiIconUrl } = useShogiMatchConfig();
     const moveNotation = useMoveDisplayNotation();
     // 対局専用の画面（screen="play"）。レイアウトごと差し替える（終局の表示・読み筋のウィンドウも持たない）。
     const isPlayScreen = play !== null;
@@ -328,6 +328,7 @@ export function ShogiMatchLayout({
                     }
                 }}
                 manifestUrl={manifestUrl}
+                fallbackIconUrl={aiIconUrl}
                 onRequestFilePath={onRequestNnueFilePath}
                 account={nnueAccount}
                 openReason={nnueManagerOpenReason ?? undefined}

@@ -11,6 +11,7 @@
     "page.playButton": "Play {soundId}",
     "page.playbackError": "Playback failed. You can try again.",
     "page.recordingHeading": "Recording {recording, number}",
+    "page.recordingsLabel": "Recording",
     "page.clipDetails": "{soundId} · from {start} s · {duration, number} ms",
     "page.clipDetailsWithNote": "{soundId} · from {start} s · {duration, number} ms · {note}",
     "clips.bark1.voice": "Woof (sharp)",

@@ -1,4 +1,5 @@
 import {
+    createNnueHold,
     EngineOperationError,
     type EngineOperationNotice,
     inspectNnueHeader,
@@ -574,6 +575,8 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         acceptedSettings.delete(key);
         acceptedSettings.set(key, command);
     };
+    /** 使っている評価関数。Worker を作り直すたびに読み直すので、使い終わるまで整理で消させない。 */
+    const nnueHold = createNnueHold(globalThis.navigator?.locks);
     const warnedReasons = new Set<string>();
 
     const emitNnueLoad = (event: NnueLoadEvent) => {
@@ -1563,6 +1566,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         },
         async dispose() {
             cancelEpoch += 1;
+            nnueHold.release();
             if (backend === "mock") {
                 await mock.dispose();
                 detachMock();
@@ -1722,7 +1726,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
                     throw error;
                 }
             };
-            const attempt = load();
+            const attempt = nnueHold.during(nnueId, load);
             initInFlight = attempt;
             try {
                 await attempt;

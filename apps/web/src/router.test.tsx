@@ -1,5 +1,5 @@
 import { createMemoryHistory, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // lazyRouteComponent が重いページまで先読みすると、エラー画面の検証がタイムアウトする。
@@ -16,6 +16,7 @@ const { router } = await import("./router");
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     document.title = "ラム将棋";
 });
 
@@ -44,6 +45,7 @@ describe("見つからないページ", () => {
         ]) {
             expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(href);
         }
+        expect(screen.getByText("ヘッダーのナビ")).toBeTruthy();
         view.unmount();
         expect(document.querySelector('meta[name="robots"]')).toBeNull();
     });
@@ -139,6 +141,25 @@ describe("見つからないページ", () => {
         await waitFor(() => expect(screen.getByText(/ネットワークを確認/)).toBeTruthy());
         expect(screen.getByRole("banner")).toBeTruthy();
         expect(screen.getByRole("button", { name: "再読み込み" })).toBeTruthy();
+        expect(screen.getByText("ヘッダーのナビ")).toBeTruthy();
         expect(document.querySelector('meta[name="robots"]')).toBeNull();
+    });
+
+    it("圏外では再読み込みを押せず、通信が戻ると押せる", async () => {
+        const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => {
+                throw new Error("network failure detail");
+            }),
+        );
+        await show("/public/games/missing");
+        const reload = await screen.findByRole<HTMLButtonElement>("button", { name: "再読み込み" });
+        expect(reload.disabled).toBe(true);
+        expect(screen.queryByText(/network failure detail/)).toBeNull();
+
+        onLine.mockReturnValue(true);
+        fireEvent(window, new Event("online"));
+        expect(reload.disabled).toBe(false);
     });
 });

@@ -66,7 +66,7 @@ export interface NnueStorage {
     getMeta(id: string): Promise<NnueMeta | null>;
 
     /**
-     * メタデータのみ更新
+     * メタデータのみ更新。渡したフィールドは全部変わるか、失敗して全部が元のまま残るかのどちらかになる
      * @param id 識別子
      * @param partial 更新するフィールド
      */

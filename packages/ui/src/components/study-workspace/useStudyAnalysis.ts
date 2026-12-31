@@ -16,6 +16,7 @@ import {
     DEFAULT_PRESET_KEY,
     isStudyPassMove,
     type KifuTree,
+    latestPresetMeta,
     legacyStudyMode,
     type NnueMeta,
     type NnueSelection,
@@ -83,13 +84,6 @@ export function isStudyAutoReadLayer(layer: Pick<StudyLayer, "spec">): boolean {
     return legacyStudyMode(layer) === "read";
 }
 
-/** プリセットの評価関数のうち、解析を始めるときに選ぶもの（同じプリセットのいちばん新しいもの）。 */
-function latestStudyPreset(nnueList: readonly NnueMeta[], presetKey: string): NnueMeta | undefined {
-    return nnueList
-        .filter((item) => item.presetKey === presetKey)
-        .sort((a, b) => b.createdAt - a.createdAt)[0];
-}
-
 /**
  * 内蔵エンジンの解析結果が、選んでいる AI（評価関数）で作ったものか。解析を始めるときと同じ規則で
  * 評価関数を選び（プリセットは同じプリセットのいちばん新しいもの）、解析の設定の見分けに使う値を
@@ -126,7 +120,7 @@ function selectedNnue(
     if (!presetKey && !nnueId) return null;
     if (loading) return undefined;
     const meta = presetKey
-        ? latestStudyPreset(list, presetKey)
+        ? latestPresetMeta(list, presetKey)
         : list.find((item) => item.id === nnueId);
     if (meta)
         return meta.fvScale === undefined

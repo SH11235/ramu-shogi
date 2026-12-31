@@ -1231,6 +1231,94 @@ describe("useUserSettingsSync", () => {
         expectPut(2, { theme: "dark" }, 8);
     });
 
+    it("再確認の結果が出るまでエラーを残し、同期が済んだときだけ消す", async () => {
+        const rendered: boolean[] = [];
+        const { result, rerender } = renderHook(() => {
+            const sync = useUserSettingsSync();
+            rendered.push(sync.isRechecking);
+            return sync;
+        });
+        const recheck = () => {
+            auth = { ...auth, isLoadingSession: true };
+            rerender();
+            rendered.length = 0;
+            expect(result.current).toMatchObject({ isRechecking: true, syncError: message });
+            auth = {
+                ...auth,
+                isLoadingSession: false,
+                session: { authenticated: true, user: { id: "user-1" } },
+            };
+            rerender();
+            expect(result.current).toMatchObject({ isRechecking: true, syncError: message });
+            expect(rendered).not.toContain(false);
+        };
+        await reply(0, { error: "INTERNAL_ERROR" }, 500);
+        const message = result.current.syncError;
+        expect(message).toContain("同期できません");
+        expect(result.current.isRechecking).toBe(false);
+
+        recheck();
+        await reply(1, { error: "INTERNAL_ERROR" }, 500);
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: message });
+
+        changeLocal({ theme: "dark" });
+        recheck();
+        await reply(2, { documents: [] });
+        expect(result.current).toMatchObject({ isRechecking: true, syncError: message });
+        await reply(3, { error: "UNAVAILABLE" }, 503);
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: message });
+
+        recheck();
+        await reply(4, { documents: [] });
+        await reply(5, { document: remote({ theme: "dark" }) });
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: null });
+    });
+
+    it("再確認でセッションを読めなければ、エラーを残して押し直せるようにする", async () => {
+        const { result, rerender } = renderHook(() => useUserSettingsSync());
+        await reply(0, { error: "INTERNAL_ERROR" }, 500);
+        const message = result.current.syncError;
+        auth = { ...auth, isLoadingSession: true };
+        rerender();
+        auth = { ...auth, isLoadingSession: false, sessionError: "offline" };
+        rerender();
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: message });
+    });
+
+    it("再確認でセッションを読めずに止まっている間の編集では、エラーを消さず、直ってから送る", async () => {
+        const { result, rerender } = renderHook(() => useUserSettingsSync());
+        await reply(0, { documents: [] });
+        changeLocal({ theme: "dark" });
+        await reply(1, { error: "INTERNAL_ERROR" }, 500);
+        const message = result.current.syncError;
+        expect(message).toContain("同期できません");
+
+        auth = { ...auth, isLoadingSession: true };
+        rerender();
+        changeLocal({ theme: "light" });
+        expect(result.current).toMatchObject({ isRechecking: true, syncError: message });
+        auth = { ...auth, isLoadingSession: false, sessionError: "offline" };
+        rerender();
+        changeLocal({ theme: "system" });
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: message });
+        expect(requests).toHaveLength(2);
+
+        auth = { ...auth, sessionError: null };
+        rerender();
+        await reply(2, { documents: [] });
+        expectPut(3, { theme: "system" }, null);
+        await reply(3, { document: remote({ theme: "system" }) });
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: null });
+    });
+
+    it("別の利用者に替わったら、前の利用者のエラーを消す", async () => {
+        const { result, rerender } = renderHook(() => useUserSettingsSync());
+        await reply(0, { error: "INTERNAL_ERROR" }, 500);
+        auth = { ...auth, session: { authenticated: true, user: { id: "user-2" } } };
+        rerender();
+        expect(result.current.syncError).toBeNull();
+    });
+
     it("PUT の通信失敗後に他端末の更新が見つかったら自動再送しない", async () => {
         const { result, rerender } = renderHook(() => useUserSettingsSync());
         await reply(0, { documents: [remote({ theme: "system" }, 4)] });

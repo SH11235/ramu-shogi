@@ -170,7 +170,8 @@ export {
 export { NnueError } from "./nnue/errors";
 
 export { inspectNnueHeader } from "./nnue/header";
-
+// nnue/in-use
+export { createNnueHold, deleteUnusedNnue } from "./nnue/in-use";
 // nnue/speed
 export type {
     NnueSpeedData,
@@ -213,6 +214,7 @@ export {
 } from "./nnue/types";
 // nnue/usability
 export {
+    comparePresetVersions,
     findNnueMetaProblem,
     latestPresetMeta,
     NnueMetaProblem,
