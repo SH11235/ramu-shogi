@@ -569,7 +569,7 @@ for (const [name, size] of Object.entries({
 
 for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se })) {
     for (const locale of LOCALES) {
-        test(`札の出ない盤では、帯の言葉か見本が矢印を次の手だと言い、手は切れない ${locale} ${name}`, async ({
+        test(`札の出ない盤では、帯が盤の矢印を次の手だと言い、手は切れない ${locale} ${name}`, async ({
             page,
             baseURL,
         }) => {
@@ -577,19 +577,34 @@ for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se })) {
             await openNote(page, baseURL, {
                 kifu: BISHOP_KIFU,
                 locale,
-                positions: [{ candidates: [cp(50, ["7g7f"]), cp(20, ["2g2f"])] }],
+                positions: [
+                    { candidates: [cp(50, ["7g7f"]), cp(20, ["2g2f"])] },
+                    {},
+                    { candidates: [cp(40, ["8h2b+"])] },
+                ],
             });
-            await expect(page.locator('[data-arrow="primary"]:visible')).toHaveCount(1);
             const row = page.locator("[data-study-band-row]:visible");
-            await expect(row).toHaveCount(1);
-            const word = row.locator("[data-study-band-source].text-wafuu-shu");
+            const label = row.locator("[data-study-band-source].text-wafuu-shu");
+            const wordShown = () =>
+                label.evaluate((element) => element.getBoundingClientRect().width > 8);
+            const cut = () =>
+                row
+                    .locator(".truncate")
+                    .evaluateAll((moves) =>
+                        moves.some((move) => move.scrollWidth > move.clientWidth),
+                    );
             const swatch = row.locator('[data-arrow-swatch="primary"]:visible');
-            const wordWidth = await word.evaluate((label) => label.getBoundingClientRect().width);
-            expect(wordWidth > 8).toBe((await swatch.count()) === 0);
-            const cut = await row
-                .locator(".truncate")
-                .evaluateAll((moves) => moves.some((move) => move.scrollWidth > move.clientWidth));
-            expect(cut).toBe(false);
+            await expect(page.locator('[data-arrow="primary"]:visible')).toHaveCount(1);
+            expect(await wordShown()).toBe(true);
+            await expect(swatch).toHaveCount(0);
+            expect(await cut()).toBe(false);
+
+            // 長い手で言葉が入らない幅では、盤の矢印と同じ見本が代わりをする。
+            await page.keyboard.press("ArrowRight");
+            await page.keyboard.press("ArrowRight");
+            await expect(row).toContainText(locale === "en" ? "Bx22+" : "2二角成");
+            await expect(swatch).toHaveCount((await wordShown()) ? 0 : 1);
+            expect(await cut()).toBe(false);
         });
     }
 }

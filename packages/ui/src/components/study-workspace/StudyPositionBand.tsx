@@ -36,6 +36,22 @@ const squaresOnly = (notation: string, origin: string | undefined): string =>
 const hasValue = (line: StudyBandLine | null): line is StudyBandLine =>
     line !== null && (line.score !== null || line.bestMove !== null);
 
+/** 帯の手の欄がこの幅（px）に満たないとき、要素を隠すクラスと、代わりの見本を出すクラス。 */
+const NARROW_STEPS = [
+    { below: 72, hide: "@max-[4.5rem]/move:sr-only", show: "@max-[4.5rem]/move:inline-flex" },
+    { below: 80, hide: "@max-[5rem]/move:sr-only", show: "@max-[5rem]/move:inline-flex" },
+    { below: 88, hide: "@max-[5.5rem]/move:sr-only", show: "@max-[5.5rem]/move:inline-flex" },
+    { below: 96, hide: "@max-[6rem]/move:sr-only", show: "@max-[6rem]/move:inline-flex" },
+    { below: 104, hide: "@max-[6.5rem]/move:sr-only", show: "@max-[6.5rem]/move:inline-flex" },
+    { below: 112, hide: "@max-[7rem]/move:sr-only", show: "@max-[7rem]/move:inline-flex" },
+    { below: 128, hide: "@max-[8rem]/move:sr-only", show: "@max-[8rem]/move:inline-flex" },
+    { below: 144, hide: "@max-[9rem]/move:sr-only", show: "@max-[9rem]/move:inline-flex" },
+    { below: 176, hide: "@max-[11rem]/move:sr-only", show: "@max-[11rem]/move:inline-flex" },
+] as const;
+
+const narrowerThan = (px: number): (typeof NARROW_STEPS)[number] =>
+    NARROW_STEPS.find(({ below }) => below >= px) ?? NARROW_STEPS[NARROW_STEPS.length - 1];
+
 /** 候補手の優先順位は呼び出し元が決める。帯だけで、採用前の今回の読みも見せる。 */
 export function StudyPositionBand({
     live,
@@ -263,6 +279,12 @@ function BandRow({
     // 2 段に並べるときは、どちらが記録でどちらが今の読みかを見分けられるよう、手番の印を先に省く。
     // 詰めても名前と手が入らない幅でだけ、名前を省く。
     const longLabel = !!label && label.length > 2;
+    // 名前は 12px、1 段の手は 14px の字で出る。手が切れない幅を長さから決め、手番の印、名前の順に省く。
+    const labelledPx =
+        fullWidthCount(label ?? "") * 12 + 4 + fullWidthCount(notation?.trim() ?? "") * 14;
+    const compactLabel = single
+        ? narrowerThan(labelledPx)
+        : narrowerThan(longNotation ? 108 : longLabel ? 88 : 72);
     const hideSideBelow = !single
         ? compact
             ? longNotation
@@ -271,21 +293,7 @@ function BandRow({
                   ? "@max-[7rem]/move:sr-only"
                   : "@max-[5.25rem]/move:sr-only"
             : "@max-[17rem]:sr-only"
-        : longMove
-          ? "@max-[7rem]/move:sr-only"
-          : "@max-[4.25rem]/move:sr-only";
-    /** 狭幅で名前を省くときの、名前と、代わりに出す矢印の見本。 */
-    const compactLabel = single
-        ? longMove
-            ? { hide: "@max-[9rem]/move:sr-only", swatch: "@max-[9rem]/move:inline-flex" }
-            : longLabel
-              ? { hide: "@max-[7rem]/move:sr-only", swatch: "@max-[7rem]/move:inline-flex" }
-              : { hide: "@max-[5.875rem]/move:sr-only", swatch: "@max-[5.875rem]/move:inline-flex" }
-        : longNotation
-          ? { hide: "@max-[6.75rem]/move:sr-only", swatch: "@max-[6.75rem]/move:inline-flex" }
-          : longLabel
-            ? { hide: "@max-[5.5rem]/move:sr-only", swatch: "@max-[5.5rem]/move:inline-flex" }
-            : { hide: "@max-[4.5rem]/move:sr-only", swatch: "@max-[4.5rem]/move:inline-flex" };
+        : narrowerThan(labelledPx + 16).hide;
     const depth = isStudySolved(line)
         ? t("study.candidates.solvedLabel")
         : line?.depth != null
@@ -332,7 +340,7 @@ function BandRow({
                     </span>
                 )}
                 {next && compact && move && arrowSide && (
-                    <span className={cn("hidden pe-1 align-middle", compactLabel.swatch)}>
+                    <span className={cn("hidden pe-1 align-middle", compactLabel.show)}>
                         <StudyArrowSwatch emphasis="primary" side={arrowSide} />
                     </span>
                 )}
