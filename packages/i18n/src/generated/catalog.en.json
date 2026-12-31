@@ -3584,7 +3584,6 @@
     "tsume.loadFailed": "Couldn't load the problem",
     "tsume.next": "Next problem",
     "tsume.nextMonth": "Next month",
-    "tsume.noMateResult": "This move doesn''t lead to mate",
     "tsume.noMoreChecksResult": "No checks left, so there is no mate",
     "tsume.notCheckResult": "Only moves that give check are allowed",
     "tsume.previousDay": "Previous day",
