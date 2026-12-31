@@ -173,11 +173,15 @@ export function useInitialReviewSync({
             return;
         }
 
-        // 再構築前のカーソルを捕捉する。末尾追従中 (currentPly === totalPly) なら
-        // 最新手まで進め、途中検討中ならその ply を維持する。
+        // 再構築前のカーソルを捕捉する。末尾追従中 (currentPly === totalPly) なら最新手まで進める。
         const navState = navigationRef.current.state;
         const wasFollowingTip = navState.currentPly === navState.totalPly;
-        const restorePly = navState.currentPly;
+        // さかのぼって見ている手順が新しい棋譜にも残っているときだけ、その手に留まる。
+        const shownMoves = navigationRef.current.getMovesArray();
+        const keepsShownLine =
+            (loaded === null || loaded.sfen === reviewSfen) &&
+            shownMoves.every((move, index) => move === reviewMoves[index]);
+        const restorePly = wasFollowingTip || !keepsShownLine ? undefined : navState.currentPly;
         const initialPly = getOpeningPly(loaded === null);
 
         // await 前に確定して StrictMode の二重実行を冪等化する。連続着手で先行 import が
@@ -187,7 +191,7 @@ export function useInitialReviewSync({
         loadedReviewMoveDataRef.current = importMoveData;
         void importSfenRef
             .current(reviewSfen, reviewMoves, {
-                gotoPly: initialPly ?? (wasFollowingTip ? undefined : restorePly),
+                gotoPly: initialPly ?? restorePly,
                 moveData: importMoveData,
                 isStale: () =>
                     loadedReviewRef.current?.sfen !== reviewSfen ||

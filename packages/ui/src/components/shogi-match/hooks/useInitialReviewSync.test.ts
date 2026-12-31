@@ -346,4 +346,19 @@ describe("useInitialReviewSync: 最初に開く局面", () => {
         await waitFor(() => expect(result.current.kifMoves).toHaveLength(1));
         expect(importCalls[0]?.gotoPly).toBeUndefined();
     });
+
+    it.each([
+        ["手が伸びただけなら見ていた手に留まる", ["7g7f", "3c3d", "2g2f"], 1],
+        ["見ていた手順と食い違えば末尾を開く", ["2g2f", "3c3d", "7g7f"], undefined],
+    ])("さかのぼって見ている間に棋譜が替わったとき、%s", async (_, moves, gotoPly) => {
+        const { result, rerender, importCalls } = setupInitialReviewSyncHarness({
+            sfen: "startpos",
+            moves: ["7g7f", "3c3d"],
+        });
+        await waitFor(() => expect(result.current.kifMoves).toHaveLength(2));
+        act(() => result.current.goToPly(1));
+        rerender({ review: { sfen: "startpos", moves } });
+        await waitFor(() => expect(importCalls).toHaveLength(2));
+        expect(importCalls[1]?.gotoPly).toBe(gotoPly);
+    });
 });
