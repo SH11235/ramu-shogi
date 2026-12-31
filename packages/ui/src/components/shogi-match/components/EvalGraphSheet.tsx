@@ -49,7 +49,8 @@ export function EvalGraphSheet({
             overlay="transparent"
         >
             <div className="flex h-full min-h-0 flex-col gap-3 landscape-phone:flex-row">
-                <div className="flex min-w-0 shrink-0 flex-col gap-3 landscape-phone:flex-1 landscape-phone:shrink">
+                {/* 横に並べるときも、手送りの 1 行（324px）を折り返さない幅を取る。 */}
+                <div className="flex min-w-0 shrink-0 flex-col gap-3 landscape-phone:min-w-[324px] landscape-phone:flex-1 landscape-phone:shrink">
                     {graph}
                     {summary}
                     {navigation}
