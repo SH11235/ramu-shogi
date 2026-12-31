@@ -1,9 +1,9 @@
 import type { RefObject } from "react";
-import { useEffect } from "react";
+import { useEffect, useEffectEvent } from "react";
 
 /**
  * 棋譜の一覧で、いま見ている手（`aria-current="true"` の行）が見える位置へ、一覧の中だけを送る。
- * 開いたとき・見ている手や手数が変わったときに働く。開始局面には指し手の行がないので、先頭に戻す。
+ * 開いたとき・見ている手や手数・一覧の高さが変わったときに働く。開始局面には指し手の行がないので、先頭に戻す。
  *
  * scrollIntoView は、一覧が画面の下にはみ出しているとページごと送って盤を隠すので使わない。
  */
@@ -20,7 +20,7 @@ export function useFollowCurrentMove(
         headerHeight?: number;
     },
 ): void {
-    useEffect(() => {
+    const showCurrent = () => {
         const list = listRef.current;
         if (!list || moveCount === 0) return;
         const current =
@@ -37,5 +37,18 @@ export function useFollowCurrentMove(
         } else {
             list.scrollTop = 0;
         }
-    }, [listRef, currentPly, moveCount, headerHeight]);
+    };
+    const onChange = useEffectEvent(showCurrent);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: 見ている手か手数が変わったときに送り直す
+    useEffect(() => onChange(), [currentPly, moveCount, headerHeight]);
+
+    // 終局で上の欄が替わると一覧の高さも変わる。手が進まなくても、見ている手を外に出したままにしない。
+    const isEmpty = moveCount === 0;
+    useEffect(() => {
+        const list = listRef.current;
+        if (!list || isEmpty || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(() => onChange());
+        observer.observe(list);
+        return () => observer.disconnect();
+    }, [listRef, isEmpty]);
 }

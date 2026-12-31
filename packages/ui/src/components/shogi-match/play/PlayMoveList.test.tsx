@@ -124,4 +124,24 @@ describe("PlayMoveList", () => {
         rerender(<PlayMoveList selectable={false} />);
         expect(viewportOf().scrollTop).toBe(24);
     });
+
+    it("手が進まなくても、一覧の高さが変わったらいまの行を見える所へ戻す", () => {
+        stubLayout();
+        let notifyResize = () => {};
+        vi.stubGlobal(
+            "ResizeObserver",
+            class {
+                constructor(callback: () => void) {
+                    notifyResize = callback;
+                }
+                observe() {}
+                disconnect() {}
+            },
+        );
+        render(<PlayMoveList selectable />);
+        viewportOf().scrollTop = 0;
+        notifyResize();
+        expect(viewportOf().scrollTop).toBe(24);
+        vi.unstubAllGlobals();
+    });
 });

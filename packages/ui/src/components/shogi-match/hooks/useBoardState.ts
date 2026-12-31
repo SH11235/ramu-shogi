@@ -62,8 +62,6 @@ interface UseBoardStateResult {
     setEditPromoted: (promoted: boolean) => void;
     editFromSquare: Square | null;
     setEditFromSquare: (square: Square | null) => void;
-    editTool: "place" | "erase";
-    setEditTool: (tool: "place" | "erase") => void;
 
     // SFEN
     startSfen: string;
@@ -99,7 +97,6 @@ export function useBoardState({ initialPosition }: UseBoardStateParams): UseBoar
     const [editPieceType, setEditPieceType] = useState<PieceType | null>(null);
     const [editPromoted, setEditPromoted] = useState(false);
     const [editFromSquare, setEditFromSquare] = useState<Square | null>(null);
-    const [editTool, setEditTool] = useState<"place" | "erase">("place");
 
     // SFEN
     const [startSfen, setStartSfen] = useState<string>("startpos");
@@ -145,8 +142,6 @@ export function useBoardState({ initialPosition }: UseBoardStateParams): UseBoar
         setEditPromoted,
         editFromSquare,
         setEditFromSquare,
-        editTool,
-        setEditTool,
         // SFEN
         startSfen,
         setStartSfen,

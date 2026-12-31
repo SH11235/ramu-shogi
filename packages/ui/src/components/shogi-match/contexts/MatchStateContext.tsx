@@ -91,7 +91,7 @@ interface MatchStateProviderProps {
     handleEnterEditMode: () => void;
     enterEditModeFromPaused: () => void;
     handleResign: () => void;
-    handleUndo: () => void;
+    handleUndo: () => void | Promise<void>;
     onOpenImport: () => void;
 
     // パス関連

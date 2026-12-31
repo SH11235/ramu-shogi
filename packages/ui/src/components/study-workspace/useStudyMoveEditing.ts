@@ -254,7 +254,6 @@ export function useStudyMoveEditing({
         setLastAddedBranchInfo: noop,
         editFromSquare: null,
         setEditFromSquare: noop,
-        editTool: "place",
         editPieceType: null,
         setEditPieceType: noop,
         editOwner: "sente",

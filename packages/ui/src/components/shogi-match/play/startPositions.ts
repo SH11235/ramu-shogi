@@ -51,7 +51,7 @@ export const findStartPosition = (startSfen: string) => {
     return START_POSITIONS.find((position) => position.sfen === sfen);
 };
 
-/** 開始局面の名前（平手・駒落ち）。選べる局面のどれでもなければ「カスタム」（局面を編集して始めたとき）。 */
+/** 開始局面の名前（平手・駒落ち）。選べる局面のどれでもなければ「指定の局面」（編集・引き継ぎで始めたとき）。 */
 export function startPositionLabel(startSfen: string): string {
     if (isHirateStart(startSfen)) return t("match.startPosition.hirateLabel");
     return t(findStartPosition(startSfen)?.labelId ?? "match.startPosition.customLabel");

@@ -121,12 +121,19 @@ export function PlayResultCard({
 }: PlayResultCardProps): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const result = play?.gameResult;
+    if (play?.phase === "finished" && !result && play.busyReason === "loading") {
+        return (
+            <p role="status" className={cn("text-sm text-wafuu-sumi-light", className)}>
+                {t("match.setup.loadingPositionMessage")}
+            </p>
+        );
+    }
     if (!play || !result) return null;
 
     if (singleRow) {
         const rowButton = "h-10 whitespace-nowrap px-2 text-sm";
         return (
-            <section className={cn("flex flex-wrap gap-2", className)}>
+            <section className={cn("flex flex-wrap gap-2 landscape-phone:gap-1", className)}>
                 <Button
                     data-usage-action="play.reopen_result"
                     type="button"
@@ -165,7 +172,11 @@ export function PlayResultCard({
             // 見出しを別の場所に出すときは、操作だけの欄なので「対局結果」の領域にしない（同じ名前の領域を 2 つ作らない）。
             aria-label={hideSummary ? undefined : t("match.result.heading")}
             aria-live={hideSummary ? undefined : "polite"}
-            className={cn("flex flex-col", compact ? "gap-2.5" : "gap-4", className)}
+            className={cn(
+                "flex flex-col",
+                compact ? "gap-2.5" : "gap-4 [@media(max-height:700px)]:gap-2.5",
+                className,
+            )}
         >
             {!hideSummary && <ResultSummary result={result} compact={compact} />}
             <PlayTurningPoint className="-my-1.5" />

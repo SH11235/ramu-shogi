@@ -2,7 +2,7 @@ import { movesToCsa } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import { Button } from "../../button";
 import { useNavigation } from "../contexts/NavigationContext";
@@ -17,6 +17,9 @@ const FORMATS: ReadonlyArray<{ id: KifuFormat; label: string; description: Simpl
     { id: "csa", label: "CSA", description: "match.playKifuCopy.csaFormatDescription" },
     { id: "usi", label: "USI", description: "match.playKifuCopy.usiFormatDescription" },
 ];
+
+/** 「コピーしました」を見せておく時間。過ぎたら「棋譜をコピー」に戻す（失敗の知らせは次に押すまで残す）。 */
+const COPIED_MESSAGE_MS = 2_000;
 
 /** CSA にできない棋譜（平手でない開始局面・パスを含む）のときの説明。 */
 const CSA_UNAVAILABLE = "match.playKifuCopy.csaUnavailableReason";
@@ -33,6 +36,11 @@ function useKifuCopy(): {
     const { play } = useShogiMatchConfig();
     const [result, setResult] = useState<KifuFormat | "failed" | null>(null);
     const latestRequest = useRef(0);
+    useEffect(() => {
+        if (result === null || result === "failed") return;
+        const timer = setTimeout(() => setResult(null), COPIED_MESSAGE_MS);
+        return () => clearTimeout(timer);
+    }, [result]);
     const startSfen = (kifuTree?.startSfen ?? "startpos").replace(/^sfen\s+/, "");
     const isHirate = isHirateStart(startSfen);
     const moves = kifMoves.map((move) => move.usiMove);
@@ -98,12 +106,34 @@ export function KifuCopyButtons({
         <div className={cn("flex flex-col gap-1", centered && "text-center", className)}>
             <div
                 className={cn(
-                    "flex flex-wrap items-center gap-x-2 gap-y-1",
+                    "flex flex-wrap items-center gap-x-1.5 gap-y-1",
                     centered && "justify-center",
                 )}
             >
-                <span className="text-sm text-wafuu-sumi-light">
-                    {t("match.playKifuCopy.copyRecordButton")}
+                {/* 結果は見出しと入れ替えて出す。いちばん長い「コピーしました」の幅を取っておき、ボタンを動かさない。 */}
+                <span
+                    className={cn(
+                        "grid min-w-28 items-center text-sm text-wafuu-sumi-light *:col-start-1 *:row-start-1",
+                        centered && "landscape-phone:basis-full",
+                    )}
+                >
+                    <span aria-hidden className="invisible">
+                        {t("match.playKifuCopy.copiedFormatMessage", { format: "CSA" })}
+                    </span>
+                    <span className={copiedFormat || copyFailed ? "invisible" : undefined}>
+                        {t("match.playKifuCopy.copyRecordButton")}
+                    </span>
+                    <span aria-live="polite">
+                        {copyFailed && (
+                            <span className="block w-0 min-w-full text-xs leading-4">
+                                {t("match.playKifuCopy.clipboardError")}
+                            </span>
+                        )}
+                        {copiedFormat &&
+                            t("match.playKifuCopy.copiedFormatMessage", {
+                                format: labelOf(copiedFormat),
+                            })}
+                    </span>
                 </span>
                 {FORMATS.map((format) => {
                     const disabled = format.id === "csa" && !csaAvailable;
@@ -122,7 +152,7 @@ export function KifuCopyButtons({
                                 PLAY_OUTLINE_BUTTON,
                                 inSheet
                                     ? "h-10 min-w-12 px-2 text-sm font-semibold"
-                                    : "h-8 min-w-12 px-2 text-xs font-semibold",
+                                    : "h-8 min-w-11 px-2 text-xs font-semibold",
                             )}
                             onClick={() => copy(format.id)}
                         >
@@ -136,11 +166,6 @@ export function KifuCopyButtons({
                     {t(CSA_UNAVAILABLE)}
                 </span>
             )}
-            <span aria-live="polite" className="min-h-4 text-xs leading-4 text-wafuu-sumi-light">
-                {copyFailed && t("match.playKifuCopy.clipboardError")}
-                {copiedFormat &&
-                    t("match.playKifuCopy.copiedFormatMessage", { format: labelOf(copiedFormat) })}
-            </span>
         </div>
     );
 }

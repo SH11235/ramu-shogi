@@ -11,7 +11,7 @@
 import type { Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { EngineInfoEvent } from "@shogi/engine-client";
-import { formatNumber, t, tRich } from "@shogi/i18n";
+import { t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Fragment, useRef, useState } from "react";
 import { pvMoveText } from "../../../notation/moveDisplay";
@@ -21,7 +21,7 @@ import { EvalGraph } from "../components/EvalGraph";
 import { MobileKifuBar } from "../components/MobileKifuBar";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
-import { useIsMobile } from "../hooks/useMediaQuery";
+import { useIsMobile, useMediaQuery } from "../hooks/useMediaQuery";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
@@ -264,7 +264,7 @@ export function PlayBarReading({
     fitPlayerBar = false,
 }: {
     owner: Player;
-    /** 対局者の帯の幅に収める。対局者の帯を使わない下側の状態表示は従来どおり。 */
+    /** 局面数を添えるかを、画面でなく対局者の帯の幅で決める */
     fitPlayerBar?: boolean;
 }): ReactElement | null {
     const { play } = useShogiMatchConfig();
@@ -296,7 +296,6 @@ export function PlayBarReading({
         : lastMove
           ? readingTitle(lastMove)
           : "";
-    const depthText = t("match.engineReading.depthCompactValue", { depth: reading.depth });
     const trigger = (
         <button
             type="button"
@@ -306,40 +305,20 @@ export function PlayBarReading({
                 nodes: reading.nodes === undefined ? "" : formatNodeCount(reading.nodes),
             })}
             className={cn(
-                "whitespace-nowrap rounded px-1 text-xs font-normal tabular-nums underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                fitPlayerBar ? "relative min-w-0 max-w-full overflow-hidden" : "shrink-0",
+                // 帯の高さは変えずに、押せる範囲だけを縦 40px に広げる。
+                "relative shrink-0 whitespace-nowrap rounded px-1 text-xs font-normal tabular-nums underline-offset-2 before:absolute before:-inset-x-1 before:-inset-y-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 live ? "text-wafuu-sumi" : "text-wafuu-sumi-light",
             )}
             onClick={isMobile ? () => setOpen(true) : undefined}
         >
-            {fitPlayerBar ? (
-                <>
-                    {/* 幅を計る文字と表示を分け、狭いときにも深さの数字を省略しない。 */}
-                    <span aria-hidden className="invisible">
-                        {depthText}
-                        <span className="hidden @[29rem]/player-bar:inline">{nodesText}</span>
-                    </span>
-                    <span
-                        aria-hidden
-                        className="@container/reading-caption absolute inset-x-1 inset-y-0 flex items-center justify-center"
-                    >
-                        <span className="hidden min-w-0 truncate @[3rem]/reading-caption:inline">
-                            {depthText}
-                            <span className="hidden @[29rem]/player-bar:@[8rem]/reading-caption:inline">
-                                {nodesText}
-                            </span>
-                        </span>
-                        <span className="@[3rem]/reading-caption:hidden">
-                            D{formatNumber(reading.depth)}
-                        </span>
-                    </span>
-                </>
-            ) : (
-                <>
-                    {depthText}
-                    <span className="max-[479px]:hidden">{nodesText}</span>
-                </>
-            )}
+            {t("match.engineReading.depthCompactValue", { depth: reading.depth })}
+            <span
+                className={
+                    fitPlayerBar ? "hidden @[29rem]/player-bar:inline" : "max-[479px]:hidden"
+                }
+            >
+                {nodesText}
+            </span>
         </button>
     );
     const detail = (
@@ -564,6 +543,8 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
             <KifuReading
                 {...moveReading(shown, positionHistory[currentPly - 1])}
                 reveal={reveal}
+                shortOnLowWindow
+                denseOnLowWindow
                 className={className}
             />
         );
@@ -575,6 +556,7 @@ export function PlayKifuReading({ className }: { className?: string }): ReactEle
                 : { heading: t("match.engineReading.heading"), reading: null })}
             emptyMessage={move ? undefined : t("match.engineReading.emptyMessage")}
             reveal={reveal}
+            shortOnLowWindow
             className={className}
         />
     );
@@ -586,6 +568,8 @@ export function KifuReading({
     reading,
     emptyMessage,
     reveal,
+    shortOnLowWindow = false,
+    denseOnLowWindow = false,
     className,
 }: {
     heading: string;
@@ -593,11 +577,22 @@ export function KifuReading({
     /** 読みが無いときに書く文 */
     emptyMessage?: string;
     reveal: boolean;
+    /** 高さの低い窓では読み筋を 1 行にし、下の一覧に場所を残す */
+    shortOnLowWindow?: boolean;
+    /** 高さの低い窓では、見出しと読みの数字も 1 行に並べる（入らない数字は後ろから省く） */
+    denseOnLowWindow?: boolean;
     className?: string;
 }): ReactElement {
     const hasEval = reading && (reading.scoreCp !== undefined || reading.scoreMate !== undefined);
     const body = reading ? (
-        <p className="text-xs tabular-nums text-wafuu-sumi-light">
+        <p
+            className={cn(
+                "text-xs tabular-nums text-wafuu-sumi-light",
+                // 並べる幅が 7rem も残らなければ、次の段へ落として隠す。
+                denseOnLowWindow &&
+                    "[@media(max-height:700px)]:h-6 [@media(max-height:700px)]:min-w-28 [@media(max-height:700px)]:flex-1 [@media(max-height:700px)]:overflow-hidden [@media(max-height:700px)]:leading-6",
+            )}
+        >
             <StatsText reading={reading} />
         </p>
     ) : (
@@ -609,15 +604,19 @@ export function KifuReading({
             className={cn(
                 // 棋譜の欄の中に別の面を重ねず、罫線だけで棋譜と分ける。
                 "flex flex-col gap-1.5 border-b border-border pb-2.5 text-sm text-wafuu-sumi",
+                denseOnLowWindow &&
+                    "[@media(max-height:700px)]:gap-0.5 [@media(max-height:700px)]:pb-1.5",
                 className,
             )}
         >
             <div className="flex items-center gap-3">
                 {reveal && (
-                    <div className="flex w-[4.5rem] shrink-0 flex-col items-center">
+                    <div className="flex min-w-[4.5rem] shrink-0 flex-col items-center">
                         <span
                             className={cn(
-                                "text-2xl font-semibold leading-none tabular-nums",
+                                // 詰みの文は長いので小さくし、2 行に折り返して下を動かさないようにする。
+                                "whitespace-nowrap font-semibold leading-6 tabular-nums",
+                                reading?.scoreMate === undefined ? "text-2xl" : "text-base",
                                 reading && hasEval
                                     ? evalTextColor(reading.scoreCp, reading.scoreMate)
                                     : "text-wafuu-sumi-light",
@@ -627,19 +626,36 @@ export function KifuReading({
                                 ? formatEval(reading.scoreCp, reading.scoreMate)
                                 : "—"}
                         </span>
-                        <span className="mt-1 text-xs text-wafuu-sumi-light">
+                        <span
+                            className={cn(
+                                "mt-1 text-xs text-wafuu-sumi-light",
+                                denseOnLowWindow && "[@media(max-height:700px)]:sr-only",
+                            )}
+                        >
                             {t("match.engineReading.evaluationLabel")}
                         </span>
                     </div>
                 )}
-                <div className="flex min-w-0 flex-col gap-0.5">
-                    <h3 className="truncate font-semibold">{heading}</h3>
+                <div
+                    className={cn(
+                        "flex min-w-0 flex-col gap-0.5",
+                        denseOnLowWindow &&
+                            "[@media(max-height:700px)]:h-6 [@media(max-height:700px)]:flex-1 [@media(max-height:700px)]:flex-row [@media(max-height:700px)]:flex-wrap [@media(max-height:700px)]:gap-x-2 [@media(max-height:700px)]:overflow-hidden [@media(max-height:700px)]:leading-6",
+                    )}
+                >
+                    <h3 className="max-w-full truncate font-semibold">{heading}</h3>
                     {body}
                 </div>
             </div>
             {reveal && (
                 // 読み筋は 2 行分の高さを常に取り、長さが変わっても下を動かさない。
-                <p className="line-clamp-2 min-h-[2.75rem] leading-relaxed">
+                <p
+                    className={cn(
+                        "line-clamp-2 min-h-[2.75rem] leading-relaxed",
+                        shortOnLowWindow &&
+                            "[@media(max-height:700px)]:line-clamp-1 [@media(max-height:700px)]:min-h-[1.375rem]",
+                    )}
+                >
                     {reading && <PvLine reading={reading} />}
                 </p>
             )}
@@ -649,6 +665,8 @@ export function KifuReading({
 
 /** 終局のまとめのグラフの高さ（px）。 */
 const GRAPH_HEIGHT = 56;
+/** 低い画面でのグラフの高さ（px）。 */
+const LOW_SCREEN_GRAPH_HEIGHT = 40;
 
 const moverOf = (move: KifMove): Player => move.mover ?? (move.ply % 2 === 1 ? "sente" : "gote");
 
@@ -698,6 +716,7 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
     const { kifMoves } = useNavigation();
     const { play } = useShogiMatchConfig();
     const { sides, displaySettings } = useMatchState();
+    const isLowScreen = useMediaQuery("(max-height: 680px)");
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
     if (!hasEngine || !displaySettings.showEngineReading) return null;
     // この対局で指した手だけ（棋譜の途中から始めたときの、それより前の手は数えない）。
@@ -753,7 +772,7 @@ export function PlayGameReadingSummary({ className }: { className?: string }): R
                     compact
                     evalHistory={engineEvalHistory(kifMoves, startPly)}
                     currentPly={-1}
-                    height={GRAPH_HEIGHT}
+                    height={isLowScreen ? LOW_SCREEN_GRAPH_HEIGHT : GRAPH_HEIGHT}
                     // 線は AI の手の評価値だけなので、凡例は先手・後手でなく対局者の名前で示す。
                     moverLabels={play?.playerNames}
                 />

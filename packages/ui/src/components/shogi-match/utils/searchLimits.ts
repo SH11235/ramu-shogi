@@ -2,6 +2,7 @@ import type { Player } from "@shogi/app-core";
 import { formatNumber, getLocale, t } from "@shogi/i18n";
 import type { ClockSettings } from "../hooks/useClockManager";
 import type { EngineSearchLimit, EngineSearchLimits, SideSetting } from "../types";
+import { clockProblem } from "./timeSettings";
 
 export const SEARCH_NODES_MAX = 1_000_000_000;
 export const SEARCH_DEPTH_MAX = 60;
@@ -100,6 +101,31 @@ export function clockSettingsForLimits(
     const sente = off("sente");
     const gote = off("gote");
     return sente === settings.sente && gote === settings.gote ? settings : { sente, gote };
+}
+
+/** 時計が成り立たないので対局を始められないときの、だれの時間に何が足りないかの文。始められるなら null。 */
+export function matchTimeProblemText(
+    settings: ClockSettings,
+    sides: Record<Player, SideSetting>,
+    limits: EngineSearchLimits,
+): string | null {
+    const clocks = clockSettingsForLimits(settings, sides, limits);
+    const isAi = (side: Player) => sides[side].role === "engine";
+    const vsAi = isAi("sente") !== isAi("gote");
+    for (const side of ["sente", "gote"] as const) {
+        const problem = clockProblem(clocks[side]);
+        if (problem === null) continue;
+        const name = t(side === "sente" ? "common.senteLabel" : "common.goteLabel");
+        const target = vsAi
+            ? t(isAi(side) ? "match.setup.aiThinkTimeLabel" : "match.setup.playerTimeLabel")
+            : isAi(side)
+              ? t("match.setup.sideAiTimeLabel", { side: name })
+              : t("match.advancedSettings.sideTimeLabel", { side: name });
+        return problem === "incrementOnly"
+            ? t("match.setup.incrementOnlyError", { target })
+            : t("match.setup.zeroTimeError", { target });
+    }
+    return null;
 }
 
 /** 局面数を「12万」「3.4億」のように短く書く。 */

@@ -1,6 +1,7 @@
 import { createInitialPositionState, type PositionState } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { applyDrop } from "../dnd/dropLogic";
 import { useEditModeActions } from "./useEditModeActions";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 
@@ -14,7 +15,6 @@ function setup(options?: {
     const positionRef = { current: position };
     const navigation = { reset: vi.fn() } as unknown as UseKifuNavigationResult;
     const props: Props = {
-        position,
         positionRef,
         editVersionRef: { current: 0 },
         navigation,
@@ -174,16 +174,43 @@ describe("useEditModeActions", () => {
             expect(props.setPosition).not.toHaveBeenCalled();
         });
 
-        it("玉を取り除く操作は弾く", () => {
-            const { result, props } = setup();
+        it("相手の駒を取ると、取った側の持ち駒が増え、ドラッグで取ったときと同じ局面になる", () => {
+            const { result, positionRef, position } = setup();
+            const bishop = { owner: "sente", type: "B" } as const;
+
+            act(() => {
+                result.current.placePieceAt("3c", bishop, { fromSquare: "8h" });
+            });
+
+            expect(positionRef.current.hands).toEqual({ sente: { P: 1 }, gote: {} });
+            expect(positionRef.current).toEqual(
+                applyDrop(
+                    { type: "board", square: "8h" },
+                    { owner: "sente", pieceType: "B", isPromoted: false },
+                    { type: "board", square: "3c" },
+                    position,
+                ).next,
+            );
+        });
+
+        it("相手の玉へは動かせず、局面を変えずに理由を出す", () => {
+            const { result, props, positionRef, position } = setup();
 
             let placed = true;
             act(() => {
-                placed = result.current.placePieceAt("5i", null);
+                placed = result.current.placePieceAt(
+                    "5a",
+                    { owner: "sente", type: "K" },
+                    { fromSquare: "5i" },
+                );
             });
 
             expect(placed).toBe(false);
-            expect(props.setPosition).not.toHaveBeenCalled();
+            expect(positionRef.current).toBe(position);
+            expect(props.setMessage).toHaveBeenCalledWith({
+                text: "玉は取れません",
+                type: "warning",
+            });
         });
 
         it("盤上の駒の移動では持ち駒を減らさない", async () => {
@@ -222,17 +249,20 @@ describe("useEditModeActions", () => {
             });
         });
 
-        it("盤上の駒が減っていれば、そのぶんだけ増やせる", () => {
+        it("盤上の駒が減っていれば、そのぶんだけ増やせ、開始局面の SFEN も更新する", async () => {
             const position = createInitialPositionState();
             position.board["2b"] = null;
-            const { result, props } = setup({ position });
+            const { result, props, navigation, positionRef } = setup({ position });
 
-            act(() => {
-                result.current.handleIncrementHand("sente", "B");
-            });
+            await act(async () => result.current.handleIncrementHand("sente", "B"));
+            const added = positionRef.current;
+            expect(added.hands.sente.B).toBe(1);
+            expect(props.refreshStartSfen).toHaveBeenLastCalledWith(added);
+            expect(navigation.reset).toHaveBeenLastCalledWith(added, "sfen");
 
-            const applied = vi.mocked(props.setPosition).mock.calls[0][0];
-            expect(applied.hands.sente.B).toBe(1);
+            await act(async () => result.current.handleDecrementHand("sente", "B"));
+            expect(positionRef.current.hands.sente.B).toBeUndefined();
+            expect(props.refreshStartSfen).toHaveBeenLastCalledWith(positionRef.current);
         });
     });
 });

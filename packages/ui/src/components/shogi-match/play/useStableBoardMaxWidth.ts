@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from "react";
+import { BOARD_CELLS, BOARD_DECORATION_WIDTH } from "../hooks/useMobileCellSize";
 
 // 盤の下の自分の帯の高さ（相手の帯と同じ 40px）と、盤との間（gap-1）。
 const MY_BAR_SPACE_PX = 44;
@@ -13,6 +14,21 @@ export function fitsMyBarBelowBoard(spareHeight: number): boolean {
  * 盤の幅から画面全体に要る高さ（盤も含み、下端の余白は含まない）を求める式。式は幅に対して減らないこと。
  */
 type BoardReserve = number | ((boardWidth: number) => number);
+
+/**
+ * 局面の編集で画面の下端に留める帯の高さ: 線 1・上下の余白 4 × 2・知らせ 20・先に指す人 44・ボタン 48・間 4 × 2。
+ */
+export const EDIT_BAR_HEIGHT_PX = 129;
+
+/**
+ * 局面の編集で、盤の幅から画面全体に要る高さ。上から、アプリの帯 41・間 12・上の駒台・4・筋の番号 21・盤・4・
+ * 下の駒台・4・下端の帯。駒台は 1 段がマスの 0.8 倍に 16px を足した高さ。
+ */
+export function editingScreenHeight(boardWidth: number): number {
+    const cells = boardWidth - BOARD_DECORATION_WIDTH;
+    const handRow = (cells / BOARD_CELLS) * 0.8 + 16;
+    return 41 + 12 + handRow + 4 + 21 + cells + 2 + 4 + handRow + 4 + EDIT_BAR_HEIGHT_PX;
+}
 
 /** 盤の最小の幅（1 マス 26px）。これより低い画面でも、マスは押し分けられる大きさを保つ。 */
 const MIN_BOARD_WIDTH_PX = 267;

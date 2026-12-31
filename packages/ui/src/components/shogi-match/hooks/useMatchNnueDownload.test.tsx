@@ -266,7 +266,6 @@ function gameControlsProps(position: PositionState): Parameters<typeof useGameCo
         setGameResult: vi.fn(),
         setShowResultDialog: vi.fn(),
         setEditFromSquare: vi.fn(),
-        setEditTool: vi.fn(),
         setEditPromoted: vi.fn(),
         setEditOwner: vi.fn(),
         setEditPieceType: vi.fn(),

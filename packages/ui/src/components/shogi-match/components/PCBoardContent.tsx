@@ -6,6 +6,7 @@ import { ShogiBoard } from "../../shogi-board";
 import type { ShogiBoardMark } from "../../shogi-board-arrows";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { DisplaySettings, PassRightsSettings, PromotionSelection } from "../types";
+import { BoardNote } from "./BoardNote";
 import { type HandFrame, HandPiecesDisplay } from "./HandPiecesDisplay";
 import type { HandInfo } from "./MobileBoardSection";
 import { PassRightsDisplay } from "./PassRightsDisplay";
@@ -47,16 +48,20 @@ interface PCBoardContentProps {
     onPromotionChoice: (promote: boolean) => void;
     onHandSelect: (piece: PieceType) => void;
 
-    // === 編集モード用ハンドラ ===
+    // === 駒を掴んで動かす操作（編集中と、対局で自分の番の間だけ渡す） ===
     onPiecePointerDown?: (square: string, piece: ShogiBoardPiece, e: React.PointerEvent) => void;
+    onHandPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
+
+    // === 編集モード用ハンドラ ===
     onPieceTogglePromote?: (
         square: string,
         piece: ShogiBoardPiece,
         event: React.MouseEvent<HTMLButtonElement>,
     ) => void;
-    onHandPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
     onIncrementHand?: (owner: Player, piece: PieceType) => void;
     onDecrementHand?: (owner: Player, piece: PieceType) => void;
+    /** 駒箱に残っている枚数（持ち駒をまだ増やせるか） */
+    getBoxRemaining?: (owner: Player, piece: PieceType) => number;
 
     // === 持ち駒情報（親で事前計算） ===
     topHand: HandInfo;
@@ -66,7 +71,7 @@ interface PCBoardContentProps {
     passRightsSettings?: PassRightsSettings;
     passRights?: { sente: number; gote: number };
     turn?: Player;
-    /** 持ち駒の欄の大きさ（省略時は、編集中は "edit"、それ以外は "normal"） */
+    /** 持ち駒の欄の大きさ（省略時は "normal"） */
     handSize?: "compact" | "medium" | "normal";
     /**
      * 持ち駒の置き場所。"rows" は盤の上下に横長で、"sides" は盤の左右に縦長で置く
@@ -119,6 +124,7 @@ export function PCBoardContent({
     onHandPiecePointerDown,
     onIncrementHand,
     onDecrementHand,
+    getBoxRemaining,
     topHand,
     bottomHand,
     passRightsSettings,
@@ -138,11 +144,8 @@ export function PCBoardContent({
     const sides = handPlacement === "sides";
     // 縦の駒台は盤と同じ高さの場所に固定する（駒の数で場所が伸び縮みしないように）。上側の駒は上に、
     // 下側の駒は下に（それぞれ持ち主の近くに）寄せる。幅も空のときから同じだけ取る（盤が横に動かないように）。
-    // 駒（マスの 0.8 倍）に、駒の枠と欄の余白・枠線でおよそ 20px。編集中は横に並べる ± の 2 つ（24px × 2）と
-    // 間を足して 72px。
-    const sideZoneClass = isEditModeActive
-        ? "w-[calc(var(--shogi-cell-size,48px)*0.8+72px)]"
-        : "w-[calc(var(--shogi-cell-size,48px)*0.8+20px)]";
+    // 駒（マスの 0.8 倍）に、駒の枠と欄の余白・枠線でおよそ 20px。編集中も同じ幅にして、編集の出入りで盤を動かさない。
+    const sideZoneClass = "w-[calc(var(--shogi-cell-size,48px)*0.8+20px)]";
     const topHandBlock = (
         <div
             data-zone={`hand-${topHand.owner}`}
@@ -154,7 +157,9 @@ export function PCBoardContent({
                 selectedPiece={selection?.kind === "hand" ? selection.piece : null}
                 isActive={topHand.isActive}
                 onHandSelect={onHandSelect}
-                onPiecePointerDown={isEditModeActive ? onHandPiecePointerDown : undefined}
+                onPiecePointerDown={
+                    isEditModeActive || topHand.isActive ? onHandPiecePointerDown : undefined
+                }
                 isEditMode={isEditModeActive}
                 isMatchRunning={isMatchRunning}
                 hideEmptyPieces={hideEmptyHandPieces}
@@ -164,8 +169,11 @@ export function PCBoardContent({
                 onDecrement={
                     onDecrementHand ? (piece) => onDecrementHand(topHand.owner, piece) : undefined
                 }
+                getBoxRemaining={
+                    getBoxRemaining && ((piece) => getBoxRemaining(topHand.owner, piece))
+                }
                 flipBoard={flipBoard}
-                size={isEditModeActive ? "edit" : handSize}
+                size={handSize}
                 isAI={topHand.isAI}
                 vertical={sides}
                 verticalAlign="start"
@@ -220,9 +228,9 @@ export function PCBoardContent({
             onPromotionChoice={onPromotionChoice}
             flipBoard={flipBoard}
             balanceBottomLabelSpace={balanceBottomLabelSpace}
-            onPiecePointerDown={isEditModeActive ? onPiecePointerDown : undefined}
+            onPiecePointerDown={onPiecePointerDown}
             onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
-            isDraggable={isEditModeActive}
+            isDraggable={onPiecePointerDown !== undefined}
             isEditing={isEditModeActive}
             arrowKeys={arrowKeys}
             squareNotation={displaySettings.squareNotation}
@@ -232,12 +240,14 @@ export function PCBoardContent({
             showMoveTargets={displaySettings.showMoveTargets}
             hintMove={hintMove}
             arrows={arrows}
-            overlay={boardOverlay}
+            overlay={
+                <>
+                    {boardOverlay}
+                    <BoardNote text={candidateNote} />
+                </>
+            }
         />
     );
-    const note = candidateNote ? (
-        <div className="text-xs text-wafuu-sumi-light text-center">{candidateNote}</div>
-    ) : null;
 
     const bottomHandBlock = (
         <div
@@ -250,7 +260,9 @@ export function PCBoardContent({
                 selectedPiece={selection?.kind === "hand" ? selection.piece : null}
                 isActive={bottomHand.isActive}
                 onHandSelect={onHandSelect}
-                onPiecePointerDown={isEditModeActive ? onHandPiecePointerDown : undefined}
+                onPiecePointerDown={
+                    isEditModeActive || bottomHand.isActive ? onHandPiecePointerDown : undefined
+                }
                 isEditMode={isEditModeActive}
                 isMatchRunning={isMatchRunning}
                 hideEmptyPieces={hideEmptyHandPieces}
@@ -264,8 +276,11 @@ export function PCBoardContent({
                         ? (piece) => onDecrementHand(bottomHand.owner, piece)
                         : undefined
                 }
+                getBoxRemaining={
+                    getBoxRemaining && ((piece) => getBoxRemaining(bottomHand.owner, piece))
+                }
                 flipBoard={flipBoard}
-                size={isEditModeActive ? "edit" : handSize}
+                size={handSize}
                 isAI={bottomHand.isAI}
                 vertical={sides}
                 verticalAlign="end"
@@ -296,14 +311,12 @@ export function PCBoardContent({
 
     if (sides) {
         return (
-            // 駒台の高さは盤だけに合わせる（盤の下の注記が出ても、駒台が伸び縮みしないように注記は行の外に置く）。
-            <div className="flex flex-col items-center gap-1">
+            <div className="flex flex-col items-center">
                 <div className="flex items-stretch gap-2">
                     {topHandBlock}
                     {board}
                     {bottomHandBlock}
                 </div>
-                {note}
             </div>
         );
     }
@@ -311,7 +324,6 @@ export function PCBoardContent({
         <>
             {topHandBlock}
             {board}
-            {note}
             {bottomHandBlock}
         </>
     );

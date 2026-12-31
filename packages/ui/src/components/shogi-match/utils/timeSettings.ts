@@ -82,6 +82,15 @@ export function isSameClock(a: ClockSettings[Player], b: ClockSettings[Player]):
 }
 
 /**
+ * 始めた直後に時間切れになる時計か。加算は指した後に足すので、加算だけでは 1 手目が指せない。
+ * 時間を決めていなければ null。
+ */
+export function clockProblem(clock: ClockSettings[Player]): "incrementOnly" | "zero" | null {
+    if (!clock.enabled || clock.mainMs > 0 || clock.byoyomiMs > 0) return null;
+    return clock.incrementMs > 0 ? "incrementOnly" : "zero";
+}
+
+/**
  * 時間の決まりを言葉にする。「+」は加算（フィッシャー）だけに使い、秒読みは「秒読み」と書く
  * （「10分+30秒」は将棋では秒読み、チェスでは加算と読まれて紛らわしい）。
  * - 秒読み: 「10分 秒読み30秒」、持ち時間なしは「秒読み30秒」（`perMove` なら「1手30秒」。AI の考慮時間）

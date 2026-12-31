@@ -11,7 +11,7 @@ import type { ReactElement, RefObject } from "react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../button";
 import { CloseIcon } from "../../close-icon-button";
-import { Dialog, DialogContent } from "../../dialog";
+import { Dialog, DialogBody, DialogContent } from "../../dialog";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { isSelfResignation } from "./PlayEndStamp";
@@ -92,8 +92,7 @@ export function PlayResultDialog({ variant }: PlayResultDialogProps): ReactEleme
                     onOpenAutoFocus={focusPrimary}
                     onCloseAutoFocus={focusHeading}
                     overlayClassName="bg-overlay-light backdrop-blur-none"
-                    // 対局の条件と読みのまとめで縦に長くなるので、低い画面では中でスクロールさせる。
-                    className="max-h-[calc(100dvh-32px)] w-[min(400px,calc(100%-32px))] overflow-y-auto border-border bg-background p-5 motion-reduce:animate-none"
+                    className="max-h-[calc(100dvh-32px)] w-[min(400px,calc(100%-32px))] gap-3 border-border bg-background p-5 motion-reduce:animate-none [@media(max-height:680px)]:gap-2 [@media(max-height:680px)]:py-4"
                 >
                     {body}
                 </DialogContent>
@@ -105,17 +104,17 @@ export function PlayResultDialog({ variant }: PlayResultDialogProps): ReactEleme
             <DialogPrimitive.Portal>
                 {/* 盤の上半分（詰みの形）が見えるよう、暗くするのは薄めにする。 */}
                 <DialogPrimitive.Overlay className="fixed inset-0 z-overlay bg-overlay-light data-[state=open]:animate-in data-[state=open]:fade-in data-[state=closed]:animate-out data-[state=closed]:fade-out motion-reduce:animate-none" />
-                {/* 対局の条件と読みのまとめで縦に長くなるので、低い画面（横向きなど）では中でスクロールさせる。 */}
                 <DialogPrimitive.Content
                     aria-describedby={undefined}
                     onOpenAutoFocus={focusPrimary}
                     onCloseAutoFocus={focusHeading}
-                    className="fixed inset-x-0 bottom-0 z-modal max-h-[calc(100dvh-16px)] overflow-y-auto rounded-t-2xl border-t border-border bg-background px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-2 text-wafuu-sumi shadow-modal outline-none duration-300 data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom motion-reduce:animate-none"
+                    className="fixed inset-x-0 bottom-0 z-modal flex max-h-[calc(100dvh-16px)] flex-col gap-3 rounded-t-2xl border-t border-border bg-background px-4 pb-[max(env(safe-area-inset-bottom),16px)] pt-2 text-wafuu-sumi shadow-modal outline-none duration-300 data-[state=open]:animate-in data-[state=open]:slide-in-from-bottom data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom motion-reduce:animate-none [@media(max-height:680px)]:gap-2"
                 >
-                    <div className="flex flex-col gap-2">
-                        <div aria-hidden className="h-1 w-9 self-center rounded-full bg-border" />
-                        {body}
-                    </div>
+                    <div
+                        aria-hidden
+                        className="h-1 w-9 shrink-0 self-center rounded-full bg-border"
+                    />
+                    {body}
                 </DialogPrimitive.Content>
             </DialogPrimitive.Portal>
         </DialogPrimitive.Root>
@@ -141,8 +140,8 @@ function ResultDialogBody({
     const openStudy = play.openStudy;
 
     return (
-        <div className="flex flex-col gap-3">
-            <div className="flex items-start justify-between gap-3">
+        <>
+            <div className="flex shrink-0 items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
                     <DialogPrimitive.Title className="font-display text-3xl font-semibold leading-tight text-wafuu-sumi">
                         {headline.text}
@@ -170,48 +169,64 @@ function ResultDialogBody({
                     </button>
                 </DialogPrimitive.Close>
             </div>
-            <PlayMatchConditions />
-            <PlayGameReadingSummary />
-            <PlayTurningPoint />
-            <div className="flex flex-col gap-1.5">
-                <Button
-                    ref={primaryRef}
-                    data-usage-action="play.rematch"
-                    type="button"
-                    size="lg"
-                    className={cn("h-12 w-full text-base font-semibold", PLAY_PRIMARY_BUTTON)}
-                    onClick={closeThen(play.rematch)}
-                >
-                    {t("match.result.playAgainButton")}
-                </Button>
-            </div>
-            {/* PC の右欄と操作の並び・名前を揃える。 */}
-            <div className={cn("grid gap-2", openStudy ? "grid-cols-[3fr_2fr]" : "grid-cols-1")}>
-                {openStudy && (
+            {/* 送るのは条件と読みのまとめだけにし、次の操作はいつも見せる。横に倒したスマホでは左右に分ける。 */}
+            <div className="flex min-h-0 flex-1 flex-col gap-3 landscape-phone:flex-row landscape-phone:gap-5 [@media(max-height:680px)]:gap-2">
+                <DialogBody className="flex flex-col gap-3 [@media(max-height:680px)]:gap-2">
+                    <PlayMatchConditions />
+                    <PlayGameReadingSummary />
+                    <PlayTurningPoint />
+                </DialogBody>
+                <div className="flex shrink-0 flex-col gap-3 landscape-phone:w-72 [@media(max-height:680px)]:gap-2">
                     <Button
-                        data-usage-action="play.open_study"
+                        ref={primaryRef}
+                        data-usage-action="play.rematch"
                         type="button"
-                        variant="outline"
+                        size="lg"
                         className={cn(
-                            PLAY_OUTLINE_BUTTON,
-                            "h-auto min-h-11 whitespace-normal px-2 font-semibold",
+                            "h-12 w-full text-base font-semibold [@media(max-height:680px)]:h-11",
+                            PLAY_PRIMARY_BUTTON,
                         )}
-                        onClick={closeThen(openStudy)}
+                        onClick={closeThen(play.rematch)}
                     >
-                        {t("match.result.openInStudyButton")}
+                        {t("match.result.playAgainButton")}
                     </Button>
-                )}
-                <Button
-                    data-usage-action="play.change_settings"
-                    type="button"
-                    variant="ghost"
-                    className={cn(PLAY_TEXT_BUTTON, "h-auto min-h-11 whitespace-normal px-2")}
-                    onClick={closeThen(play.newGame)}
-                >
-                    {t("match.result.editSettingsButton")}
-                </Button>
+                    {/* PC の右欄と操作の並び・名前を揃える。 */}
+                    <div
+                        className={cn(
+                            "grid gap-2",
+                            openStudy ? "grid-cols-[3fr_2fr]" : "grid-cols-1",
+                        )}
+                    >
+                        {openStudy && (
+                            <Button
+                                data-usage-action="play.open_study"
+                                type="button"
+                                variant="outline"
+                                className={cn(
+                                    PLAY_OUTLINE_BUTTON,
+                                    "h-auto min-h-11 whitespace-normal px-2 font-semibold",
+                                )}
+                                onClick={closeThen(openStudy)}
+                            >
+                                {t("match.result.openInStudyButton")}
+                            </Button>
+                        )}
+                        <Button
+                            data-usage-action="play.change_settings"
+                            type="button"
+                            variant="ghost"
+                            className={cn(
+                                PLAY_TEXT_BUTTON,
+                                "h-auto min-h-11 whitespace-normal px-2",
+                            )}
+                            onClick={closeThen(play.newGame)}
+                        >
+                            {t("match.result.editSettingsButton")}
+                        </Button>
+                    </div>
+                    <KifuCopyButtons centered />
+                </div>
             </div>
-            <KifuCopyButtons centered />
-        </div>
+        </>
     );
 }

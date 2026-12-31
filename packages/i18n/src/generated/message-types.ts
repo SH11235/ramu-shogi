@@ -22,7 +22,6 @@ export interface MessageArgs {
     "app.play.leaveTitle": undefined;
     "app.play.returnButton": undefined;
     "app.play.studySuggestion": undefined;
-    "app.play.studySuggestionShort": undefined;
     "app.playHandoff.errorTitle": undefined;
     "app.playHandoff.storageError": undefined;
     "app.router.createRoomButton": undefined;
@@ -1530,13 +1529,11 @@ export interface MessageArgs {
     "match.advancedSettings.depthLimitLabel": undefined;
     "match.advancedSettings.depthLimitOption": undefined;
     "match.advancedSettings.developerHeading": undefined;
-    "match.advancedSettings.engineReadingHeading": undefined;
-    "match.advancedSettings.engineThreadsHeading": undefined;
+    "match.advancedSettings.engineAndRulesTab": undefined;
     "match.advancedSettings.evaluationModelLabel": undefined;
     "match.advancedSettings.exactTimeHeading": undefined;
     "match.advancedSettings.fixedSearchHelp": { "kind": string; "limit": string | number };
     "match.advancedSettings.hintCandidateCountLabel": undefined;
-    "match.advancedSettings.hintHeading": undefined;
     "match.advancedSettings.incrementLabel": undefined;
     "match.advancedSettings.mainTimeLabel": undefined;
     "match.advancedSettings.mainTimeMinutesLabel": undefined;
@@ -1551,7 +1548,6 @@ export interface MessageArgs {
     "match.advancedSettings.passRightsEnabledLabel": { "gote": number; "sente": number };
     "match.advancedSettings.passRightsLabel": undefined;
     "match.advancedSettings.replayWheelLabel": undefined;
-    "match.advancedSettings.rulesAndEngineHeading": undefined;
     "match.advancedSettings.searchModeLabel": undefined;
     "match.advancedSettings.secondUnit": undefined;
     "match.advancedSettings.showEngineReadingLabel": undefined;
@@ -1559,7 +1555,6 @@ export interface MessageArgs {
     "match.advancedSettings.sideTimeAndSearchLabel": { "side": string | number };
     "match.advancedSettings.sideTimeLabel": { "side": string | number };
     "match.advancedSettings.timeAndSearchHeading": undefined;
-    "match.advancedSettings.timeInSecondsHeading": undefined;
     "match.advancedSettings.timedLabel": undefined;
     "match.aiHint.analyzeButton": undefined;
     "match.aiHint.analyzingMessage": undefined;
@@ -1700,9 +1695,7 @@ export interface MessageArgs {
     "match.gameResultDialog.resignationReason": { "name": string | number };
     "match.gameResultDialog.timeoutReason": { "name": string | number };
     "match.gameResultDialog.title": undefined;
-    "match.handPieces.decreasePieceButton": { "piece": string | number };
     "match.handPieces.decreaseSidePieceButton": { "piece": string | number; "side": string | number };
-    "match.handPieces.increasePieceButton": { "piece": string | number };
     "match.handPieces.increaseSidePieceButton": { "piece": string | number; "side": string | number };
     "match.handPieces.ownedPieceLabel": { "piece": string | number; "side": string | number };
     "match.handPieces.pieceCountLabel": { "count": number; "piece": string | number; "side": string | number };
@@ -1729,7 +1722,6 @@ export interface MessageArgs {
     "match.hint.showButton": undefined;
     "match.hint.slightlyBetterLabel": undefined;
     "match.hint.slightlyWorseLabel": undefined;
-    "match.hint.stopButton": undefined;
     "match.hint.stopReadingButton": undefined;
     "match.hint.unavailableWhilePausedMessage": undefined;
     "match.hint.winningLabel": undefined;
@@ -2001,7 +1993,6 @@ export interface MessageArgs {
     "match.pieceBox.pieceLabel": { "count": number; "piece": string | number; "side": string | number };
     "match.pieceBox.placeStatus": undefined;
     "match.pieceBox.promoteButton": undefined;
-    "match.pieceBox.releaseButton": undefined;
     "match.pieceBox.remainingLabel": undefined;
     "match.pieceBox.returnButton": undefined;
     "match.pieceBox.title": undefined;
@@ -2029,7 +2020,6 @@ export interface MessageArgs {
     "match.playControls.flipBoardButton": undefined;
     "match.playControls.ignoresCheckReason": undefined;
     "match.playControls.illegalDestination": undefined;
-    "match.playControls.illegalMoveError": undefined;
     "match.playControls.initialPositionLabel": undefined;
     "match.playControls.lastMoveButton": { "move": string | number; "ply": string | number };
     "match.playControls.movesPlayedLabel": { "count": number };
@@ -2080,6 +2070,7 @@ export interface MessageArgs {
     "match.playMoveList.tableLabel": undefined;
     "match.playerBar.lightweightAiLabel": undefined;
     "match.playerBar.passRightsLabel": { "remaining": number };
+    "match.playerBar.passRightsShortLabel": { "remaining": string | number };
     "match.playerBar.perMoveTime": { "seconds": number };
     "match.playerBar.preparingStatus": undefined;
     "match.playerBar.remainingSeconds": { "seconds": number };
@@ -2092,24 +2083,19 @@ export interface MessageArgs {
     "match.positionEditor.bothKingsInCheckError": undefined;
     "match.positionEditor.cancelEditButton": undefined;
     "match.positionEditor.cancelEditDescription": undefined;
+    "match.positionEditor.clearSelectionButton": undefined;
     "match.positionEditor.confirmButton": undefined;
     "match.positionEditor.doublePawnError": { "side": string | number };
     "match.positionEditor.dropError": undefined;
     "match.positionEditor.finishPlacementButton": undefined;
     "match.positionEditor.fixPositionButton": undefined;
-    "match.positionEditor.inactiveKingInCheckError": undefined;
     "match.positionEditor.kingCountError": undefined;
-    "match.positionEditor.kingInHandError": undefined;
     "match.positionEditor.kingMissingError": { "side": string | number };
     "match.positionEditor.noKingsError": undefined;
     "match.positionEditor.promotionError": { "piece": string | number };
-    "match.positionEditor.removeKingError": undefined;
     "match.positionEditor.resetError": { "error": string | number };
-    "match.positionEditor.resetSuccess": undefined;
     "match.positionEditor.rolledBackError": { "error": string | number };
     "match.positionEditor.sideInCheckError": { "side": string | number };
-    "match.positionEditor.sidePieceLimitError": { "count": number; "piece": string | number; "side": string | number };
-    "match.positionEditor.stuckPieceError": { "side": string | number };
     "match.positionEditor.totalPieceLimitError": { "count": number; "piece": string | number };
     "match.positionEditor.unmovablePieceError": { "side": string | number };
     "match.positionSnapshot.currentPositionLabel": undefined;
@@ -2194,6 +2180,7 @@ export interface MessageArgs {
     "match.setup.editBoardOption": undefined;
     "match.setup.firstDownloadNote": { "model": string | number; "size": string | number };
     "match.setup.firstMoverMessage": { "player": string | number };
+    "match.setup.firstMoverShortLabel": { "mark": string | number };
     "match.setup.furigomaOpponentTurnResult": { "side": string | number };
     "match.setup.furigomaYourTurnResult": { "side": string | number };
     "match.setup.goteAiTimeDialogTitle": undefined;
@@ -2201,7 +2188,7 @@ export interface MessageArgs {
     "match.setup.hirateOption": undefined;
     "match.setup.humanVsAiOption": undefined;
     "match.setup.humanVsHumanOption": undefined;
-    "match.setup.initialDownloadSuffix": { "size": string | number };
+    "match.setup.incrementOnlyError": { "target": string | number };
     "match.setup.lightweightAiOption": undefined;
     "match.setup.loadingPositionMessage": undefined;
     "match.setup.localMultiplayerOption": undefined;
@@ -2236,10 +2223,8 @@ export interface MessageArgs {
     "match.setup.sideAiTimeLabel": { "side": string | number };
     "match.setup.sideShortLabel": undefined;
     "match.setup.skillLevelValue": { "level": number };
-    "match.setup.specifiedPositionOption": undefined;
     "match.setup.startButton": undefined;
     "match.setup.startPositionLabel": undefined;
-    "match.setup.startPositionTabLabel": undefined;
     "match.setup.strengthLabel": undefined;
     "match.setup.strongLabel": undefined;
     "match.setup.thinkTimeShortLabel": undefined;
@@ -2250,6 +2235,7 @@ export interface MessageArgs {
     "match.setup.useLightweightAiButton": undefined;
     "match.setup.watchAiGameOption": undefined;
     "match.setup.weakLabel": undefined;
+    "match.setup.zeroTimeError": { "target": string | number };
     "match.skillLevel.engineStrengthLabel": undefined;
     "match.skillLevel.levelValue": { "value": string | number };
     "match.skillLevel.strongLabel": undefined;
@@ -3856,7 +3842,6 @@ export interface MessageArgs {
 /** 文中にタグ (リンク・強調など) を持つ文と、そのタグの名前 */
 export interface MessageTags {
     "app.play.studySuggestion": "destination" | "intro" | "studyLink";
-    "app.play.studySuggestionShort": "studyLink";
     "app.router.savedGameNote": "gamesLink";
     "auth.page.privacyConsent": "privacyLink";
     "desktop.csaGame.depthValue": "strong";

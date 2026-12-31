@@ -148,7 +148,12 @@ export function PlayMatchConditions(): ReactElement | null {
                     <dd className="m-0 text-sm text-wafuu-sumi">
                         {row.value}
                         {row.note && (
-                            <span className="block text-xs text-wafuu-sumi-light">{row.note}</span>
+                            <>
+                                {" "}
+                                <span className="block text-xs text-wafuu-sumi-light [@media(max-height:680px)]:inline-block">
+                                    {row.note}
+                                </span>
+                            </>
                         )}
                     </dd>
                 </Fragment>

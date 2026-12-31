@@ -156,7 +156,7 @@ export function pieceCapMessage(pieceType: PieceType): string {
 export function validateEditedPosition(position: PositionState): string | null {
     for (const owner of ["sente", "gote"] as Player[]) {
         if ((position.hands[owner].K ?? 0) > 0) {
-            return t("match.positionEditor.kingInHandError");
+            return t("match.pieceDrop.kingInHandError");
         }
     }
     if (Object.values(kingsOnBoard(position)).some((count) => count > PIECE_CAP.K)) {
@@ -225,7 +225,11 @@ export function matchStartProblem(position: PositionState): MatchStartProblem | 
     }
     const opponent = position.turn === "sente" ? "gote" : "sente";
     if (isKingInCheck({ ...position, turn: opponent })) {
-        return { text: t("match.positionEditor.inactiveKingInCheckError"), studyable: false };
+        // 手番の側も王手なら、先に指す人を替えても直らない。
+        const text = isKingInCheck(position)
+            ? t("match.positionEditor.bothKingsInCheckError")
+            : t("match.positionEditor.sideInCheckError", { side: t(OWNER_LABELS[opponent]) });
+        return { text, studyable: false };
     }
     const invalid = validateEditedPosition(position);
     if (invalid) return { text: invalid, studyable: false };
@@ -240,7 +244,7 @@ export function matchStartProblem(position: PositionState): MatchStartProblem | 
             return studyable(t("match.positionEditor.doublePawnError", { side }));
         }
         if (hasStuckPiece(position, owner)) {
-            return studyable(t("match.positionEditor.stuckPieceError", { side }));
+            return studyable(t("match.positionEditor.unmovablePieceError", { side }));
         }
     }
     return null;
