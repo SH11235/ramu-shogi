@@ -73,8 +73,8 @@ export {
 
 const PAGE_LIMIT = 50;
 const SEARCH_PAGE_SIZE = 20;
-/** 日付を直し終えたとみなすまでの、手を止めた時間。 */
-const DATE_SETTLE_MS = 600;
+/** 日付を直し終えた、または名前を空にし終えたとみなすまでの、手を止めた時間。 */
+const SETTLE_MS = 600;
 /** 選択欄をキーで続けて送ったとみなす間隔。その間の選び直しは「戻る」1 回分にまとめる。 */
 const RESELECT_MS = 1000;
 
@@ -111,6 +111,11 @@ const readDates = (
         incomplete,
         problem: incomplete.length > 0 ? "incomplete" : isReversed ? "reversed" : null,
     };
+};
+
+const dateErrorText = (problem: DateProblem | null): string | null => {
+    if (problem === "reversed") return t("viewer.search.invalidDateRangeError");
+    return problem === "incomplete" ? t("viewer.search.incompleteDateError") : null;
 };
 
 /** `key` は操作の行き先の正規化した条件。今の条件と違えば、その操作の結果は届かない。 */
@@ -293,8 +298,12 @@ export function RshogiCsaGameBrowser({
     const [loadingPage, setLoadingPage] = useState<number | null>(null);
     const [events, setEvents] = useState<RshogiGameEventSummary[]>([]);
     /** 狭い画面の条件の面。値は決定するまで一覧に効かせず、閉じたら捨てる。 */
-    const [sheet, setSheet] = useState(() => ({ isOpen: false, values: toFilterValues({}) }));
-    /** 日付の入力の誤り。逆の範囲は、直すまで出し続ける。 */
+    const [sheet, setSheet] = useState(() => ({
+        isOpen: false,
+        values: toFilterValues({}),
+        dateProblem: null as DateProblem | null,
+    }));
+    /** 一覧の横の欄の、日付の入力の誤り。逆の範囲は、直すまで出し続ける。 */
     const [dateProblem, setDateProblem] = useState<DateProblem | null>(null);
     /** 日付の欄を作り直した回数。値が空のまま残る入力の途中（年だけなど）は、作り直さないと消えない。 */
     const [dateResetCount, setDateResetCount] = useState(0);
@@ -307,6 +316,7 @@ export function RshogiCsaGameBrowser({
         null,
     );
     const isSheetSubmittedRef = useRef(false);
+    const isMovingFocusRef = useRef(false);
     const resultsRef = useRef<HTMLElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     // 読み上げは利用者が条件を変えた操作だけ。操作ごとに番号を振り、
@@ -354,7 +364,11 @@ export function RshogiCsaGameBrowser({
     const conditionsKey = JSON.stringify(appliedConditions);
     const [draft, setDraft] = useState<RshogiSearchDraft>(() =>
         initialDraft?.conditionsKey === conditionsKey
-            ? initialDraft
+            ? // 名前は、欄にいる間だけ一覧と違ってよい。
+              {
+                  conditionsKey,
+                  values: { ...initialDraft.values, name: appliedConditions.name ?? "" },
+              }
             : { conditionsKey, values: toFilterValues(appliedConditions) },
     );
     /** 欄で最後に効かせた条件。`search` に届くまでの間も、欄を効いている見た目にする。 */
@@ -683,7 +697,7 @@ export function RshogiCsaGameBrowser({
         const isContinued =
             editing?.field === field &&
             editing.key === draft.conditionsKey &&
-            (field === "dates" || Date.now() - editing.at < RESELECT_MS);
+            (field === "dates" || field === "name" || Date.now() - editing.at < RESELECT_MS);
         editingRef.current = { field, key, at: Date.now() };
         if (hasSearchCondition(next)) track("ui_action", { action: "viewer.search" });
         startStatusOperation(next);
@@ -712,33 +726,78 @@ export function RshogiCsaGameBrowser({
     const settleDates = useEffectEvent((dates: { from: string; to: string }) =>
         commitDates({ ...draft.values, ...dates }),
     );
-    const { from: draftFrom, to: draftTo } = draft.values;
+    const { name: draftName, from: draftFrom, to: draftTo } = draft.values;
     useEffect(() => {
         if (!isSideLayout) return;
-        const timer = setTimeout(
-            () => settleDates({ from: draftFrom, to: draftTo }),
-            DATE_SETTLE_MS,
-        );
+        const timer = setTimeout(() => settleDates({ from: draftFrom, to: draftTo }), SETTLE_MS);
         return () => clearTimeout(timer);
     }, [isSideLayout, draftFrom, draftTo]);
 
-    const handleLeaveDates = (): void => {
+    const commitName = (): void => {
+        if (draft.values.name.trim() !== (committed.name ?? "")) commitDraft(draft.values, "name");
+    };
+
+    // 名前を消しただけでも条件は外れて見えるので、欄を離れるのを待たない。打っている途中の名前では検索しない。
+    const settleEmptyName = useEffectEvent(commitName);
+    const isNameEmpty = draftName.trim() === "";
+    useEffect(() => {
+        if (!isSideLayout || !isNameEmpty) return;
+        const timer = setTimeout(() => settleEmptyName(), SETTLE_MS);
+        return () => clearTimeout(timer);
+    }, [isSideLayout, isNameEmpty]);
+
+    // 欄が画面から無くなると、入力の途中の日付も消える。その誤りと、打ちかけの名前を残さない。
+    const isSideShown = isSideLayout && !isLive;
+    useEffect(() => {
+        if (isSideShown) {
+            setSheet((shown) => (shown.dateProblem ? { ...shown, dateProblem: null } : shown));
+            return;
+        }
+        setDateProblem((problem) => (problem === "incomplete" ? null : problem));
+        setDraft((current) => {
+            const { name = "" } = JSON.parse(current.conditionsKey) as RshogiGameBrowserSearch;
+            return current.values.name === name
+                ? current
+                : { ...current, values: { ...current.values, name } };
+        });
+    }, [isSideShown]);
+
+    /** 押した操作が消えるときに、残る結果の欄へフォーカスを移す。欄を離れた扱いにはしない。 */
+    const focusResults = (): void => {
+        isMovingFocusRef.current = true;
+        resultsRef.current?.focus({ preventScroll: true });
+        isMovingFocusRef.current = false;
+    };
+
+    const handleLeave = (field: "name" | "dates"): void => {
+        if (isMovingFocusRef.current) return;
+        if (field === "name") commitName();
+        else leaveDates();
+        editingRef.current = null;
+    };
+
+    const leaveDates = (): void => {
         const { incomplete } = readDates(draft.values, dateInputsRef.current, committed);
         const values = { ...draft.values };
         for (const side of incomplete) values[side] = committed[side] ?? values[side];
         setDraft({ ...draft, values });
         // 効いている日付に戻した側は、直し終えた扱いにする。
-        if (incomplete.some((side) => committed[side] === undefined)) setDateProblem("incomplete");
+        const isUnfinished = incomplete.some((side) => committed[side] === undefined);
+        setDateProblem(isUnfinished ? "incomplete" : null);
         commitDates(values);
-        editingRef.current = null;
     };
 
     const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
         event.preventDefault();
+        const { submitter } = event.nativeEvent as SubmitEvent;
+        // 虫めがねのボタンは、名前が検索に効くと外すボタンに替わる。
+        if (draft.values.name.trim() && submitter && submitter === document.activeElement)
+            focusResults();
         commitDraft(draft.values, "name", true);
+        editingRef.current = null;
     };
 
-    /** 外した欄だけを空にし、ほかの欄の、まだ検索していない入力は残す。 */
+    /** 外した欄だけを空にし、ほかの欄の、検索に使えない日付は残す。 */
     const handleClear = (fields: readonly RshogiGameFilterField[]): void => {
         const emptied = Object.fromEntries(
             fields.flatMap((field) => FILTER_KEYS[field]).map((key) => [key, ""]),
@@ -751,8 +810,7 @@ export function RshogiCsaGameBrowser({
             setDateResetCount((count) => count + 1);
         }
         editingRef.current = null;
-        // 押したボタンは消えるか押せなくなるので、残る結果の欄へフォーカスを移す。
-        resultsRef.current?.focus({ preventScroll: true });
+        focusResults();
         if (key === draft.conditionsKey) return;
         startStatusOperation(next);
         onSearchChange(next, { keepScroll: true });
@@ -761,11 +819,14 @@ export function RshogiCsaGameBrowser({
     const handleSheetSubmit = (event: FormEvent<HTMLFormElement>): void => {
         event.preventDefault();
         const { from, to, problem } = readDates(sheet.values, dateInputsRef.current, {});
-        setDateProblem(problem);
-        if (problem) return;
+        if (problem) {
+            setSheet({ ...sheet, dateProblem: problem });
+            return;
+        }
         const next = normalizeRshogiGameBrowserSearch({ ...sheet.values, from, to });
         isSheetSubmittedRef.current = true;
-        setSheet({ ...sheet, isOpen: false });
+        setSheet({ ...sheet, isOpen: false, dateProblem: null });
+        setDateProblem(null);
         setDraft({ conditionsKey: JSON.stringify(next), values: toFilterValues(next) });
         if (JSON.stringify(next) !== conditionsKey) {
             startStatusOperation(next);
@@ -809,13 +870,9 @@ export function RshogiCsaGameBrowser({
         : undefined;
     const failedPage = searchFailure?.kind === "page" ? searchFailure.page : null;
     const eventOptions = toEventOptions(events, displayedGames, appliedConditions.event);
-    const dateError =
-        dateProblem === "reversed"
-            ? t("viewer.search.invalidDateRangeError")
-            : dateProblem === "incomplete"
-              ? t("viewer.search.incompleteDateError")
-              : null;
-    const canClearAll = isSearchMode || Object.values(draft.values).some(Boolean);
+    const canClearAll =
+        isSearchMode ||
+        (isSideLayout && (dateProblem !== null || Object.values(draft.values).some(Boolean)));
     const handleClearAll = (): void =>
         handleClear(Object.keys(FILTER_KEYS) as RshogiGameFilterField[]);
 
@@ -927,10 +984,10 @@ export function RshogiCsaGameBrowser({
                 effective={toFilterValues(committed)}
                 eventOptions={eventOptions}
                 dateInputs={dateInputsRef}
-                dateError={dateError}
+                dateError={dateErrorText(dateProblem)}
                 onChange={handleDraftChange}
                 onClear={(field) => handleClear([field])}
-                onLeaveDates={handleLeaveDates}
+                onLeave={handleLeave}
                 eventMeta={findRshogiEventMeta(events, draft.values.event)}
             />
         </form>
@@ -945,8 +1002,8 @@ export function RshogiCsaGameBrowser({
                         isOpen,
                         // 閉じる動きの間に値が戻って見えないよう、捨てるのは次に開くとき。
                         values: isOpen ? toFilterValues(appliedConditions) : sheet.values,
+                        dateProblem: null,
                     });
-                    setDateProblem(null);
                 }}
                 title={t("viewer.search.openFiltersButton")}
                 closeLabel={t("common.dismissButton")}
@@ -984,20 +1041,22 @@ export function RshogiCsaGameBrowser({
                         effective={sheet.values}
                         eventOptions={eventOptions}
                         dateInputs={dateInputsRef}
-                        dateError={dateError}
-                        onChange={(field, values) => {
-                            if (field === "dates") setDateProblem(null);
-                            setSheet({ ...sheet, values });
-                        }}
+                        dateError={dateErrorText(sheet.dateProblem)}
+                        onChange={(field, values) =>
+                            setSheet({
+                                ...sheet,
+                                values,
+                                dateProblem: field === "dates" ? null : sheet.dateProblem,
+                            })
+                        }
                         onClear={(field) => {
                             const emptied = FILTER_KEYS[field].map((key) => [key, ""]);
                             setSheet({
                                 ...sheet,
                                 values: { ...sheet.values, ...Object.fromEntries(emptied) },
+                                dateProblem: field === "dates" ? null : sheet.dateProblem,
                             });
-                            if (field !== "dates") return;
-                            setDateProblem(null);
-                            setDateResetCount((count) => count + 1);
+                            if (field === "dates") setDateResetCount((count) => count + 1);
                         }}
                         eventMeta={findRshogiEventMeta(events, sheet.values.event)}
                     />
@@ -1036,9 +1095,13 @@ export function RshogiCsaGameBrowser({
                                 onChange={(value) => {
                                     if ((value === "live") === isLive) return;
                                     chosenLiveRef.current = value === "live" ? 1 : undefined;
+                                    // 欄を離れて効かせた条件は、まだ search に届いていないことがある。
+                                    const isArriving = draft.conditionsKey !== conditionsKey;
                                     onSearchChange(
                                         {
-                                            ...pageDestination(appliedPage),
+                                            ...(isArriving
+                                                ? committed
+                                                : pageDestination(appliedPage)),
                                             ...(value === "live" ? { live: 1 } : {}),
                                         },
                                         { replace: true, keepScroll: true },

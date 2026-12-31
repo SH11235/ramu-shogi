@@ -104,7 +104,7 @@
     "search.resultSelectLabel": "終わり方",
     "search.fromDateLabel": "終局した日（この日から）",
     "search.toDateLabel": "終局した日（この日まで）",
-    "search.invalidDateRangeError": "「この日から」が「この日まで」より後です。",
+    "search.invalidDateRangeError": "日付の前後が逆です。",
     "search.resultsLabel": "検索結果",
     "search.recordsLabel": "棋譜一覧",
     "search.emptyMessage": "この条件に合う棋譜はありません。",

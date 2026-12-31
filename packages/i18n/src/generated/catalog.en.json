@@ -3754,7 +3754,7 @@
     "viewer.search.heading": "Finished games",
     "viewer.search.immediateHint": "The list updates as you choose",
     "viewer.search.incompleteDateError": "The date is incomplete.",
-    "viewer.search.invalidDateRangeError": "\"From\" date is after \"To\" date.",
+    "viewer.search.invalidDateRangeError": "The dates are in the wrong order.",
     "viewer.search.latestCountMessage": "Showing {count, plural, one {# recent game record} other {# recent game records}}.",
     "viewer.search.listError": "Failed to load game records",
     "viewer.search.loadingLatestMessage": "Loading recent game records.",

@@ -104,7 +104,7 @@
     "search.resultSelectLabel": "终局方式",
     "search.fromDateLabel": "终局日期（起始）",
     "search.toDateLabel": "终局日期（截止）",
-    "search.invalidDateRangeError": "起始日期不能晚于截止日期。",
+    "search.invalidDateRangeError": "起始日期晚于截止日期。",
     "search.resultsLabel": "搜索结果",
     "search.recordsLabel": "棋谱列表",
     "search.emptyMessage": "没有符合此条件的棋谱。",

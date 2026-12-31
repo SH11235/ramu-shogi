@@ -104,7 +104,7 @@
     "search.resultSelectLabel": "終局方式",
     "search.fromDateLabel": "終局日期（起始日）",
     "search.toDateLabel": "終局日期（結束日）",
-    "search.invalidDateRangeError": "「起始日」不能晚於「結束日」。",
+    "search.invalidDateRangeError": "起始日晚於結束日。",
     "search.resultsLabel": "搜尋結果",
     "search.recordsLabel": "棋譜清單",
     "search.emptyMessage": "沒有符合條件的棋譜。",

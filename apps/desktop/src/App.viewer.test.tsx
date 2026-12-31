@@ -69,11 +69,15 @@ it.each([
     expect(screen.queryByRole("button", { name: new RegExp(c.row) })).toBeNull();
 });
 
-it("検索していない入力は、棋譜を開いて戻っても残る", async () => {
+it("検索に使えない日付は、棋譜を開いて戻っても残る", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "rshogi viewer" }));
-    fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RA" } });
+    fireEvent.change(screen.getByLabelText("終局した日（この日から）"), {
+        target: { value: "0020-12-20" },
+    });
     fireEvent.click(await screen.findByRole("button", { name: /done-0 / }));
     fireEvent.click(await screen.findByRole("button", { name: /一覧へ戻る/ }));
-    expect(screen.getByLabelText<HTMLInputElement>("対局者名").value).toBe("RA");
+    expect(screen.getByLabelText<HTMLInputElement>("終局した日（この日から）").value).toBe(
+        "0020-12-20",
+    );
 });

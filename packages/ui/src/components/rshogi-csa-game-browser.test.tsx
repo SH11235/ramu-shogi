@@ -63,6 +63,12 @@ const submitForm = (): void => {
     fireEvent.submit(screen.getByRole("form", { name: "棋譜検索" }));
 };
 
+/** 実際のクリックと同じく、欄からボタンへフォーカスを移してから押す。 */
+const press = (button: HTMLElement): void => {
+    act(() => button.focus());
+    fireEvent.click(button);
+};
+
 /** 条件の欄を一覧の横に置けない画面にする。 */
 const stubNarrowScreen = (): void => {
     vi.stubGlobal("matchMedia", () => ({
@@ -662,11 +668,12 @@ describe("RshogiCsaGameBrowser", () => {
     });
 
     describe("条件の欄", () => {
+        const name = () => screen.getByLabelText<HTMLInputElement>("対局者名");
         const from = () => screen.getByLabelText<HTMLInputElement>("終局した日（この日から）");
         const to = () => screen.getByLabelText<HTMLInputElement>("終局した日（この日まで）");
         const fill = (input: HTMLElement, value: string) =>
             fireEvent.change(input, { target: { value } });
-        const REVERSED = "「この日から」が「この日まで」より後です。";
+        const REVERSED = "日付の前後が逆です。";
         const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
         beforeEach(() => {
@@ -762,13 +769,135 @@ describe("RshogiCsaGameBrowser", () => {
             );
         });
 
+        it("名前は打っている間は検索せず、欄を離れると検索する", async () => {
+            render(<Harness />);
+            await wait(0);
+            act(() => name().focus());
+            fill(name(), " RAMU ");
+            await wait(2000);
+            expect(onSearchChange).not.toHaveBeenCalled();
+            act(() => name().blur());
+            expect(onSearchChange.mock.calls).toEqual([[{ name: "RAMU" }, { keepScroll: true }]]);
+            act(() => name().focus());
+            act(() => name().blur());
+            expect(onSearchChange).toHaveBeenCalledTimes(1);
+        });
+
+        it("名前を消すと、欄を離れなくても条件が外れ、続けて打ち直した名前と「戻る」1 回分にまとまる", async () => {
+            render(<Harness initial={{ name: "Panda" }} />);
+            await wait(0);
+            act(() => name().focus());
+            fill(name(), "");
+            await wait(500);
+            expect(onSearchChange).not.toHaveBeenCalled();
+            await wait(200);
+            expect(onSearchChange).toHaveBeenLastCalledWith({}, { keepScroll: true });
+            expect(document.activeElement).toBe(name());
+            fill(name(), "RAMU");
+            submitForm();
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { name: "RAMU" },
+                { keepScroll: true, replace: true },
+            );
+            fill(name(), "COCO");
+            submitForm();
+            expect(onSearchChange).toHaveBeenLastCalledWith({ name: "COCO" }, { keepScroll: true });
+        });
+
+        it("検索のボタンを押すと 1 回だけ検索し、消えるボタンから結果の欄へフォーカスを移す", async () => {
+            render(<Harness />);
+            await wait(0);
+            act(() => name().focus());
+            fill(name(), "RAMU");
+            press(screen.getByRole("button", { name: "検索" }));
+            expect(onSearchChange).toHaveBeenCalledTimes(1);
+            expect(document.activeElement).toBe(screen.getByRole("region", { name: "検索結果" }));
+        });
+
+        it.each([
+            ["年の途中の日付", { この日から: "0020-12-20" }],
+            ["逆の日付", { この日から: "2026-12-20", この日まで: "2026-12-10" }],
+            ["正しい日付", { この日から: "2026-12-20" }],
+        ] as [string, Record<string, string>][])(
+            "%sを入れてすぐ × を押すと、検索せずに空へ戻る",
+            async (_label, dates) => {
+                render(<Harness />);
+                await wait(0);
+                for (const [side, value] of Object.entries(dates)) {
+                    const input = screen.getByLabelText(`終局した日（${side}）`);
+                    act(() => input.focus());
+                    fill(input, value);
+                }
+                press(screen.getByRole("button", { name: "終局した日 を外す" }));
+                await wait(2000);
+                expect(from().value + to().value).toBe("");
+                expect(screen.queryByRole("alert")).toBeNull();
+                expect(screen.queryByRole("button", { name: "終局した日 を外す" })).toBeNull();
+                expect(onSearchChange).not.toHaveBeenCalled();
+            },
+        );
+
+        it("名前を打ちかけて日付の × を押すと、日付だけを外し、名前は効かせて残す", async () => {
+            render(<Harness initial={{ from: "2026-12-01" }} />);
+            await wait(0);
+            act(() => name().focus());
+            fill(name(), "QQ");
+            press(screen.getByRole("button", { name: "終局した日 を外す" }));
+            await wait(1000);
+            expect(onSearchChange).toHaveBeenLastCalledWith({ name: "QQ" }, { keepScroll: true });
+            expect(name().value).toBe("QQ");
+            expect(from().value).toBe("");
+        });
+
+        it("年だけ打って離れた日付も、× と「すべて外す」で消せる", async () => {
+            render(<Harness />);
+            await wait(0);
+            const leaveUnfinished = () => {
+                Object.defineProperty(from(), "validity", {
+                    configurable: true,
+                    value: { badInput: true },
+                });
+                act(() => from().focus());
+                act(() => from().blur());
+                expect(screen.getByRole("alert").textContent).toBe("日付の入力が途中です。");
+            };
+            for (const button of ["終局した日 を外す", "すべて外す"]) {
+                leaveUnfinished();
+                const input = from();
+                press(screen.getByRole("button", { name: button }));
+                expect(screen.queryByRole("alert")).toBeNull();
+                // 途中の文字は値に出ないので、欄ごと作り直して消す。
+                expect(from()).not.toBe(input);
+            }
+            leaveUnfinished();
+            press(screen.getByRole("button", { name: /^進行中の対局/ }));
+            press(screen.getByRole("button", { name: "終局済みの棋譜" }));
+            expect(screen.queryByRole("alert")).toBeNull();
+        });
+
+        it("離れて効かせた名前が search に届く前に進行中の対局へ切り替えても、名前を落とさない", async () => {
+            render(
+                <RshogiCsaGameBrowser
+                    search={{ name: "Panda", page: 2 }}
+                    onSearchChange={onSearchChange}
+                    onSelectGame={onSelectGame}
+                    onSelectLiveGame={onSelectLiveGame}
+                />,
+            );
+            await wait(0);
+            act(() => name().focus());
+            fill(name(), "RAMU");
+            press(screen.getByRole("button", { name: /^進行中の対局/ }));
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { name: "RAMU", live: 1 },
+                { replace: true, keepScroll: true },
+            );
+        });
+
         it("別の条件を選ぶと、打ちかけの名前も効かせる。逆の日付は効かせない", async () => {
             render(<Harness />);
             await wait(0);
-            fill(screen.getByLabelText("対局者名"), " RAMU ");
-            fireEvent.blur(screen.getByLabelText("対局者名"));
-            await wait(1000);
-            expect(onSearchChange).not.toHaveBeenCalled();
+            fill(name(), " RAMU ");
             fill(from(), "2026-10-05");
             fill(to(), "2026-10-01");
             fill(screen.getByLabelText("終わり方"), "resignation");
@@ -895,12 +1024,48 @@ describe("RshogiCsaGameBrowser", () => {
             });
             expect(within(sheet).queryByRole("alert")).toBeNull();
             submitForm();
-            expect(within(sheet).getByRole("alert").textContent).toBe(
-                "「この日から」が「この日まで」より後です。",
-            );
+            expect(within(sheet).getByRole("alert").textContent).toBe("日付の前後が逆です。");
             expect(onSearchChange).not.toHaveBeenCalled();
             fireEvent.click(within(sheet).getByRole("button", { name: "終局した日 を外す" }));
             expect(within(sheet).queryByRole("alert")).toBeNull();
+        });
+
+        it("面で出した日付の誤りを、欄が一覧の横に入る大きさへ持ち越さない", async () => {
+            let isWide = false;
+            const listeners = new Set<(event: { matches: boolean }) => void>();
+            vi.stubGlobal("matchMedia", () => ({
+                get matches() {
+                    return isWide;
+                },
+                addEventListener: (
+                    _type: string,
+                    listener: (event: { matches: boolean }) => void,
+                ) => listeners.add(listener),
+                removeEventListener: (
+                    _type: string,
+                    listener: (event: { matches: boolean }) => void,
+                ) => listeners.delete(listener),
+            }));
+            render(<Harness />);
+            await screen.findByText("もっと見る");
+            const { sheet } = await openFilters();
+            for (const [side, value] of [
+                ["この日から", "2026-10-05"],
+                ["この日まで", "2026-10-01"],
+            ])
+                fireEvent.change(within(sheet).getByLabelText(`終局した日（${side}）`), {
+                    target: { value },
+                });
+            submitForm();
+            expect(within(sheet).getByRole("alert")).toBeTruthy();
+            act(() => {
+                isWide = true;
+                for (const listener of listeners) listener({ matches: true });
+            });
+            expect(screen.getByLabelText<HTMLInputElement>("終局した日（この日から）").value).toBe(
+                "",
+            );
+            expect(screen.queryByRole("alert")).toBeNull();
         });
 
         it("すべて外すと、面を開かずに新着順の一覧へ戻る", async () => {
@@ -1661,28 +1826,6 @@ describe("RshogiCsaGameBrowser", () => {
             await screen.findByText("もっと見る");
             expect(gameIds()).toEqual(["recent-1"]);
             expect(status.textContent).toBe("新着の棋譜を 1 件表示しました。");
-        });
-
-        it("条件を外しても、他の欄の送信していない入力は残す", async () => {
-            fetchRshogiGameSearch.mockResolvedValue({
-                games: [],
-                page: 1,
-                pageSize: 20,
-                totalCount: 0,
-            });
-            render(<Harness initial={{ name: "RAMU", venue: "floodgate" }} />);
-            await screen.findByText("この条件に合う棋譜はありません。");
-            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "OTHER" } });
-
-            fireEvent.click(screen.getByRole("button", { name: "対局場所: Floodgate を外す" }));
-
-            await waitFor(() =>
-                expect(fetchRshogiGameSearch).toHaveBeenLastCalledWith(
-                    expect.objectContaining({ name: "RAMU", source: undefined }),
-                ),
-            );
-            expect((screen.getByLabelText("対局者名") as HTMLInputElement).value).toBe("OTHER");
-            expect((screen.getByLabelText("対局場所") as HTMLSelectElement).value).toBe("");
         });
 
         it("最後の条件を外すと条件の無い一覧に戻る", async () => {

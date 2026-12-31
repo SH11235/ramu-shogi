@@ -10,12 +10,12 @@ import { t } from "@shogi/i18n";
 import type { RshogiGameEventMeta, RshogiGameResultKind } from "@shogi/match-client";
 import {
     type ComponentPropsWithRef,
+    type FocusEvent,
     type ReactElement,
     type ReactNode,
     type RefObject,
     useId,
 } from "react";
-import { Input } from "./input";
 import { ChevronDownIcon, CloseIcon, SearchIcon } from "./line-icons";
 import { formatListDay } from "./list-date-time";
 import { NativeSelect } from "./native-select";
@@ -114,10 +114,9 @@ interface FilterRowProps {
     layout: FilterLayout;
     label: ReactElement;
     children: ReactNode;
-    className?: string;
 }
 
-function FilterRow({ layout, label, children, className }: FilterRowProps): ReactElement {
+function FilterRow({ layout, label, children }: FilterRowProps): ReactElement {
     return (
         <div
             className={cn(
@@ -125,11 +124,16 @@ function FilterRow({ layout, label, children, className }: FilterRowProps): Reac
                 layout === "side"
                     ? "flex-col gap-0.5 text-xs text-wafuu-sumi"
                     : "items-center gap-2 text-sm text-wafuu-sumi *:first:w-20 *:first:shrink-0 landscape-phone:*:first:w-16 landscape-phone:*:first:text-xs",
-                className,
             )}
         >
             {label}
-            <div className={cn("relative min-w-0", layout === "side" ? "h-10" : "h-11 flex-1")}>
+            <div
+                className={cn(
+                    // 2 行になる名前の上下にも余白が残る高さにする。
+                    "relative h-11 min-w-0",
+                    layout === "side" ? "[@media(min-height:700px)]:h-12" : "flex-1",
+                )}
+            >
                 {children}
             </div>
         </div>
@@ -253,7 +257,7 @@ function DateInput({
             <span
                 aria-hidden="true"
                 className={cn(
-                    "pointer-events-none absolute inset-0 hidden items-center whitespace-nowrap text-sm tabular-nums pointer-coarse:flex landscape-phone:text-xs",
+                    "pointer-events-none absolute inset-0 hidden items-center whitespace-nowrap text-sm tabular-nums pointer-coarse:flex",
                     weight,
                     value === "" && "text-wafuu-sumi-light",
                 )}
@@ -280,8 +284,8 @@ interface RshogiGameFilterFieldsProps {
     dateError: string | null;
     onChange: (field: RshogiGameFilterField, values: RshogiGameFilterValues) => void;
     onClear: (field: RshogiGameFilterField) => void;
-    /** 日付の枠からフォーカスが出たとき。 */
-    onLeaveDates?: () => void;
+    /** 打ち込む条件の枠からフォーカスが出たとき。 */
+    onLeave?: (field: "name" | "dates") => void;
     /** 選んでいるイベントの公式ページなど。 */
     eventMeta: RshogiGameEventMeta | undefined;
 }
@@ -297,7 +301,7 @@ export function RshogiGameFilterFields({
     dateError,
     onChange,
     onClear,
-    onLeaveDates,
+    onLeave,
     eventMeta,
 }: RshogiGameFilterFieldsProps): ReactElement {
     const id = useId();
@@ -309,6 +313,10 @@ export function RshogiGameFilterFields({
     const isFromActive = values.from !== "" && values.from === effective.from;
     const isToActive = values.to !== "" && values.to === effective.to;
     const eventName = eventOptions.find(({ event }) => event === values.event)?.name;
+    /** 枠の中のボタンへ移っただけなら、離れた扱いにしない。 */
+    const handleNameBlur = ({ currentTarget, relatedTarget }: FocusEvent): void => {
+        if (!currentTarget.parentElement?.contains(relatedTarget as Node | null)) onLeave?.("name");
+    };
     const clearWidth = layout === "side" ? "right-0 w-8" : "right-0 w-10";
     return (
         <>
@@ -316,42 +324,56 @@ export function RshogiGameFilterFields({
                 layout={layout}
                 label={<label htmlFor={nameId}>{t("viewer.search.playerInputLabel")}</label>}
             >
-                <Input
-                    id={nameId}
-                    value={values.name}
-                    maxLength={MAX_TEXT_LENGTH}
-                    enterKeyHint="search"
-                    onChange={(event) => onChange("name", { ...values, name: event.target.value })}
-                    placeholder={
-                        layout === "side"
-                            ? t("viewer.search.playerInputPlaceholder")
-                            : t("viewer.search.playerSheetPlaceholder")
-                    }
+                <div
                     className={cn(
                         frameClass(isNameActive),
-                        "h-full pr-10 placeholder:font-normal focus-visible:focus-ring-inset",
-                        isNameActive && "font-semibold",
+                        "h-full overflow-hidden has-[input:focus-visible]:focus-ring-inset",
                     )}
-                />
-                {layout === "side" && (
-                    // Enter で検索できるよう、外すボタンに替わっている間もフォームに残す。
-                    <button
-                        type="submit"
-                        hidden={isNameActive}
-                        aria-label={t("viewer.search.submitButton")}
-                        aria-disabled={(typedName === "" && effective.name === "") || undefined}
-                        className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-md text-wafuu-sumi hover:text-wafuu-shu focus-visible:focus-ring-inset aria-disabled:text-wafuu-sumi-light"
-                    >
-                        <SearchIcon />
-                    </button>
-                )}
-                {isNameActive && (
-                    <ClearFilterButton
-                        filter={t("viewer.search.playerFilterLabel", { name: typedName })}
-                        onClick={() => onClear("name")}
-                        className={clearWidth}
+                >
+                    <input
+                        id={nameId}
+                        onBlur={handleNameBlur}
+                        type="text"
+                        value={values.name}
+                        maxLength={MAX_TEXT_LENGTH}
+                        enterKeyHint="search"
+                        onChange={(event) =>
+                            onChange("name", { ...values, name: event.target.value })
+                        }
+                        placeholder={
+                            layout === "side"
+                                ? t("viewer.search.playerInputPlaceholder")
+                                : t("viewer.search.playerSheetPlaceholder")
+                        }
+                        className={cn(
+                            "h-full w-full bg-transparent pr-10 pl-3 text-sm outline-none placeholder:font-normal placeholder:text-wafuu-sumi-light focus-visible:outline-none",
+                            // 指で押す端末の入力欄は、拡大を防ぐため 16px に決まっている。ほかの欄の 14px に見えるよう縮める。
+                            "pointer-coarse:h-[calc(100%/0.875)] pointer-coarse:w-[calc(100%/0.875)] pointer-coarse:origin-top-left pointer-coarse:scale-[0.875] pointer-coarse:pl-3.5",
+                            isNameActive && "font-semibold",
+                        )}
                     />
-                )}
+                    {layout === "side" && (
+                        // Enter で検索できるよう、外すボタンに替わっている間もフォームに残す。Tab では次の条件へ進む。
+                        <button
+                            type="submit"
+                            tabIndex={-1}
+                            onBlur={handleNameBlur}
+                            hidden={isNameActive}
+                            aria-label={t("viewer.search.submitButton")}
+                            aria-disabled={(typedName === "" && effective.name === "") || undefined}
+                            className="absolute inset-y-0 right-0 flex w-9 items-center justify-center rounded-md text-wafuu-sumi hover:text-wafuu-shu focus-visible:focus-ring-inset aria-disabled:text-wafuu-sumi-light"
+                        >
+                            <SearchIcon />
+                        </button>
+                    )}
+                    {isNameActive && (
+                        <ClearFilterButton
+                            filter={t("viewer.search.playerFilterLabel", { name: typedName })}
+                            onClick={() => onClear("name")}
+                            className={clearWidth}
+                        />
+                    )}
+                </div>
             </FilterRow>
             <SelectFilter
                 layout={layout}
@@ -412,14 +434,14 @@ export function RshogiGameFilterFields({
                         aria-labelledby={datesId}
                         onBlur={(event) => {
                             if (!event.currentTarget.contains(event.relatedTarget))
-                                onLeaveDates?.();
+                                onLeave?.("dates");
                         }}
                         className={cn(
                             frameClass(isFromActive || isToActive),
                             "flex h-full min-w-0 items-center gap-1 has-[input:focus-visible]:focus-ring-inset",
                             layout === "side"
                                 ? "pr-8 pl-2"
-                                : "gap-2 pr-10 pl-3 landscape-phone:gap-1 landscape-phone:pr-9 landscape-phone:pl-1.5",
+                                : "gap-2 pr-10 pl-3 landscape-phone:gap-1 landscape-phone:pr-9",
                             dateError && "border-destructive",
                         )}
                     >
@@ -443,7 +465,11 @@ export function RshogiGameFilterFields({
                             errorId={dateError ? errorId : undefined}
                             onChange={(to) => onChange("dates", { ...values, to })}
                         />
-                        {(values.from || values.to || effective.from || effective.to) && (
+                        {(values.from ||
+                            values.to ||
+                            effective.from ||
+                            effective.to ||
+                            dateError) && (
                             <ClearFilterButton
                                 filter={t("viewer.search.endDateLabel")}
                                 onClick={() => onClear("dates")}
@@ -453,7 +479,7 @@ export function RshogiGameFilterFields({
                     </fieldset>
                 </FilterRow>
                 {/* 誤りが出ても下のリンクを動かさないよう、1 行分の高さを先に取る。 */}
-                <div className={cn("min-h-4", layout === "sheet" && "pl-22")}>
+                <div className={cn("min-h-4", layout === "sheet" && "pl-22 landscape-phone:pl-18")}>
                     {dateError && (
                         <p id={errorId} role="alert" className="text-xs text-destructive">
                             {dateError}
@@ -537,8 +563,14 @@ export function RshogiGameFilterButton({
                                 // 日付と終わり方は、省略すると値が読めなくなる。対局者名から縮める。
                                 <span className={SUMMARY_LINE_CLASS}>
                                     {name && (
-                                        <span className="min-w-9 shrink-[9999] truncate">
-                                            {name}
+                                        // 見えない写しの幅で、長い名前は 36px まで縮み、短い名前は字の幅のままになる。
+                                        <span
+                                            data-name={name}
+                                            className="min-w-min shrink-[9999] before:invisible before:block before:h-0 before:max-w-9 before:overflow-hidden before:content-[attr(data-name)]"
+                                        >
+                                            <span className="line-clamp-1 whitespace-normal break-all wrap-anywhere">
+                                                {name}
+                                            </span>
                                         </span>
                                     )}
                                     {result && (

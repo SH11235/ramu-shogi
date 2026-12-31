@@ -3754,7 +3754,7 @@
     "viewer.search.heading": "終局済みの棋譜",
     "viewer.search.immediateHint": "選ぶとすぐ一覧が変わります",
     "viewer.search.incompleteDateError": "日付の入力が途中です。",
-    "viewer.search.invalidDateRangeError": "「この日から」が「この日まで」より後です。",
+    "viewer.search.invalidDateRangeError": "日付の前後が逆です。",
     "viewer.search.latestCountMessage": "新着の棋譜を {count, plural, other {# 件}}表示しました。",
     "viewer.search.listError": "棋譜一覧の取得に失敗しました",
     "viewer.search.loadingLatestMessage": "新着の棋譜を読み込んでいます。",

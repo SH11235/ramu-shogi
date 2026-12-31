@@ -3754,7 +3754,7 @@
     "viewer.search.heading": "已終局的棋譜",
     "viewer.search.immediateHint": "選擇後清單會立即更新",
     "viewer.search.incompleteDateError": "日期尚未輸入完整。",
-    "viewer.search.invalidDateRangeError": "「起始日」不能晚於「結束日」。",
+    "viewer.search.invalidDateRangeError": "起始日晚於結束日。",
     "viewer.search.latestCountMessage": "已顯示 {count, plural, other {# 筆}}最新棋譜。",
     "viewer.search.listError": "無法取得棋譜清單",
     "viewer.search.loadingLatestMessage": "正在載入最新棋譜。",
