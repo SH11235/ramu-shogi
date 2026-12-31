@@ -476,7 +476,6 @@ function studyAnalysisTargets(
 }
 
 function hasNodeOutside(tree: KifuTree, nodes: KifuTree["nodes"]): boolean {
-    if (tree.nodes === nodes) return false;
     for (const id of tree.nodes.keys()) if (!nodes.has(id)) return true;
     return false;
 }
@@ -602,11 +601,23 @@ export function useStudyAnalysis({
     const [lastFull, setLastFull] = useState<{
         id: symbol;
         docId: string;
-        /** この解析が受け持った局面。これに無い局面が増えたら、終わり方を出し続けない。 */
+        /** 最後に見た局面。 */
         nodes: KifuTree["nodes"];
+        /** 解析を始めてから局面が足されたか。作り直した局面は ID が同じなので、後から集合を比べても分からない。 */
+        hasAddedNodes: boolean;
         saveFailed: boolean;
         outcome?: NonNullable<StudyAnalysisController["fullOutcome"]>;
     } | null>(null);
+    if (lastFull?.docId === doc.id && lastFull.nodes !== tree.nodes) {
+        const added = hasNodeOutside(tree, lastFull.nodes);
+        if (added || tree.nodes.size !== lastFull.nodes.size) {
+            setLastFull({
+                ...lastFull,
+                nodes: tree.nodes,
+                hasAddedNodes: lastFull.hasAddedNodes || added,
+            });
+        }
+    }
     const finishFull = (completed: boolean): void => {
         const id = fullRunRef.current;
         if (id === null) return;
@@ -619,10 +630,13 @@ export function useStudyAnalysis({
                   ? { kind: "completed", detail: t("study.candidates.fullRunFinishedNotice") }
                   : { kind: "interrupted", detail: t("study.analysisRun.interruptedNotice") };
         // 最後まで読めなかった解析は「全部読んだ」と誤解されないので、途中で足した局面があっても知らせる。
-        const { nodes } = latestRef.current.tree;
         setLastFull((previous) =>
             previous?.id === id
-                ? { ...previous, outcome, ...(outcome.kind === "completed" ? {} : { nodes }) }
+                ? {
+                      ...previous,
+                      outcome,
+                      hasAddedNodes: outcome.kind === "completed" && previous.hasAddedNodes,
+                  }
                 : previous,
         );
     };
@@ -1090,6 +1104,7 @@ export function useStudyAnalysis({
                 id,
                 docId: current.id,
                 nodes: currentTree.nodes,
+                hasAddedNodes: false,
                 saveFailed: false,
             });
         }
@@ -1592,9 +1607,7 @@ export function useStudyAnalysis({
         controller: {
             mode: activeMode,
             fullOutcome:
-                lastFull?.outcome &&
-                lastFull.docId === doc.id &&
-                !hasNodeOutside(tree, lastFull.nodes)
+                lastFull?.outcome && lastFull.docId === doc.id && !lastFull.hasAddedNodes
                     ? { ...lastFull.outcome, saveFailed: lastFull.saveFailed }
                     : undefined,
             isPreparing,

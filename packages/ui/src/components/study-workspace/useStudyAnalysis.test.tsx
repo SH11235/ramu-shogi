@@ -2346,6 +2346,58 @@ describe("useStudyAnalysis", () => {
         },
     );
 
+    it.each([
+        {
+            name: "解析済みの変化を消して同じ手で作り直しても、「完了」は戻らない",
+            before: ["2g2f"],
+            edits: ["remove", "add"],
+        },
+        {
+            name: "足した変化を消しても、消えた「完了」は戻らない",
+            before: [],
+            edits: ["add", "remove"],
+        },
+    ] as const)("$name", async ({ before, edits }) => {
+        const { doc: base, ids } = createTestStudy();
+        const add: StudyOp = { type: "addMoves", parentId: ids[0], moves: ["2g2f"] };
+        const doc = before.length ? applyStudyOps(base, [add]) : base;
+        const added = applyStudyOps(base, [add]);
+        const variationId = Object.keys(added.tree.nodes).find((id) => !(id in base.tree.nodes));
+        if (!variationId) throw new Error("変化が必要です");
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.controller.fullOutcome?.kind).toBe("completed"));
+        for (const edit of edits) {
+            act(() =>
+                result.current.setDoc((previous) =>
+                    applyStudyOps(previous, [
+                        edit === "add" ? add : { type: "deleteSubtree", nodeId: variationId },
+                    ]),
+                ),
+            );
+        }
+        expect(result.current.controller.fullOutcome).toBeUndefined();
+    });
+
+    it("変化を消しただけでは「完了」は消えない", async () => {
+        const { doc, ids } = createTestStudy();
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.controller.fullOutcome?.kind).toBe("completed"));
+        act(() =>
+            result.current.setDoc((previous) =>
+                applyStudyOps(previous, [{ type: "deleteSubtree", nodeId: ids[4] }]),
+            ),
+        );
+        expect(result.current.controller.fullOutcome?.kind).toBe("completed");
+    });
+
     it("コメントを書いても「完了」は消えない", async () => {
         const { doc, ids } = createTestStudy();
         const engine = createEngineOption();
