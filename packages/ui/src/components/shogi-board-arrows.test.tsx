@@ -212,6 +212,24 @@ describe("ShogiBoardArrows", () => {
         expect(path?.classList.contains("@min-[21.5rem]:inline")).toBe(true);
     });
 
+    it("札が無いと意味の取れない駒打ちは、札を出さない小さな盤では駒の影も輪も出さない", () => {
+        const container = renderArrows([
+            {
+                from: null,
+                to: "5e",
+                side: "sente",
+                emphasis: "faint",
+                dropPiece: "B",
+                label: "実戦",
+                needsLabel: true,
+            },
+        ]);
+        const drop = container.querySelector("[data-drop]");
+        expect(drop?.querySelectorAll("image, circle")).toHaveLength(2);
+        expect(drop?.classList.contains("hidden")).toBe(true);
+        expect(drop?.classList.contains("@min-[21.5rem]:inline")).toBe(true);
+    });
+
     it("判定の印は、盤の端の駒でも盤の中に収める", () => {
         const container = render(
             <ShogiBoardArrows arrows={[{ square: "1a", verdict: "blunder" }]} flipBoard={false} />,

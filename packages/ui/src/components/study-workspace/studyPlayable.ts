@@ -32,14 +32,9 @@ function playableCandidates(
         ({ pv }) => pv.length === 0 || playableStudyPv(position, pv.slice(0, 1)).length > 0,
     );
     if (playable.length === result.candidates.length) return result;
-    // 1 つも残らないときも、局面の評価値は記録のものなので、読み筋の無い 1 件として残す。
-    const candidates =
-        playable.length > 0
-            ? playable
-            : result.candidates.slice(0, 1).map((candidate) => ({ ...candidate, pv: [] }));
     return {
         ...result,
-        candidates: candidates.map((candidate, index) => ({ ...candidate, rank: index + 1 })),
+        candidates: playable.map((candidate, index) => ({ ...candidate, rank: index + 1 })),
     };
 }
 
@@ -50,7 +45,7 @@ const checkedResults = new WeakMap<
 
 /**
  * 画面に出す解析結果。その局面で指せない手から始まる候補を外す（候補の行・盤の矢印・最善手が、どれも
- * この結果から決まる）。保存した結果は変えない。
+ * この結果から決まる）。1 つも指せなければ、候補は空になる。保存した結果は変えない。
  *
  * 文書を読み込むたびに全部の局面を通すので、確かめるのは最初の手だけにする。読み筋の先は、見せる
  * 局面だけを `playableStudyLines` で確かめる。

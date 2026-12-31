@@ -375,9 +375,9 @@ export type StudyBoardArrowKind = "verdict" | "candidates";
 /**
  * 盤に出す矢印の種類。「指すべきだった手」と「次に指す手」を一緒に出すと、どちらの手番の話か分からなく
  * なるので、1 種類だけにする。悪手・疑問手の局面では指すべきだった手を出し、利用者が解析を入れて次の手を
- * 調べている間だけ候補手に替える（候補手の矢印を出さない設定なら替えない）。
+ * 調べている間だけ候補手に替える。
  * 読みの進み具合では決めない（読み始めと結果が届くたびに矢印が入れ替わってしまう）。
- * 印と矢印の設定の片方を切っただけで、別の意味の矢印に入れ替わらないようにする。
+ * 設定で決まるのは出すかどうかだけで、片方を切っても別の意味の矢印に入れ替わらない。
  */
 export function studyBoardArrowKind({
     isMistake,
@@ -394,7 +394,7 @@ export function studyBoardArrowKind({
     /** 悪手・疑問手の印を出す設定か。 */
     showsMarks: boolean;
 }): StudyBoardArrowKind | null {
-    if (isMistake && !(following && showsCandidates)) {
+    if (isMistake && !following) {
         return showsCandidates || showsMarks ? "verdict" : null;
     }
     return showsCandidates ? "candidates" : null;
@@ -553,7 +553,8 @@ const mergedByDocument = new WeakMap<
 >();
 
 /**
- * 表示中の AI の、局面ごとの解析結果。候補は、その局面で指せるものだけにする（`playableStudyResult`）。
+ * 表示中の AI の、局面ごとの解析結果。候補は、その局面で指せるものだけにし、1 つも指せない結果は選ばない
+ * （`playableStudyResult`）。
  * `tree` は、文書の全部の局面を持つツリーを渡す（隠した変化を除いたツリーでは、確かめられない）。
  */
 export function studyDisplayResults(
@@ -578,15 +579,12 @@ export function studyDisplayResults(
             if (isStudyResultUnset(result)) continue;
             const priority = request ? { ...result, request } : result;
             const current = priorities.get(nodeId);
-            if (!current || compareStudyAnalysisPriority(priority, current) > 0) {
-                priorities.set(nodeId, priority);
-                results.set(nodeId, { layer, result });
-            }
+            if (current && compareStudyAnalysisPriority(priority, current) <= 0) continue;
+            const playable = playableStudyResult(tree, nodeId, result);
+            if (playable !== result && playable.candidates.length === 0) continue;
+            priorities.set(nodeId, priority);
+            results.set(nodeId, { layer, result: playable });
         }
-    }
-    for (const [nodeId, picked] of results) {
-        const result = playableStudyResult(tree, nodeId, picked.result);
-        if (result !== picked.result) results.set(nodeId, { ...picked, result });
     }
     groups.set(key, results);
     mergedByDocument.set(doc, groups);

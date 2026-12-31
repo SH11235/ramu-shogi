@@ -115,9 +115,10 @@ export function StudyPositionBand({
         : recordSelected
           ? t("study.positionBand.recordedLabel")
           : null;
-    // 小さな盤には矢印の札が出ない。1 件だけのときは、値の出どころよりも、次の手であることを言う。
+    // 小さな盤には矢印の札が出ない。値の出どころよりも、盤の矢印と同じ次の手であることを言う。今の読みと
+    // 並ぶときも、2 段目の「いま」との違いで、こちらが記録だと分かる。
     const firstLabel =
-        compact && !split && primary?.bestMove ? t("study.boardArrow.nextShortLabel") : sourceLabel;
+        compact && primary?.bestMove ? t("study.boardArrow.nextShortLabel") : sourceLabel;
     return (
         <div
             className={cn("flex min-w-0 gap-1.5", compact ? "h-11 items-center" : "flex-col")}
@@ -315,7 +316,7 @@ function BandRow({
                         data-study-band-source=""
                         className={cn(
                             "pe-1",
-                            next && compact && single && move && arrowSide
+                            next && compact && move && arrowSide
                                 ? arrowSide === "sente"
                                     ? "font-medium text-wafuu-shu"
                                     : "font-medium text-wafuu-ai"

@@ -1,12 +1,20 @@
 import {
     applyStudyOps,
+    buildStudyLayerSpec,
     parseStudySfen,
     type StudyAnalysisResult,
     type StudyCandidate,
     type StudyDocument,
+    studyLayerId,
 } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
-import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
+import {
+    cp,
+    createTestStudy,
+    putScoreOp,
+    TEST_LAYER_ID,
+    TEST_LAYER_SPEC,
+} from "./study-test-support";
 import { studyMoveVerdict } from "./studyMoveVerdict";
 import {
     playableStudyLines,
@@ -76,14 +84,13 @@ describe("playableStudyResult", () => {
         expect(result).toEqual(before);
     });
 
-    it("指せる候補が 1 つも無ければ、評価値だけの記録にする", () => {
+    it("指せる候補が 1 つも無ければ、候補を空にする", () => {
         const playable = playableStudyResult(
             tree,
             ids[0],
             resultOf([candidate(1, ["3h2h"], 350), candidate(2, ["P*5e"])]),
         );
-        expect(lines(playable)).toEqual([[1, []]]);
-        expect(studyBestCandidate(playable)?.score).toEqual(cp(350));
+        expect(lines(playable)).toEqual([]);
     });
 
     it("初めから読み筋の無い候補は外さず、直す所の無い結果は同じ値を返す", () => {
@@ -95,7 +102,7 @@ describe("playableStudyResult", () => {
         const result = resultOf([candidate(1, ["7g7f", "7g7f"])]);
         const playable = playableStudyResult(tree, ids[0], result);
         expect(playableStudyResult(tree, ids[0], result)).toBe(playable);
-        expect(lines(playableStudyResult(tree, ids[1], result))).toEqual([[1, []]]);
+        expect(lines(playableStudyResult(tree, ids[1], result))).toEqual([]);
     });
 });
 
@@ -186,9 +193,30 @@ describe("指せない候補を含む記録", () => {
         expect(stored?.candidates.map(({ pv }) => pv[0])).toEqual(["3h2h", "8c8d"]);
     });
 
-    it("指せる候補が無ければ、判定と評価値だけを残し、最善手は出さない", () => {
+    it("指せる候補が無ければ、その局面の評価値も、次の手の判定も出さない", () => {
         const { verdict, value } = show([candidate(1, ["3h2h"], 20)]);
-        expect(verdict).toMatchObject({ kind: "blunder", best: null });
-        expect(value).toBe(20);
+        expect(verdict).toBeNull();
+        expect(value).toBeUndefined();
+    });
+
+    it("深い記録の候補が 1 つも指せなければ、同じ AI の別の記録を使う", () => {
+        const spec = buildStudyLayerSpec({
+            ...TEST_LAYER_SPEC,
+            appVersion: "0.0.0",
+            nnue: { sha256: "a".repeat(64), fvScale: 24 },
+            limits: { timeMs: 9_000, depth: 64 },
+        });
+        const put = putScoreOp(scoredIds[1], cp(500), { layerId: studyLayerId(spec), depth: 40 });
+        const scoreWith = (usi: string) => {
+            const note = applyStudyOps(scored, [
+                { type: "ensureLayer", spec, display: { label: "RAMU" } },
+                { ...put, result: { ...put.result, candidates: [candidate(1, [usi], 500)] } },
+            ]);
+            const structure = buildStudyStructureTree(note).tree;
+            const picked = studyDisplayResults(note, TEST_LAYER_ID, structure).get(scoredIds[1]);
+            return picked && studyBestCandidate(picked.result)?.score;
+        };
+        expect(scoreWith("8c8d")).toEqual(cp(500));
+        expect(scoreWith("3h2h")).toEqual(cp(20));
     });
 });

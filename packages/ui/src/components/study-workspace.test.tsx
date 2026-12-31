@@ -633,11 +633,14 @@ describe("StudyWorkspaceView の指した手の判定", () => {
             expect(drawn()).toEqual(["review"]);
         });
 
-        it.each(["stop", "read"])(
-            "候補手の矢印を出さない設定なら、解析が %s でも指すべきだった手を出す",
-            (readMode) => {
+        it.each([
+            ["stop", ["review"]],
+            ["read", []],
+        ])(
+            "候補手の矢印を出さない設定にしても、別の意味の矢印に替わらない（解析 %s）",
+            (readMode, arrows) => {
                 openBlunder(readMode, { showCandidateArrows: false });
-                expect(drawn()).toEqual(["review"]);
+                expect(drawn()).toEqual(arrows);
                 expect(swatches()).toEqual([]);
             },
         );

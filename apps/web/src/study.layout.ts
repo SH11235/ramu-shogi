@@ -1225,6 +1225,8 @@ for (const [name, size] of Object.entries({
     laptop: SIZES.laptop,
     sp: SIZES.sp,
     short: SIZES.short,
+    se: SIZES.se,
+    android: SIZES.android,
 })) {
     for (const locale of LOCALES) {
         test(`記録と今の読みが並ぶとき、どちらが記録か分かる ${locale} ${name}`, async ({

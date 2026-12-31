@@ -574,7 +574,7 @@ describe("studyBoardArrowKind", () => {
         [true, false, false, false, null],
         [true, true, true, true, "candidates"],
         [true, true, true, false, "candidates"],
-        [true, true, false, true, "verdict"],
+        [true, true, false, true, null],
         [true, true, false, false, null],
         [false, false, true, true, "candidates"],
         [false, true, true, false, "candidates"],

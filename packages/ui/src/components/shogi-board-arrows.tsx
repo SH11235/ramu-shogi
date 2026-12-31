@@ -241,6 +241,9 @@ const LABEL_TONE: Record<ShogiBoardArrowEmphasis, Record<"sente" | "gote", strin
     },
 };
 
+/** 札の要る矢印を、札と同じ幅の盤でだけ出す。 */
+const WITH_LABEL_ONLY = "hidden @min-[21.5rem]:inline";
+
 function VerdictMark({
     mark,
     center,
@@ -347,7 +350,12 @@ export function ShogiBoardArrows({
                             ? getPieceImagePath(arrow.side, arrow.dropPiece, false, upsideDown)
                             : null;
                         return (
-                            <g key={key} data-arrow={arrow.emphasis} data-drop="">
+                            <g
+                                key={key}
+                                data-arrow={arrow.emphasis}
+                                data-drop=""
+                                className={cn(arrow.needsLabel && WITH_LABEL_ONLY)}
+                            >
                                 {image && (
                                     <image
                                         href={image}
@@ -391,8 +399,7 @@ export function ShogiBoardArrows({
                                     : sente
                                       ? "fill-wafuu-shu"
                                       : "fill-wafuu-ai",
-                                // 札と同じ幅で出し分ける。
-                                arrow.needsLabel && "hidden @min-[21.5rem]:inline",
+                                arrow.needsLabel && WITH_LABEL_ONLY,
                             )}
                         />
                     );
