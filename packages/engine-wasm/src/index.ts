@@ -576,7 +576,7 @@ export function createWasmEngineClient(options: WasmEngineClientOptions = {}): W
         acceptedSettings.set(key, command);
     };
     /** 使っている評価関数。Worker を作り直すたびに読み直すので、使い終わるまで整理で消させない。 */
-    const nnueHold = createNnueHold();
+    const nnueHold = createNnueHold(globalThis.navigator?.locks);
     const warnedReasons = new Set<string>();
 
     const emitNnueLoad = (event: NnueLoadEvent) => {

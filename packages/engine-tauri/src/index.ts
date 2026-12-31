@@ -112,7 +112,7 @@ function createTauriClient(options: TauriEngineClientOptions, workerId?: string)
         null;
     let fvScale = 0;
     /** 使っている評価関数。探索のたびにファイルから読み直すことがあるので、使い終わるまで整理で消させない。 */
-    const nnueHold = createNnueHold();
+    const nnueHold = createNnueHold(globalThis.navigator?.locks);
     let activeBatchSearch: string | null = null;
     let issuedBatchSearch = 0;
     let batchSearchWatermark = 0;

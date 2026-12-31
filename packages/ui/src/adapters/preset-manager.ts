@@ -195,7 +195,7 @@ async function removeReplacedVersions(
     );
     for (const { id } of replaced) {
         try {
-            await deleteUnusedNnue(id, () => storage.delete(id));
+            await deleteUnusedNnue(globalThis.navigator?.locks, id, () => storage.delete(id));
         } catch (error) {
             console.warn("[nnue] 古い版を消せませんでした", { id, error });
         }
