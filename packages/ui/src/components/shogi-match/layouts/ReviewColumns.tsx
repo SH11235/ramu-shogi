@@ -13,9 +13,9 @@ import { useToolbarNavigation } from "../hooks/useToolbarNavigation";
 interface ReviewColumnsProps {
     /** 対局情報（長ければ中で送る） */
     leftContent?: ReactNode;
-    /** 主な操作。3 列では対局情報の下、2 列では盤の上の行に出す */
+    /** 主な操作。3 列では対局情報の上、2 列では盤の上の行に出す */
     primaryAction?: ReactNode;
-    /** ほかの操作。対局情報の下に、送らずに見える場所へ置く */
+    /** ほかの操作。3 列では主な操作の下、2 列では対局情報のシートの下端に置く */
     secondaryActions?: ReactNode;
     /** 列の上に全幅で出すもの（観戦のスコアボード） */
     topContent?: ReactNode;
@@ -64,20 +64,20 @@ export function ReviewColumns({
                 )}
             >
                 {threeColumns && (
-                    // 中身を絶対配置にして、列の高さを盤と棋譜だけで決める。情報が長いときは情報の中だけを
-                    // 送り、操作は常に見える場所に残す。
-                    <div className="relative self-stretch">
+                    // 中身を絶対配置にして、列の高さを盤と棋譜だけで決める。情報は後から届いて伸びるので、
+                    // 操作を先に置いて動かさず、長いときは情報の中だけを送る。
+                    // 棋譜の一覧は手が増えると伸びるので、伸びきった高さ（292.5px は一覧の上下のグラフ・見出し・手送り）を
+                    // 先に取り、下端のボタンを動かさない。
+                    <div className="relative min-h-[calc(var(--kifu-panel-max-h)+292.5px)] self-stretch">
                         <div ref={setInfoColumn} className="absolute inset-0 flex flex-col gap-2">
-                            {leftContent && (
-                                <div className="min-h-0 overflow-y-auto overscroll-contain">
-                                    {leftContent}
-                                </div>
-                            )}
                             <div className="flex shrink-0 flex-col gap-2">
                                 {primaryAction}
                                 {secondaryActions}
-                                {about}
                             </div>
+                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                                {leftContent}
+                            </div>
+                            {about}
                         </div>
                     </div>
                 )}
