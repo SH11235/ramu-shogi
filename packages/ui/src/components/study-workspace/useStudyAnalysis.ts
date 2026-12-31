@@ -465,6 +465,12 @@ function studyAnalysisTargets(
     return targets;
 }
 
+function hasNodeOutside(tree: KifuTree, nodes: KifuTree["nodes"]): boolean {
+    if (tree.nodes === nodes) return false;
+    for (const id of tree.nodes.keys()) if (!nodes.has(id)) return true;
+    return false;
+}
+
 export function studyFullAnalysisPlan(
     doc: StudyDocument,
     form: StudyAnalysisSettingsForm,
@@ -571,11 +577,15 @@ export function useStudyAnalysis({
     const [completedRuns, setCompletedRuns] = useState(0);
     /** いまの解析で、読めなかった局面があったか（あれば、最後まで進んでも読み終えたことにしない）。 */
     const runErrorRef = useRef<string | null>(null);
+    /** いまの解析で、評価値が 1 つも届かなかった局面の数。 */
+    const unscoredRef = useRef(0);
     // 読み終えたあとに保存結果が届く。次の解析の通知には反映しない。
     const fullRunRef = useRef<symbol | null>(null);
     const [lastFull, setLastFull] = useState<{
         id: symbol;
         docId: string;
+        /** この解析が受け持った局面。これに無い局面が増えたら、終わり方を出し続けない。 */
+        nodes: KifuTree["nodes"];
         saveFailed: boolean;
         outcome?: NonNullable<StudyAnalysisController["fullOutcome"]>;
     } | null>(null);
@@ -590,7 +600,13 @@ export function useStudyAnalysis({
                 : completed
                   ? { kind: "completed", detail: t("study.candidates.fullRunFinishedNotice") }
                   : { kind: "interrupted", detail: t("study.analysisRun.interruptedNotice") };
-        setLastFull((previous) => (previous?.id === id ? { ...previous, outcome } : previous));
+        // 最後まで読めなかった解析は「全部読んだ」と誤解されないので、途中で足した局面があっても知らせる。
+        const { nodes } = latestRef.current.tree;
+        setLastFull((previous) =>
+            previous?.id === id
+                ? { ...previous, outcome, ...(outcome.kind === "completed" ? {} : { nodes }) }
+                : previous,
+        );
     };
     /** 続きから読める読みを始めたときのスレッド数（スレッド数を変えたら、続きではなく読み直す）。 */
     const [deepThreads, setDeepThreads] = useState<number | null>(null);
@@ -837,11 +853,24 @@ export function useStudyAnalysis({
             // 保存を待たずに終えるので、そのあとに始めた解析は、この保存の失敗で止めない。
             const generation = generationRef.current;
             flushResults(() => generationRef.current === generation);
+            if (runErrorRef.current === null && unscoredRef.current > 0) {
+                const text =
+                    fullRunRef.current === null
+                        ? t("study.analysis.positionFailedError")
+                        : t("study.analysis.unscoredPositionsError", {
+                              count: unscoredRef.current,
+                          });
+                runErrorRef.current = text;
+                setMessage({ text, type: "error" });
+            }
             finishFull(true);
             if (runErrorRef.current === null) setCompletedRuns((count) => count + 1);
             setMode(null);
             setLive(null);
             latestRef.current.onFlush?.();
+        },
+        onPositionUnscored: () => {
+            unscoredRef.current += 1;
         },
         onError: (ply, error) => {
             const text = isEngineCommandError(error, "evaluatorInUse")
@@ -1033,9 +1062,18 @@ export function useStudyAnalysis({
         // 全体解析は一括、深い解析（続きから読めないときの、止めるまで読み続ける読み）は 1 局面として数える
         track("analysis_start", { kind: nextMode === "full" ? "batch" : "single" });
         runErrorRef.current = null;
+        unscoredRef.current = 0;
         const id = nextMode === "full" ? Symbol() : null;
         fullRunRef.current = id;
-        if (id !== null) setLastFull({ id, docId: latestRef.current.doc.id, saveFailed: false });
+        if (id !== null) {
+            const { doc: current, tree: currentTree } = latestRef.current;
+            setLastFull({
+                id,
+                docId: current.id,
+                nodes: currentTree.nodes,
+                saveFailed: false,
+            });
+        }
         pool.start(jobs, {
             nnueId: resolved?.nnueId ?? null,
             layerStacks: resolved?.layerStacks,
@@ -1535,7 +1573,9 @@ export function useStudyAnalysis({
         controller: {
             mode: activeMode,
             fullOutcome:
-                lastFull?.docId === doc.id && lastFull.outcome
+                lastFull?.outcome &&
+                lastFull.docId === doc.id &&
+                !hasNodeOutside(tree, lastFull.nodes)
                     ? { ...lastFull.outcome, saveFailed: lastFull.saveFailed }
                     : undefined,
             isPreparing,

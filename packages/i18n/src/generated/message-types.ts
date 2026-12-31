@@ -2962,6 +2962,7 @@ export interface MessageArgs {
     "study.analysis.prepareLayerError": undefined;
     "study.analysis.somePositionsFailedError": undefined;
     "study.analysis.startError": undefined;
+    "study.analysis.unscoredPositionsError": { "count": number };
     "study.analysis.waitingForAiLabel": undefined;
     "study.analysisRun.compactProgressLabel": { "completed": number; "total": number };
     "study.analysisRun.completed": undefined;
@@ -3027,6 +3028,7 @@ export interface MessageArgs {
     "study.bookExport.positionColumn": undefined;
     "study.bookExport.readMoreButton": undefined;
     "study.bookExport.readMoreColumn": undefined;
+    "study.bookExport.readMoreLockedNotice": undefined;
     "study.bookExport.readingsCount": { "count": number; "positions": number };
     "study.bookExport.readingsLabel": undefined;
     "study.bookExport.removeMarkButton": undefined;

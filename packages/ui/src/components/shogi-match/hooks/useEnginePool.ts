@@ -2,6 +2,7 @@ import { prepareEngine, setEngineMultiPv } from "@shogi/app-controller";
 import {
     createStudyAnalysisCollector,
     isStudyPassMove,
+    isStudyUsiMove,
     type Player,
     type StudyAnalysisCollector,
     type StudyAnalysisCompletion,
@@ -93,6 +94,11 @@ interface UseEnginePoolOptions {
      * キャンセルで止まった探索は、そこまでの結果を `completion: "aborted"` で通知する。
      */
     onPositionAnalyzed?: (completion: StudyAnalysisCompletion) => void;
+    /**
+     * 最後まで進んだ探索から評価値が 1 つも届かなかったときに呼ぶ（この局面の `onPositionAnalyzed` は
+     * 呼ばない）。指す手の無い局面は、評価値を返さないエンジンがあるので呼ばない。
+     */
+    onPositionUnscored?: () => void;
     /** 使用する NNUE の ID（null = NNUEなし（Material評価）） */
     nnueId?: string | null;
 }
@@ -201,6 +207,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         onError,
         startBookRun,
         onPositionAnalyzed,
+        onPositionUnscored,
         nnueId,
         supportsPassRights = true,
         materialFallback = false,
@@ -269,15 +276,32 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         onInfo,
         onComplete,
         onPositionAnalyzed,
+        onPositionUnscored,
     });
     useEffect(() => {
-        callbacksRef.current = { onProgress, onResult, onInfo, onComplete, onPositionAnalyzed };
-    }, [onProgress, onResult, onInfo, onComplete, onPositionAnalyzed]);
+        callbacksRef.current = {
+            onProgress,
+            onResult,
+            onInfo,
+            onComplete,
+            onPositionAnalyzed,
+            onPositionUnscored,
+        };
+    }, [onProgress, onResult, onInfo, onComplete, onPositionAnalyzed, onPositionUnscored]);
 
     // 進行中の探索の結果をまとめて通知する（1 回の探索につき 1 回だけ）
-    const notifyPositionAnalyzed = (run: ActiveRun, completion: "completed" | "aborted") => {
+    const notifyPositionAnalyzed = (
+        run: ActiveRun,
+        completion: "completed" | "aborted",
+        bestmove?: string,
+    ) => {
         const result = run.collector.finish(completion);
-        if (!result) return;
+        if (!result) {
+            if (completion === "completed" && bestmove !== undefined && isStudyUsiMove(bestmove)) {
+                callbacksRef.current.onPositionUnscored?.();
+            }
+            return;
+        }
         callbacksRef.current.onPositionAnalyzed?.({
             runtimeNodeId: run.job.nodeId ?? null,
             ply: run.job.ply,
@@ -295,7 +319,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         worker.run = null;
         if (!run) return;
         run.book?.finish(completion, bestmove);
-        notifyPositionAnalyzed(run, completion);
+        notifyPositionAnalyzed(run, completion, bestmove);
     };
 
     // 進捗を更新する

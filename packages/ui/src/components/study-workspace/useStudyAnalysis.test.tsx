@@ -101,6 +101,34 @@ function createEngineOption(
     };
 }
 
+/** はじめの `count` 回の探索は、評価値を 1 つも流さずに `move` を返すエンジン。 */
+function withoutScore(option: EngineOption, move: string, count: number): EngineOption {
+    let left = count;
+    return {
+        ...option,
+        createClient: () => {
+            const client = option.createClient();
+            return {
+                ...client,
+                subscribe: (handler) => {
+                    let silent = false;
+                    return client.subscribe((event) => {
+                        if (event.type === "info") {
+                            silent = left > 0;
+                            if (silent) {
+                                left--;
+                                handler({ type: "info", depth: 1, nodes: 10 });
+                                return;
+                            }
+                        }
+                        handler(event.type === "bestmove" && silent ? { ...event, move } : event);
+                    });
+                },
+            };
+        },
+    };
+}
+
 /** 続きから読めず、`emit` で流した info だけを返し、止められるまで bestmove を返さないエンジン。 */
 function createManualEngineOption(): {
     option: EngineOption;
@@ -2173,6 +2201,131 @@ describe("useStudyAnalysis", () => {
             );
         },
     );
+
+    it("評価値が届かなかった局面は失敗として数えて知らせ、もう一度始めるとその局面だけを読む", async () => {
+        const { doc } = createTestStudy();
+        const engine = createEngineOption();
+        const onMessage = vi.fn();
+        const { result } = renderHook(() =>
+            useHarness(doc, [withoutScore(engine.option, "7g7f", 2)], { onMessage }),
+        );
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.flushCount).toBe(1));
+        expect(result.current.controller.completedRuns).toBe(0);
+        expect(result.current.controller.fullTargetCount).toBe(2);
+        const detail = t("study.analysis.unscoredPositionsError", { count: 2 });
+        expect(result.current.controller.fullOutcome).toMatchObject({ kind: "failed", detail });
+        expect(onMessage).toHaveBeenLastCalledWith({ text: detail, type: "error" });
+
+        const searches = engine.searches();
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.controller.completedRuns).toBe(1));
+        expect(engine.searches()).toBe(searches + 2);
+        expect(result.current.controller.fullTargetCount).toBe(0);
+        expect(result.current.controller.fullOutcome?.kind).toBe("completed");
+    });
+
+    it("指す手の無い局面は評価値が届かなくても、読めなかった局面に数えない", async () => {
+        const { doc } = createTestStudy();
+        const engine = createEngineOption();
+        const { result } = renderHook(() =>
+            useHarness(doc, [withoutScore(engine.option, "resign", 1)]),
+        );
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.controller.completedRuns).toBe(1));
+        expect(result.current.controller.fullOutcome?.kind).toBe("completed");
+    });
+
+    it("続きから読めないエンジンの 1 局面の読みに評価値が届かなければ、読めなかったと知らせる", async () => {
+        const { doc } = createTestStudy();
+        const engine = createEngineOption();
+        const onMessage = vi.fn();
+        const { result } = renderHook(() =>
+            useHarness(doc, [withoutScore(engine.option, "7g7f", 1)], { onMessage }),
+        );
+        await act(async () => {
+            await result.current.controller.startDeep(doc.tree.rootId);
+        });
+        await waitFor(() => expect(result.current.flushCount).toBe(1));
+        expect(result.current.controller.completedRuns).toBe(0);
+        expect(onMessage).toHaveBeenLastCalledWith({
+            text: t("study.analysis.positionFailedError"),
+            type: "error",
+        });
+    });
+
+    it.each(["終わった後", "解析の途中"])(
+        "全体の解析の%sに局面を足すと「完了」を消す",
+        async (timing) => {
+            const { doc, ids } = createTestStudy();
+            const engine = createEngineOption(30);
+            const { result } = renderHook(() => useHarness(doc, [engine.option]));
+            const addMove = () =>
+                act(() =>
+                    result.current.setDoc((previous) =>
+                        applyStudyOps(previous, [
+                            { type: "addMoves", parentId: ids[0], moves: ["2g2f"] },
+                        ]),
+                    ),
+                );
+            await act(async () => {
+                await result.current.controller.startFull();
+            });
+            if (timing === "解析の途中") addMove();
+            await waitFor(() => expect(result.current.controller.completedRuns).toBe(1));
+            if (timing === "終わった後") {
+                expect(result.current.controller.fullOutcome?.kind).toBe("completed");
+                addMove();
+            }
+            expect(result.current.controller.fullOutcome).toBeUndefined();
+        },
+    );
+
+    it("コメントを書いても「完了」は消えない", async () => {
+        const { doc, ids } = createTestStudy();
+        const engine = createEngineOption();
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.controller.completedRuns).toBe(1));
+        act(() =>
+            result.current.setDoc((previous) =>
+                applyStudyOps(previous, [{ type: "setComment", nodeId: ids[1], value: "メモ" }]),
+            ),
+        );
+        expect(result.current.controller.fullOutcome?.kind).toBe("completed");
+    });
+
+    it("途中で止めた全体の解析は、途中で足した局面があっても「中断」と出し、次に足すと消す", async () => {
+        const { doc, ids } = createTestStudy();
+        const engine = createEngineOption(1000);
+        const { result } = renderHook(() => useHarness(doc, [engine.option]));
+        const addMove = (move: string) =>
+            act(() =>
+                result.current.setDoc((previous) =>
+                    applyStudyOps(previous, [
+                        { type: "addMoves", parentId: ids[0], moves: [move] },
+                    ]),
+                ),
+            );
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        addMove("2g2f");
+        await act(async () => {
+            await result.current.controller.cancel();
+        });
+        expect(result.current.controller.fullOutcome?.kind).toBe("interrupted");
+        addMove("5g5f");
+        expect(result.current.controller.fullOutcome).toBeUndefined();
+    });
 
     it("読み終えた深さの無い保存済みの結果は、解析済みに数えない", async () => {
         const { doc, ids } = createTestStudy();
