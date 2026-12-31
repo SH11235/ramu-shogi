@@ -815,3 +815,28 @@ for (const [name, size] of Object.entries({
         await expectNoPageScroll(page);
     });
 }
+
+for (const [name, size] of Object.entries(DESKTOPS)) {
+    for (const locale of ["ja", "en"] as const) {
+        test(`ファイルを保存した知らせが、表題の行のボタンを隠さない ${locale} ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            const labels = {
+                ja: { save: "棋譜をファイルに保存（KIF）", newNote: "新しいノート", share: "共有" },
+                en: { save: "Save game record to file (KIF)", newNote: "New note", share: "Share" },
+            }[locale];
+            await page.setViewportSize(size);
+            await openNote(page, baseURL, { kifu: BISHOP_KIFU, locale });
+            await page.getByRole("button", { name: labels.save }).click();
+            const close = page
+                .getByRole("status")
+                .getByRole("button", { name: { ja: "閉じる", en: "Close" }[locale] });
+            await expectReachable({
+                知らせを閉じる: close,
+                新しいノート: page.getByRole("button", { name: labels.newNote }),
+                共有: page.getByRole("button", { name: labels.share, exact: true }),
+            });
+        });
+    }
+}
