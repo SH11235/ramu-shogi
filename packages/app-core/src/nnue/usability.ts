@@ -13,12 +13,20 @@ function compareDates(a: string | undefined, b: string | undefined): number | nu
     return Number.isNaN(difference) || difference === 0 ? null : difference;
 }
 
+const isListed = ({ listedAt }: PresetVersion) => !Number.isNaN(Date.parse(listedAt ?? ""));
+
 /**
  * 配布 AI の版 `a` が `b` より新しければ正、古ければ負。どちらとも言えなければ null。
  * 保存した日時では決めない（古い一覧を持つタブは、新しい版より後に古い版を保存する）。
  */
 export function comparePresetVersions(a: PresetVersion, b: PresetVersion): number | null {
-    return compareDates(a.listedAt, b.listedAt) ?? compareDates(a.releasedAt, b.releasedAt);
+    return (
+        compareDates(a.listedAt, b.listedAt) ??
+        compareDates(a.releasedAt, b.releasedAt) ??
+        // リリース日を変えずに中身を差し替えた配布がある。一覧の日時の無い版は、日時を記録しないアプリが
+        // 保存したものなので、日時のある版より古いとみなす。
+        (Number(isListed(a)) - Number(isListed(b)) || null)
+    );
 }
 
 /**

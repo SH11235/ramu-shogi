@@ -82,10 +82,19 @@ describe("comparePresetVersions", () => {
         );
     });
 
+    it("リリース日で決められなければ、載っていた一覧の分からない版を古いとみなす", () => {
+        const listed = { listedAt: "2026-01-01T00:00:00Z", releasedAt: "2026-01-01" };
+        for (const unlisted of [{ releasedAt: "2026-01-01" }, {}, { listedAt: "unknown" }]) {
+            expect(comparePresetVersions(listed, unlisted)).toBeGreaterThan(0);
+            expect(comparePresetVersions(unlisted, listed)).toBeLessThan(0);
+        }
+    });
+
     it.each([
         [{}, { releasedAt: "2026-01-01" }],
         [{ releasedAt: "2026-01-01" }, { releasedAt: "2026-01-01" }],
         [{ releasedAt: "unknown" }, { releasedAt: "2026-01-01" }],
+        [{ listedAt: "2026-01-01T00:00:00Z" }, { listedAt: "2026-01-01T00:00:00Z" }],
     ])("決められないときは、どちらとも言わない: %j %j", (a, b) => {
         expect(comparePresetVersions(a, b)).toBeNull();
     });

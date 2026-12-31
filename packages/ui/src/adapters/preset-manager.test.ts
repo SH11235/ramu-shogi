@@ -676,8 +676,9 @@ describe("配布 AI の版の整理", () => {
     it.each([
         ["載っていた一覧が古い版", { listedAt: "2025-12-01T00:00:00Z" }, true],
         ["リリース日が古い版", { releasedAt: "2023-12-01" }, true],
-        ["新旧を決める情報の無い版", { releasedAt: undefined }, false],
-        ["リリース日が同じで、載っていた一覧が分からない版", {}, false],
+        ["リリース日が同じで、載っていた一覧が分からない版", {}, true],
+        ["載っていた一覧もリリース日も分からない版", { releasedAt: undefined }, true],
+        ["載っていた一覧の日時もリリース日も同じ版", { listedAt: january }, false],
     ])("%s を、保存の後で消すか: %j → %s", async (_name, version, removed) => {
         const storage = createMemoryStorage([createVersion(version)]);
         const meta = await downloadPreset(createPreset(), storage);
@@ -724,6 +725,17 @@ describe("配布 AI の版の整理", () => {
         expect(await manager.tidy()).toBe(false);
     });
 
+    it("リリース日を変えずに差し替えた配布で、日時の無い古い版が残っていれば、整理で消す", async () => {
+        const storage = createMemoryStorage([
+            createVersion({ id: "old" }),
+            createVersion({ id: "current", contentHashSha256: sha256, listedAt: january }),
+        ]);
+        expect(await createManager(createPreset({ listedAt: february }), storage).tidy()).toBe(
+            true,
+        );
+        expect(await idsOf(storage)).toEqual(["current"]);
+    });
+
     it("整理では、配布中の版が端末に無ければ何も消さず、新しい版や新旧の分からない版も消さない", async () => {
         const old = createVersion({ id: "old", releasedAt: "2023-12-01" });
         const alone = createMemoryStorage([old]);
@@ -733,7 +745,7 @@ describe("配布 AI の版の整理", () => {
         const storage = createMemoryStorage([
             createVersion({ id: "listed", contentHashSha256: sha256, listedAt: january }),
             createVersion({ id: "newer", listedAt: february }),
-            createVersion({ id: "unknown" }),
+            createVersion({ id: "unknown", listedAt: january }),
         ]);
         expect(await createManager(createPreset(), storage).tidy()).toBe(false);
         expect(await idsOf(storage)).toEqual(["listed", "newer", "unknown"]);
