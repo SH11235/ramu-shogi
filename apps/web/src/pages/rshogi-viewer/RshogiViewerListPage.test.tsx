@@ -75,6 +75,7 @@ describe("RshogiViewerListPage", () => {
             games: [game("search-1", { source: "wdoor" })],
             page: 1,
             pageSize: 20,
+            hasNext: false,
             totalCount: 1,
         });
         fetchRshogiGameEvents.mockResolvedValue([{ event: "WCSC36", source: "upload", games: 3 }]);
@@ -201,7 +202,8 @@ describe("RshogiViewerListPage", () => {
             games: [game("one")],
             page: number,
             pageSize: 20,
-            totalCount: 23,
+            hasNext: number < 2,
+            totalCount: number < 2 ? 21 : 23,
         });
         fetchRshogiGameSearch.mockResolvedValueOnce(page(1));
         const { rerender } = render(<RshogiViewerListPage />);
@@ -332,6 +334,7 @@ describe("RshogiViewerListPage", () => {
             games: [],
             page: 999,
             pageSize: 20,
+            hasNext: false,
             totalCount: 23,
         });
         render(<RshogiViewerListPage />);
@@ -351,7 +354,8 @@ describe("RshogiViewerListPage", () => {
             games: [],
             page: 1,
             pageSize: 20,
-            totalCount: 23,
+            hasNext: true,
+            totalCount: 21,
         });
         render(<RshogiViewerListPage />);
 
@@ -360,6 +364,7 @@ describe("RshogiViewerListPage", () => {
             games: [],
             page: 2,
             pageSize: 20,
+            hasNext: false,
             totalCount: 23,
         });
         fireEvent.click(next);
@@ -379,7 +384,8 @@ describe("RshogiViewerListPage", () => {
             games: [],
             page: 1,
             pageSize: 20,
-            totalCount: 23,
+            hasNext: true,
+            totalCount: 21,
         });
         render(<RshogiViewerListPage />);
 
@@ -388,6 +394,7 @@ describe("RshogiViewerListPage", () => {
             games: [],
             page: 2,
             pageSize: 20,
+            hasNext: false,
             totalCount: 23,
         });
         fireEvent.click(next);

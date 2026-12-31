@@ -403,7 +403,13 @@ export function RshogiCsaGameBrowser({
     // 取得の effect より先に置き、中断した操作の番号を後の取得が拾わないようにする。
     useEffect(() => {
         const operation = statusOperationRef.current;
-        if (!operation || operation.key === searchKey) return;
+        if (!operation) {
+            // ページ送りや履歴の移動は読み上げない。前の結果の文は合わなくなるので消しておく。
+            // 取得済みの結果に URL だけを合わせたときは、文がその結果のものなので残す。
+            if (skipSearchKeyRef.current !== searchKey) setStatus("");
+            return;
+        }
+        if (operation.key === searchKey) return;
         statusOperationRef.current = null;
         setStatus("");
     }, [searchKey]);
@@ -539,11 +545,13 @@ export function RshogiCsaGameBrowser({
                 signal: controller.signal,
             });
             if (controller.signal.aborted) return;
+            // 続きがあるときの totalCount は下限なので、最後のページは続きが無いときだけ決まる。
             const lastPage = Math.max(1, Math.ceil(result.totalCount / result.pageSize));
-            const resolvedPage = result.totalCount > 0 && page > lastPage ? lastPage : result.page;
+            const isPastEnd = !result.hasNext && result.totalCount > 0 && page > lastPage;
+            const resolvedPage = isPastEnd ? lastPage : result.page;
             const destination = pageDestination(resolvedPage);
             const destinationKey = JSON.stringify(destination);
-            if (result.totalCount > 0 && page > lastPage && result.page !== lastPage) {
+            if (isPastEnd && result.page !== lastPage) {
                 if (pendingPageFocusRef.current?.key === requestKey)
                     pendingPageFocusRef.current.key = destinationKey;
                 isRedirecting = true;
@@ -559,7 +567,9 @@ export function RshogiCsaGameBrowser({
             settleStatusOperation(
                 statusOperationRef,
                 operation,
-                t("viewer.search.resultCountMessage", { count: result.totalCount }),
+                result.hasNext
+                    ? t("viewer.search.resultPartialMessage", { count: result.games.length })
+                    : t("viewer.search.resultCountMessage", { count: result.totalCount }),
                 setStatus,
             );
             if (destinationKey !== searchKey) {
@@ -850,6 +860,8 @@ export function RshogiCsaGameBrowser({
         if (!isSearchMode || isSearchLoading) return;
         const destination = pageDestination(page);
         pendingPageFocusRef.current = { key: JSON.stringify(destination), result: null };
+        // 取得済みの結果に URL を合わせる変更では消えない。残すと、最後のページでも「続きがあります」と伝わる。
+        setStatus("");
         void runSearch(appliedConditions, page);
     };
 
@@ -897,39 +909,54 @@ export function RshogiCsaGameBrowser({
         <ListNotice>{t("viewer.recordList.emptyMessage")}</ListNotice>
     );
 
-    const searchFooter = (
+    /** 出している検索結果。前の条件の結果も含み、次の結果が届くまで足のボタンを消さない。 */
+    const footerSearch = isListFailed ? null : (shownSearch?.page ?? null);
+    const isSinglePage = footerSearch?.page === 1 && !footerSearch.hasNext;
+    /** 出しているページのほかに、取りに行っているか失敗したページ。1 ページの結果の隣でも、押し直せるようにする。 */
+    const requestedPage = failedPage ?? (isSearchLoading && currentSearch ? loadingPage : null);
+    const hasPageButtons =
+        footerSearch !== null &&
+        ((footerSearch.totalCount > 0 && !isSinglePage) ||
+            (requestedPage !== null && requestedPage !== footerSearch.page));
+
+    const searchFooterText = (
+        <ListFooterText isError={failedPage !== null}>
+            {failedPage !== null
+                ? t("viewer.search.searchError")
+                : currentSearch &&
+                  !isListFailed &&
+                  currentSearch.totalCount > 0 &&
+                  (isSinglePage
+                      ? t("viewer.search.singlePageLabel", { count: currentSearch.totalCount })
+                      : t("viewer.search.pageRangeLabel", {
+                            from: (currentSearch.page - 1) * currentSearch.pageSize + 1,
+                            to: Math.min(
+                                currentSearch.page * currentSearch.pageSize,
+                                currentSearch.totalCount,
+                            ),
+                        }))}
+        </ListFooterText>
+    );
+
+    const searchFooter = hasPageButtons ? (
         <nav
             aria-label={t("viewer.search.paginationLabel")}
             className="flex min-w-0 flex-1 items-center justify-between gap-2"
         >
-            <ListFooterText isError={failedPage !== null}>
-                {failedPage !== null
-                    ? t("viewer.search.searchError")
-                    : currentSearch &&
-                      !isListFailed &&
-                      currentSearch.totalCount > 0 &&
-                      t("viewer.search.pageRangeLabel", {
-                          total: currentSearch.totalCount,
-                          from: (currentSearch.page - 1) * currentSearch.pageSize + 1,
-                          to: Math.min(
-                              currentSearch.page * currentSearch.pageSize,
-                              currentSearch.totalCount,
-                          ),
-                      })}
-            </ListFooterText>
+            {searchFooterText}
             <ListPageButtons
                 previousLabel={t("viewer.search.previousPageButton")}
                 nextLabel={t("viewer.search.nextPageButton")}
-                page={isListFailed ? null : (currentSearch?.page ?? null)}
-                totalPages={
-                    currentSearch ? Math.ceil(currentSearch.totalCount / currentSearch.pageSize) : 1
-                }
+                page={currentSearch?.page ?? null}
+                hasNext={currentSearch?.hasNext ?? false}
                 isLoading={isSearchLoading}
                 loadingPage={loadingPage}
                 failedPage={failedPage}
                 onRequestPage={handleSearchPage}
             />
         </nav>
+    ) : (
+        searchFooterText
     );
 
     const recentFooter = (

@@ -280,7 +280,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                             )}
                                             nextLabel={t("viewerPage.playerDetail.olderGamesLink")}
                                             page={detail?.page ?? null}
-                                            totalPages={totalPages}
+                                            hasNext={displayedPage < totalPages}
                                             isLoading={isLoading}
                                             loadingPage={loadingPage}
                                             failedPage={failedPage}

@@ -185,6 +185,7 @@ const mockGameSearchPage = (
         games: filtered.slice(start, start + pageSize),
         page,
         pageSize,
+        hasNext: start + pageSize < filtered.length,
         totalCount: filtered.length,
     };
 };

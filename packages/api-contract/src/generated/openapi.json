@@ -2164,6 +2164,50 @@
         "parameters": {}
     },
     "paths": {
+        "/api/board-review/v1/pair": {
+            "post": {
+                "requestBody": {
+                    "required": true,
+                    "description": "1 RGB CHW cell, 3072 bytes",
+                    "content": {
+                        "application/octet-stream": {
+                            "schema": {
+                                "type": "string",
+                                "format": "binary"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Little-endian float32, 29 scores per orientation, normal then rotated.",
+                        "content": {
+                            "application/octet-stream": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid crop length"
+                    },
+                    "403": {
+                        "description": "Invalid origin"
+                    },
+                    "415": {
+                        "description": "Expected binary data"
+                    },
+                    "429": {
+                        "description": "Rate limited"
+                    },
+                    "503": {
+                        "description": "Review disabled or unavailable"
+                    }
+                }
+            }
+        },
         "/api/auth/session": {
             "get": {
                 "operationId": "getAuthSession",
@@ -2821,7 +2865,7 @@
                         }
                     },
                     "409": {
-                        "description": "NNUE upload reservation expired or conflicted",
+                        "description": "NNUE upload is not pending or conflicted",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -2920,7 +2964,7 @@
                         }
                     },
                     "409": {
-                        "description": "NNUE upload reservation expired or conflicted",
+                        "description": "NNUE upload is not pending or conflicted",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -3078,16 +3122,6 @@
                     },
                     "404": {
                         "description": "NNUE file not found",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/ApiErrorResponse"
-                                }
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Pending NNUE upload must be aborted before delete",
                         "content": {
                             "application/json": {
                                 "schema": {

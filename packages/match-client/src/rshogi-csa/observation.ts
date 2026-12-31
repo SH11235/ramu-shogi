@@ -160,6 +160,9 @@ export interface RshogiGameSearchPage {
     games: RshogiGameSummary[];
     page: number;
     pageSize: number;
+    /** 次のページがあるか。 */
+    hasNext: boolean;
+    /** `hasNext` が false なら条件に合う全件数。true なら下限で、全件数は分からない。 */
     totalCount: number;
 }
 

@@ -185,18 +185,25 @@ function hold(): { wait: Promise<void>; release: () => void } {
     return { wait, release };
 }
 
-/** 棋譜サーバーの応答を差し替える。`liveHold`・`playersHold` は、答えるまで待つ約束。 */
+/**
+ * 棋譜サーバーの応答を差し替える。`liveHold`・`playersHold`・`searchHold` は、答えるまで待つ約束。
+ * `searchTotal` は、検索の条件に合う棋譜の数。
+ */
 async function routeViewerApi(
     page: Page,
     {
         liveCount = 0,
         liveHold,
         playersHold,
+        searchHold,
+        searchTotal = () => 230,
         events = [],
     }: {
         liveCount?: number;
         liveHold?: Promise<void>;
         playersHold?: Promise<void>;
+        searchHold?: () => Promise<void> | undefined;
+        searchTotal?: (conditions: URLSearchParams) => number;
         events?: readonly unknown[];
     } = {},
 ): Promise<{ used: () => boolean }> {
@@ -272,10 +279,19 @@ async function routeViewerApi(
                     },
                 });
             }
-            if (path === "/games/search" || url.searchParams.has("page")) {
+            if (path === "/games/search") {
+                await searchHold?.();
+                const total = searchTotal(url.searchParams);
+                const hasNext = number * 20 < total;
                 return route.fulfill({
                     headers,
-                    json: { ...paged, games: rows(`s${number}`, 20), page_size: 20 },
+                    json: {
+                        games: rows(`s${number}`, Math.min(20, total - (number - 1) * 20)),
+                        page: number,
+                        page_size: 20,
+                        has_next: hasNext,
+                        total_count: hasNext ? number * 20 + 1 : total,
+                    },
                 });
             }
             const cursor = Number(url.searchParams.get("cursor") ?? 0);
@@ -286,6 +302,14 @@ async function routeViewerApi(
         },
     );
     return { used: () => isUsed };
+}
+
+/** 検索の結果が出るまで待つ。差し替えた応答なら複数のページがあるので、ページ送りが出るまで待って true を返す。 */
+async function searchSettled(page: Page, api: { used: () => boolean }): Promise<boolean> {
+    await expect(page.locator("[data-list-scroll] > *").first()).toBeVisible();
+    await expect(page.locator("[data-list-scroll] [aria-busy]")).toHaveCount(0);
+    if (api.used()) await expect(footerButtons(page)).toHaveCount(2);
+    return api.used();
 }
 
 /** 接続先の無い配信は組み込みの見本をその場で出すので、応答を待たせる試験ができない。 */
@@ -365,6 +389,10 @@ for (const name of sizeNames) {
         baseURL,
     }) => {
         await prepare(page, name, baseURL);
+        const api = await routeViewerApi(page, {
+            searchTotal: (conditions) =>
+                Number(conditions.get("to") ?? Infinity) < Date.UTC(2021, 0) ? 0 : 47,
+        });
         await page.goto("/rshogi-viewer");
         await firstRow(page).waitFor();
         const still = {
@@ -413,9 +441,7 @@ for (const name of sizeNames) {
                     await act();
                     await expect(page.getByRole("dialog")).toBeHidden();
                     await expect(page.locator("[data-list-scroll] [aria-busy]")).toHaveCount(0);
-                    await page
-                        .getByRole("navigation", { name: "検索結果のページネーション" })
-                        .waitFor();
+                    await expect(page.getByRole("status")).toHaveText(/^検索結果/);
                 },
                 options,
             );
@@ -439,11 +465,68 @@ for (const name of sizeNames) {
         });
         await page.goto(`/rshogi-viewer?${conditions}`);
         const pagination = page.getByRole("navigation", { name: "検索結果のページネーション" });
+        // 組み込みの見本は 1 ページに収まり、ページ送りを出さない。
+        const isPaged = await searchSettled(page, api);
         await expectReachable({
             ...filterControls(page, name),
-            前へ: pagination.getByRole("button", { name: "前へ" }),
-            次へ: pagination.getByRole("button", { name: "次へ" }),
+            足: page.locator("[data-list-footer]"),
+            ...(isPaged && {
+                前へ: pagination.getByRole("button", { name: "前へ" }),
+                次へ: pagination.getByRole("button", { name: "次へ" }),
+            }),
         });
+        if (isFill(name)) await expectNoPageScroll(page);
+    });
+
+    test(`1 ページ・複数のページ・0 件・検索中のどれでも、足の場所と高さが変わらない ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepare(page, name, baseURL);
+        const totals: Record<string, number> = { RAMU: 47, ONE: 7, NONE: 0 };
+        let answer: Promise<void> | undefined;
+        const api = await routeViewerApi(page, {
+            searchHold: () => answer,
+            searchTotal: (conditions) => totals[conditions.get("name") ?? ""],
+        });
+        await page.goto("/rshogi-viewer?name=RAMU");
+        await firstRow(page).waitFor();
+        test.skip(!api.used(), NEEDS_VIEWER_API);
+        const footer = page.locator("[data-list-footer]");
+        const still = { ...filterControls(page, name), 足: footer };
+        await expect(footer).toHaveText(/^1-20件目/);
+        await expectReachable({ 前へ: button(page, "前へ"), 次へ: button(page, "次へ") });
+        await expectStill(still, async () => {
+            await button(page, "次へ").click();
+            await expect(footer).toHaveText(/^21-40件目/);
+            await button(page, "次へ").click();
+            await expect(footer).toHaveText(/^41-47件目/);
+        });
+        await expect(button(page, "次へ")).toHaveAttribute("aria-disabled", "true");
+
+        const player = filterFields(page).対局者名;
+        for (const [value, text, buttons] of [
+            ["ONE", /^7件$/, 0],
+            ["RAMU", /^1-20件目/, 2],
+            ["NONE", /^$/, 0],
+            ["ONE", /^7件$/, 0],
+        ] as const) {
+            const { wait, release } = hold();
+            answer = wait;
+            await expectStill(still, async () => {
+                await openFilters(page, name);
+                await player.fill(value);
+                await player.press("Enter");
+                await expect(page.getByRole("dialog")).toBeHidden();
+                await expect(page.getByRole("status")).toHaveText("検索しています。");
+            });
+            await expectStill(still, async () => {
+                release();
+                await expect(footer).toHaveText(text);
+                await expect(page.getByRole("status")).toHaveText(/^検索結果/);
+            });
+            await expect(footerButtons(page)).toHaveCount(buttons);
+        }
         if (isFill(name)) await expectNoPageScroll(page);
     });
 
@@ -502,6 +585,7 @@ for (const name of sizeNames) {
         baseURL,
     }) => {
         await prepare(page, name, baseURL);
+        const api = await routeViewerApi(page);
         await page.goto("/studies/new");
         await lengthenList(page);
         const controls = {
@@ -517,10 +601,13 @@ for (const name of sizeNames) {
         await fields.対局者名.fill("RAMU");
         await fields.対局者名.press("Enter");
         await expect(page.getByRole("dialog")).toBeHidden();
-        await expect(footerButtons(page)).toHaveCount(2);
+        const isPaged = await searchSettled(page, api);
         await expectReachable({
-            前へ: footerButtons(page).first(),
-            次へ: footerButtons(page).last(),
+            足: page.locator("[data-list-footer]"),
+            ...(isPaged && {
+                前へ: footerButtons(page).first(),
+                次へ: footerButtons(page).last(),
+            }),
         });
     });
 
@@ -614,12 +701,14 @@ for (const name of sizeNames) {
         baseURL,
     }) => {
         await prepare(page, name, baseURL);
+        const api = await routeViewerApi(page);
         await page.goto(
             "/en/rshogi-viewer?name=RAMU&result=resignation&from=2026-01-01&to=2026-12-31",
         );
         const live = button(page, /^Live games/);
         await button(page, "Clear all").waitFor();
-        await expectReachable({ 前へ: button(page, "Previous"), 次へ: button(page, "Next") });
+        if (await searchSettled(page, api))
+            await expectReachable({ 前へ: button(page, "Previous"), 次へ: button(page, "Next") });
         await expectStill(
             { 終局済みの棋譜: button(page, "Finished games"), 進行中の対局: live },
             async () => {
@@ -1243,7 +1332,7 @@ for (const [name, size] of [
         });
         for (const locale of ["ja", "en", "zh-CN", "zh-TW"] as const) {
             await page.goto(`${localizePath("/rshogi-viewer", locale)}?${conditions}`);
-            await footerButtons(page).last().waitFor();
+            await searchSettled(page, api);
             if (!isSide(size)) {
                 // 日付は省略すると値が読めなくなるので、箱の中でいつも全部見せる。
                 const cut = await filterBox(page)

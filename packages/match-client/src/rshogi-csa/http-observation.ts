@@ -138,6 +138,8 @@ interface GameSearchResponseWire {
     page?: number;
     page_size?: number;
     total_count?: number;
+    /** 総件数を数えて返すサーバーは持たない。 */
+    has_next?: boolean;
 }
 
 interface PlayerSummaryWire {
@@ -401,12 +403,18 @@ const decodeGameListResponse = (wire: GameListResponseWire): RshogiGameListPage 
     };
 };
 
-const decodeGameSearchResponse = (wire: GameSearchResponseWire): RshogiGameSearchPage => ({
-    games: Array.isArray(wire.games) ? wire.games.map(decodeGameSummary) : [],
-    page: wire.page ?? 1,
-    pageSize: wire.page_size ?? 20, // server default
-    totalCount: wire.total_count ?? 0,
-});
+const decodeGameSearchResponse = (wire: GameSearchResponseWire): RshogiGameSearchPage => {
+    const page = wire.page ?? 1;
+    const pageSize = wire.page_size ?? 20; // server default
+    const totalCount = wire.total_count ?? 0;
+    return {
+        games: Array.isArray(wire.games) ? wire.games.map(decodeGameSummary) : [],
+        page,
+        pageSize,
+        hasNext: wire.has_next ?? page * pageSize < totalCount,
+        totalCount,
+    };
+};
 
 const decodePlayerSummary = (wire: PlayerSummaryWire): RshogiPlayerSummary => ({
     playerId: wire.player_id,

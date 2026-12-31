@@ -228,11 +228,54 @@ describe("rshogi player API (real baseUrl)", () => {
     });
 });
 
+describe("fetchRshogiGameSearch", () => {
+    it.each([
+        [
+            "続きがあるかを返すサーバー",
+            { page: 2, page_size: 20, total_count: 41, has_next: true },
+            true,
+        ],
+        [
+            "続きが無いことを返すサーバー",
+            { page: 2, page_size: 20, total_count: 40, has_next: false },
+            false,
+        ],
+        [
+            "総件数だけを返すサーバーの途中のページ",
+            { page: 2, page_size: 20, total_count: 41 },
+            true,
+        ],
+        [
+            "総件数だけを返すサーバーの最後のページ",
+            { page: 2, page_size: 20, total_count: 40 },
+            false,
+        ],
+    ])("次のページがあるかを読む: %s", async (_label, wire, hasNext) => {
+        const fetchImpl = vi.fn(
+            async () => new Response(JSON.stringify({ games: [], ...wire }), { status: 200 }),
+        ) as unknown as typeof fetch;
+        const result = await fetchRshogiGameSearch({
+            baseUrl: "https://rshogi.example.com/api/v1",
+            name: "RAMU",
+            page: 2,
+            fetchImpl,
+        });
+        expect(result).toEqual({
+            games: [],
+            page: 2,
+            pageSize: 20,
+            hasNext,
+            totalCount: wire.total_count,
+        });
+    });
+});
+
 describe("fetchRshogiGameSearch (mock fallback)", () => {
     it("filters by name and paginates the embedded fixtures", async () => {
         const first = await fetchRshogiGameSearch({ name: "ramu", page: 1, pageSize: 2 });
         expect(first.games).toHaveLength(2);
         expect(first.totalCount).toBeGreaterThan(2);
+        expect(first.hasNext).toBe(true);
         expect(first.page).toBe(1);
         expect(first.pageSize).toBe(2);
 
@@ -544,6 +587,7 @@ describe("fetchRshogiGameSearch (real baseUrl)", () => {
             ],
             page: 2,
             pageSize: 20,
+            hasNext: false,
             totalCount: 35,
         });
     });
