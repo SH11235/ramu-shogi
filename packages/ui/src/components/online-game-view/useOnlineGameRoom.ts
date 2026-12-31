@@ -10,6 +10,7 @@ import type {
 } from "@shogi/match-client";
 import {
     getStoredResumeToken,
+    getStoredSeat,
     isResumeTokenRejected,
     removeStoredResumeToken,
     removeStoredSeat,
@@ -165,10 +166,13 @@ export function useOnlineGameRoom({
         }
     });
 
+    // 同じブラウザの別のタブが反対の席に着くと、保存してある席とトークンはそのタブのものになる
+    const isOwnSeatStored = (): boolean => seat !== "s" && getStoredSeat(roomId) === seat;
+
     const showConnectionLost = (): void => {
         setConnection({
             state: "lost",
-            canResume: seat !== "s" && getStoredResumeToken(roomId) !== null,
+            canResume: isOwnSeatStored() && getStoredResumeToken(roomId) !== null,
         });
     };
 
@@ -199,7 +203,7 @@ export function useOnlineGameRoom({
         stopResync();
         // useRoomConnection は対局開始で購読をやめていて、この応答を見ない。二度と使えない
         // トークンをここで捨てないと、再読み込みのたびに同じ resume が拒まれる
-        if (isResumeTokenRejected(code)) {
+        if (isResumeTokenRejected(code) && isOwnSeatStored()) {
             removeStoredResumeToken(roomId);
             removeStoredSeat(roomId);
         }

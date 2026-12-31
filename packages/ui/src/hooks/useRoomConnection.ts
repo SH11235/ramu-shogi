@@ -203,6 +203,8 @@ function forgetSeat(roomId: string): void {
 }
 
 const LEAVE_TIMEOUT_MS = 5_000;
+/** 席を離れられなかったことを知らせる長さ。過ぎたら、待っている状態の案内に戻す */
+const LEAVE_FAILED_NOTICE_MS = 5_000;
 
 const OPEN_TIMEOUT_MS = 5_000;
 /** WebSocket が開いてから、参加・復帰に必要な最初の局面が届くまでの上限 */
@@ -218,39 +220,42 @@ interface MessageContext {
     fail: (message: string, options?: { code?: ErrorCode }) => void;
     /** サーバーが席を空けた */
     finishLeave: () => void;
+    /** サーバーが必ず snapshot を返す要求を送る。送る手段が無ければ false を返す */
+    requestFullSnapshot: () => boolean;
     /** 指定した時間のうちに stopListening まで進まなければ fail する */
     failAfter: (delayMs: number, message: string) => void;
 }
 
 interface ConnectionHandlers {
     onMessage: (context: MessageContext) => void;
-    requestFullSnapshot: (client: RoomClient) => boolean;
 }
 
-/**
- * 参加した直後と、待機中に再読み込みして復帰した後とで、対局開始までの処理を共通にする。
- * requestFullSnapshot は、サーバーが必ず snapshot を返す要求を送る。送る手段が無ければ false を返す。
- */
+/** 参加した直後と、待機中に再読み込みして復帰した後とで、対局開始までの処理を共通にする。 */
 function createWaitingRoomHandlers({
     roomId,
     seat,
     dispatchRoom,
     dispatchJoin,
-    requestFullSnapshot,
     errorMessage,
 }: {
     roomId: string;
     seat: "b" | "w" | "s";
     dispatchRoom: (action: RoomAction) => void;
     dispatchJoin: (action: JoinFormAction) => void;
-    requestFullSnapshot: (client: RoomClient) => boolean;
     errorMessage: (code: ErrorCode) => string;
 }): ConnectionHandlers {
     // snapshot を待つ間に切れても求め直さない。対局者は RoomClient が snapshot の返る resume で
     // 席へ戻り、観戦者は onOpen で参加し直すので、どちらも応答に snapshot が含まれる
     return {
-        requestFullSnapshot,
-        onMessage: ({ client, message, stopListening, fail, failAfter, finishLeave }) => {
+        onMessage: ({
+            client,
+            message,
+            stopListening,
+            fail,
+            failAfter,
+            finishLeave,
+            requestFullSnapshot,
+        }) => {
             switch (message.t) {
                 case "joined": {
                     // 復帰に使うのは対局者の席だけ。別のタブが保存した席を、観戦で上書きしない
@@ -296,7 +301,7 @@ function createWaitingRoomHandlers({
                         }
                         // 開始局面を組み立てられないまま盤面を開くと、サーバーと違う局面から
                         // 指せてしまう。サーバーの snapshot を待ち、届いたらそこから開く
-                        if (requestFullSnapshot(client)) {
+                        if (requestFullSnapshot()) {
                             failAfter(FULL_SNAPSHOT_TIMEOUT_MS, errorCodeToMessage("DESYNC"));
                         } else {
                             fail(errorCodeToMessage("DESYNC"));
@@ -392,7 +397,6 @@ export function useRoomConnection({
         savedToken = null,
         onOpen,
         onMessage,
-        requestFullSnapshot,
     }: {
         timeoutMessage: string;
         seat: "b" | "w" | "s";
@@ -409,6 +413,9 @@ export function useRoomConnection({
         // この接続の席として保存したトークン。保存領域はタブの間で共有なので、保存済みのものと
         // 違ってきたら、別のタブで席を離れたか、着き直している
         let seatToken = savedToken;
+        // この接続の席のトークン。対局中に別のタブが反対の席に着くと保存領域はその席のものに替わるので、
+        // 自分の席へ戻るときは保存領域を読み直さずにこれを使う。保存できない環境でも席へ戻れる
+        let ownToken = savedToken;
         let joinReplyDelayed = false;
         let failAfterId: ReturnType<typeof setTimeout> | null = null;
         let isListening = true;
@@ -445,10 +452,7 @@ export function useRoomConnection({
                     fail(timeoutMessage);
                 }
             },
-            getResumeToken: () =>
-                seat === "s" || (isListening && seatChangedElsewhere())
-                    ? null
-                    : getStoredResumeToken(roomId),
+            getResumeToken: () => (isListening && seatChangedElsewhere() ? null : ownToken),
             isIdle: () => isListening && seat !== "s" && document.hidden,
             onOpen: ({ reconnect }) => {
                 if (isDisposed) {
@@ -471,7 +475,17 @@ export function useRoomConnection({
         });
 
         clientRef.current = newClient;
-        requestFullSnapshotRef.current = () => requestFullSnapshot(newClient);
+        // サーバーが必ず snapshot を返すのは、対局者なら lastEventId 0 の resume、観戦者なら参加し直し
+        const requestFullSnapshot = (): boolean => {
+            if (seat === "s") {
+                onOpen(newClient);
+                return true;
+            }
+            if (ownToken === null) return false;
+            newClient.resume({ resumeToken: ownToken, lastEventId: 0 });
+            return true;
+        };
+        requestFullSnapshotRef.current = requestFullSnapshot;
         wakeRef.current = () => {
             if (isListening) newClient.wake();
         };
@@ -482,8 +496,11 @@ export function useRoomConnection({
             newClient.leave();
             clearLeaveTimer();
             leaveTimerId = setTimeout(() => {
-                leaveTimerId = null;
                 dispatchRoom({ type: "leave", state: "failed" });
+                leaveTimerId = setTimeout(() => {
+                    leaveTimerId = null;
+                    dispatchRoom({ type: "leave", state: "idle" });
+                }, LEAVE_FAILED_NOTICE_MS);
             }, LEAVE_TIMEOUT_MS);
         };
         dispatchRoom({ type: "client_set", client: newClient });
@@ -565,6 +582,9 @@ export function useRoomConnection({
                 joinReplyDelayed = false;
                 clearInitialTimeout();
             }
+            if (joinsPlayerSeat && message.t === "joined" && message.payload.seat === seat) {
+                ownToken = message.payload.resumeToken ?? null;
+            }
             onMessage({
                 client: newClient,
                 message,
@@ -580,6 +600,7 @@ export function useRoomConnection({
                 },
                 fail,
                 finishLeave,
+                requestFullSnapshot,
                 failAfter: (delayMs, messageText) => {
                     // 切断して要求を送り直しても、待つ時間は最初の要求から数える
                     failAfterId ??= setTimeout(() => fail(messageText), delayMs);
@@ -652,18 +673,6 @@ export function useRoomConnection({
                 seat: seatToJoin,
                 dispatchRoom,
                 dispatchJoin,
-                // サーバーが必ず snapshot を返すのは、対局者なら lastEventId 0 の resume、
-                // 観戦者なら参加し直し
-                requestFullSnapshot: (client) => {
-                    if (seatToJoin === "s") {
-                        client.join({ seat: "s", name: trimmedName });
-                        return true;
-                    }
-                    const resumeToken = getStoredResumeToken(roomId);
-                    if (!resumeToken) return false;
-                    client.resume({ resumeToken, lastEventId: 0 });
-                    return true;
-                },
                 errorMessage: errorCodeToMessage,
             }),
         });
@@ -701,10 +710,6 @@ export function useRoomConnection({
                 seat,
                 dispatchRoom,
                 dispatchJoin,
-                requestFullSnapshot: (client) => {
-                    client.resume({ resumeToken: token, lastEventId: 0 });
-                    return true;
-                },
                 errorMessage: () => t("onlineGame.room.rejoinSessionLostError"),
             }),
         });

@@ -3,6 +3,7 @@ import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import {
     type GameResult,
+    getStoredSeat,
     removeStoredResumeToken,
     removeStoredSeat,
     type Seat,
@@ -507,6 +508,13 @@ export default function RoomPage(): ReactElement {
         };
     }, [roomId]);
 
+    /** 同じブラウザの別のタブが対局中の席は、観戦や反対の席のこのタブを終えても残す */
+    function forgetSeat(): void {
+        if (getStoredSeat(roomId) !== joinSeat) return;
+        removeStoredResumeToken(roomId);
+        removeStoredSeat(roomId);
+    }
+
     async function handleStartReview(data: {
         sfen: string;
         moves: string[];
@@ -520,10 +528,6 @@ export default function RoomPage(): ReactElement {
         const opening = { roomId, controller: new AbortController() };
         openingReviewRef.current = opening;
         const { signal } = opening.controller;
-        const forgetSeat = (): void => {
-            removeStoredResumeToken(roomId);
-            removeStoredSeat(roomId);
-        };
         try {
             const { gameRecordId } = data;
             const canOpen =
@@ -600,8 +604,7 @@ export default function RoomPage(): ReactElement {
                 onStartReview={(data) => void handleStartReview(data)}
                 onExit={() => {
                     openingReviewRef.current?.controller.abort();
-                    removeStoredResumeToken(roomId);
-                    removeStoredSeat(roomId);
+                    forgetSeat();
                     void navigate({ to: "/" });
                 }}
             />
