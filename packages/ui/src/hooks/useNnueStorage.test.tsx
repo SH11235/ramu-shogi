@@ -4,7 +4,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getNnueErrorMessage } from "../components/nnue/nnueErrorMessage";
-import { NnueProvider } from "../providers/NnueContext";
+import { NnueProvider, type ValidateNnueHeader } from "../providers/NnueContext";
 import { useNnueStorage } from "./useNnueStorage";
 
 // Web 用モックストレージ（supportsFileImport=true, supportsLoad=true）
@@ -55,10 +55,25 @@ const createDesktopMockStorage = (): NnueStorage => ({
 });
 
 const createWrapper =
-    (storage: NnueStorage) =>
+    (storage: NnueStorage, validateNnueHeader?: ValidateNnueHeader) =>
     ({ children }: { children: ReactNode }) => (
-        <NnueProvider storage={storage}>{children}</NnueProvider>
+        <NnueProvider storage={storage} validateNnueHeader={validateNnueHeader}>
+            {children}
+        </NnueProvider>
     );
+
+/** 前の処理が終わるまで次を始めないロック */
+function stubLocks() {
+    let last: Promise<unknown> = Promise.resolve();
+    vi.stubGlobal("navigator", {
+        locks: {
+            request: (_name: string, _options: unknown, work: () => Promise<unknown>) => {
+                last = last.then(work);
+                return last;
+            },
+        },
+    });
+}
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -142,15 +157,7 @@ describe("useNnueStorage", () => {
         });
 
         it("2 つのタブで同じファイルを同時に追加しても、AI は 1 つだけ増える", async () => {
-            let last: Promise<unknown> = Promise.resolve();
-            vi.stubGlobal("navigator", {
-                locks: {
-                    request: (_name: string, _options: unknown, work: () => Promise<unknown>) => {
-                        last = last.then(work);
-                        return last;
-                    },
-                },
-            });
+            stubLocks();
             const storage = createWebMockStorage();
             const saved: NnueMeta[] = [];
             storage.save = vi.fn(async (_id: string, _bytes: Blob | Uint8Array, meta: NnueMeta) => {
@@ -158,6 +165,7 @@ describe("useNnueStorage", () => {
                 saved.push(meta);
             });
             storage.listByContentHash = vi.fn(async () => [...saved]);
+            storage.listMeta = vi.fn(async () => [...saved]);
             const open = () =>
                 renderHook(() => useNnueStorage(), { wrapper: createWrapper(storage) }).result;
             const tabs = [open(), open()];
@@ -167,6 +175,29 @@ describe("useNnueStorage", () => {
                 );
             });
             expect(saved).toHaveLength(1);
+            for (const tab of tabs) expect(tab.current.nnueList).toEqual(saved);
+        });
+
+        it("1 つのタブで形式の確認が終わらなくても、ほかのタブの追加は終わる", async () => {
+            stubLocks();
+            const storage = createWebMockStorage();
+            const validate = vi.fn(() => new Promise<never>(() => {}));
+            const stuck = renderHook(() => useNnueStorage(), {
+                wrapper: createWrapper(storage, validate),
+            }).result;
+            const other = renderHook(() => useNnueStorage(), {
+                wrapper: createWrapper(storage),
+            }).result;
+            await act(async () => {
+                void stuck.current.importFromBlob(new Blob(["x"]), "stuck.bin", 24);
+                await vi.waitFor(() => expect(validate).toHaveBeenCalledOnce());
+            });
+            await act(async () => {
+                void other.current.importFromFile(new File(["y"], "net.bin"), 24);
+                await vi.waitFor(() => expect(storage.save).toHaveBeenCalledOnce());
+            });
+            expect(stuck.current.isLoading).toBe(true);
+            expect(other.current.isLoading).toBe(false);
         });
 
         it("途中で削除に失敗したら、端末に残っているものを取り直して見せる", async () => {

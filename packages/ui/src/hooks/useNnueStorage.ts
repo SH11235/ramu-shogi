@@ -18,7 +18,8 @@ type NnueImportResult = NnueMeta & { alreadyExists?: true };
 
 /**
  * 取り込みは、開いているタブの間でも 1 つずつ行う。同じ中身のファイルがあるかを確かめてから保存するまでに
- * 別のタブが保存すると、同じ AI が 2 つ並ぶ。
+ * 別のタブが保存すると、同じ AI が 2 つ並ぶ。`work` では端末の読み書きだけを待つ。通信のような終わらない
+ * ことのあるものを待つと、ほかの全部のタブの追加も終わらなくなる。
  */
 const importInTurn = <T>(work: () => Promise<T>) => withWebLock("shogi-nnue-import", work);
 
@@ -143,49 +144,54 @@ export function useNnueStorage(): UseNnueStorageReturn {
         const hashArray = Array.from(new Uint8Array(hashBuffer));
         const hash = hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 
-        // 重複チェック
-        const existing = await storage.listByContentHash(hash);
-        if (existing.length > 0) {
-            // 配布 AI と利用者のファイルが同じ中身で並ぶときは、設定を変えられる利用者の方を返す。
-            const existingMeta = existing.find((meta) => meta.source !== "preset") ?? existing[0];
-            // 利用者が決めた値（FV_SCALE・振り分け方式・名前）は変えず、分かっていなかった形式だけを補う。
-            if (
-                format &&
-                (!existingMeta.format ||
-                    (format.embeddedRouting && !existingMeta.format.embeddedRouting))
-            ) {
-                const updates: Partial<NnueMeta> = format.embeddedRouting
-                    ? { format, layerStacks: undefined }
-                    : { format };
-                await storage.updateMeta(existingMeta.id, updates);
-                await refreshList();
-                return { ...existingMeta, ...updates, alreadyExists: true };
+        const save = async (): Promise<NnueImportResult> => {
+            // 重複チェック
+            const existing = await storage.listByContentHash(hash);
+            if (existing.length > 0) {
+                // 配布 AI と利用者のファイルが同じ中身で並ぶときは、設定を変えられる利用者の方を返す。
+                const existingMeta =
+                    existing.find((meta) => meta.source !== "preset") ?? existing[0];
+                // 利用者が決めた値（FV_SCALE・振り分け方式・名前）は変えず、分かっていなかった形式だけを補う。
+                if (
+                    format &&
+                    (!existingMeta.format ||
+                        (format.embeddedRouting && !existingMeta.format.embeddedRouting))
+                ) {
+                    const updates: Partial<NnueMeta> = format.embeddedRouting
+                        ? { format, layerStacks: undefined }
+                        : { format };
+                    await storage.updateMeta(existingMeta.id, updates);
+                    return { ...existingMeta, ...updates, alreadyExists: true };
+                }
+                return { ...existingMeta, alreadyExists: true };
             }
-            return { ...existingMeta, alreadyExists: true };
-        }
 
-        // ID を生成
-        const id = generateNnueId();
+            // ID を生成
+            const id = generateNnueId();
 
-        // メタデータを作成
-        const meta: NnueMeta = {
-            id,
-            displayName: displayName ?? originalFileName.replace(/\.(nnue|bin)$/i, ""),
-            originalFileName,
-            size: data.byteLength,
-            contentHashSha256: hash,
-            source: "user-uploaded",
-            createdAt: Date.now(),
-            verified: false,
-            format,
-            fvScale,
-            layerStacks: format?.embeddedRouting ? undefined : layerStacks,
+            // メタデータを作成
+            const meta: NnueMeta = {
+                id,
+                displayName: displayName ?? originalFileName.replace(/\.(nnue|bin)$/i, ""),
+                originalFileName,
+                size: data.byteLength,
+                contentHashSha256: hash,
+                source: "user-uploaded",
+                createdAt: Date.now(),
+                verified: false,
+                format,
+                fvScale,
+                layerStacks: format?.embeddedRouting ? undefined : layerStacks,
+            };
+
+            // 保存
+            await storage.save(id, data, meta);
+            return meta;
         };
-
-        // 保存
-        await storage.save(id, data, meta);
+        const result = await importInTurn(save);
+        // 順番を待つ間に別のタブが追加した AI も、一覧に出す。
         await refreshList();
-        return meta;
+        return result;
     };
 
     const importFromFile = async (
@@ -212,14 +218,12 @@ export function useNnueStorage(): UseNnueStorageReturn {
         setLocalError(null);
         try {
             const arrayBuffer = await file.arrayBuffer();
-            return await importInTurn(() =>
-                importFromBinary(
-                    new Uint8Array(arrayBuffer),
-                    file.name,
-                    fvScale,
-                    displayName,
-                    layerStacks,
-                ),
+            return await importFromBinary(
+                new Uint8Array(arrayBuffer),
+                file.name,
+                fvScale,
+                displayName,
+                layerStacks,
             );
         } catch (e) {
             const err =
@@ -251,14 +255,12 @@ export function useNnueStorage(): UseNnueStorageReturn {
         setLocalError(null);
         try {
             const arrayBuffer = await blob.arrayBuffer();
-            return await importInTurn(() =>
-                importFromBinary(
-                    new Uint8Array(arrayBuffer),
-                    originalFileName,
-                    fvScale,
-                    displayName,
-                    layerStacks,
-                ),
+            return await importFromBinary(
+                new Uint8Array(arrayBuffer),
+                originalFileName,
+                fvScale,
+                displayName,
+                layerStacks,
             );
         } catch (e) {
             const err =
