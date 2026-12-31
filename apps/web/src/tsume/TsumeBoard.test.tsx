@@ -135,6 +135,17 @@ it("間違えた後も「答え」を残し、手を戻さなくても答えを�
     expect(currentStep()).toBe("☗2二飛成");
 });
 
+it("受け方が応じるのを待つ間でも、「答え」を押せる", () => {
+    renderBoard();
+    wait();
+    click(rook());
+    click(square("1b"));
+    click(button("答え"));
+    expect(onTry).toHaveBeenLastCalledWith("answer");
+    for (let i = 0; i < 4; i++) wait();
+    expect(currentStep()).toBe("☗2二飛成");
+});
+
 it("「1手戻す」を押すと、フォーカスを「答え」へ移す", () => {
     renderBoard();
     click(rook());

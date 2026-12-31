@@ -27,7 +27,7 @@ const HAND_ORDER: readonly PieceType[] = ["R", "B", "G", "S", "N", "L", "P"];
 const REPLY_DELAY_MS = 420;
 /** 答えを見せるときの、攻め方の手の間 */
 const DEMO_DELAY_MS = 900;
-/** 局面が変わった直後の押下は、前の画面へ向けた連打とみなして受けない */
+/** 操作のボタンが入れ替わった直後の押下は、前のボタンへの連打とみなして受けない */
 const DOUBLE_TAP_MS = 500;
 
 /** 正解手順を見返しているときの、盤に出す手数 */
@@ -89,7 +89,7 @@ export function TsumeBoard({
 
     useEffect(() => {
         changedAt.current = performance.now();
-    }, [phase, play.past.length, reviewing]);
+    }, [reviewing]);
 
     useEffect(() => {
         if (phase === "defend") {
@@ -156,8 +156,10 @@ export function TsumeBoard({
         const before = takeBack(play);
         clearSelection();
         setPlay(before);
-        // 押したボタンが消えるときは、隣に残る「答え」へフォーカスを移す
-        if (!before.missed) solutionRef.current?.focus({ preventScroll: true });
+        if (before.missed) return;
+        // 押したボタンが消えるので、隣に残る「答え」へフォーカスを移す
+        solutionRef.current?.focus({ preventScroll: true });
+        changedAt.current = performance.now();
     };
     const restart = (showAnswer: boolean) => {
         clearSelection();

@@ -18,7 +18,7 @@
     "chooseDayLabel": "{date}、日を選ぶ",
     "noMateResult": "この手では詰みません",
     "notCheckResult": "王手ではありません。王手を続けて詰ませます",
-    "strayMateResult": "詰みましたが、ほかに逃げ方がありました",
+    "strayMateResult": "詰みましたが、正解の手順とは違います",
     "lengthShort": "{count}手詰",
     "solvedLengthShort": "{count}手詰（解いた）",
     "triedLengthShort": "{count}手詰（挑戦中）"

@@ -22,7 +22,7 @@ export interface TsumeProblem {
  * - attack: 攻め方が指す番
  * - defend: 受け方が応じる前
  * - solved: 正解手順で詰んだ
- * - strayMate: 正解手順を外れた後に、受け方がほかに逃げられたのに詰んだ
+ * - strayMate: 正解手順を外れた後に詰んだ。受け方は最善の受けとは限らないので、正解にしない
  */
 type TsumePhase = "attack" | "defend" | "solved" | "strayMate";
 

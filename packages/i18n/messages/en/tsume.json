@@ -18,7 +18,7 @@
     "chooseDayLabel": "{date}, choose a day",
     "noMateResult": "This move doesn''t lead to mate",
     "notCheckResult": "Not a check. Every move must be a check",
-    "strayMateResult": "Mate, but the king could have escaped",
+    "strayMateResult": "Mate, but not the intended solution",
     "lengthShort": "{count}-move",
     "solvedLengthShort": "{count}-move (solved)",
     "triedLengthShort": "{count}-move (in progress)"
