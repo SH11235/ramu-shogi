@@ -3,7 +3,10 @@ import { formatDateTime, t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { ChevronIcon } from "@shogi/ui/components/chevron-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@shogi/ui/components/popover";
-import { useIsLandscapePhone } from "@shogi/ui/components/shogi-match/hooks/useMediaQuery";
+import {
+    useIsLandscapePhone,
+    useMediaQuery,
+} from "@shogi/ui/components/shogi-match/hooks/useMediaQuery";
 import { getRouteApi } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
@@ -40,6 +43,8 @@ export default function TsumePage(): ReactElement {
 
     const [choosing, setChoosing] = useState(false);
     const isLandscapePhone = useIsLandscapePhone();
+    // 上の階層と並べると、英語の画面の名前が切れる幅
+    const isNarrow = useMediaQuery("(max-width: 374px)");
 
     const open = (nextDay: number, moves: TsumeLength) =>
         navigate({
@@ -59,7 +64,10 @@ export default function TsumePage(): ReactElement {
     return (
         <>
             <PageHeader
-                items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.tsume.label") }]}
+                items={[
+                    { label: t("seo.siteName"), to: "/", hideOnMobile: isNarrow },
+                    { label: t("seo.tsume.label") },
+                ]}
                 right={<HeaderNav />}
             />
             <PageContainer width="wide" className="py-2 sm:py-4 lg:pt-10 landscape-phone:py-2">
@@ -121,7 +129,7 @@ export default function TsumePage(): ReactElement {
                                                 aria-label={t("tsume.chooseDayLabel", {
                                                     date: dayLabel(day),
                                                 })}
-                                                className="w-[min(100vw-16px,22rem)] p-3 lg:hidden landscape-phone:w-[30rem] landscape-phone:p-2"
+                                                className="max-h-[var(--radix-popover-content-available-height)] w-[min(100vw-16px,22rem)] overflow-y-auto p-3 lg:hidden landscape-phone:w-[30rem] landscape-phone:p-2"
                                             >
                                                 <TsumeCalendar
                                                     compact

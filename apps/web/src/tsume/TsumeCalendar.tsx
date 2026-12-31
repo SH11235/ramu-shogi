@@ -58,7 +58,7 @@ export function TsumeCalendar({
             className={cn(
                 "flex flex-col",
                 compact
-                    ? "[--tsume-day:44px] landscape-phone:grid landscape-phone:grid-cols-[8rem_minmax(0,1fr)] landscape-phone:grid-rows-[auto_1fr] landscape-phone:gap-x-4 landscape-phone:[--tsume-day:40px]"
+                    ? "[--tsume-day:clamp(32px,(100svh-288px)/6,44px)] landscape-phone:grid landscape-phone:grid-cols-[8rem_minmax(0,1fr)] landscape-phone:grid-rows-[auto_1fr] landscape-phone:gap-x-4 landscape-phone:[--tsume-day:clamp(32px,(100svh-83px)/6,40px)]"
                     : "[--tsume-day:56px] [@media(max-height:640px)]:[--tsume-day:44px]",
             )}
         >
