@@ -251,7 +251,7 @@ export function KifuNavigationToolbar({
                                         rounded border border-border bg-background
                                         text-wafuu-sumi text-xs
                                         transition-colors duration-150
-                                        ${disabled ? "opacity-40 cursor-not-allowed" : "hover:bg-accent cursor-pointer"}
+                                        ${disabled ? "opacity-40 cursor-not-allowed" : "hover:bg-muted/60 cursor-pointer"}
                                     `}
                                 >
                                     <span>{t("match.kifuNavigation.branchesButton")}</span>
