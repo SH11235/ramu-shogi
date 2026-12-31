@@ -3,7 +3,7 @@ import { formatDateTime, t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { ChevronIcon } from "@shogi/ui/components/chevron-icon";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
-import { type ReactElement, useState } from "react";
+import { type ReactElement, useId, useState } from "react";
 import { TSUME_DAY_COUNT, tsumeDate, tsumeDayOf } from "./dailyTsume";
 import { PawMark } from "./PawMark";
 import { TSUME_LENGTHS, type TsumeLength } from "./tsumeLengths";
@@ -16,6 +16,8 @@ interface TsumeCalendarProps {
     /** これまでに解いた問題と、手を付けてまだ解いていない問題の数 */
     totals: Readonly<Record<TsumeMark, number>>;
     onSelect: (day: number) => void;
+    /** 重ねて出すときの低い形。横に倒したスマートフォンでは、月の行と集計を日の表の左に置く */
+    compact?: boolean;
 }
 
 const monthOf = (day: number): Date => {
@@ -30,7 +32,9 @@ export function TsumeCalendar({
     markOf,
     totals,
     onSelect,
+    compact = false,
 }: TsumeCalendarProps): ReactElement {
+    const headingId = useId();
     const [month, setMonth] = useState(() => monthOf(selected));
     const [shownFor, setShownFor] = useState(selected);
     if (shownFor !== selected) {
@@ -49,9 +53,22 @@ export function TsumeCalendar({
     );
 
     return (
-        <section aria-labelledby="tsume-calendar">
-            <div className="flex items-center justify-between">
-                <h2 id="tsume-calendar" className={SECTION_TITLE_CLASS}>
+        <section
+            aria-labelledby={headingId}
+            className={cn(
+                "flex flex-col",
+                compact
+                    ? "[--tsume-day:44px] landscape-phone:grid landscape-phone:grid-cols-[8rem_minmax(0,1fr)] landscape-phone:grid-rows-[auto_1fr] landscape-phone:gap-x-4 landscape-phone:[--tsume-day:40px]"
+                    : "[--tsume-day:56px] [@media(max-height:640px)]:[--tsume-day:44px]",
+            )}
+        >
+            <div
+                className={cn(
+                    "flex items-center justify-between",
+                    compact && "landscape-phone:flex-col landscape-phone:items-start",
+                )}
+            >
+                <h2 id={headingId} className={SECTION_TITLE_CLASS}>
                     {formatDateTime(month, { year: "numeric", month: "long" })}
                 </h2>
                 <div className="flex">
@@ -75,7 +92,14 @@ export function TsumeCalendar({
                     </Button>
                 </div>
             </div>
-            <div className="mt-2 grid grid-cols-7 gap-y-1">
+            {/* 週の数は月によって 4〜6 と変わる。いつも 6 週分の場所を取り、月を送っても下の集計を動かさない */}
+            <div
+                className={cn(
+                    "mt-2 grid grid-cols-7 grid-rows-[auto_repeat(6,var(--tsume-day))] gap-y-1",
+                    compact &&
+                        "landscape-phone:col-start-2 landscape-phone:row-span-2 landscape-phone:row-start-1 landscape-phone:mt-0",
+                )}
+            >
                 {weekdays.map((name) => (
                     <span
                         key={name}
@@ -104,7 +128,7 @@ export function TsumeCalendar({
                             onClick={() => onSelect(day)}
                             style={i === 0 ? { gridColumnStart: month.getDay() + 1 } : undefined}
                             className={cn(
-                                "flex h-14 flex-col items-center justify-center gap-1.5 rounded-md border border-transparent text-sm tabular-nums text-wafuu-sumi enabled:hover:bg-wafuu-washi-warm disabled:text-wafuu-sumi/35",
+                                "flex flex-col items-center justify-center gap-1 rounded-md border border-transparent text-sm tabular-nums text-wafuu-sumi enabled:hover:bg-wafuu-washi-warm disabled:text-wafuu-sumi/35",
                                 day === selected &&
                                     "border-wafuu-sumi bg-wafuu-washi-warm font-semibold",
                             )}
@@ -123,7 +147,7 @@ export function TsumeCalendar({
                     );
                 })}
             </div>
-            <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm tabular-nums text-wafuu-sumi">
+            <p className="mt-3 flex flex-wrap content-start gap-x-5 gap-y-1 text-sm tabular-nums text-wafuu-sumi">
                 <span className="flex items-center gap-1.5">
                     <PawMark mark="solved" />
                     {t("tsume.solvedTotal", { count: totals.solved })}
