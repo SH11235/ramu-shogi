@@ -301,6 +301,8 @@ export function TsumeBoard({
                                 }}
                                 className={cn(
                                     "relative flex h-[calc(var(--shogi-cell-size,48px)*0.9)] min-w-0 items-center rounded-md px-0.5 @max-[18.5rem]/hand:px-0",
+                                    // タッチ選択・長押しメニュー防止
+                                    "touch-manipulation select-none [-webkit-touch-callout:none]",
                                     count === 0 && "invisible",
                                     selected
                                         ? "bg-wafuu-kin ring-2 ring-shogi-selected-ring"
