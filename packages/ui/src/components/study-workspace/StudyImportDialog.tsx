@@ -21,8 +21,8 @@ import {
 } from "./StudyImportForm";
 
 /**
- * ノートを作るダイアログの下端の段。決める前の入力 1 行、理由の 2 行、「キャンセル」と決定をこの順に置く。
- * 高さの足りない横向きのスマホでは、入力と決定を 1 行に並べる。
+ * ノートを作るダイアログの下端の段。決める前の入力 1 行の下に、押せない理由・失敗の理由（2 行まで）と
+ * 「キャンセル」・決定を並べる。狭い幅では理由を決定の真上に置く。高さの足りない横向きのスマホでは、全部を 1 行に並べる。
  */
 export function StudyDialogActions({
     lead,
@@ -34,18 +34,18 @@ export function StudyDialogActions({
     submit: ReactNode;
 }): ReactElement {
     return (
-        <div className="grid shrink-0 grid-cols-1 gap-2 border-t border-border pt-3 [@media(max-height:640px)]:pt-2 landscape-phone:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="grid shrink-0 grid-cols-1 gap-2 border-t border-border pt-3 [@media(max-height:640px)]:pt-2 landscape-phone:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_auto] landscape-phone:items-center">
             <div className="flex h-10 min-w-0 items-center gap-2">{lead}</div>
-            <div className="min-w-0 landscape-phone:col-span-2 landscape-phone:row-start-2">
-                {message}
-            </div>
-            <div className="flex justify-end gap-2 landscape-phone:col-start-2 landscape-phone:row-start-1">
-                <DialogClose asChild>
-                    <Button type="button" variant="outline">
-                        {t("common.dismissButton")}
-                    </Button>
-                </DialogClose>
-                {submit}
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 landscape-phone:contents">
+                <div className="min-w-0 flex-1 text-right">{message}</div>
+                <div className="flex justify-end gap-2">
+                    <DialogClose asChild>
+                        <Button type="button" variant="outline">
+                            {t("common.dismissButton")}
+                        </Button>
+                    </DialogClose>
+                    {submit}
+                </div>
             </div>
         </div>
     );
@@ -73,8 +73,8 @@ export function StudyImportDialogForm({
             <DialogBody className="flex flex-col">
                 <StudyImportField
                     control={control}
-                    className="flex-1"
-                    textClassName="h-40 min-h-24 flex-1 resize-none"
+                    className="min-h-24 flex-1"
+                    textClassName="min-h-24 shrink grow basis-56 resize-none"
                 />
             </DialogBody>
             <StudyDialogActions
@@ -84,7 +84,7 @@ export function StudyImportDialogForm({
                         {children}
                     </>
                 }
-                message={<StudyImportMessage control={control} />}
+                message={<StudyImportMessage control={control} className="grid content-center" />}
                 submit={<StudyImportSubmitButton control={control} label={submitLabel} />}
             />
         </form>
@@ -152,7 +152,7 @@ export function StudyImportDialog({
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent
-                className="max-h-[calc(100dvh-24px)] w-[min(560px,calc(100%-24px))]"
+                className="max-h-[calc(100dvh-24px)] w-[min(720px,calc(100%-24px))]"
                 onCloseAutoFocus={returnFocus}
             >
                 <DialogHeader>

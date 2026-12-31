@@ -9,7 +9,7 @@ import { exportGameRecordKif, savedMoveElapsedMs } from "@shogi/ui/components/on
 import { Button } from "@shogi/ui/primitives/button";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageContainer } from "../../components/PageContainer";
@@ -19,7 +19,7 @@ import { Section } from "../../components/Section";
 import { parseApiError } from "../../hooks/useAuthSession";
 import { canOpenGameRecordAsStudy, openStudyFromGameRecord } from "../../lib/studyEntry";
 import {
-    formatGameDate,
+    formatGameDateShort,
     formatGameResult,
     SOURCE_LABELS,
     VISIBILITY_LABELS,
@@ -131,6 +131,43 @@ function CopyFeedback({ outcome }: { outcome: CopyOutcome | null }): ReactElemen
     );
 }
 
+/** 棋譜の本文を欄の中に出す最小の高さ（4 行分）。これより低い残りでは、読める大きさにならない。 */
+const MIN_KIF_HEIGHT = 80;
+
+/**
+ * 棋譜の面に残った高さと、その面の左上の位置。残りが足りるかは画面の高さだけでなく、名前の長さや言語でも変わる
+ * ので、配置した後に測る。
+ */
+function useKifRoom() {
+    const panelRef = useRef<HTMLElement>(null);
+    const roomRef = useRef<HTMLDivElement>(null);
+    const [room, setRoom] = useState({ height: 0, top: 0, left: 0 });
+    useLayoutEffect(() => {
+        const [panel, box] = [panelRef.current, roomRef.current];
+        if (!panel || !box || typeof ResizeObserver === "undefined") return;
+        const measure = (): void => {
+            const next = {
+                height: box.clientHeight,
+                top: panel.offsetTop,
+                left: panel.offsetLeft,
+            };
+            setRoom((current) =>
+                current.height === next.height &&
+                current.top === next.top &&
+                current.left === next.left
+                    ? current
+                    : next,
+            );
+        };
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(panel);
+        observer.observe(box);
+        return () => observer.disconnect();
+    }, []);
+    return { panelRef, roomRef, ...room };
+}
+
 const HEADING_ROW_CLASS = "flex min-h-8 items-center justify-between gap-3";
 
 export default function GameDetailPage(): ReactElement {
@@ -141,8 +178,10 @@ export default function GameDetailPage(): ReactElement {
         text: string;
         succeeded: boolean;
     } | null>(null);
-    /** 高さの足りない画面で棋譜の本文を開いているか。広い画面ではいつも出す。 */
+    /** 高さの足りない画面で棋譜の本文を開いているか。足りる画面ではいつも出す。 */
     const [isKifOpen, setIsKifOpen] = useState(false);
+    const kifRoom = useKifRoom();
+    const showsKifInPlace = kifRoom.height >= MIN_KIF_HEIGHT;
     const [copyOutcome, setCopyOutcome] = useState<CopyOutcome | null>(null);
     const copyAttempt = useRef(0);
 
@@ -153,6 +192,7 @@ export default function GameDetailPage(): ReactElement {
     }, [copyOutcome]);
 
     const kifText = useGameRecordKif(game);
+    const result = formatGameResult(game);
 
     const publicUrl =
         game.publicId && game.visibility !== "private" ? buildPublicUrl(game.publicId) : null;
@@ -209,24 +249,45 @@ export default function GameDetailPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer fill className="pb-4">
+            <PageContainer
+                fill
+                className="pb-4 landscape-phone:gap-2 landscape-phone:pt-2 landscape-phone:pb-2"
+            >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <div className="flex min-w-0 flex-col gap-1 wrap-anywhere">
-                        <h1 className={PAGE_TITLE_CLASS}>
-                            {game.participants
-                                .map((participant) => participant.displayNameSnapshot)
-                                .join(" vs ")}
+                        {/* 長い名前は 1 人 1 行までにして省略し、下の操作を画面の外へ押し出さない。 */}
+                        <h1
+                            className={cn(
+                                PAGE_TITLE_CLASS,
+                                "flex flex-wrap gap-x-2 landscape-phone:flex-nowrap",
+                            )}
+                        >
+                            {game.participants.map(({ seat, displayNameSnapshot }, index) => (
+                                <Fragment key={seat}>
+                                    {index > 0 && " "}
+                                    <span
+                                        title={displayNameSnapshot}
+                                        className="min-w-0 max-w-full truncate"
+                                    >
+                                        {index > 0 && "vs "}
+                                        {displayNameSnapshot}
+                                    </span>
+                                </Fragment>
+                            ))}
                         </h1>
-                        <p className="text-sm text-wafuu-sumi-light">{formatGameResult(game)}</p>
-                        <p className="flex flex-wrap gap-x-3 text-xs text-wafuu-sumi-light">
+                        <p title={result} className="line-clamp-2 text-sm text-wafuu-sumi-light">
+                            {result}
+                        </p>
+                        {/* 低い画面では 1 行にし、入らない出どころを項目ごと省いて、棋譜の高さを残す。 */}
+                        <p className="flex flex-wrap gap-x-3 text-xs text-wafuu-sumi-light max-md:[@media(max-height:700px)]:h-4 max-md:[@media(max-height:700px)]:overflow-hidden">
                             <span>
                                 {t("games.detail.startedAt", {
-                                    date: formatGameDate(game.startedAt),
+                                    date: formatGameDateShort(game.startedAt),
                                 })}
                             </span>
                             <span>
                                 {t("games.detail.finishedAt", {
-                                    date: formatGameDate(game.finishedAt),
+                                    date: formatGameDateShort(game.finishedAt),
                                 })}
                             </span>
                             <span>{t(SOURCE_LABELS[game.source])}</span>
@@ -234,12 +295,15 @@ export default function GameDetailPage(): ReactElement {
                     </div>
                     {/* 盤で見直す入口。研究ノートにできない棋譜（パスが多すぎるなど）では出さない。 */}
                     {canOpenGameRecordAsStudy(game) && (
-                        <OpenStudyButton open={() => openStudyFromGameRecord(game)} />
+                        <OpenStudyButton
+                            open={() => openStudyFromGameRecord(game)}
+                            className="whitespace-nowrap"
+                        />
                     )}
                 </div>
 
-                <div className="relative flex flex-col gap-4 page-fill:contents">
-                    <Section className="gap-2 p-4">
+                <div className="relative flex min-h-0 flex-1 flex-col gap-4 max-md:[@media(max-height:700px)]:gap-3 landscape-phone:flex-row landscape-phone:gap-3">
+                    <Section className="gap-2 p-4 max-md:[@media(max-height:700px)]:gap-1.5 max-md:[@media(max-height:700px)]:p-3 landscape-phone:min-w-0 landscape-phone:flex-1 landscape-phone:gap-1.5 landscape-phone:p-3">
                         <div className={HEADING_ROW_CLASS}>
                             <h2 className={cn(SECTION_TITLE_CLASS, "shrink-0")}>
                                 {t("games.detail.visibilitySectionLabel")}
@@ -334,7 +398,10 @@ export default function GameDetailPage(): ReactElement {
                         </div>
                     </Section>
 
-                    <Section className="gap-2 p-4 page-fill:min-h-0 page-fill:flex-1">
+                    <Section
+                        ref={kifRoom.panelRef}
+                        className="min-h-0 min-w-0 flex-1 gap-2 p-4 max-md:[@media(max-height:700px)]:p-3 landscape-phone:p-3"
+                    >
                         <div className="relative flex items-center gap-2">
                             <h2 className={cn(SECTION_TITLE_CLASS, "mr-auto shrink-0")}>
                                 {t("games.detail.kifLabel")}
@@ -357,49 +424,68 @@ export default function GameDetailPage(): ReactElement {
                             >
                                 {t("common.copyButton")}
                             </Button>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                aria-expanded={isKifOpen}
-                                aria-controls="game-kif-text"
-                                onClick={() => setIsKifOpen(!isKifOpen)}
-                                className="min-w-24 px-2 text-wafuu-sumi page-fill:hidden"
-                            >
-                                {/* 開閉で文言の幅が変わっても、左のコピーのボタンを動かさない。 */}
-                                <span className="grid justify-items-center">
-                                    <span
-                                        aria-hidden={isKifOpen}
-                                        className={cn(
-                                            "col-start-1 row-start-1",
-                                            isKifOpen && "invisible",
-                                        )}
-                                    >
-                                        {t("games.detail.showKifButton")}
+                            {!showsKifInPlace && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    aria-expanded={isKifOpen}
+                                    aria-controls="game-kif-text"
+                                    onClick={() => setIsKifOpen(!isKifOpen)}
+                                    className="min-w-24 px-2 text-wafuu-sumi"
+                                >
+                                    {/* 開閉で文言の幅が変わっても、左のコピーのボタンを動かさない。 */}
+                                    <span className="grid justify-items-center">
+                                        <span
+                                            aria-hidden={isKifOpen}
+                                            className={cn(
+                                                "col-start-1 row-start-1",
+                                                isKifOpen && "invisible",
+                                            )}
+                                        >
+                                            {t("games.detail.showKifButton")}
+                                        </span>
+                                        <span
+                                            aria-hidden={!isKifOpen}
+                                            className={cn(
+                                                "col-start-1 row-start-1",
+                                                !isKifOpen && "invisible",
+                                            )}
+                                        >
+                                            {t("common.closeButton")}
+                                        </span>
                                     </span>
-                                    <span
-                                        aria-hidden={!isKifOpen}
-                                        className={cn(
-                                            "col-start-1 row-start-1",
-                                            !isKifOpen && "invisible",
-                                        )}
-                                    >
-                                        {t("common.closeButton")}
-                                    </span>
-                                </span>
-                            </Button>
-                        </div>
-                        <pre
-                            id="game-kif-text"
-                            className={cn(
-                                "overflow-auto overscroll-contain rounded-md bg-wafuu-washi-warm p-4 text-xs text-wafuu-sumi",
-                                // 高さの足りない画面では、開いてもボタンが動かず送らずに読めるよう、公開設定の面に重ねる。
-                                "absolute inset-x-0 top-0 bottom-20 z-20 border border-border shadow-popover",
-                                "page-fill:static page-fill:block page-fill:h-auto page-fill:min-h-0 page-fill:flex-1 page-fill:border-0 page-fill:shadow-none",
-                                !isKifOpen && "hidden",
+                                </Button>
                             )}
+                        </div>
+                        <div
+                            ref={kifRoom.roomRef}
+                            className={cn("flex-1", showsKifInPlace && "relative")}
                         >
-                            {kifText ?? t("games.detail.generatingKifMessage")}
-                        </pre>
+                            <pre
+                                id="game-kif-text"
+                                hidden={!showsKifInPlace && !isKifOpen}
+                                // 残りの高さが足りない画面では、開いてもボタンが動かず送らずに読めるよう、公開設定の面に重ねる
+                                // （面が縦に並ぶときは上の面、横に並ぶときは左の面）。
+                                style={
+                                    showsKifInPlace
+                                        ? undefined
+                                        : kifRoom.left > 0
+                                          ? {
+                                                bottom: 0,
+                                                right: `calc(100% - ${kifRoom.left - 12}px)`,
+                                            }
+                                          : { bottom: `calc(100% - ${kifRoom.top - 8}px)` }
+                                }
+                                className={cn(
+                                    "overflow-auto overscroll-contain rounded-md bg-wafuu-washi-warm px-4 py-2 text-xs text-wafuu-sumi",
+                                    showsKifInPlace
+                                        ? "absolute inset-0"
+                                        : "absolute inset-x-0 top-0 z-20 border border-border shadow-popover",
+                                )}
+                            >
+                                {kifText ?? t("games.detail.generatingKifMessage")}
+                            </pre>
+                        </div>
                     </Section>
                 </div>
             </PageContainer>
