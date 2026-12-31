@@ -36,7 +36,7 @@ interface ChoiceInputProps
 
 export function ChoiceInput({ children, checked, ...props }: ChoiceInputProps): ReactElement {
     return (
-        <label className="relative inline-flex self-start">
+        <label className="relative inline-flex self-center">
             <input
                 {...props}
                 checked={checked}

@@ -96,7 +96,11 @@ function openDetails(): void {
     fireEvent.click(screen.getByRole("button", { name: "詳細設定" }));
 }
 
-function closeDetails(): void {
+function openClock(): void {
+    fireEvent.click(screen.getByRole("button", { name: /^ほかの時間を決める/ }));
+}
+
+function closeSheet(): void {
     fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
 }
 
@@ -110,13 +114,6 @@ afterEach(() => {
     vi.unstubAllEnvs();
     delete window.turnstile;
 });
-
-// 枠の高さを取るために見えないまま重ねた AI サポートの理由（疑似要素の文字として持つ）
-function reservedAiMessages(container: HTMLElement): string[] {
-    return [...container.querySelectorAll<HTMLElement>("[aria-hidden='true'][data-text]")].map(
-        (el) => el.dataset.text ?? "",
-    );
-}
 
 describe("CreateRoomPage", () => {
     it("SFEN 直接入力が空のあいだは部屋を作らず、平手として送らない", () => {
@@ -483,15 +480,18 @@ describe("CreateRoomPage", () => {
         stubPhone();
         render(<CreateRoomPage />);
         enterName();
-        const summary = () =>
-            document.getElementById(
-                screen.getByRole("button", { name: "詳細設定" }).getAttribute("aria-describedby") ??
-                    "",
-            )?.textContent;
-        expect(summary()).toBe("パス権なし·待ったなし·AI なし");
+        const summary = () => {
+            const id = screen
+                .getByRole("button", { name: "詳細設定" })
+                .getAttribute("aria-describedby");
+            return [...document.querySelectorAll(`[id="${id}"] span:not(:has(span))`)].map(
+                (item) => item.textContent,
+            );
+        };
+        expect(summary()).toEqual(["パス権なし", "待ったなし", "AI なし"]);
 
         fireEvent.click(screen.getByRole("radio", { name: "3分 + 1手2秒加算" }));
-        openDetails();
+        openClock();
         const minutes = screen.getByRole<HTMLInputElement>("spinbutton", { name: "持ち時間" });
         const increment = screen.getByRole<HTMLInputElement>("spinbutton", {
             name: "1 手ごとに加算",
@@ -499,14 +499,17 @@ describe("CreateRoomPage", () => {
         expect([minutes.value, increment.value]).toEqual(["3", "2"]);
         fireEvent.change(minutes, { target: { value: "180" } });
         fireEvent.change(increment, { target: { value: "300" } });
+        closeSheet();
+        openDetails();
         fireEvent.click(screen.getByRole("radio", { name: "あり" }));
         fireEvent.click(screen.getByRole("checkbox", { name: "待った" }));
         fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
-        closeDetails();
+        closeSheet();
 
-        expect(summary()).toBe(
-            "180分 + 1手300秒加算·パス権 各 1 回·待ったあり·AI サポート ▲ 無制限 / △ 無制限",
-        );
+        expect(
+            screen.getByRole("button", { name: "ほかの時間を決める: 180分 + 1手300秒加算" }),
+        ).toBeTruthy();
+        expect(summary()).toEqual(["パス権 各 1 回", "待ったあり", "AI あり"]);
         expect(screen.queryByRole("radio", { checked: true, name: /分 \+|^無制限$/ })).toBeNull();
         fireEvent.click(submitButton());
         await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -518,23 +521,20 @@ describe("CreateRoomPage", () => {
         });
     });
 
-    it("詳細設定の中の誤りは、閉じても入口と作成ボタンの横に理由を出し、送らない", () => {
+    it("時間の欄の誤りは、閉じても入口と作成ボタンの横に理由を出し、送らない", () => {
         const fetchMock = vi.fn();
         vi.stubGlobal("fetch", fetchMock);
         stubPhone();
         render(<CreateRoomPage />);
         enterName();
-        openDetails();
+        openClock();
         fireEvent.change(screen.getByRole("spinbutton", { name: "持ち時間" }), {
             target: { value: "" },
         });
         expect(screen.getByText(/^持ち時間は 0 以上の数で入れてください/)).toBeTruthy();
-        closeDetails();
+        closeSheet();
         expect(
-            screen.getByRole("button", {
-                name: "詳細設定",
-                description: "持ち時間を直すと作れます",
-            }),
+            screen.getByRole("button", { name: "ほかの時間を決める: 持ち時間を直すと作れます" }),
         ).toBeTruthy();
         expect(
             screen.getByRole("button", {
@@ -1183,7 +1183,7 @@ describe("CreateRoomPage", () => {
         expect(
             screen.getByRole("checkbox", {
                 name: "AI サポート",
-                description: /^対局中に、AI ?へ候補手と評価値を聞けます。/,
+                description: "対局中に候補手と評価値を聞けます",
             }),
         ).toBeTruthy();
     });
@@ -1202,34 +1202,30 @@ describe("CreateRoomPage", () => {
         expect(count.value).toBe("1");
     });
 
-    it("AI サポートを外すと理由は出さないが、使うときに出る理由で枠の高さを取っておく", () => {
-        const { container } = render(<CreateRoomPage />);
+    it("AI サポートの誤りは見せるのを 1 つにして欄を動かさず、ほかの理由は読み上げに残す", () => {
+        render(<CreateRoomPage />);
         fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
-        fireEvent.change(screen.getByRole("spinbutton", { name: "1 回に考える時間" }), {
-            target: { value: "0" },
-        });
-        const message = /考える時間は 1〜/;
-        expect(screen.getByText(message, { selector: "p.text-destructive" })).toBeTruthy();
+        for (const side of ["先手（▲）", "後手（△）"]) {
+            const group = screen.getByRole("group", { name: `${side}が AI に聞ける回数` });
+            fireEvent.click(within(group).getByRole("radio", { name: "回数を決める" }));
+            fireEvent.change(
+                screen.getByRole("spinbutton", { name: `${side}が AI に聞ける回数` }),
+                {
+                    target: { value: "-1" },
+                },
+            );
+        }
+        expect(screen.getByText("先手の回数は 0 以上の整数を入力してください").className).toBe(
+            "text-destructive",
+        );
+        expect(screen.getByText("後手の回数は 0 以上の整数を入力してください").className).toBe(
+            "sr-only",
+        );
 
         fireEvent.click(screen.getByRole("checkbox", { name: "AI サポート" }));
-
-        expect(screen.queryByText(message, { selector: "p.text-destructive" })).toBeNull();
-        expect(reservedAiMessages(container).some((text) => message.test(text))).toBe(true);
-    });
-
-    it("回数を「何回でも」に戻しても、入れてある回数で出うる理由の分だけ枠の高さを取っておく", () => {
-        const { container } = render(<CreateRoomPage />);
-        enableLimitedAi("先手（▲）");
-        fireEvent.change(screen.getByRole("spinbutton", { name: "先手（▲）が AI に聞ける回数" }), {
-            target: { value: "-1" },
-        });
-        const message = "先手の回数は 0 以上の整数を入力してください";
-        expect(screen.getByText(message, { selector: "p.text-destructive" })).toBeTruthy();
-
-        const group = screen.getByRole("group", { name: "先手（▲）が AI に聞ける回数" });
-        fireEvent.click(within(group).getByRole("radio", { name: "何回でも" }));
-
-        expect(screen.queryByText(message, { selector: "p.text-destructive" })).toBeNull();
-        expect(reservedAiMessages(container)).toContain(message);
+        expect(screen.queryByText(/の回数は 0 以上の整数/)).toBeNull();
+        expect(screen.getByText("対局中に候補手と評価値を聞けます").className).not.toContain(
+            "sr-only",
+        );
     });
 });

@@ -656,7 +656,7 @@ test("ルームを作る画面で、AI サポートやパス権を切り替え�
         page.getByRole("dialog").evaluate((dialog) => {
             const top = (selector: string) =>
                 dialog.querySelector(selector)?.getBoundingClientRect().top;
-            return (top("#ai-search-time") ?? 0) - (top("[name='time-type']") ?? 0);
+            return (top("#ai-search-time") ?? 0) - (top("[name='pass-rights']") ?? 0);
         });
     const initialY = await lastFieldY();
     expect(initialY).toBeGreaterThan(0);

@@ -27,7 +27,7 @@ import {
 } from "../../lib/turnstile";
 import { usageClient } from "../../platform/usage";
 import { MessageSizers } from "./MessageSizers";
-import { passRightsText, supportText } from "./RoomSettingsSummary";
+import { passRightsText, SeparatedItems } from "./RoomSettingsSummary";
 import { formatRoomTimeControl } from "./roomTimeControl";
 
 type SubmitPhase = "idle" | "savingName" | "verifying" | "sending";
@@ -355,7 +355,7 @@ export default function CreateRoomPage(): ReactElement {
     const [settings, setSettings] = useState<RoomFormState>(DEFAULT_SETTINGS);
     // 「無制限」のあいだも、直前の方式の欄を無効にして残す
     const [timedType, setTimedType] = useState<Exclude<TimeType, "unlimited">>("byoyomi");
-    const [detailsOpen, setDetailsOpen] = useState(false);
+    const [openSheet, setOpenSheet] = useState<"clock" | "details" | null>(null);
     const twoColumns = useMediaQuery(ROOM_FORM_TWO_COLUMNS_QUERY);
     const [sfenInputError, setSfenInputError] = useState<string | null>(null);
     const [submitPhase, setSubmitPhase] = useState<SubmitPhase>("idle");
@@ -458,21 +458,13 @@ export default function CreateRoomPage(): ReactElement {
         .map((key) => [AI_ERROR_IDS[key], aiProblems[key]] as const)
         .filter((entry): entry is readonly [string, string] => entry[1] !== null);
     const currentAiProblem = aiProblemList.length > 0;
-    // 使わないあいだや「何回でも」のあいだも、入れてある値で出うる理由の分だけ枠の高さを取っておく
-    const potentialAiProblems = aiSupportProblems({
-        ...settings,
-        aiSupportEnabled: true,
-        aiBMode: "limited",
-        aiWMode: "limited",
-    });
-    // スマートフォンで「詳細設定」の中に入る欄の理由。入口の行と作成ボタンの横の両方に出す
-    const detailsReason = currentTimeProblem
-        ? t("online.create.clockRequiredHint")
-        : currentPassRightsProblem
-          ? t("online.create.passRightsRequiredHint")
-          : currentAiProblem
-            ? t("online.create.supportRequiredHint")
-            : null;
+    // スマートフォンでシートの中に入る欄の理由。シートの入口と作成ボタンの横の両方に出す
+    const clockReason = currentTimeProblem ? t("online.create.clockRequiredHint") : null;
+    const detailsReason = currentPassRightsProblem
+        ? t("online.create.passRightsRequiredHint")
+        : currentAiProblem
+          ? t("online.create.supportRequiredHint")
+          : null;
     const trimmedName = settings.name.trim();
     // SFEN の欄が誤りのあいだも、親には直前の正しい局面が残っているので、その局面では作らない
     const blockingReason = !trimmedName
@@ -481,7 +473,7 @@ export default function CreateRoomPage(): ReactElement {
           ? t("online.create.sfenRequiredHint")
           : startSfenProblem
             ? t("online.create.startPositionRequiredHint")
-            : detailsReason;
+            : (clockReason ?? detailsReason);
 
     // 押せない理由が出ているあいだは、前に断られた理由より今直すべきことを出す
     const shownError = blockingReason ? null : error;
@@ -543,16 +535,17 @@ export default function CreateRoomPage(): ReactElement {
             });
     }
 
-    const labelClass = "text-sm font-medium text-wafuu-sumi";
+    const labelClass = "text-sm font-medium text-wafuu-sumi [@media(max-height:600px)]:leading-4";
     const toggleLabelClass = `${labelClass} flex min-h-8 cursor-pointer items-center gap-1.5`;
-    const hintClass = "text-xs text-wafuu-sumi-light";
+    const hintClass = "text-xs [word-break:auto-phrase] text-wafuu-sumi-light";
     const fieldLabelClass = "text-sm text-wafuu-sumi";
     const inputClass =
         "flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
     const numberInputClass =
-        "h-10 rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 aria-[invalid=true]:border-destructive";
+        "h-10 landscape-phone:h-8 rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 aria-[invalid=true]:border-destructive";
     const numberValue = (value: number) => (Number.isNaN(value) ? "" : value);
-    const columnClass = "flex min-w-0 flex-col gap-3 [@media(max-height:700px)]:gap-2";
+    const columnClass =
+        "flex min-w-0 flex-col gap-3 [@media(max-height:700px)]:gap-2 [@media(max-height:600px)]:gap-1.5";
     const messageCellClass = "col-start-1 row-start-1";
 
     const nameField = (
@@ -607,42 +600,6 @@ export default function CreateRoomPage(): ReactElement {
         </div>
     );
 
-    const clockPresets = (
-        <div className={cn("grid", twoColumns ? "grid-cols-4 gap-1.5" : "grid-cols-2 gap-2")}>
-            {TIME_PRESETS.map((preset) => {
-                const { key, ...clock } = preset;
-                const checked = selectedPreset?.key === key;
-                const text = formatRoomTimeControl(
-                    roomTimeControl({ ...DEFAULT_SETTINGS, ...clock }),
-                    clock.timeType === "unlimited",
-                );
-                return (
-                    <label key={key} className="relative flex min-w-0">
-                        <input
-                            type="radio"
-                            name="clock-preset"
-                            checked={checked}
-                            className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
-                            onChange={() => setClock(clock)}
-                        />
-                        <span
-                            className={cn(
-                                choiceButtonVariants({ size: "card", selected: checked }),
-                                "grid w-full items-center text-center text-sm leading-snug wrap-break-word break-keep peer-focus-visible:focus-ring peer-disabled:opacity-50",
-                                twoColumns
-                                    ? "min-h-12 px-2 py-1"
-                                    : "min-h-11 [@media(max-height:700px)]:py-1",
-                            )}
-                        >
-                            <MessageSizers messages={[text]} className="font-semibold" />
-                            <span className={messageCellClass}>{text}</span>
-                        </span>
-                    </label>
-                );
-            })}
-        </div>
-    );
-
     const untimed = settings.timeType === "unlimited";
     const perMoveField =
         timedType === "byoyomi"
@@ -678,7 +635,7 @@ export default function CreateRoomPage(): ReactElement {
     // 縦に並ぶ 1 列では、欄の左端をそろえる
     const clockFieldClass = twoColumns
         ? "flex items-center gap-2"
-        : "col-span-full grid grid-cols-subgrid items-center";
+        : "col-span-full grid grid-cols-subgrid items-center landscape-phone:flex landscape-phone:gap-2";
     const clockDetails = (
         <div className="flex flex-col gap-1.5">
             <div className="flex flex-wrap gap-1.5">
@@ -699,7 +656,7 @@ export default function CreateRoomPage(): ReactElement {
                 className={
                     twoColumns
                         ? "flex flex-wrap items-center gap-x-5 gap-y-1.5"
-                        : "grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5"
+                        : "grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 landscape-phone:flex landscape-phone:gap-x-5"
                 }
             >
                 <div className={clockFieldClass}>
@@ -778,6 +735,78 @@ export default function CreateRoomPage(): ReactElement {
                     ))}
                 </div>
             </div>
+        </div>
+    );
+
+    const customClockText = formatRoomTimeControl(roomTimeControl(settings), untimed);
+    const clockCardClass = (selected: boolean) =>
+        cn(
+            choiceButtonVariants({ size: "card", selected }),
+            "grid min-h-12 [@media(max-height:600px)]:min-h-11 w-full items-center px-1.5 py-1 text-center text-sm leading-tight wrap-break-word break-keep",
+            // 英語の「10 min + 30 sec byoyomi」を、3 つ並ぶ幅でも 2 行に収める
+            !twoColumns && "[&:lang(en)]:text-xs",
+        );
+    const clockSheet = (
+        <BottomSheet
+            open={openSheet === "clock"}
+            onOpenChange={(open) => setOpenSheet(open ? "clock" : null)}
+            title={t("online.create.clockLabel")}
+            trigger={
+                <button
+                    type="button"
+                    aria-label={
+                        selectedPreset
+                            ? undefined
+                            : `${t("online.create.customClockButton")}: ${clockReason ?? customClockText}`
+                    }
+                    className={cn(
+                        clockCardClass(!selectedPreset),
+                        "col-span-2 focus-visible:focus-ring",
+                        clockReason && "text-xs text-destructive",
+                    )}
+                >
+                    {selectedPreset
+                        ? t("online.create.customClockButton")
+                        : (clockReason ?? customClockText)}
+                </button>
+            }
+        >
+            <fieldset aria-label={t("online.create.clockLabel")} className="min-w-0">
+                {clockDetails}
+            </fieldset>
+        </BottomSheet>
+    );
+    const clockPresets = (
+        <div className={cn("grid gap-1.5", twoColumns ? "grid-cols-4" : "grid-cols-3")}>
+            {TIME_PRESETS.map((preset) => {
+                const { key, ...clock } = preset;
+                const checked = selectedPreset?.key === key;
+                const text = formatRoomTimeControl(
+                    roomTimeControl({ ...DEFAULT_SETTINGS, ...clock }),
+                    clock.timeType === "unlimited",
+                );
+                return (
+                    <label key={key} className="relative flex min-w-0">
+                        <input
+                            type="radio"
+                            name="clock-preset"
+                            checked={checked}
+                            className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
+                            onChange={() => setClock(clock)}
+                        />
+                        <span
+                            className={cn(
+                                clockCardClass(checked),
+                                "peer-focus-visible:focus-ring peer-disabled:opacity-50",
+                            )}
+                        >
+                            <MessageSizers messages={[text]} className="font-semibold" />
+                            <span className={messageCellClass}>{text}</span>
+                        </span>
+                    </label>
+                );
+            })}
+            {!twoColumns && clockSheet}
         </div>
     );
 
@@ -884,9 +913,27 @@ export default function CreateRoomPage(): ReactElement {
                 />
                 {t("online.create.supportLabel")}
             </label>
-            <p id="ai-support-description" className={hintClass}>
-                {t("online.create.supportDescription")}
-            </p>
+            {/* 説明と欄の誤りを同じ枠で入れ替える。見せる誤りは 1 つずつにし、直す欄がいくつあっても
+                下の欄を動かさない。隠した誤りと説明も、結んだ欄の読み上げ用に残す */}
+            <div aria-live="polite" className="min-h-8 text-xs">
+                <p
+                    id="ai-support-description"
+                    className={currentAiProblem ? "sr-only" : "text-wafuu-sumi-light"}
+                >
+                    {t("online.create.supportDescription")}
+                </p>
+                <p
+                    id="ai-support-hint"
+                    className={currentAiProblem ? "sr-only" : "text-wafuu-sumi-light"}
+                >
+                    {aiSupportHint}
+                </p>
+                {aiProblemList.map(([id, message], index) => (
+                    <p key={id} id={id} className={index === 0 ? "text-destructive" : "sr-only"}>
+                        {message}
+                    </p>
+                ))}
+            </div>
             {/* 子の設定は使わないときも出したまま無効にし、切り替えで下の欄を動かさない。
                 枠では囲まず、左の線と字下げでチェックボックスの下に入っていることを示す */}
             <fieldset
@@ -894,31 +941,41 @@ export default function CreateRoomPage(): ReactElement {
                 aria-label={t("online.create.supportSettingsLabel")}
                 className={cn(
                     "group mt-1.5 flex flex-col gap-1.5 border-l-2 border-border",
-                    twoColumns ? "ml-1.5 pl-4" : "ml-1 pl-3",
+                    twoColumns ? "ml-1.5 pl-4" : "ml-1 pl-3 max-[374px]:ml-0 max-[374px]:pl-2",
                 )}
             >
                 {(
                     [
-                        [t("online.create.senteSupportLabel"), "aiBMode", "aiBLimitCount"],
-                        [t("online.create.goteSupportLabel"), "aiWMode", "aiWLimitCount"],
+                        [
+                            t("online.create.senteSupportLabel"),
+                            t("common.senteLabel"),
+                            "aiBMode",
+                            "aiBLimitCount",
+                        ],
+                        [
+                            t("online.create.goteSupportLabel"),
+                            t("common.goteLabel"),
+                            "aiWMode",
+                            "aiWLimitCount",
+                        ],
                     ] as const
-                ).map(([label, modeKey, countKey]) => {
+                ).map(([label, shortLabel, modeKey, countKey]) => {
                     const name = t("online.create.supportCountLabel", { side: label });
                     const limited = settings[modeKey] === "limited";
                     return (
                         <fieldset
                             key={modeKey}
                             aria-label={name}
-                            className="flex flex-wrap items-center gap-1.5"
+                            className="flex flex-wrap items-center gap-1.5 max-[374px]:gap-1"
                         >
                             <span
                                 aria-hidden="true"
                                 className={cn(
-                                    "w-20 shrink-0 text-sm text-wafuu-sumi group-disabled:opacity-50",
-                                    !twoColumns && "max-sm:w-full landscape-phone:w-full",
+                                    "shrink-0 text-sm text-wafuu-sumi group-disabled:opacity-50",
+                                    twoColumns ? "w-20" : "w-10 max-[374px]:w-9",
                                 )}
                             >
-                                {label}
+                                {twoColumns ? label : shortLabel}
                             </span>
                             {(["unlimited", "limited"] as const).map((mode) => (
                                 <ChoiceInput
@@ -937,7 +994,7 @@ export default function CreateRoomPage(): ReactElement {
                             <div
                                 aria-hidden={!limited || undefined}
                                 className={cn(
-                                    "flex items-center gap-2 group-disabled:opacity-50",
+                                    "flex items-center gap-1 group-disabled:opacity-50",
                                     !limited && "invisible",
                                 )}
                             >
@@ -957,9 +1014,15 @@ export default function CreateRoomPage(): ReactElement {
                                             ? AI_ERROR_IDS[countKey]
                                             : "ai-support-hint"
                                     }
-                                    className={`w-16 ${numberInputClass} disabled:opacity-100`}
+                                    className={cn(
+                                        numberInputClass,
+                                        "disabled:opacity-100",
+                                        twoColumns
+                                            ? "w-16"
+                                            : "w-12 px-2 max-[374px]:w-10 max-[374px]:px-1.5",
+                                    )}
                                 />
-                                <span className="text-sm text-wafuu-sumi-light">
+                                <span className="text-sm text-wafuu-sumi-light max-[339px]:sr-only">
                                     {t("online.create.countUnit")}
                                 </span>
                             </div>
@@ -991,31 +1054,6 @@ export default function CreateRoomPage(): ReactElement {
                         {t("online.create.secondUnit")}
                     </span>
                 </div>
-                {/* 説明と欄ごとの理由を同じ枠で入れ替える。理由は欄ごとに結び、正しい欄が結ぶ説明は読み上げ用に残す。
-                    入れてある値で出うる理由の分まで高さを取り、AI サポートや回数の決め方を切り替えても動かさない */}
-                <div className="grid min-h-8 text-xs">
-                    <MessageSizers
-                        messages={[
-                            aiSupportHint,
-                            Object.values(potentialAiProblems)
-                                .filter((problem) => problem !== null)
-                                .join("\n"),
-                        ]}
-                    />
-                    <div aria-live="polite" className={messageCellClass}>
-                        <p
-                            id="ai-support-hint"
-                            className={currentAiProblem ? "sr-only" : "text-wafuu-sumi-light"}
-                        >
-                            {aiSupportHint}
-                        </p>
-                        {aiProblemList.map(([id, message]) => (
-                            <p key={id} id={id} className="text-destructive">
-                                {message}
-                            </p>
-                        ))}
-                    </div>
-                </div>
             </fieldset>
         </div>
     );
@@ -1023,19 +1061,18 @@ export default function CreateRoomPage(): ReactElement {
     const detailsTitle = t("match.playLayout.advancedSettingsButton");
     const requestSettings = buildCreateRoomRequest(settings).settings;
     const detailsSummary = [
-        selectedPreset ? null : formatRoomTimeControl(requestSettings.timeControl, untimed),
         requestSettings.passRights
             ? passRightsText(requestSettings.passRights)
             : t("online.room.passRightsOffLabel"),
         settings.takeback ? t("online.room.takebacksOnLabel") : t("online.room.takebacksOffLabel"),
         requestSettings.aiSupport
-            ? supportText(requestSettings.aiSupport)
+            ? t("online.create.aiOnShortLabel")
             : t("online.create.noAiShortLabel"),
-    ].filter((text) => text !== null);
+    ];
     const detailsEntry = (
         <BottomSheet
-            open={detailsOpen}
-            onOpenChange={setDetailsOpen}
+            open={openSheet === "details"}
+            onOpenChange={(open) => setOpenSheet(open ? "details" : null)}
             title={detailsTitle}
             trigger={
                 <button
@@ -1050,29 +1087,17 @@ export default function CreateRoomPage(): ReactElement {
                     <span
                         id="room-details-summary"
                         className={cn(
-                            "line-clamp-2 text-right text-xs",
+                            "text-xs",
                             detailsReason ? "text-destructive" : "text-wafuu-sumi-light",
                         )}
                     >
-                        {detailsReason ??
-                            detailsSummary.map((text, index) => (
-                                <span key={text} className="inline-block">
-                                    {index > 0 && <span className="mx-1">·</span>}
-                                    {text}
-                                </span>
-                            ))}
+                        {detailsReason ?? <SeparatedItems items={detailsSummary} />}
                     </span>
                 </button>
             }
         >
-            <div className="grid gap-x-6 gap-y-4 landscape-phone:grid-cols-2">
-                <div className="flex min-w-0 flex-col gap-4">
-                    <fieldset className="min-w-0">
-                        <legend className={`${labelClass} mb-1.5`}>
-                            {t("online.create.clockLabel")}
-                        </legend>
-                        {clockDetails}
-                    </fieldset>
+            <div className="grid gap-x-6 gap-y-3 [@media(max-height:700px)]:-my-2 [@media(max-height:700px)]:gap-y-2 landscape-phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                <div className="flex min-w-0 flex-col gap-3 [@media(max-height:700px)]:gap-2">
                     {passRightsField}
                     {takebackField}
                 </div>
@@ -1098,16 +1123,16 @@ export default function CreateRoomPage(): ReactElement {
             {/* 41px は上の帯（PageHeader）の高さ。下の帯を、中身が短くても画面の下端に置く */}
             <PageContainer
                 width={twoColumns ? "wide" : "form"}
-                className="min-h-[calc(100svh-41px)] gap-3 pt-3 pb-0 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:pt-2 landscape-phone:max-w-[960px]"
+                className="min-h-[calc(100svh-41px)] gap-3 pt-3 pb-0 [@media(max-height:700px)]:gap-2 [@media(max-height:700px)]:pt-2 [@media(max-height:600px)]:gap-1.5 [@media(max-height:600px)]:pt-1 landscape-phone:max-w-[960px]"
             >
-                {/* 高さの無い画面では、上の帯と同じ表題を重ねて出さない */}
+                {/* 横向きでブラウザのバーが高さを取る画面だけは、入力欄に場所を譲り、表題は上の帯に任せる */}
                 <PageHeading
                     title={t("online.create.heading")}
                     description={t("online.create.description")}
                     className={
                         twoColumns
                             ? "flex-row items-baseline gap-4"
-                            : "gap-1 [@media(max-height:600px)]:sr-only"
+                            : "gap-1 [@media(max-height:600px)]:[&>h1]:text-lg [@media(max-height:600px)]:[&>h1]:leading-6 [@media(max-height:600px)]:[&>p]:hidden [@media(max-height:340px)]:sr-only"
                     }
                 />
 
@@ -1119,7 +1144,7 @@ export default function CreateRoomPage(): ReactElement {
                         "min-w-0",
                         twoColumns
                             ? "grid grid-cols-2 gap-x-10"
-                            : "flex flex-col gap-3 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-x-6 [@media(max-height:700px)]:gap-y-2",
+                            : "flex flex-col gap-3 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-x-6 [@media(max-height:700px)]:gap-y-2 [@media(max-height:600px)]:gap-y-1.5",
                     )}
                 >
                     <div className={columnClass}>
@@ -1170,7 +1195,7 @@ export default function CreateRoomPage(): ReactElement {
                                 : checkboxShown && "mt-2 min-h-[65px]",
                         )}
                     />
-                    <div className="flex min-w-0 items-end gap-3 self-stretch py-2.5 [@media(max-height:700px)]:py-2">
+                    <div className="flex min-w-0 items-end gap-3 self-stretch py-2.5 [@media(max-height:700px)]:py-2 [@media(max-height:600px)]:py-1.5">
                         <button
                             type="button"
                             onClick={() => void handleSubmit()}
