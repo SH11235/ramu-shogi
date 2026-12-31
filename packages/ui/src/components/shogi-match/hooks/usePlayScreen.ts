@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useScreenWakeLock } from "../../../hooks/useScreenWakeLock";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import type { PlayRecord } from "../../../record/playRecord";
+import type { PlayFromPosition } from "../../rshogi-play-from-position";
 import { findStartPosition, isHirateStart } from "../play/startPositions";
 import type { PlayPhase, PlayScreenConfig } from "../ShogiMatchContext";
 import type { EngineOption, SideSetting } from "../types";
@@ -84,7 +85,10 @@ interface UsePlayScreenOptions
     importSfen: (sfen: string, moves: string[]) => Promise<void>;
     /** 対局の記録を残す・続きから始めるのに使うもの */
     recorder: PlayRecorder;
-    onOpenAsStudy?: (tree: KifuTree, info: { players?: { sente?: string; gote?: string } }) => void;
+    onOpenAsStudy?: (
+        tree: KifuTree,
+        info: { players?: { sente?: string; gote?: string }; unsavedStart?: PlayFromPosition },
+    ) => void;
     /** 手番に「振り駒」を選んでいれば、先後を引いて設定に書き、自分の手番を返す。選んでいなければ null */
     drawRandomSide?: () => Player | null;
 }
@@ -287,9 +291,12 @@ export function usePlayScreen({
         timeSettings,
         hintCount,
     });
-    const openStudyNow = (tree = navigation.tree) => {
-        // 対局者の名前を付けるのは、指した対局だけ（局面だけのノートは「取り込んだ局面」として作る）。
-        onOpenAsStudy?.(tree, tree.nodes.size > 1 ? { players: recordPlayerNames() } : {});
+    const openStudyNow = (tree = navigation.tree, unsavedStart?: PlayFromPosition) => {
+        onOpenAsStudy?.(tree, {
+            // 対局者の名前を付けるのは、指した対局だけ（局面だけのノートは「取り込んだ局面」として作る）。
+            ...(tree.nodes.size > 1 && { players: recordPlayerNames() }),
+            ...(unsavedStart && { unsavedStart }),
+        });
     };
     const openStudyAfterEdit = useEffectEvent(() => {
         openStudyNow();
@@ -430,13 +437,16 @@ export function usePlayScreen({
         if (isPlayReady) notifyPlayReady();
     }, [isPlayReady]);
     // 編集に入ると棋譜はいまの局面から始まるものに作り直されるので、何も変えずに終えたときに戻す元の棋譜。
-    const beforeEditRef = useRef<{ tree: KifuTree; entered: Promise<void> } | null>(null);
+    const beforeEditRef = useRef<{
+        tree: KifuTree;
+        moves: string[];
+        entered: Promise<void>;
+    } | null>(null);
     const openPositionEditor = () => {
-        setStartChosen(true);
         setPositionEditOpen(true);
         beforeEditRef.current = isEditMode
             ? null
-            : { tree: navigation.tree, entered: handleEnterEditMode() };
+            : { tree: navigation.tree, moves, entered: handleEnterEditMode() };
     };
     const closeEditor = (restore: boolean) => {
         const before = beforeEditRef.current;
@@ -472,6 +482,7 @@ export function usePlayScreen({
         if (isPlayReady) openEditorNow();
     }, [isPlayReady]);
     const isEditingStart = playPhase === "editing";
+    if (isEditingStart && editOriginal !== null && !startChosen) setStartChosen(true);
     const editedStartSfen =
         isHirateStartPosition ||
         (!isEditingStart && (moves.length > 0 || findStartPosition(startSfen) !== undefined))
@@ -594,7 +605,16 @@ export function usePlayScreen({
                   await startPlayMatch();
               },
               openPositionEditor,
-              closePositionEditor: () => closeEditor(editOriginal === null),
+              closePositionEditor: () => {
+                  if (!startChosen) {
+                      setStartChosen(true);
+                      // 何も変えずに決めた局面も、編集して決めた開始局面として知らせる。
+                      if (editedStartSfen !== null) {
+                          onPlayStartEdited?.({ sfen: editedStartSfen, editing: true });
+                      }
+                  }
+                  closeEditor(editOriginal === null);
+              },
               cancelPositionEditor: () => closeEditor(true),
               hasEdits: editOriginal !== null,
               resetToStartpos: () => {
@@ -665,10 +685,16 @@ export function usePlayScreen({
                   onOpenAsStudy === undefined || isMatchRunning || !fitsStudy(navigation.tree)
                       ? null
                       : () => {
-                            const untouched =
-                                editOriginal === null ? beforeEditRef.current?.tree : undefined;
-                            if (untouched && fitsStudy(untouched)) {
-                                openStudyNow(untouched);
+                            const untouched = editOriginal === null ? beforeEditRef.current : null;
+                            if (untouched && fitsStudy(untouched.tree)) {
+                                const { tree, moves: movesBeforeEdit } = untouched;
+                                const reported = startChosen || !reportStartAfterChoice;
+                                openStudyNow(
+                                    tree,
+                                    reported && movesBeforeEdit.length === 0
+                                        ? undefined
+                                        : { sfen: tree.startSfen, moves: movesBeforeEdit },
+                                );
                             } else if (isEditMode) {
                                 // 局面の準備が済んでいなければ、確定できない（待ちだけが残るのを避ける）。
                                 if (!positionReady) return;

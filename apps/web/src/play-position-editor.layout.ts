@@ -361,6 +361,80 @@ test.describe("並べた局面の控え", () => {
         await expectTwoKings(page);
     });
 
+    for (const leave of ["reload", "cancel"] as const) {
+        test(`別の画面の局面で編集を開いても、何も変えなければ、前に編集した局面を失わない ${leave}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await openHandedOver(page, baseURL, TWO_KINGS);
+            await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+            await button(page, TEXTS.ja.confirm).waitFor();
+            await expect(button(page, TEXTS.ja.study)).toBeEnabled();
+            if (leave === "cancel") {
+                await button(page, TEXTS.ja.cancel).click();
+                await expect(button(page, TEXTS.ja.start)).toBeEnabled();
+            }
+            await page.reload();
+            await waitForSetup(page);
+            await expectTwoKings(page);
+        });
+    }
+
+    test("引き継いだ局面を編集で変えずに決めると、読み直してもその局面で始められる", async ({
+        page,
+        baseURL,
+    }) => {
+        await openPlay(page, baseURL);
+        await waitForSetup(page);
+        await page.evaluate(
+            ([key, sfen]) =>
+                window.sessionStorage.setItem(key, JSON.stringify({ sfen, moves: [] })),
+            [HANDOFF_KEY, TWO_KINGS] as const,
+        );
+        await page.reload();
+        await waitForSetup(page);
+        await expectTwoKings(page);
+        await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+        await button(page, TEXTS.ja.confirm).click();
+        await expect(button(page, TEXTS.ja.start)).toBeEnabled();
+        await page.reload();
+        await waitForSetup(page);
+        await expectTwoKings(page);
+    });
+
+    for (const undone of [false, true]) {
+        test(`引き継いだ棋譜を編集で変えずに研究ノートで開いて戻ると、そこまでの手順ごと始められる（変えて戻した ${undone}）`, async ({
+            page,
+            baseURL,
+        }) => {
+            await openHandedOver(page, baseURL);
+            await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+            await button(page, TEXTS.ja.confirm).waitFor();
+            if (undone) {
+                await arrange(page, TEXTS.ja.twoKings);
+                await expectTwoKings(page);
+                await button(page, TEXTS.ja.undo).click();
+            }
+            await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/);
+            await button(page, TEXTS.ja.study).click();
+            await page.waitForURL(/\/studies\/./, { timeout: 40_000 });
+            // URL が変わっても、研究ノートを読み込み終えるまでは対局画面が残っている
+            await expect(button(page, TEXTS.ja.study)).toHaveCount(0, { timeout: 40_000 });
+            await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
+            await page.goBack();
+            const cancel = button(page, TEXTS.ja.cancel);
+            await cancel.or(button(page, TEXTS.ja.start)).first().waitFor({ timeout: 40_000 });
+            if (await cancel.isVisible()) await cancel.click();
+            await waitForSetup(page);
+            await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
+            await page.getByRole("button", { name: "人 対 人", exact: true }).click();
+            await button(page, TEXTS.ja.start).click();
+            await expect(page.locator("ol > li").filter({ hasText: "3四歩" }).first()).toBeVisible({
+                timeout: 40_000,
+            });
+        });
+    }
+
     for (const close of ["cancel", "confirm", "arrangeAndCancel"] as const) {
         test(`引き継いだ局面を変えずに編集を終えると、そこまでの手順ごと始められる ${close}`, async ({
             page,

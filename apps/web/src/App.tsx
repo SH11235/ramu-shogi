@@ -9,7 +9,7 @@ import { PageHeader } from "./components/PageHeader";
 import { useAccountNnue } from "./hooks/useAccountNnue";
 import { usePlaySaves } from "./hooks/usePlaySaves";
 import { clearEditedStart, createEditedStartKeeper, readPlayOpening } from "./lib/editedStart";
-import { clearPlayHandoff } from "./lib/playHandoff";
+import { clearPlayHandoff, savePlayHandoff } from "./lib/playHandoff";
 import { createWebEngineOptions, createWebWasmEngineClient } from "./platform/wasm-engine-client";
 
 const panelEngine = createWebWasmEngineClient();
@@ -144,6 +144,8 @@ function App() {
                                     });
                                 }
                                 await navigate({ to: "/studies/$studyId", params: { studyId } });
+                                // 引き継ぎは別の画面へ移るときに消えるので、移り終えてから置く。
+                                if (info.unsavedStart) savePlayHandoff(info.unsavedStart);
                             })
                             .catch((error: unknown) => {
                                 console.error("[study] 研究ノートを作れませんでした", error);

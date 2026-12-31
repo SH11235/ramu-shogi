@@ -19,6 +19,7 @@ import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import type { NnueAccountStore } from "./nnue-library/types";
+import type { PlayFromPosition } from "./rshogi-play-from-position";
 import { MatchNnueDownloadDialog } from "./shogi-match/components/MatchNnueDownloadDialog";
 import { SearchInfoPanel } from "./shogi-match/components/SearchInfoPanel";
 import {
@@ -228,6 +229,11 @@ interface ShogiMatchProps {
         info: {
             /** 読み込んだ棋譜に書かれていた対局者名（いま開いている棋譜がその棋譜のままのとき）。 */
             players?: { sente?: string; gote?: string };
+            /**
+             * 対局画面の編集を開き、何も変えずに研究ノートへ移るときの、開始局面とそこまでの手順。
+             * `onPlayStartEdited` で知らせた局面では戻せないときだけ渡す。
+             */
+            unsavedStart?: PlayFromPosition;
         },
     ) => void;
 }

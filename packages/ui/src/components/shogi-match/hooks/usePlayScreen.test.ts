@@ -620,11 +620,13 @@ describe("usePlayScreen の開始局面の編集", () => {
             expect(t.importTree).not.toHaveBeenCalled();
         });
 
-        it("何も変えずに研究ノートで開くと、手順ごと渡す", async () => {
+        it("何も変えずに研究ノートで開くと、戻ったときの分も含めて手順ごと渡す", async () => {
             const onOpenAsStudy = vi.fn();
             const t = handedOver({ onOpenAsStudy });
             await act(async () => t.hook.result.current?.openStudy?.());
-            expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(t.tree, {});
+            expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(t.tree, {
+                unsavedStart: { sfen: "startpos", moves: ["7g7f", "3c3d"] },
+            });
             expect(t.options.handleStartReview).not.toHaveBeenCalled();
         });
     });
@@ -647,16 +649,62 @@ describe("usePlayScreen の開始局面の編集", () => {
         expect(onPlayStartEdited).toHaveBeenCalledExactlyOnceWith(null);
     });
 
-    it("引き継いだ局面の編集を開いたら知らせる", () => {
-        const onPlayStartEdited = vi.fn();
-        const { hook, options } = renderPlayScreen({
-            onPlayStartEdited,
-            reportStartAfterChoice: true,
-            startSfen: CUSTOM,
+    describe("控えた局面があるかもしれないときの編集", () => {
+        const openEditor = (overrides: Partial<PlayScreenOptions> = {}) => {
+            const onPlayStartEdited = vi.fn();
+            const t = renderPlayScreen({
+                onPlayStartEdited,
+                reportStartAfterChoice: true,
+                startSfen: CUSTOM,
+                applyEditedPosition: vi.fn(async () => {}),
+                recorder: { importTree: vi.fn() } as unknown as PlayScreenOptions["recorder"],
+                ...overrides,
+            });
+            act(() => t.hook.result.current?.openPositionEditor());
+            const show = (next: Partial<PlayScreenOptions> = {}) =>
+                t.hook.rerender({ ...t.options, ...next });
+            show({ playPhase: "editing" });
+            return { ...t, onPlayStartEdited, show };
+        };
+
+        it("何も変えずに開いてやめただけでは知らせない", async () => {
+            const { hook, onPlayStartEdited, show } = openEditor();
+            await act(async () => hook.result.current?.cancelPositionEditor());
+            show();
+            expect(onPlayStartEdited).not.toHaveBeenCalled();
         });
-        act(() => hook.result.current?.openPositionEditor());
-        hook.rerender({ ...options, playPhase: "editing" });
-        expect(onPlayStartEdited).toHaveBeenLastCalledWith({ sfen: CUSTOM, editing: true });
+
+        it("局面を変えたら、編集の途中から知らせる", () => {
+            const { options, onPlayStartEdited, show } = openEditor();
+            const changed = "4k4/9/9/9/9/9/9/9/4K4 w - 1";
+            const editOriginal = { ...options.position, turn: "gote" as const };
+            show({ playPhase: "editing", editOriginal, startSfen: changed });
+            expect(onPlayStartEdited).toHaveBeenLastCalledWith({ sfen: changed, editing: true });
+        });
+
+        it("何も変えずに決めたら、編集して決めた局面として知らせる", async () => {
+            const { hook, onPlayStartEdited, show } = openEditor();
+            await act(async () => hook.result.current?.closePositionEditor());
+            show();
+            expect(onPlayStartEdited).toHaveBeenNthCalledWith(1, { sfen: CUSTOM, editing: true });
+            expect(onPlayStartEdited).toHaveBeenLastCalledWith({ sfen: CUSTOM, editing: false });
+        });
+
+        it.each([true, false])(
+            "手順の無い局面を変えずに研究ノートで開くと、まだ知らせていないときだけ戻す局面を渡す（知らせない %s）",
+            (reportStartAfterChoice) => {
+                const onOpenAsStudy = vi.fn();
+                const { hook, options } = openEditor({ onOpenAsStudy, reportStartAfterChoice });
+                act(() => hook.result.current?.openStudy?.());
+                const { tree } = options.navigation;
+                expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(
+                    tree,
+                    reportStartAfterChoice
+                        ? { unsavedStart: { sfen: tree.startSfen, moves: [] } }
+                        : {},
+                );
+            },
+        );
     });
 });
 
