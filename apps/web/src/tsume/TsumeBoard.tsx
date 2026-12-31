@@ -84,6 +84,8 @@ export function TsumeBoard({
     const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
     /** 王手でない手を指そうとしたか。次に盤か持ち駒を押すまで理由を出す */
     const [refused, setRefused] = useState(false);
+    /** 盤に出ているのが、「1手戻す」で戻った局面か */
+    const [rewound, setRewound] = useState(false);
     const [solution] = useState(() => solutionStates(problem));
     /** 解き終えるか答えを見るまでは null */
     const [review, setReview] = useState<Review | null>(null);
@@ -96,7 +98,7 @@ export function TsumeBoard({
     const playing = review?.playing ?? false;
     const mated = review?.ply === lastPly;
     const moveNotation = useMoveDisplayNotation();
-    useMoveSlide(boardRef, lastMove, review?.forward ?? true);
+    useMoveSlide(boardRef, lastMove, review?.forward ?? !rewound);
 
     useEffect(() => {
         if (phase === "defend") {
@@ -148,6 +150,7 @@ export function TsumeBoard({
         onTry("move");
         if (after.missed && !play.missed) onMiss();
         clearSelection();
+        setRewound(false);
         setPlay(after);
         if (after.phase === "solved") {
             setReview({ ply: lastPly, playing: false, forward: true });
@@ -172,6 +175,7 @@ export function TsumeBoard({
     const undo = () => {
         const before = takeBack(play);
         clearSelection();
+        setRewound(true);
         setPlay(before);
         if (before.past.length > 0) return;
         // 押したボタンが消えるので、隣に残る「答え」へフォーカスを移す

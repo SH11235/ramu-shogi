@@ -108,6 +108,26 @@ it("正解の手も「1手戻す」で戻し、別の手を試してから解け
     expect(onSolved).toHaveBeenCalledOnce();
 });
 
+it("手を戻したときは、戻った先の受け方の手をもう一度動かさない", () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const animate = vi.fn(() => ({ cancel: () => {} }));
+    HTMLImageElement.prototype.animate = animate as unknown as Element["animate"];
+    renderBoard();
+    click(rook());
+    click(square("2a"));
+    wait();
+    click(square("2a"));
+    click(square("2b"));
+    click(button("成らない"));
+    wait();
+    expect(animate).toHaveBeenCalled();
+    animate.mockClear();
+    click(button("1手戻す"));
+    expect(square("1b").querySelector("img")?.getAttribute("alt")).toBe("後手の玉");
+    expect(animate).not.toHaveBeenCalled();
+    Reflect.deleteProperty(HTMLImageElement.prototype, "animate");
+});
+
 it("詰まない王手は受け方が逃れ、盤を止めずにそのまま指し続けられる", () => {
     const onSolved = renderBoard();
     click(rook());
