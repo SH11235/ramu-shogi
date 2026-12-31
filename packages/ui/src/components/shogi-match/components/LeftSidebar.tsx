@@ -4,16 +4,17 @@ import type { SkillLevelSettings } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { ChevronIcon } from "../../chevron-icon";
-import { Input } from "../../input";
 import { NativeSelect } from "../../native-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../select";
 import { Switch } from "../../switch";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
+import { timeRuleInPlay, withTimeLimit } from "../utils/timeSettings";
 import { ActiveEngineSettingsButtons } from "./ActiveEngineSettingsButtons";
 import { PassRightsFields } from "./PassRightsFields";
 import { PlayerIcon } from "./PlayerIcon";
+import { SideTimeFields } from "./SideTimeFields";
 import { SkillLevelSelector } from "./SkillLevelSelector";
 
 type SideKey = "sente" | "gote";
@@ -173,20 +174,6 @@ export function LeftSidebar({
         });
     };
 
-    const handleTimeChange = (side: SideKey, field: "mainMs" | "byoyomiMs", inputValue: string) => {
-        const parsed = Number(inputValue);
-        if (Number.isNaN(parsed) || parsed < 0) return;
-        const MAX_SECONDS = 86400;
-        const clampedSeconds = Math.min(Math.floor(parsed), MAX_SECONDS);
-        onTimeSettingsChange({
-            ...timeSettings,
-            [side]: {
-                ...timeSettings[side],
-                [field]: clampedSeconds * 1000,
-            },
-        });
-    };
-
     const handleTimeEnabledChange = (side: SideKey, enabled: boolean) => {
         onTimeSettingsChange({
             ...timeSettings,
@@ -324,9 +311,14 @@ export function LeftSidebar({
                                 {t("match.matchSettings.timeLimitLabel")}
                             </span>
                             <Switch
-                                checked={timeSettings[side].enabled}
+                                checked={
+                                    timeRuleInPlay(timeSettings[side], { isAi: false }).enabled
+                                }
                                 onCheckedChange={(enabled) =>
-                                    handleTimeEnabledChange(side, enabled)
+                                    onTimeSettingsChange({
+                                        ...timeSettings,
+                                        [side]: withTimeLimit(timeSettings[side], enabled),
+                                    })
                                 }
                                 disabled={settingsLocked}
                             />
@@ -362,44 +354,15 @@ export function LeftSidebar({
                         </span>
                     </div>
                 )}
-                <div className={labelClassName}>
-                    <span>{t("match.matchSettings.mainTimeSecondsLabel")}</span>
-                    <Input
-                        type="number"
-                        min={0}
-                        max={86400}
-                        value={Math.floor(timeSettings[side].mainMs / 1000)}
-                        disabled={settingsLocked || !timeSettings[side].enabled}
-                        title={
-                            settingsLocked
-                                ? t("match.matchSettings.lockedInGameLabel")
-                                : !timeSettings[side].enabled
-                                  ? t("match.matchSettings.enableTimeLimitMessage")
-                                  : undefined
-                        }
-                        className={inputClassName}
-                        onChange={(e) => handleTimeChange(side, "mainMs", e.target.value)}
-                    />
-                </div>
-                <div className={labelClassName}>
-                    <span>{t("match.matchSettings.byoyomiSecondsLabel")}</span>
-                    <Input
-                        type="number"
-                        min={0}
-                        max={86400}
-                        value={Math.floor(timeSettings[side].byoyomiMs / 1000)}
-                        disabled={settingsLocked || !timeSettings[side].enabled}
-                        title={
-                            settingsLocked
-                                ? t("match.matchSettings.lockedInGameLabel")
-                                : !timeSettings[side].enabled
-                                  ? t("match.matchSettings.enableTimeLimitMessage")
-                                  : undefined
-                        }
-                        className={inputClassName}
-                        onChange={(e) => handleTimeChange(side, "byoyomiMs", e.target.value)}
-                    />
-                </div>
+                <SideTimeFields
+                    idPrefix={`match-${side}`}
+                    clock={timeSettings[side]}
+                    isAi={setting.role === "engine"}
+                    locked={settingsLocked}
+                    onChange={(clock) => onTimeSettingsChange({ ...timeSettings, [side]: clock })}
+                    labelClassName={labelClassName}
+                    inputClassName={inputClassName}
+                />
             </div>
         );
     };

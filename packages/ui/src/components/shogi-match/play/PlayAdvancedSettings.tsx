@@ -10,7 +10,7 @@ import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { BOARD_PATTERN_OPTIONS, type BoardPattern } from "../../board-appearance";
 import { NativeSelect } from "../../native-select";
 import { MoveNotationSelect } from "../components/MoveNotationSelect";
@@ -32,6 +32,7 @@ import {
     withCandidateArrowOption,
 } from "../displaySettingsFields";
 import { useBoardPattern } from "../hooks/useBoardPattern";
+import { useClockDraft } from "../hooks/useClockDraft";
 import type { ClockSettings } from "../hooks/useClockManager";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
@@ -44,7 +45,7 @@ import {
     SEARCH_LIMIT_DEFAULTS,
 } from "../utils/searchLimits";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
-import { isIncrementOnly, isSameClock, timeRuleInPlay } from "../utils/timeSettings";
+import { timeRuleInPlay, withTimeLimit } from "../utils/timeSettings";
 import { PLAY_OUTLINE_BUTTON } from "./playStyles";
 import { usePlaySetup } from "./usePlaySetup";
 
@@ -56,27 +57,12 @@ const DISPLAY_TOGGLES: Array<{ key: DisplayToggleKey; labelId?: SimpleMessageId 
     { key: "enableWheelNavigation", labelId: "match.advancedSettings.replayWheelLabel" },
 ];
 
-const MAX_SECONDS = 86_400;
-
-/** 1 日の秒数を分で書いた上限。 */
-const MAX_MINUTES = MAX_SECONDS / 60;
-
 /**
  * ダイアログの題 (`SECTION_TITLE_CLASS`) と同じ明朝で、題より一段小さくした節の見出し。
  */
 const GROUP_TITLE_CLASS = "font-display text-base font-semibold leading-snug text-wafuu-sumi";
 
 const SUBGRID_ROW_CLASS = "col-span-2 grid grid-cols-subgrid";
-
-type Clock = ClockSettings[Player];
-
-/** 時間を決めていなかった人が「時間制限あり」を入れたときの時間。 */
-const DEFAULT_TIME_LIMIT: Clock = {
-    mainMs: 600_000,
-    byoyomiMs: 30_000,
-    incrementMs: 0,
-    enabled: true,
-};
 
 type SettingsTab = Player | "engine" | "board" | "developer";
 
@@ -223,140 +209,48 @@ function SearchLimitInput({
                     id={hintId}
                     aria-live="polite"
                     className={cn(
-                        "col-start-2 text-xs",
+                        "col-start-2 text-xs [word-break:auto-phrase]",
                         error ? "text-destructive" : "text-wafuu-sumi-light",
                     )}
                 >
-                    {error ??
-                        t("match.advancedSettings.fixedSearchHelp", {
-                            limit: formatSearchLimit(limit) ?? "",
-                            kind,
-                        })}
+                    {error
+                        ? t("match.advancedSettings.invalidLimitDraftHelp", {
+                              problem: error,
+                              limit: formatSearchLimit(limit) ?? "",
+                          })
+                        : t("match.advancedSettings.fixedSearchHelp", {
+                              limit: formatSearchLimit(limit) ?? "",
+                              kind,
+                          })}
                 </p>
             </div>
         </>
     );
 }
 
-/** 時間制限を付け外しする。付けたのに全部 0 秒だと無制限のままなので、よく使う時間を入れる。 */
-function withTimeLimit(clock: Clock, enabled: boolean): Clock {
-    if (!enabled || timeRuleInPlay({ ...clock, enabled }, { isAi: false }).enabled) {
-        return { ...clock, enabled };
-    }
-    return { ...DEFAULT_TIME_LIMIT };
-}
+const CLOCK_FIELDS = ["minutes", "seconds", "byoyomi", "increment"] as const;
 
-type ClockPart = "minutes" | "seconds" | "byoyomi" | "increment";
-type ClockTexts = Record<ClockPart, string>;
-
-const clockTextsOf = (clock: Clock): ClockTexts => ({
-    minutes: String(Math.floor(clock.mainMs / 60_000)),
-    seconds: String(Math.floor(clock.mainMs / 1000) % 60),
-    byoyomi: String(Math.floor(clock.byoyomiMs / 1000)),
-    increment: String(Math.floor(clock.incrementMs / 1000)),
-});
-
-const CLOCK_PART_MAX: Record<ClockPart, number> = {
-    minutes: MAX_MINUTES,
-    seconds: 59,
-    byoyomi: MAX_SECONDS,
-    increment: MAX_SECONDS,
-};
-
-/** 打った文字を時計にする。空の欄がある・AI の時間が全部 0 のように、まだ指せない間は理由を返す。 */
-function parseClockTexts(
-    texts: ClockTexts,
-    base: Clock,
-    isAi: boolean,
-): { clock: Clock; error: null } | { clock: null; error: string } {
-    const numbers = [texts.minutes, texts.seconds, texts.byoyomi, texts.increment].map((text) =>
-        text.trim() === "" ? Number.NaN : Number(text),
-    );
-    if (numbers.some((value) => !Number.isInteger(value) || value < 0)) {
-        return { clock: null, error: t("match.timeDialog.invalidIntegerMessage") };
-    }
-    const [minutes, seconds, byoyomi, increment] = numbers;
-    if (isAi && numbers.every((value) => value === 0)) {
-        return { clock: null, error: t("match.timeDialog.secondsRequiredMessage") };
-    }
-    return {
-        clock: {
-            ...base,
-            mainMs: Math.min(minutes * 60 + seconds, MAX_SECONDS) * 1000,
-            byoyomiMs: byoyomi * 1000,
-            incrementMs: increment * 1000,
-        },
-        error: null,
-    };
-}
-
-/**
- * 持ち時間・秒読み・加算を数で入れる欄。打っている途中の文字は手元に持ち、対局に使える時間になったときだけ
- * 保存する。指せない値のまま欄の組を離れたら、保存してある時間に戻す（欄どうしを移る間は残す）。
- */
-function ClockFields({
-    clock,
-    isAi,
-    disabled,
-    onChange,
-}: {
-    clock: Clock;
+/** 持ち時間・秒読み・加算を数で入れる欄。 */
+function ClockFields(props: {
+    clock: ClockSettings[Player];
     isAi: boolean;
     disabled: boolean;
-    onChange: (clock: Clock) => void;
+    onChange: (clock: ClockSettings[Player]) => void;
 }): ReactElement {
     const hintId = useId();
-    const groupRef = useRef<HTMLDivElement>(null);
-    const [draft, setDraft] = useState<{ texts: ClockTexts; base: Clock } | null>(null);
-    // 別の欄から保存値が変わったら、古い下書きを捨てる。
-    const stale = draft !== null && (disabled || !isSameClock(draft.base, clock));
-    if (stale) setDraft(null);
-    const texts = draft && !stale ? draft.texts : clockTextsOf(clock);
-    const { error } = parseClockTexts(texts, clock, isAi);
-
-    const edit = (part: ClockPart, raw: string) => {
-        const value = Number(raw);
-        const max = CLOCK_PART_MAX[part];
-        const next = { ...texts, [part]: value > max ? String(max) : raw };
-        // 秒読みと加算はどちらか一方の決まり。片方に秒を入れたら、もう片方は 0 にする。
-        if (value > 0 && part === "byoyomi") next.increment = "0";
-        if (value > 0 && part === "increment") next.byoyomi = "0";
-        const parsed = parseClockTexts(next, clock, isAi);
-        setDraft({ texts: next, base: parsed.clock ?? clock });
-        if (parsed.clock) onChange(parsed.clock);
-    };
-
-    const rule = timeRuleInPlay(clock, { isAi });
-    const hint =
-        disabled || error !== null
-            ? error
-            : isIncrementOnly(clock)
-              ? t("match.advancedSettings.incrementOnlyHelp", {
-                    seconds: Math.round(clock.incrementMs / 1000),
-                })
-              : !rule.enabled
-                ? t("match.advancedSettings.zeroTimeHelp")
-                : null;
-
+    const { groupRef, hint, invalid, fieldProps } = useClockDraft({
+        ...props,
+        fields: CLOCK_FIELDS,
+    });
     const input = (
-        part: ClockPart,
+        field: (typeof CLOCK_FIELDS)[number],
         options: { id?: string; label?: string; unitId?: string; className?: string },
     ) => (
         <input
+            {...fieldProps(field)}
             id={options.id}
             aria-label={options.label}
-            type="number"
-            inputMode="numeric"
-            min={0}
-            max={CLOCK_PART_MAX[part]}
-            value={texts[part]}
-            disabled={disabled}
-            aria-invalid={error !== null || undefined}
             aria-describedby={options.unitId ? `${options.unitId} ${hintId}` : hintId}
-            onChange={(event) => edit(part, event.target.value)}
-            onBlur={(event) => {
-                if (!groupRef.current?.contains(event.relatedTarget)) setDraft(null);
-            }}
             className={cn(NUMBER_INPUT_CLASS, options.className)}
         />
     );
@@ -368,12 +262,12 @@ function ClockFields({
                         {input("minutes", {
                             id,
                             label: t("match.advancedSettings.mainTimeMinutesLabel"),
-                            className: "w-14",
+                            className: "w-14 sm:w-16",
                         })}
                         <span>{t("match.timeDialog.minuteUnit")}</span>
                         {input("seconds", {
                             label: t("match.advancedSettings.mainTimeSecondsLabel"),
-                            className: "w-14",
+                            className: "w-14 sm:w-16",
                         })}
                         <span>{t("match.advancedSettings.secondUnit")}</span>
                     </>
@@ -397,7 +291,7 @@ function ClockFields({
                 aria-live="polite"
                 className={cn(
                     "col-span-2 min-h-4 text-xs leading-4",
-                    error ? "text-destructive" : "text-wafuu-sumi-light",
+                    invalid ? "text-destructive" : "text-wafuu-sumi-light",
                 )}
             >
                 {hint}
@@ -719,7 +613,13 @@ export function PlayAdvancedSettings({
 
                 <Panel label={labelOf("board")} selected={tab === "board"}>
                     <FieldRow label={t("match.displaySettings.moveNotationLabel")}>
-                        {(id) => <MoveNotationSelect id={id} />}
+                        {(id) => (
+                            <MoveNotationSelect
+                                id={id}
+                                wrapperClassName={SELECT_WRAPPER_CLASS}
+                                className="min-h-10 text-sm"
+                            />
+                        )}
                     </FieldRow>
                     <FieldRow label={t(SQUARE_NOTATION_LABEL)}>
                         {(id) => (

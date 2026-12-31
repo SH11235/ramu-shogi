@@ -4,7 +4,7 @@ import { cn } from "@shogi/design-system";
 import type { SkillLevelSettings } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BOARD_PATTERN_OPTIONS, type BoardPattern } from "../../board-appearance";
 import { ChevronIcon } from "../../chevron-icon";
 import { NativeSelect } from "../../native-select";
@@ -41,68 +41,14 @@ import {
 } from "../utils/kifuImport";
 import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
+import { timeRuleInPlay, withTimeLimit } from "../utils/timeSettings";
 import { ActiveEngineSettingsButtons } from "./ActiveEngineSettingsButtons";
 import { MoveNotationSelect } from "./MoveNotationSelect";
 import { PassRightsFields } from "./PassRightsFields";
+import { SideTimeFields } from "./SideTimeFields";
 import { SkillLevelSelector } from "./SkillLevelSelector";
 
 type SideKey = "sente" | "gote";
-
-// =============================================================================
-// NumericInput: 文字列ベースの数値入力コンポーネント
-// =============================================================================
-
-interface NumericInputProps {
-    id: string;
-    value: number;
-    onChange: (value: number) => void;
-    disabled?: boolean;
-    min?: number;
-    className?: string;
-}
-
-/**
- * 編集中は空欄を許容し、blur時に数値変換する入力コンポーネント
- * - type="text" + inputMode="numeric" でモバイルで数字キーボードを表示
- * - 「0を消して3を入力」のような自然な操作が可能
- */
-function NumericInput({
-    id,
-    value,
-    onChange,
-    disabled = false,
-    min = 0,
-    className,
-}: NumericInputProps): ReactElement {
-    const [inputValue, setInputValue] = useState(String(value));
-
-    // 外部からの値変更を反映（ただし編集中でない場合のみ）
-    useEffect(() => {
-        setInputValue(String(value));
-    }, [value]);
-
-    const handleBlur = () => {
-        // 空文字や無効な値は min に正規化
-        const parsed = parseInt(inputValue, 10);
-        const normalized = Number.isNaN(parsed) ? min : Math.max(min, parsed);
-        setInputValue(String(normalized));
-        onChange(normalized);
-    };
-
-    return (
-        <input
-            id={id}
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            value={inputValue}
-            disabled={disabled}
-            className={`${className} h-10 rounded-md px-3 py-2`}
-            onChange={(e) => setInputValue(e.target.value)}
-            onBlur={handleBlur}
-        />
-    );
-}
 
 interface MobileSettingsSheetProps {
     // 対局設定
@@ -266,7 +212,6 @@ interface SidePlayerSettingsProps {
     selectorValue: string;
     onSelectorChange: (value: string) => void;
     onSkillLevelChange: (skillLevel: SkillLevelSettings | undefined) => void;
-    onTimeEnabledChange: (enabled: boolean) => void;
     onTimeSettingChange: (timeSetting: ClockSettings[SideKey]) => void;
     /** 開発モードのときだけ渡す。渡したときにスレッド数の欄を出す。 */
     threads?: {
@@ -286,7 +231,6 @@ function SidePlayerSettings({
     selectorValue,
     onSelectorChange,
     onSkillLevelChange,
-    onTimeEnabledChange,
     onTimeSettingChange,
     threads,
     settingsLocked,
@@ -322,8 +266,10 @@ function SidePlayerSettings({
                         </span>
                         <Switch
                             id={`${side}-time-enabled`}
-                            checked={timeSetting.enabled}
-                            onCheckedChange={onTimeEnabledChange}
+                            checked={timeRuleInPlay(timeSetting, { isAi: false }).enabled}
+                            onCheckedChange={(enabled) =>
+                                onTimeSettingChange(withTimeLimit(timeSetting, enabled))
+                            }
                             disabled={settingsLocked}
                         />
                     </div>
@@ -352,30 +298,15 @@ function SidePlayerSettings({
                     </span>
                 </label>
             )}
-            <label htmlFor={`mobile-${side}-main`} className={labelClassName}>
-                <span className="text-xs text-wafuu-sumi-light">
-                    {t("match.matchSettings.mainTimeSecondsLabel")}
-                </span>
-                <NumericInput
-                    id={`mobile-${side}-main`}
-                    value={Math.floor(timeSetting.mainMs / 1000)}
-                    disabled={settingsLocked || !timeSetting.enabled}
-                    className={inputClassName}
-                    onChange={(v) => onTimeSettingChange({ ...timeSetting, mainMs: v * 1000 })}
-                />
-            </label>
-            <label htmlFor={`mobile-${side}-byoyomi`} className={labelClassName}>
-                <span className="text-xs text-wafuu-sumi-light">
-                    {t("match.matchSettings.byoyomiSecondsLabel")}
-                </span>
-                <NumericInput
-                    id={`mobile-${side}-byoyomi`}
-                    value={Math.floor(timeSetting.byoyomiMs / 1000)}
-                    disabled={settingsLocked || !timeSetting.enabled}
-                    className={inputClassName}
-                    onChange={(v) => onTimeSettingChange({ ...timeSetting, byoyomiMs: v * 1000 })}
-                />
-            </label>
+            <SideTimeFields
+                idPrefix={`mobile-${side}`}
+                clock={timeSetting}
+                isAi={setting.role === "engine"}
+                locked={settingsLocked}
+                onChange={onTimeSettingChange}
+                labelClassName={labelClassName}
+                inputClassName={inputClassName}
+            />
         </div>
     );
 }
@@ -670,9 +601,6 @@ export function MobileSettingsSheet({
                             selectorValue={getSelectorValue(side, sides[side])}
                             onSelectorChange={(value) => handleSelectorChange(side, value)}
                             onSkillLevelChange={(sl) => handleSkillLevelChange(side, sl)}
-                            onTimeEnabledChange={(enabled) =>
-                                handleTimeEnabledChange(side, enabled)
-                            }
                             onTimeSettingChange={(timeSetting) =>
                                 onTimeSettingsChange({ ...timeSettings, [side]: timeSetting })
                             }

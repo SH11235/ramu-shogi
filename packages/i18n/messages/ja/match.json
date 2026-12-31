@@ -758,5 +758,10 @@
     "advancedSettings.zeroTimeHelp": "すべて 0 なので、時間は無制限になります",
     "positionEditor.noLegalMovesError": "{side}に指せる手がないので対局はできません",
     "setup.resetAndStartButton": "平手に戻して開始",
-    "setup.startWithSimpleAiButton": "簡易 AI にして始める"
+    "setup.startWithSimpleAiButton": "簡易 AI にして始める",
+    "advancedSettings.zeroTimeDraftHelp": "0 秒では指せません。{time}で始めます",
+    "advancedSettings.invalidTimeDraftHelp": "数を入れてください。{time}で始めます",
+    "advancedSettings.invalidLimitDraftHelp": "{problem}。{limit}で始めます",
+    "setup.cancelStartButton": "準備をやめる",
+    "setup.startCancelledMessage": "対局の準備をやめました"
 }

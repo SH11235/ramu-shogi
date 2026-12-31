@@ -84,7 +84,7 @@ export function isSameClock(a: ClockSettings[Player], b: ClockSettings[Player]):
 /** 時間が 1 つも入っていない AI に使う考慮時間。AI は時間か読む量が無いと指せない。 */
 const AI_FALLBACK_BYOYOMI_MS = 3_000;
 
-const isZeroClock = (clock: ClockSettings[Player]): boolean =>
+export const isZeroClock = (clock: ClockSettings[Player]): boolean =>
     clock.mainMs === 0 && clock.byoyomiMs === 0 && clock.incrementMs === 0;
 
 /**
@@ -98,6 +98,22 @@ export function timeRuleInPlay(
     if (!isZeroClock(clock)) return clock;
     if (isAi) return { ...clock, byoyomiMs: AI_FALLBACK_BYOYOMI_MS };
     return clock.enabled ? { ...clock, enabled: false } : clock;
+}
+
+/** 時間を決めていなかった人が、時間制限を付けたときの時間。 */
+const DEFAULT_TIME_LIMIT: ClockSettings[Player] = {
+    mainMs: 600_000,
+    byoyomiMs: 30_000,
+    incrementMs: 0,
+    enabled: true,
+};
+
+/** 人の時間制限を付け外しする。付けたのに全部 0 秒だと無制限のままなので、よく使う時間を入れる。 */
+export function withTimeLimit(
+    clock: ClockSettings[Player],
+    enabled: boolean,
+): ClockSettings[Player] {
+    return enabled && isZeroClock(clock) ? { ...DEFAULT_TIME_LIMIT } : { ...clock, enabled };
 }
 
 /**

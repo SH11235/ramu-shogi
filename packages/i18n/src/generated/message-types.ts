@@ -1537,6 +1537,8 @@ export interface MessageArgs {
     "match.advancedSettings.hintCandidateCountLabel": undefined;
     "match.advancedSettings.incrementLabel": undefined;
     "match.advancedSettings.incrementOnlyHelp": { "seconds": number };
+    "match.advancedSettings.invalidLimitDraftHelp": { "limit": string | number; "problem": string | number };
+    "match.advancedSettings.invalidTimeDraftHelp": { "time": string | number };
     "match.advancedSettings.mainTimeLabel": undefined;
     "match.advancedSettings.mainTimeMinutesLabel": undefined;
     "match.advancedSettings.mainTimeSecondsLabel": undefined;
@@ -1555,6 +1557,7 @@ export interface MessageArgs {
     "match.advancedSettings.sideTimeLabel": { "side": string | number };
     "match.advancedSettings.timeAndSearchHeading": undefined;
     "match.advancedSettings.timedLabel": undefined;
+    "match.advancedSettings.zeroTimeDraftHelp": { "time": string | number };
     "match.advancedSettings.zeroTimeHelp": undefined;
     "match.aiHint.analyzeButton": undefined;
     "match.aiHint.analyzingMessage": undefined;
@@ -2158,6 +2161,7 @@ export interface MessageArgs {
     "match.setup.aiThreadsLabel": { "side": string | number };
     "match.setup.aiTimeDialogTitle": undefined;
     "match.setup.aiVsAiOption": undefined;
+    "match.setup.cancelStartButton": undefined;
     "match.setup.customDepthOption": undefined;
     "match.setup.customNodeLimitOption": undefined;
     "match.setup.customOption": undefined;
@@ -2209,6 +2213,7 @@ export interface MessageArgs {
     "match.setup.sideShortLabel": undefined;
     "match.setup.skillLevelValue": { "level": number };
     "match.setup.startButton": undefined;
+    "match.setup.startCancelledMessage": undefined;
     "match.setup.startPositionLabel": undefined;
     "match.setup.startWithSimpleAiButton": undefined;
     "match.setup.strengthLabel": undefined;

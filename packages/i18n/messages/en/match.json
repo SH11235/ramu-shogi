@@ -758,5 +758,10 @@
     "advancedSettings.zeroTimeHelp": "All 0, so there is no time limit",
     "positionEditor.noLegalMovesError": "{side} has no legal moves, so no game",
     "setup.resetAndStartButton": "Start from standard setup",
-    "setup.startWithSimpleAiButton": "Start with Simple AI"
+    "setup.startWithSimpleAiButton": "Start with Simple AI",
+    "advancedSettings.zeroTimeDraftHelp": "AI needs time. Starting with {time}",
+    "advancedSettings.invalidTimeDraftHelp": "Enter a number. Starting with {time}",
+    "advancedSettings.invalidLimitDraftHelp": "{problem}. Starting with {limit}",
+    "setup.cancelStartButton": "Cancel",
+    "setup.startCancelledMessage": "Match setup canceled"
 }

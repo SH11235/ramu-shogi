@@ -152,10 +152,12 @@ describe("PlayAdvancedSettings（読む量）", () => {
 
         fireEvent.change(input, { target: { value: "0" } });
         expect(input.getAttribute("aria-invalid")).toBe("true");
-        expect(screen.getByText("1 以上の整数で入れてください")).toBeTruthy();
+        expect(screen.getByText("1 以上の整数で入れてください。20万局面で始めます")).toBeTruthy();
         fireEvent.change(input, { target: { value: String(SEARCH_NODES_MAX + 1) } });
         expect(
-            screen.getByText(`${SEARCH_NODES_MAX.toLocaleString()} 以下にしてください`),
+            screen.getByText(
+                `${SEARCH_NODES_MAX.toLocaleString()} 以下にしてください。20万局面で始めます`,
+            ),
         ).toBeTruthy();
         expect(snapshot.limits.sente).toEqual({ kind: "nodes", nodes: 200_000 });
         fireEvent.blur(input);
@@ -270,8 +272,9 @@ describe("PlayAdvancedSettings（持ち時間）", () => {
         fireEvent.change(byoyomi, { target: { value: "" } });
         expect(byoyomi.value).toBe("");
         expect(byoyomi.getAttribute("aria-invalid")).toBe("true");
+        expect(screen.getByText("数を入れてください。1手3秒で始めます")).toBeTruthy();
         fireEvent.change(byoyomi, { target: { value: "0" } });
-        expect(screen.getByText("1 秒以上にしてください")).toBeTruthy();
+        expect(screen.getByText("0 秒では指せません。1手3秒で始めます")).toBeTruthy();
         expect(snapshot.time.gote).toEqual(AI_3S);
 
         // 先に秒読みを 0 にしてから持ち時間を入れる順でも、切れ負けにできる。
@@ -285,6 +288,16 @@ describe("PlayAdvancedSettings（持ち時間）", () => {
         fireEvent.blur(goteMinutes);
         expect(goteMinutes.value).toBe("5");
         expect(snapshot.time.gote.mainMs).toBe(300_000);
+    });
+
+    it("保存してある AI の時間が全部 0 なら、欄にも実際に使う時間を見せる", () => {
+        const zero = { ...AI_3S, byoyomiMs: 0 };
+        const snapshot = renderSettings({
+            sides: { sente: HUMAN, gote: AI },
+            time: { sente: clock, gote: zero },
+        });
+        expect(field("秒読み", 1).value).toBe("3");
+        expect(snapshot.time.gote).toEqual(zero);
     });
 
     it("加算だけにすると、最初の時間を言葉で示し、入れた 0 分は 0 分のまま残す", () => {

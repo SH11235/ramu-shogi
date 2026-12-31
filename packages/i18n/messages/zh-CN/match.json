@@ -758,5 +758,10 @@
     "advancedSettings.zeroTimeHelp": "全部为 0，因此不限制时间",
     "positionEditor.noLegalMovesError": "{side}没有可走的着法，无法对局",
     "setup.resetAndStartButton": "改为无让子并开始",
-    "setup.startWithSimpleAiButton": "改用简易AI开始"
+    "setup.startWithSimpleAiButton": "改用简易AI开始",
+    "advancedSettings.zeroTimeDraftHelp": "0 秒无法落子。将以{time}开始",
+    "advancedSettings.invalidTimeDraftHelp": "请输入数字。将以{time}开始",
+    "advancedSettings.invalidLimitDraftHelp": "{problem}。将以 {limit} 开始",
+    "setup.cancelStartButton": "取消准备",
+    "setup.startCancelledMessage": "已取消对局准备"
 }
