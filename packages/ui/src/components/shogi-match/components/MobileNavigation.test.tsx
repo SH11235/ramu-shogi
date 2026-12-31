@@ -36,10 +36,14 @@ describe("MobileNavigation", () => {
     });
 
     it("端の局面では、その向きのボタンを押せない", () => {
-        renderNav({ currentPly: 0, totalPly: 30 });
-        expect(button("最初へ").disabled).toBe(true);
-        expect(button("10手戻る").disabled).toBe(true);
-        expect(button("10手進む").disabled).toBe(false);
+        const handlers = renderNav({ currentPly: 0, totalPly: 30 });
+        // disabled にすると、押したボタンがフォーカスを失う。
+        expect(button("最初へ").disabled).toBe(false);
+        expect(button("最初へ").getAttribute("aria-disabled")).toBe("true");
+        expect(button("10手戻る").getAttribute("aria-disabled")).toBe("true");
+        expect(button("10手進む").hasAttribute("aria-disabled")).toBe(false);
+        fireEvent.click(button("最初へ"));
+        expect(handlers.onToStart).not.toHaveBeenCalled();
     });
 
     it("center を渡すと、手数の代わりにそれを置く", () => {

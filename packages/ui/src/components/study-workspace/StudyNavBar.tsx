@@ -30,7 +30,13 @@ export function StudyNavBar({
     onBackTen: () => void;
     onForwardTen: () => void;
 }): ReactElement {
-    const buttonClass = "w-12 min-w-10 shrink border-border bg-background text-wafuu-sumi";
+    const buttonClass =
+        "w-12 min-w-10 shrink border-border bg-background text-wafuu-sumi aria-disabled:hover:bg-background";
+    // 押したボタンを disabled にするとフォーカスを失うので、押せないことは aria-disabled で伝える。
+    const step = (onStep: () => void, atEnd: boolean) => ({
+        "aria-disabled": atEnd || undefined,
+        onClick: atEnd ? undefined : onStep,
+    });
     return (
         <nav
             aria-label={t("study.navBar.regionLabel")}
@@ -39,24 +45,21 @@ export function StudyNavBar({
             <StudyIconButton
                 label={t("study.navBar.firstButton")}
                 className={buttonClass}
-                onClick={onToStart}
-                disabled={index <= 0}
+                {...step(onToStart, index <= 0)}
             >
                 <FirstIcon />
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.backTenButton")}
                 className={buttonClass}
-                onClick={onBackTen}
-                disabled={index <= 0}
+                {...step(onBackTen, index <= 0)}
             >
                 <BackTenIcon />
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.previousButton")}
                 className={buttonClass}
-                onClick={onBack}
-                disabled={index <= 0}
+                {...step(onBack, index <= 0)}
             >
                 <PrevIcon />
             </StudyIconButton>
@@ -66,24 +69,21 @@ export function StudyNavBar({
             <StudyIconButton
                 label={t("study.navBar.nextButton")}
                 className={buttonClass}
-                onClick={onForward}
-                disabled={index >= total}
+                {...step(onForward, index >= total)}
             >
                 <NextIcon />
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.forwardTenButton")}
                 className={buttonClass}
-                onClick={onForwardTen}
-                disabled={index >= total}
+                {...step(onForwardTen, index >= total)}
             >
                 <ForwardTenIcon />
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.lastButton")}
                 className={buttonClass}
-                onClick={onToEnd}
-                disabled={index >= total}
+                {...step(onToEnd, index >= total)}
             >
                 <LastIcon />
             </StudyIconButton>

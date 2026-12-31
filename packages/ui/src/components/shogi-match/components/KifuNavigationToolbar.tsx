@@ -69,12 +69,15 @@ interface KifuNavigationToolbarProps {
 function NavButton({
     onClick,
     disabled,
+    atEnd,
     title,
     large = false,
     children,
 }: {
     onClick: () => void;
     disabled?: boolean;
+    /** 端の局面で、その向きへ進めない。 */
+    atEnd: boolean;
     title: string;
     large?: boolean;
     children: React.ReactNode;
@@ -82,8 +85,10 @@ function NavButton({
     return (
         <button
             type="button"
-            onClick={onClick}
+            onClick={atEnd ? undefined : onClick}
             disabled={disabled}
+            // 押したボタンを disabled にするとフォーカスを失うので、端では aria-disabled で伝える。
+            aria-disabled={(!disabled && atEnd) || undefined}
             title={title}
             aria-label={title}
             // 見た目は研究ノートの手送り（StudyIconButton）と合わせている。変えるときは両方をそろえる。
@@ -91,7 +96,9 @@ function NavButton({
                 large ? "h-10 min-w-12 flex-1" : "h-8 w-8",
                 "inline-flex items-center justify-center rounded-md border border-border bg-background text-wafuu-sumi transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                disabled ? "cursor-not-allowed opacity-40" : "hover:bg-muted/60 active:bg-muted",
+                disabled || atEnd
+                    ? "cursor-default opacity-40"
+                    : "hover:bg-muted/60 active:bg-muted",
             )}
         >
             {children}
@@ -138,7 +145,8 @@ export function KifuNavigationToolbar({
             {/* 最初へ */}
             <NavButton
                 onClick={onToStart}
-                disabled={disabled || !canGoBack}
+                disabled={disabled}
+                atEnd={!canGoBack}
                 title={t("match.kifuNavigation.firstButton")}
                 large={large}
             >
@@ -147,7 +155,8 @@ export function KifuNavigationToolbar({
             {onBackTen && (
                 <NavButton
                     onClick={onBackTen}
-                    disabled={disabled || !canGoBack}
+                    disabled={disabled}
+                    atEnd={!canGoBack}
                     title={t("match.kifuNavigation.backTenButton")}
                     large={large}
                 >
@@ -157,7 +166,8 @@ export function KifuNavigationToolbar({
             {/* 1手戻る */}
             <NavButton
                 onClick={onBack}
-                disabled={disabled || !canGoBack}
+                disabled={disabled}
+                atEnd={!canGoBack}
                 title={t("match.kifuNavigation.previousButton")}
                 large={large}
             >
@@ -177,7 +187,8 @@ export function KifuNavigationToolbar({
             {/* 1手進む */}
             <NavButton
                 onClick={onForward}
-                disabled={disabled || !canGoForward}
+                disabled={disabled}
+                atEnd={!canGoForward}
                 title={t("match.kifuNavigation.nextButton")}
                 large={large}
             >
@@ -187,7 +198,8 @@ export function KifuNavigationToolbar({
             {onForwardTen && (
                 <NavButton
                     onClick={onForwardTen}
-                    disabled={disabled || !canGoForward}
+                    disabled={disabled}
+                    atEnd={!canGoForward}
                     title={t("match.kifuNavigation.forwardTenButton")}
                     large={large}
                 >
@@ -197,7 +209,8 @@ export function KifuNavigationToolbar({
             {/* 最後へ */}
             <NavButton
                 onClick={onToEnd}
-                disabled={disabled || !canGoForward}
+                disabled={disabled}
+                atEnd={!canGoForward}
                 title={t("match.kifuNavigation.lastButton")}
                 large={large}
             >
