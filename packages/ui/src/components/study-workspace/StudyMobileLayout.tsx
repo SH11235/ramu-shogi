@@ -84,16 +84,21 @@ export function useStudyMobileMeasure(isMobile: boolean) {
     const boardHeight = (panel?.height ?? 0) - barsSlack;
     const landscapeFit =
         panel !== null && isLandscape ? fitLandscapeBoard(panel.width, boardHeight) : null;
+    const boardFit = landscapeFit ?? (panel && fitMobileBoard(panel.width, boardHeight));
     return {
         rootRef,
         rootTop,
-        panel,
         graphSlotHeight,
         /** 盤の右に操作と欄を並べているとき、右の列の左端の位置。縦に積むときは null。 */
         sideColumnLeft: landscapeFit && landscapeFit.boardWidth + LANDSCAPE_COLUMN_GAP,
         isLandscape,
         headHeight,
-        boardFit: landscapeFit ?? (panel && fitMobileBoard(panel.width, boardHeight)),
+        boardFit,
+        /** 移動の行の下に重ねるコメント欄の高さの上限。大きさを測るまでは null。 */
+        commentMaxHeight:
+            panel &&
+            boardFit &&
+            mobileCommentMaxHeight(panel.height, isLandscape ? headHeight : boardFit.boardHeight),
         observeHead: observeSize((element) => setHeadHeight(element.clientHeight)),
         observePanel: (element: HTMLDivElement | null) => {
             panelRef.current = element;
@@ -176,7 +181,7 @@ export function StudyMobileLayout({
     moveList: ReactNode;
     candidatesPanel: ReactNode;
 }): ReactElement {
-    const { boardFit, panel, isLandscape, sideColumnLeft, headHeight } = measure;
+    const { boardFit, isLandscape, sideColumnLeft, headHeight, commentMaxHeight } = measure;
     const hasShortCandidateLabel = getLocale() === "en";
     const selectTab = (next: StudyMobileTab): void => {
         // 棋譜・グラフの表示で送ったあとに切り替えても、どの表示も盤が同じ位置から始まるようにする。
@@ -397,14 +402,9 @@ export function StudyMobileLayout({
                             // （欄の端まで送ったら外側へ送りを渡し、上の操作へ戻れるようにする）。
                             className="absolute inset-x-0 top-full z-20 mt-1.5 flex flex-col overflow-y-auto rounded-xl shadow-panel [&[hidden]]:hidden"
                             style={
-                                panel === null || boardFit === null
+                                commentMaxHeight === null
                                     ? undefined
-                                    : {
-                                          maxHeight: mobileCommentMaxHeight(
-                                              panel.height,
-                                              isLandscape ? headHeight : boardFit.boardHeight,
-                                          ),
-                                      }
+                                    : { maxHeight: commentMaxHeight }
                             }
                         >
                             {commentBox}

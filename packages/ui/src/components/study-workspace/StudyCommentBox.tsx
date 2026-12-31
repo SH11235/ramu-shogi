@@ -94,6 +94,8 @@ interface StudyCommentBoxProps {
      * 埋める（PC）。
      */
     compact?: boolean;
+    /** `compact` で置く場所が低いとき、行間と余白を詰めて、本文の見える行を増やす。 */
+    dense?: boolean;
     className?: string;
 }
 
@@ -191,6 +193,7 @@ export function StudyCommentBox({
     baseConfirmed = true,
     onDone,
     compact = false,
+    dense = false,
     className,
 }: StudyCommentBoxProps): ReactElement {
     const textareaId = useId();
@@ -469,7 +472,7 @@ export function StudyCommentBox({
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 "flex flex-col gap-1",
                 compact
-                    ? "min-h-0 p-2 [@media(max-height:620px)]:py-1"
+                    ? cn("min-h-0 p-2", dense && "py-1")
                     : // ぶつかった相手の文を並べる間は、高さに収まらないので下へ伸ばす。
                       cn("p-2 shadow-panel", conflict === null ? "h-full" : "min-h-full"),
                 className,
@@ -601,9 +604,10 @@ export function StudyCommentBox({
                     "w-full resize-none overscroll-contain rounded-md border bg-background px-2 text-wafuu-sumi [field-sizing:content] placeholder:text-wafuu-sumi-light/70 focus:outline-none focus:ring-2 focus:ring-ring",
                     // スマートフォンは中身に合わせて 2 行から置いた場所の高さまで伸ばし、PC は残りの高さを埋める。
                     // 超えた分は欄の中で送る。スマートフォンの文字は、入力で画面が拡大しない 16px。
-                    // 低い画面では、行間と余白を詰めて本文を 5 行見せる。
                     compact
-                        ? "min-h-[4.125rem] py-2 text-base [@media(max-height:620px)]:min-h-[3.375rem] [@media(max-height:620px)]:py-1 [@media(max-height:620px)]:leading-snug"
+                        ? dense
+                            ? "min-h-[3.375rem] py-1 text-base leading-snug"
+                            : "min-h-[4.125rem] py-2 text-base"
                         : "py-1 text-sm",
                     !compact &&
                         (conflict === null ? "min-h-0 flex-1" : "max-h-[6.875rem] min-h-12"),

@@ -152,6 +152,7 @@ import {
     studyKifuFileName,
 } from "./study-workspace/studyFile";
 import type { StudyKifuSource } from "./study-workspace/studyImport";
+import { isDenseMobileComment } from "./study-workspace/studyMobileBoardFit";
 import {
     countStudyVerdicts,
     nextStudyVerdictItem,
@@ -2780,6 +2781,10 @@ function StudyWorkspaceContent({
             readOnly={readOnly}
             baseConfirmed={commentBaseConfirmed}
             compact={isMobile}
+            dense={
+                mobileMeasure.commentMaxHeight !== null &&
+                isDenseMobileComment(mobileMeasure.commentMaxHeight)
+            }
             onDone={() => {
                 closeComment();
                 // 閉じると入力欄ごと消えるので、開いたボタンへ戻す（キーボード操作の続きのため）。

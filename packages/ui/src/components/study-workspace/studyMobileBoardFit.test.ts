@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { fitLandscapeBoard, fitMobileBoard } from "./studyMobileBoardFit";
+import {
+    fitLandscapeBoard,
+    fitMobileBoard,
+    isDenseMobileComment,
+    mobileCommentMaxHeight,
+} from "./studyMobileBoardFit";
 
 // 盤の下に残す高さ（局面の帯と読み方の 1 行・候補手の欄の見出し・読み筋 2 段の候補手 3 行）。
 const LOWER = 260;
 // 低い画面でも残す高さ（同じ欄で候補手 1 行。棋譜の現在の行と「全体を解析」もこの高さに入る）。
 const LOWER_ONE_ROW = 142;
-// 行間と余白を詰めたコメント欄の、見出しの行と本文 5 行。
-const COMMENT_FIVE_LINES = 174;
+/** コメント欄に見える本文の行数（見出しの行・余白・枠を除いた高さを、行の高さで割る）。 */
+const commentLines = (width: number, height: number) => {
+    const maxHeight = mobileCommentMaxHeight(height, fitMobileBoard(width, height).boardHeight);
+    return isDenseMobileComment(maxHeight) ? (maxHeight - 64) / 22 : (maxHeight - 80) / 24;
+};
 const belowBoard = (height: number, boardHeight: number) => height - 40 - 12 - boardHeight;
 
 describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
@@ -85,16 +93,43 @@ describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
         }
     });
 
-    it("縦の画面の高さが 590px 以上なら、コメントの本文を 5 行見せる場所を盤の下に残す", () => {
-        for (let height = 526; height <= 750; height++) {
-            for (let width = 296; width <= 456; width++) {
-                const fit = fitMobileBoard(width, height);
-                expect(
-                    belowBoard(height, fit.boardHeight),
-                    `${width}×${height}`,
-                ).toBeGreaterThanOrEqual(COMMENT_FIVE_LINES);
+    it("代表の大きさの盤の下に、コメントの本文が 5 行見える", () => {
+        // 375×812・390×664・375×553・360×640 の画面の表示の場所。
+        for (const [width, height, cell, handPlacement] of [
+            [351, 748, 35, "rows"],
+            [366, 600, 27, "sides"],
+            [351, 489, 26, "sides"],
+            [336, 576, 24, "sides"],
+        ] as const) {
+            const fit = fitMobileBoard(width, height);
+            expect(fit).toMatchObject({ cellSize: cell, handPlacement, scale: 1 });
+            expect(commentLines(width, height), `${width}×${height}`).toBeGreaterThanOrEqual(5);
+        }
+    });
+
+    it("縦の画面の高さが 553px 以上なら、コメントの本文が 3 行見える", () => {
+        for (let height = 489; height <= 900; height++) {
+            for (let width = 296; width < 744; width++) {
+                expect(commentLines(width, height), `${width}×${height}`).toBeGreaterThanOrEqual(3);
             }
         }
+    });
+
+    it("コメントの本文を 5 行見せるために、盤のマスを 26px より縮めない", () => {
+        // 375×540・360×601・320×580 の画面の表示の場所。
+        for (const [width, height, cell] of [
+            [351, 476, 26],
+            [336, 537, 26],
+            [296, 516, 24],
+        ] as const) {
+            expect(fitMobileBoard(width, height).cellSize).toBe(cell);
+        }
+    });
+
+    it("26px のマスを保てる高さでは、盤を少し縮めてコメントの本文を 5 行見せる", () => {
+        // 375×610 の画面の表示の場所。
+        expect(fitMobileBoard(351, 546).cellSize).toBe(26);
+        expect(commentLines(351, 546)).toBeGreaterThanOrEqual(5);
     });
 
     it("横向きなどの低い画面では、盤を縮める前に下の欄を削る", () => {

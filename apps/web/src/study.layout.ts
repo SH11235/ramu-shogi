@@ -887,20 +887,29 @@ for (const [name, size] of Object.entries({
     });
 }
 
-for (const width of [360, 375, 412]) {
-    test(`縦の画面の高さが変わっても、コメントの本文が 5 行見える ${width}`, async ({
+// 代表の大きさの間の、幅 320px・高さ 553px 以上の画面。
+for (const [width, heights] of [
+    [320, [553, 568, 580, 600]],
+    [360, [553, 590, 601, 615, 620, 621]],
+    [375, [560, 600, 610, 615, 616, 650]],
+    [412, [553, 601, 615, 616, 650]],
+] as const) {
+    test(`縦の画面の高さが変わっても、コメントの本文が 3 行見える ${width}`, async ({
         page,
         baseURL,
     }) => {
-        await page.setViewportSize({ width, height: 650 });
+        await page.setViewportSize({ width, height: 700 });
         await openNote(page, baseURL, { kifu: BISHOP_KIFU, ply: 1 });
         const input = await openComment(page, true);
         await input.fill(COMMENT_10_LINES);
-        for (const height of [590, 600, 601, 610, 615, 620, 621, 630, 640, 650]) {
+        for (const height of heights) {
             await page.setViewportSize({ width, height });
             await expect
-                .soft(async () => expect(await visibleLines(input)).toBeGreaterThanOrEqual(5))
-                .toPass({ timeout: 2000 });
+                .soft(async () => {
+                    expect(await visibleLines(input), `${height}`).toBeGreaterThanOrEqual(3);
+                    await expect(input).toBeInViewport({ ratio: 0.99, timeout: 500 });
+                })
+                .toPass({ timeout: 3000 });
         }
     });
 }

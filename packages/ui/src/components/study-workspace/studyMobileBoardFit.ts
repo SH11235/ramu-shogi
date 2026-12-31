@@ -19,13 +19,16 @@ const lowerHeight = (candidateRows: number) => 42 + 6 + 35 + 59 * candidateRows;
 const MOBILE_LOWER_HEIGHT = lowerHeight(3);
 // 低い画面でも、候補手の 1 行と操作の行が送らずに見える高さは残す。
 const MOBILE_LOWER_ONE_ROW_HEIGHT = lowerHeight(1);
-// 行間と余白を詰めたコメント欄の、見出しの行と本文 5 行。マスを下の大きさより縮めずに入るときだけ残す。
+// 行間と余白を詰めたコメント欄の、見出しの行と本文 5 行。残さなくても本文は 3 行見えるので、マスが
+// 高さのために縮めるときの下限を割る画面では残さない。
 const MOBILE_LOWER_COMMENT_HEIGHT = 174;
-const MOBILE_COMMENT_MIN_CELL_SIZE = 22;
+const MOBILE_COMMENT_CELL_SIZE = 26;
 // 横向きなど、それも入らない高さで残す下限は、局面の帯と読み方の 1 行と間の分。
 const MOBILE_LOWER_SHORT_HEIGHT = 48;
-// コメント欄の高さの下限（見出しの行と、2 行の入力欄が収まる高さ）。
+// コメント欄の高さの下限（行間と余白を詰めた欄の、見出しの行と本文 3 行）。
 const MOBILE_COMMENT_MIN_HEIGHT = 130;
+// 行間と余白を詰めないコメント欄の、見出しの行と本文 5 行。
+const MOBILE_COMMENT_ROOMY_HEIGHT = 200;
 // 局面の移動の行の高さと、行どうしの間。
 const MOBILE_NAV_HEIGHT = 40;
 const MOBILE_ROW_GAP = 6;
@@ -99,9 +102,7 @@ export const fitMobileBoard = (width: number, height: number): MobileBoardFit =>
             rows !== null && (sides === null || rows.cellSize > sides.cellSize) ? rows : sides;
         if (lower >= MOBILE_LOWER_COMMENT_HEIGHT) {
             const minCell =
-                lower === MOBILE_LOWER_COMMENT_HEIGHT
-                    ? Math.max(comfortable, MOBILE_COMMENT_MIN_CELL_SIZE)
-                    : comfortable;
+                lower === MOBILE_LOWER_COMMENT_HEIGHT ? MOBILE_COMMENT_CELL_SIZE : comfortable;
             if (fit !== null && fit.cellSize >= minCell) return fit;
             continue;
         }
@@ -164,3 +165,7 @@ export const mobileCommentMaxHeight = (panelHeight: number, aboveNavHeight: numb
         MOBILE_COMMENT_MIN_HEIGHT,
         panelHeight - aboveNavHeight - MOBILE_NAV_HEIGHT - 2 * MOBILE_ROW_GAP,
     );
+
+/** 上限の高さ `maxHeight` のコメント欄で、本文を見せるために行間と余白を詰めるか。 */
+export const isDenseMobileComment = (maxHeight: number): boolean =>
+    maxHeight < MOBILE_COMMENT_ROOMY_HEIGHT;
