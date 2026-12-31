@@ -195,8 +195,8 @@ const serverAnswers = async (): Promise<boolean> => {
  * 使っている画面が消えてブラウザのエラー画面になるので、サーバーが答えるのを確かめてからにする。
  */
 const reloadIfServerAnswers = async (error: unknown): Promise<void> => {
-    if (await serverAnswers()) reloadForStaleDeploy();
-    else console.error("通信が切れて読み込めませんでした", error);
+    if (!(await serverAnswers())) console.error("通信が切れて読み込めませんでした", error);
+    else if (!reloadForStaleDeploy()) console.error("読み直しても読み込めませんでした", error);
 };
 
 let handlersInstalled = false;

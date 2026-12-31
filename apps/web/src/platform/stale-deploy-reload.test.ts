@@ -333,6 +333,24 @@ describe("installStaleDeployReloadHandlers", () => {
         },
     );
 
+    it.each(["unhandledrejection", "error"])(
+        "読み直した先でも起きた %s は、元のエラーを console に残す",
+        async (type) => {
+            reloadForStaleDeploy();
+            openNextPage();
+            reloadSpy.mockClear();
+            const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+            const failure = new Error("HTTP status code is not ok");
+            const event = new Event(type, { cancelable: true });
+            Object.assign(event, { reason: failure, error: failure });
+            window.dispatchEvent(event);
+            await vi.waitFor(() =>
+                expect(logged).toHaveBeenCalledWith(expect.any(String), failure),
+            );
+            expect(reloadSpy).not.toHaveBeenCalled();
+        },
+    );
+
     it("stale でない unhandledrejection では reload せず preventDefault もしない", () => {
         const event = new Event("unhandledrejection", { cancelable: true });
         Object.assign(event, { reason: new Error("Failed to fetch") });
