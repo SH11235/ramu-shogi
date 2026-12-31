@@ -1034,7 +1034,7 @@ for (const [size, viewport] of entriesOf(LIVE_SIZES)) {
         const live = await openLive(page, baseURL);
         const play = visibleButton(page, "この局面から対局");
         const back = visibleButton(page, "1手戻る");
-        const still = {
+        const still: Record<string, Locator> = {
             盤の左上: page.locator("[data-square]").first(),
             盤の右下: page.locator("[data-square]").last(),
             "1手戻る": back,

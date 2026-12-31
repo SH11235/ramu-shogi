@@ -61,7 +61,7 @@ describe("useSavedPlyKey", () => {
         const { router, finishLoading } = await openGame();
         expect(mounted).toHaveBeenCalledTimes(1);
         act(() => {
-            void router.navigate({ to: "/next" });
+            router.history.push("/next");
         });
         await waitFor(() => expect(router.state.location.pathname).toBe("/next"));
         expect(screen.getByText("棋譜")).toBeTruthy();
@@ -72,11 +72,14 @@ describe("useSavedPlyKey", () => {
 
     it("同じ棋譜を開き直したときと別の棋譜では別の名前になり、「戻る」では元の名前に戻る", async () => {
         const { router } = await openGame();
-        const go = (gameId: string) =>
-            act(() => router.navigate({ to: "/game/$gameId", params: { gameId } }));
+        const keys = () => mounted.mock.calls.map(([key]) => key as string);
+        const go = async (gameId: string) => {
+            const opened = keys().length;
+            act(() => router.history.push(`/game/${gameId}`));
+            await waitFor(() => expect(keys()).toHaveLength(opened + 1));
+        };
         await go("b");
         await go("a");
-        const keys = () => mounted.mock.calls.map(([key]) => key as string);
         expect(new Set(keys()).size).toBe(3);
         const [, other] = keys();
         expect(other).toContain(":b:");
