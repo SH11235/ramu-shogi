@@ -41,8 +41,8 @@ interface UsePlayScreenOptions
     playPhase: PlayPhase;
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     onPlayReady?: () => void;
-    /** 盤の準備ができたら、読み込んだ指定の局面を開始局面の編集で開くか */
-    openEditorOnReady?: boolean;
+    /** 盤の準備ができたら、開始局面の編集を開くか */
+    openEditorOnReady?: OpenEditorOnReady;
     /** 設定中・編集中の開始局面を知らせる。平手と選択肢にある駒落ちは null */
     onPlayStartEdited?: (start: EditedStart | null) => void;
     /** 利用者がこの画面で開始局面を選び直すか編集するまで、onPlayStartEdited で知らせない */
@@ -98,6 +98,9 @@ export const randomSideNotice = (side: Player): string =>
 const fitsStudy = (tree: KifuTree): boolean =>
     [...tree.nodes.values()].every((node) => node.usiMove === null || isStudyUsiMove(node.usiMove));
 
+/** 開始局面の編集を開いて始める理由。控えた編集の続きか、利用者が編集を選んだか。 */
+export type OpenEditorOnReady = "restored" | "requested";
+
 /** 利用者がこの画面で選んだ（編集している途中の）対局の始まり。 */
 export interface EditedStart {
     sfen: string;
@@ -116,7 +119,7 @@ export function usePlayScreen({
     playPhase,
     onPlayPhaseChange,
     onPlayReady,
-    openEditorOnReady = false,
+    openEditorOnReady,
     onPlayStartEdited,
     reportStartAfterChoice = false,
     playSetupFooter,
@@ -475,7 +478,10 @@ export function usePlayScreen({
     };
     const openEditorNow = useEffectEvent(() => {
         // 控えた局面を読めずに平手で始まったときは、設定から始める。
-        if (openEditorOnReady && (!isHirateStartPosition || moves.length > 0)) openPositionEditor();
+        const unreadable = isHirateStartPosition && moves.length === 0;
+        if (openEditorOnReady === "requested" || (openEditorOnReady && !unreadable)) {
+            openPositionEditor();
+        }
     });
     useEffect(() => {
         if (isPlayReady) openEditorNow();

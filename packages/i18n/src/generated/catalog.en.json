@@ -3208,6 +3208,7 @@
     "study.importForm.chooseFileButton": "Choose file",
     "study.importForm.createError": "Could not create study",
     "study.importForm.createFromStartButton": "New study from start",
+    "study.importForm.createFromStartShortButton": "From start",
     "study.importForm.creatingLabel": "Creating…",
     "study.importForm.fileFormatsLabel": "Game record file ({formats})",
     "study.importForm.fileLabel": "Record file",

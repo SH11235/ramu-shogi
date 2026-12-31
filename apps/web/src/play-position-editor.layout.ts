@@ -315,6 +315,27 @@ test.describe("並べた局面の控え", () => {
         await expectTwoKings(page);
     });
 
+    test("研究ノートの一覧から局面の編集を開き、並べた局面をノートにできる", async ({
+        page,
+        baseURL,
+    }) => {
+        await routeApi(page, baseURL ?? "");
+        await page.goto("/studies");
+        await button(page, "局面を並べて作る").click();
+        await button(page, TEXTS.ja.confirm).waitFor({ timeout: 40_000 });
+        await arrange(page, TEXTS.ja.twoKings);
+        await button(page, TEXTS.ja.study).click();
+        await page.waitForURL(/\/studies\/./, { timeout: 40_000 });
+        await expect(button(page, TEXTS.ja.study)).toHaveCount(0, { timeout: 40_000 });
+        await expectTwoKings(page);
+
+        // 前に並べた局面を消さず、その続きから編集する
+        await page.goto("/studies");
+        await button(page, "局面を並べて作る").click();
+        await button(page, TEXTS.ja.confirm).waitFor({ timeout: 40_000 });
+        await expectTwoKings(page);
+    });
+
     test("平手を選んでから読み直すと、平手から始まる", async ({ page, baseURL }) => {
         await openPlay(page, baseURL, {
             stored: { [EDITED_START_KEY]: { startSfen: TWO_KINGS, moves: [], editing: false } },

@@ -75,6 +75,7 @@ export const USAGE_UI_ACTIONS: readonly string[] = [
     "play.nnue_manager",
     "play.engine_manager",
     "studies.import_toggle",
+    "studies.set_up_position",
     "studies.from_viewer",
     "studies.from_my_games",
     "study.read_mode.read",

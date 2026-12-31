@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearPlayHandoff, readPlayHandoff, savePlayHandoff } from "./playHandoff";
+import {
+    clearPlayHandoff,
+    readPlayHandoff,
+    readPositionEditorRequest,
+    readResumeRequest,
+    requestPositionEditor,
+    requestResume,
+    savePlayHandoff,
+} from "./playHandoff";
 
 const KEY = "ramu_review_kifu";
 const MIDGAME_SFEN = "ln1gk1snl/1r4g2/p1ppppspp/6p2/1p5P1/2P6/PPSPPPP1P/2G4R1/LN2KGSNL w Bb 1";
@@ -28,6 +36,20 @@ describe("playHandoff", () => {
         expect(readPlayHandoff()).toBeUndefined();
     });
 
+    it("編集を開く指定は、読んでも消えず、消すか別の引き継ぎを置くと無くなる", () => {
+        expect(readPositionEditorRequest()).toBe(false);
+        requestResume("game");
+        expect(requestPositionEditor()).toBe(true);
+        expect(readResumeRequest()).toBeNull();
+        expect(readPositionEditorRequest()).toBe(true);
+        expect(readPositionEditorRequest()).toBe(true);
+        clearPlayHandoff();
+        expect(readPositionEditorRequest()).toBe(false);
+        requestPositionEditor();
+        savePlayHandoff({ sfen: "startpos", moves: [] });
+        expect(readPositionEditorRequest()).toBe(false);
+    });
+
     it("何も置かれていなければ undefined", () => {
         expect(readPlayHandoff()).toBeUndefined();
     });
@@ -51,5 +73,9 @@ describe("playHandoff", () => {
             throw new Error("QuotaExceededError");
         });
         expect(savePlayHandoff({ sfen: "startpos", moves: [] })).toBe(false);
+        vi.spyOn(window.sessionStorage, "setItem").mockImplementationOnce(() => {
+            throw new Error("QuotaExceededError");
+        });
+        expect(requestPositionEditor()).toBe(false);
     });
 });

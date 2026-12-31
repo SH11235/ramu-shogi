@@ -263,6 +263,7 @@
     "importForm.chooseFileButton": "ファイルを選ぶ",
     "importForm.createError": "研究ノートを作れませんでした",
     "importForm.createFromStartButton": "平手から研究ノートを作る",
+    "importForm.createFromStartShortButton": "平手から",
     "importForm.creatingLabel": "作成中…",
     "importForm.fileFormatsLabel": "棋譜のファイル（{formats}）",
     "importForm.fileLabel": "棋譜のファイル",

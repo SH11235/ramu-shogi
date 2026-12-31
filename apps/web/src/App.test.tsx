@@ -1,10 +1,16 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readResumeRequest, requestResume, savePlayHandoff } from "./lib/playHandoff";
+import {
+    readResumeRequest,
+    requestPositionEditor,
+    requestResume,
+    savePlayHandoff,
+} from "./lib/playHandoff";
 
 interface CapturedShogiMatchProps {
     initialReview?: { sfen: string; moves: string[] };
+    openEditorOnReady?: string;
     reviewMode?: boolean;
     viewerMode?: boolean;
     onPlayPhaseChange?: (phase: string) => void;
@@ -121,6 +127,20 @@ describe("/play (App): 引き継がれた局面", () => {
 
         act(() => capturedProps.at(-1)?.onPlayReady?.());
         expect(readResumeRequest()).toBeNull();
+    });
+
+    it("局面の編集を選んで来たら編集を開き、読み直しても 2 回目は開かない", async () => {
+        requestPositionEditor();
+        const first = render(<App />);
+        await screen.findByTestId("shogi-match");
+        expect(capturedProps.at(-1)?.openEditorOnReady).toBe("requested");
+        act(() => capturedProps.at(-1)?.onPlayReady?.());
+        first.unmount();
+        capturedProps.length = 0;
+
+        render(<App />);
+        await screen.findByTestId("shogi-match");
+        expect(capturedProps.at(-1)?.openEditorOnReady).toBeUndefined();
     });
 
     it("StrictMode の二重実行でも、引き継がれた局面を取りこぼさない", async () => {

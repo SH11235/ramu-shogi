@@ -63,7 +63,11 @@ import { usePieceBox } from "./shogi-match/hooks/usePieceBox";
 import { usePlayHintNnueSelection } from "./shogi-match/hooks/usePlayHintNnueSelection";
 import { canDragPlayMove, usePlayMoveDnd } from "./shogi-match/hooks/usePlayMoveDnd";
 import type { PlaySaves } from "./shogi-match/hooks/usePlayRecording";
-import { type EditedStart, usePlayScreen } from "./shogi-match/hooks/usePlayScreen";
+import {
+    type EditedStart,
+    type OpenEditorOnReady,
+    usePlayScreen,
+} from "./shogi-match/hooks/usePlayScreen";
 import { usePositionEditDnd } from "./shogi-match/hooks/usePositionEditDnd";
 import { usePositionEditHistory } from "./shogi-match/hooks/usePositionEditHistory";
 import { useUIState } from "./shogi-match/hooks/useUIState";
@@ -170,8 +174,11 @@ interface ShogiMatchProps {
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     /** 対局画面の盤の準備ができ、`initialReview` があればその取り込みも終えたときに呼ぶ。 */
     onPlayReady?: () => void;
-    /** 対局画面で、`initialReview` の局面を読み込んだら開始局面の編集を開いて始める。 */
-    openEditorOnReady?: boolean;
+    /**
+     * 対局画面で、盤の準備ができたら開始局面の編集を開いて始める。`"restored"` は控えた局面の編集の続きで、
+     * 局面を読めずに平手で始まったときは開かない。`"requested"` は利用者が編集を選んだときで、いつも開く。
+     */
+    openEditorOnReady?: OpenEditorOnReady;
     /**
      * 対局画面の設定中・編集中に、対局の始まり（開始局面とそこまでの手順）が変わったときに呼ぶ。平手と、
      * 選択肢にある駒落ちを選んだときは null。控えて、画面を開き直したときに `initialReview` で戻すのに使う。

@@ -328,6 +328,8 @@ interface StudyWorkspaceCommonProps {
     newNote?: {
         onCreateFromNote: (doc: StudyDocument, options: StudyNewNoteOptions) => Promise<void>;
         onImport: (source: StudyKifuSource, options: StudyNewNoteOptions) => Promise<void>;
+        /** 局面を自分で並べる画面へ移る。渡さなければ、その入口を出さない。 */
+        onSetUpPosition?: () => void;
         /** 作ったノートがどこに保存されるかの説明。 */
         storageNote?: string;
     };
@@ -3285,6 +3287,7 @@ function StudyWorkspaceContent({
                     positionTitle={moveTitle}
                     onCreateFromNote={newNote.onCreateFromNote}
                     onImport={newNote.onImport}
+                    onSetUpPosition={newNote.onSetUpPosition}
                     storageNote={newNote.storageNote}
                     fallbackFocusId={isMobile ? mobileMenuTriggerId : undefined}
                 />

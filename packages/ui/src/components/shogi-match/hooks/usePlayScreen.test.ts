@@ -549,13 +549,24 @@ describe("usePlayScreen の開始局面の編集", () => {
     });
 
     it("控えた局面を読み終えたら編集を開き、読めずに平手で始まったら開かない", () => {
-        const restored = renderPlayScreen({ openEditorOnReady: true, positionReady: false });
+        const restored = renderPlayScreen({ openEditorOnReady: "restored", positionReady: false });
         expect(restored.options.setPositionEditOpen).not.toHaveBeenCalled();
         restored.hook.rerender({ ...restored.options, positionReady: true, startSfen: CUSTOM });
         expect(restored.options.setPositionEditOpen).toHaveBeenCalledExactlyOnceWith(true);
 
-        const broken = renderPlayScreen({ openEditorOnReady: true });
+        const broken = renderPlayScreen({ openEditorOnReady: "restored" });
         expect(broken.options.setPositionEditOpen).not.toHaveBeenCalled();
+    });
+
+    it("利用者が編集を選んで来たときは、平手から始まっても編集を 1 回だけ開く", () => {
+        const { hook, options } = renderPlayScreen({
+            openEditorOnReady: "requested",
+            positionReady: false,
+        });
+        expect(options.setPositionEditOpen).not.toHaveBeenCalled();
+        hook.rerender({ ...options, positionReady: true });
+        hook.rerender({ ...options, positionReady: true });
+        expect(options.setPositionEditOpen).toHaveBeenCalledExactlyOnceWith(true);
     });
 
     describe("手順のある棋譜を引き継いだとき", () => {

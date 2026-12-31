@@ -263,6 +263,7 @@
     "importForm.chooseFileButton": "選擇檔案",
     "importForm.createError": "無法建立研究筆記",
     "importForm.createFromStartButton": "從初始局面建立研究筆記",
+    "importForm.createFromStartShortButton": "從初始局面",
     "importForm.creatingLabel": "建立中…",
     "importForm.fileFormatsLabel": "棋譜檔案（{formats}）",
     "importForm.fileLabel": "棋譜檔案",

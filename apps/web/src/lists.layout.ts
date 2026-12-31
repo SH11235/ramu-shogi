@@ -667,6 +667,7 @@ for (const [name, size] of studySizes) {
         const more = footerButtons(page);
         const controls = {
             平手から作る: button(page, "平手から研究ノートを作る"),
+            局面を並べて作る: button(page, "局面を並べて作る"),
             棋譜を取り込む: button(page, "棋譜を取り込む"),
             もっと見る: more,
         };
@@ -773,6 +774,7 @@ for (const [name, size] of studySizes) {
         const controls = {
             再試行: button(page, "再試行"),
             平手から作る: button(page, "平手から研究ノートを作る"),
+            局面を並べて作る: button(page, "局面を並べて作る"),
             棋譜の入力欄: kifuText(page),
             研究ノートを作る: createStudyButton(page),
             ファイルを選ぶ: button(page, "ファイルを選ぶ"),
@@ -832,6 +834,7 @@ for (const [name, size] of studySizes) {
             ...controls,
             棋譜の入力欄: kifuText(page),
             ファイルを選ぶ: visible("button", "ファイルを選ぶ"),
+            局面を並べて作る: visible("button", "局面を並べて作る"),
         });
         await kifuText(page).fill("こんにちは");
         await expectStill(controls, async () => {
@@ -996,7 +999,11 @@ for (const [name, size] of studySizes) {
         await page.getByRole("main").getByText("読み込み中").first().waitFor();
         await expect(kifuText(page)).toHaveCount(0);
         await expectStill(
-            { 平手から作る: start, 棋譜を取り込む: button(page, "棋譜を取り込む") },
+            {
+                平手から作る: start,
+                局面を並べて作る: button(page, "局面を並べて作る"),
+                棋譜を取り込む: button(page, "棋譜を取り込む"),
+            },
             async () => {
                 release();
                 await firstRow(page).waitFor();
@@ -1029,6 +1036,7 @@ for (const [name, size] of studySizes) {
         await expectReachable({
             知らせ: alert,
             平手から作る: button(page, "平手から研究ノートを作る"),
+            局面を並べて作る: button(page, "局面を並べて作る"),
             棋譜を取り込む: button(page, "棋譜を取り込む"),
             もっと見る: footerButtons(page),
         });

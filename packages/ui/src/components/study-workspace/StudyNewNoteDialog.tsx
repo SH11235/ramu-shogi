@@ -56,6 +56,8 @@ interface StudyNewNoteDialogProps {
      * 始める直前にも確かめる（false なら `StudyCreationCancelledError` を投げて保存しない）。
      */
     onImport: (source: StudyKifuSource, options: StudyNewNoteOptions) => Promise<void>;
+    /** 棋譜を読む代わりに、局面を自分で並べる画面へ移る。渡さなければ出さない。 */
+    onSetUpPosition?: () => void;
     /** 作ったノートがどこに保存されるかの説明。 */
     storageNote?: string;
     /** 閉じたときにフォーカスを戻す先（メニューの中から開いたとき、開く前の項目は消えている）。 */
@@ -148,6 +150,7 @@ export function StudyNewNoteDialog({
 
 /** モーダルの中身。閉じるとアンマウントされるので、開くたびに最初の面・既定の選び方から始まる。 */
 function NewNoteBody({
+    onSetUpPosition,
     storageNote,
     onImport,
     operation,
@@ -277,6 +280,17 @@ function NewNoteBody({
                                 control={importControl}
                                 submitLabel={t("study.newNote.submitButton")}
                             >
+                                {onSetUpPosition && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={onSetUpPosition}
+                                        className="shrink-0 max-sm:px-3"
+                                    >
+                                        {t("study.create.setUpPositionButton")}
+                                    </Button>
+                                )}
                                 {storageNote && (
                                     <p className="line-clamp-2 min-w-0 text-xs text-wafuu-sumi-light">
                                         {storageNote}
@@ -324,7 +338,7 @@ function FromNoteForm({
     onDone,
 }: Omit<
     StudyNewNoteDialogProps,
-    "open" | "onOpenChange" | "onImport" | "storageNote" | "fallbackFocusId"
+    "open" | "onOpenChange" | "onImport" | "onSetUpPosition" | "storageNote" | "fallbackFocusId"
 > & {
     shouldOpen: () => boolean;
     busy: boolean;

@@ -1,6 +1,6 @@
 /**
  * 別のページで選んだものを、対局ページ（`/play`）へ引き継ぐ。見ていた局面（棋譜ビューアの
- * 「この局面から対局」など）か、一覧で選んだ指しかけの対局の、どちらか一つ。
+ * 「この局面から対局」など）か、一覧で選んだ指しかけの対局か、開始局面の編集を開く指定の、どれか一つ。
  *
  * 手順は長くなりうるので URL には載せず、同じタブの sessionStorage に置く。渡す側が置いてから
  * `/play` へ移り、`/play` は開くときに読む。`/play` を開き直したときに前の引き継ぎがまた出てこないよう、
@@ -12,6 +12,7 @@ import type { PlayFromPosition } from "@shogi/ui";
 
 const POSITION_KEY = "ramu_review_kifu";
 const RESUME_KEY = "ramu-resume-game";
+const EDITOR_KEY = "ramu-open-position-editor";
 
 /** 引き継ぐ局面を置く。置けなかったら（ストレージが使えない等）false。 */
 export function savePlayHandoff(position: PlayFromPosition): boolean {
@@ -63,11 +64,31 @@ export function readResumeRequest(): string | null {
     }
 }
 
-/** 引き継がれた局面と、選んだ対局の指定を消す。 */
+/** 次に開く対局画面で、開始局面の編集を開いて始める。置けなかったら false。 */
+export function requestPositionEditor(): boolean {
+    clearPlayHandoff();
+    try {
+        window.sessionStorage.setItem(EDITOR_KEY, "1");
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export function readPositionEditorRequest(): boolean {
+    try {
+        return window.sessionStorage.getItem(EDITOR_KEY) !== null;
+    } catch {
+        return false;
+    }
+}
+
+/** 引き継がれた局面と、選んだ対局・編集の指定を消す。 */
 export function clearPlayHandoff(): void {
     try {
         window.sessionStorage.removeItem(POSITION_KEY);
         window.sessionStorage.removeItem(RESUME_KEY);
+        window.sessionStorage.removeItem(EDITOR_KEY);
     } catch {
         // ストレージが使えないなら、消すものも無い。
     }

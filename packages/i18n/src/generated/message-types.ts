@@ -3210,6 +3210,7 @@ export interface MessageArgs {
     "study.importForm.chooseFileButton": undefined;
     "study.importForm.createError": undefined;
     "study.importForm.createFromStartButton": undefined;
+    "study.importForm.createFromStartShortButton": undefined;
     "study.importForm.creatingLabel": undefined;
     "study.importForm.fileFormatsLabel": { "formats": string | number };
     "study.importForm.fileLabel": undefined;

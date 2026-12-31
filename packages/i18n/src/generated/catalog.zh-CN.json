@@ -3208,6 +3208,7 @@
     "study.importForm.chooseFileButton": "选择文件",
     "study.importForm.createError": "无法创建研究笔记",
     "study.importForm.createFromStartButton": "从初始局面创建研究笔记",
+    "study.importForm.createFromStartShortButton": "从初始局面",
     "study.importForm.creatingLabel": "创建中…",
     "study.importForm.fileFormatsLabel": "棋谱文件（{formats}）",
     "study.importForm.fileLabel": "棋谱文件",
