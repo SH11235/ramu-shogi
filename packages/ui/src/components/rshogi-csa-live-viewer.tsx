@@ -940,6 +940,31 @@ export function RshogiLiveMobileHeader({
     );
 }
 
+/** 対局者の名前。盤の上の行では長い名前を省略するので、スマホの対局情報のシートに全文を出す。 */
+function RshogiLivePlayerNames({ meta }: { meta: RshogiGameMeta }): ReactElement {
+    return (
+        <section
+            aria-label={t("viewer.record.playersLabel")}
+            className="flex flex-col gap-1 text-sm font-semibold text-wafuu-sumi"
+        >
+            {(["sente", "gote"] as const).map((side) => (
+                <p key={side} className="[overflow-wrap:anywhere]">
+                    <span
+                        aria-hidden="true"
+                        className={side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"}
+                    >
+                        {side === "sente" ? "☗" : "☖"}
+                    </span>
+                    <span className="sr-only">
+                        {t(side === "sente" ? "common.senteLabel" : "common.goteLabel")}
+                    </span>{" "}
+                    {side === "sente" ? meta.senteName : meta.goteName}
+                </p>
+            ))}
+        </section>
+    );
+}
+
 /** PV 表示の最大トークン数 (これを超えたら末尾を省略する)。 */
 const MAX_PV_TOKENS = 12;
 
@@ -1423,14 +1448,15 @@ function LiveViewerSession({
             />
         );
     const renderMobileGameInfo = (
+        meta: RshogiGameMeta,
         gameInfo: ReactElement | null,
         playAction: ReactElement | undefined,
     ): ReactElement | undefined =>
         gameInfo || playAction ? (
-            <MobileGameInfo>
-                <div className="flex flex-col gap-2">
+            <MobileGameInfo footer={playAction}>
+                <div className="flex flex-col gap-3">
+                    <RshogiLivePlayerNames meta={meta} />
                     {gameInfo}
-                    {playAction}
                 </div>
             </MobileGameInfo>
         ) : undefined;
@@ -1485,7 +1511,7 @@ function LiveViewerSession({
                     }
                     reviewLeftContent={gameInfo}
                     reviewSecondaryActions={playAction}
-                    mobileReviewActions={renderMobileGameInfo(gameInfo, playAction)}
+                    mobileReviewActions={renderMobileGameInfo(game.meta, gameInfo, playAction)}
                 />
             </div>
         );
@@ -1645,7 +1671,7 @@ function LiveViewerSession({
                 // 観戦は見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
                 viewerMode={true}
                 onPositionSnapshot={shownPosition.handlePositionSnapshot}
-                mobileReviewActions={renderMobileGameInfo(gameInfo, playAction)}
+                mobileReviewActions={renderMobileGameInfo(meta, gameInfo, playAction)}
                 reviewLeftContent={gameInfo}
                 reviewSecondaryActions={playAction}
             />

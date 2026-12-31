@@ -53,12 +53,14 @@ function GamePage({ gameId, storageKey }: { gameId: string; storageKey: string }
                 apiBaseUrl={apiBaseUrl}
                 // 同じ棋譜の研究ノートがあればそれを開き、無ければ対局時の評価値ごと取り込んで作る。
                 // この画面から先へ進む操作は 2 つ。主が「研究ノートで開く」、従が「この局面から対局」。
-                renderGameAction={(game, { compact, inline, getPosition }) => (
+                renderGameAction={(game, { compact, inline, footer, getPosition }) => (
                     <OpenStudyButton
                         open={() => openStudyFromViewerPosition(game, getPosition())}
                         // スマホの盤の下の 1 行に収めるため、短い名前にする。
                         label={compact ? t("app.openStudy.compactLabel") : undefined}
-                        size={compact ? "compact" : inline ? "inline" : "default"}
+                        size={
+                            compact ? "compact" : inline ? "inline" : footer ? "footer" : "default"
+                        }
                     />
                 )}
                 // いま表示している局面を `/play` へ引き継ぐ（対局は始めず、設定を選べる状態で開く）。

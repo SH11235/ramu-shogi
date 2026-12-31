@@ -250,9 +250,10 @@ function PublicGameReview({
                     mobileReviewActions={
                         <>
                             {openStudy("compact")}
-                            <MobileGameInfo>
+                            <MobileGameInfo
+                                footer={hasReviewRecord && <GameInfoKifCopy placement="footer" />}
+                            >
                                 <GameInfoPanel game={game} />
-                                {hasReviewRecord && <GameInfoKifCopy />}
                             </MobileGameInfo>
                         </>
                     }

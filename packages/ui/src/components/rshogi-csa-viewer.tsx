@@ -67,11 +67,16 @@ interface RshogiCsaViewerProps {
      * この画面の主な操作（「研究ノートで開く」など）。読み込んだ棋譜を受け取って描く。
      * PC では左の対局情報の下に出し、狭い窓では盤の上の行に `inline: true` で出す（行の高さに合わせる）。
      * スマホでは盤の下の評価値の行に `compact: true` で出す（最初の画面で見えるように）。
-     * 対局情報のシートの中にも出す。
+     * 対局情報のシートでは、下端の操作の段に `footer: true` で出す（失敗の文は段の上に重ねる）。
      */
     renderGameAction?: (
         game: RshogiGame,
-        options: { compact: boolean; inline: boolean; getPosition: () => PlayFromPosition },
+        options: {
+            compact: boolean;
+            inline: boolean;
+            footer: boolean;
+            getPosition: () => PlayFromPosition;
+        },
     ) => ReactNode;
     /** 棋譜の読み込みに成功したときに 1 回呼ぶ（ページの題名を対局者名にするのに使う）。 */
     onGameLoaded?: (game: RshogiGame) => void;
@@ -522,12 +527,14 @@ export function RshogiCsaViewer({
         />
     );
     // 主は「研究ノートで開く」、従は「この局面から対局」。続けて並べる。
-    const renderPrimaryAction = (size: { compact: boolean; inline: boolean }) =>
+    const renderPrimaryAction = (place: "column" | "compact" | "inline" | "footer") =>
         renderGameAction?.(game, {
-            ...size,
+            compact: place === "compact",
+            inline: place === "inline",
+            footer: place === "footer",
             getPosition: () => shownPosition.getShownPosition(startSfen),
         });
-    const secondaryActions = (
+    const renderSecondaryActions = (downloadLabel: string) => (
         <>
             {onPlayFromPosition && (
                 <PlayFromPositionButton
@@ -541,7 +548,7 @@ export function RshogiCsaViewer({
                 size="sm"
                 onClick={handleDownloadCsa}
             >
-                {t("viewer.record.downloadCsaButton")}
+                {downloadLabel}
             </Button>
         </>
     );
@@ -584,25 +591,29 @@ export function RshogiCsaViewer({
                 // 棋譜に評価値が入っているときは、観戦と同じく評価値の列とグラフを最初から出す。
                 spectateMode={hasRecordedEval}
                 reviewLeftContent={gameInfo}
-                reviewPrimaryAction={renderPrimaryAction({
-                    compact: false,
-                    inline: columns === "two",
-                })}
-                reviewSecondaryActions={secondaryActions}
+                reviewPrimaryAction={renderPrimaryAction(columns === "two" ? "inline" : "column")}
+                reviewSecondaryActions={renderSecondaryActions(
+                    t("viewer.record.downloadCsaButton"),
+                )}
                 // スマホには左カラムが無いので、主な操作と対局情報（シートで開く）は、最初の画面に
                 // 収まる評価値の行に置く。
                 mobileReviewActions={
                     columns === "stacked" ? (
                         <>
-                            {renderPrimaryAction({ compact: true, inline: false })}
-                            <MobileGameInfo>
-                                <div className="flex flex-col gap-3">
+                            {renderPrimaryAction("compact")}
+                            <MobileGameInfo
+                                footer={
+                                    <>
+                                        {renderPrimaryAction("footer")}
+                                        {renderSecondaryActions(
+                                            t("viewer.record.downloadCsaShortButton"),
+                                        )}
+                                    </>
+                                }
+                            >
+                                <div className="flex flex-col gap-3 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:items-start">
                                     {playersBar}
-                                    <div className="flex flex-col gap-2">
-                                        {gameInfo}
-                                        {renderPrimaryAction({ compact: false, inline: false })}
-                                        {secondaryActions}
-                                    </div>
+                                    {gameInfo}
                                 </div>
                             </MobileGameInfo>
                         </>

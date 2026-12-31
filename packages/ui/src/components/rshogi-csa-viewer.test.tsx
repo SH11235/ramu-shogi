@@ -1004,9 +1004,7 @@ describe("RshogiCsaViewer: モバイル幅", () => {
                 .getByRole("link", { name: "元の棋譜を開く（Floodgate）" })
                 .getAttribute("href"),
         ).toBe(WDOOR_GAME.meta.originUrl);
-        expect(
-            within(sheet).getByRole("button", { name: "棋譜をダウンロード（CSA 形式）" }),
-        ).toBeTruthy();
+        expect(within(sheet).getByRole("button", { name: "CSA をダウンロード" })).toBeTruthy();
         expect(sheet.contains(document.activeElement)).toBe(true);
         fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
         await waitFor(() => expect(document.activeElement).toBe(infoButton));

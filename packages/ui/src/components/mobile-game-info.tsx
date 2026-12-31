@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { Button } from "./button";
@@ -28,7 +29,7 @@ export function MobileGameInfo({
             height="auto"
             autoFocus
             footer={footer}
-            className={variant === "inline" ? "mx-auto max-w-[560px]" : undefined}
+            className={cn("gap-0", variant === "inline" && "mx-auto max-w-[560px]")}
             trigger={
                 variant === "inline" ? (
                     <Button type="button" variant="outline" className="h-8 gap-1 px-2">
@@ -48,12 +49,27 @@ export function MobileGameInfo({
     );
 }
 
-export function GameInfoKifCopy(): ReactElement {
+export function GameInfoKifCopy({
+    placement = "column",
+}: {
+    /** "footer" は、シートの下端の操作の段に「閉じる」と並べる */
+    placement?: "column" | "footer";
+}): ReactElement {
     const { handleCopyKif } = useNavigation();
     const { reviewReady } = useShogiMatchConfig();
-    return (
-        <div className="mt-3 grid gap-1">
-            <KifCopyButton getKif={handleCopyKif} showLabel disabled={!reviewReady} />
-        </div>
+    const copyButton = (
+        <KifCopyButton
+            getKif={handleCopyKif}
+            showLabel
+            disabled={!reviewReady}
+            errorPlacement={placement === "footer" ? "above" : "below"}
+            // シートの下端の段は、直接の子に左右の余白を付ける。
+            className={placement === "footer" ? "!px-0 [&>button]:h-10" : undefined}
+        />
+    );
+    return placement === "footer" ? (
+        copyButton
+    ) : (
+        <div className="mt-3 grid gap-1">{copyButton}</div>
     );
 }
