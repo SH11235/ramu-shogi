@@ -333,7 +333,10 @@ for (const [size, viewport] of entriesOf(WIDE_SIZES)) {
             for (const [name, target] of Object.entries(shown)) {
                 expect.soft(overlaps(box, target), `${name} に重ならない`).toBe(false);
             }
-            await expectReachable({ "1手進む": next });
+            await expectReachable({
+                "1手進む": next,
+                研究ノート: visibleButton(page, "研究ノートで開く"),
+            });
             await expectNoPageScroll(page);
         };
 
@@ -381,6 +384,56 @@ for (const [size, viewport] of entriesOf(WIDE_SIZES)) {
             });
         }
     }
+}
+
+const TWO_COLUMN_SIZES = {
+    "window-1024": WIDE_SIZES["window-1024"],
+    "window-1200": { width: 1200, height: 800 },
+    "window-1000": { width: 1000, height: 650 },
+} as const;
+
+for (const [size, viewport] of entriesOf(TWO_COLUMN_SIZES)) {
+    for (const [name, { path }] of Object.entries(SCREENS)) {
+        test(`英語の${name}は、棋譜の見出しが 1 行で、ページを送らずに全部見える ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(viewport);
+            await openViewer(page, baseURL, path, "en");
+            await expect(page.getByRole("option").first()).toBeAttached({ timeout: 40_000 });
+            await expectNoPageScroll(page);
+            const heading = page.getByText("Game record", { exact: true });
+            const lines = await heading.evaluate((element) => {
+                const text = document.createRange();
+                text.selectNodeContents(element);
+                return text.getClientRects().length;
+            });
+            expect(lines).toBe(1);
+            await expectReachable({
+                "Next move": visibleButton(page, "Next move"),
+                "Game info": visibleButton(page, "Game info"),
+            });
+        });
+    }
+
+    test(`読み筋をキーボードで開閉しても、フォーカスが棋譜の欄から失われない ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(viewport);
+        await openViewer(page, baseURL, SCREENS.公開棋譜.path);
+        await waitForRecord(page);
+        const panel = page.locator("[data-docked-window]");
+        const selected = page.getByRole("option", { selected: true });
+        await selected.locator("button[aria-expanded]").press("Enter");
+        await expect(panel.getByRole("button", { name: "閉じる" })).toBeFocused();
+        await page.keyboard.press("ArrowLeft");
+        await expect(panel.getByText("299手目")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(panel).toHaveCount(0);
+        await expect(selected).toHaveText(/^299/);
+        await expect(selected.locator("button[aria-expanded]")).toBeFocused();
+    });
 }
 
 for (const [size, viewport] of entriesOf(TABLET_SIZES)) {
@@ -506,6 +559,29 @@ async function expectAllControlsReachable(sheet: Locator, atLeast: number): Prom
     );
 }
 
+for (const [size, viewport] of entriesOf(PHONE_SIZES)) {
+    for (const [name, { path }] of Object.entries(SCREENS)) {
+        test(`${name}は、盤のマスが 26px 以上で、手送りまでページを送らずに見える ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(viewport);
+            await openViewer(page, baseURL, path);
+            const { topLeft, bottomHand, first, next, last, info } = await waitForRecord(page);
+            await expectNoPageScroll(page);
+            expect((await boxOf(topLeft)).width).toBeGreaterThanOrEqual(26);
+            await expectReachable({
+                下の持ち駒: bottomHand,
+                最初へ戻る: first,
+                "1手進む": next,
+                最後へ進む: last,
+                グラフ: visibleButton(page, NAMES.グラフ),
+                対局情報: info,
+            });
+        });
+    }
+}
+
 const SHEET_SIZES = {
     ...PHONE_SIZES,
     "landscape-812": LANDSCAPE_SIZES["landscape-812"],
@@ -554,6 +630,15 @@ for (const [size, viewport] of entriesOf(SHEET_SIZES)) {
         await first.click();
         const sheet = await openSheet(page, "グラフ");
         const next = sheet.getByRole("button", { name: NAMES["1手進む"] });
+        const tops = await sheet
+            .getByRole("navigation")
+            .getByRole("button")
+            .evaluateAll((buttons) => buttons.map((button) => button.getBoundingClientRect().top));
+        expect(tops).toHaveLength(6);
+        // 幅 320px の PC の窓は、スクロールバーの分だけ足りず折り返す。
+        if (viewport.width >= 360) {
+            expect(new Set(tops).size, "手送りが 1 行に並ぶ").toBe(1);
+        }
         const still = {
             シート: sheet,
             "1手進む": next,
@@ -914,10 +999,28 @@ async function openLive(page: Page, baseURL: string | undefined) {
     return live;
 }
 
+/** スコアボードの対局者名が省略されていないこと。1px 未満の不足でも省略されるので、文字の幅で比べる */
+async function expectWholeNames(page: Page): Promise<void> {
+    const cut = await page
+        .locator("[data-side] .truncate")
+        .filter({ visible: true })
+        .evaluateAll((elements) =>
+            elements
+                .filter((element) => {
+                    const text = document.createRange();
+                    text.selectNodeContents(element);
+                    const { width } = element.getBoundingClientRect();
+                    return text.getBoundingClientRect().width > width + 0.1;
+                })
+                .map((element) => element.textContent),
+        );
+    expect.soft(cut, "省略された名前").toEqual([]);
+}
+
 const LIVE_SIZES = {
     pc: SIZES.pc,
     laptop: SIZES.laptop,
-    "window-1200": { width: 1200, height: 800 },
+    ...TWO_COLUMN_SIZES,
     ...PHONE_SIZES,
     ...LANDSCAPE_SIZES,
 } as const;
@@ -967,12 +1070,24 @@ for (const [size, viewport] of entriesOf(LIVE_SIZES)) {
             await reconnect.click();
             await expect(reconnect).toHaveCount(0);
         });
+        if (viewport.width >= 1000) {
+            await expectWholeNames(page);
+            if (viewport.width < 1280) {
+                const info = await openSheet(page, "対局情報");
+                for (const name of LIVE_NAMES) await expect(info.getByText(name)).toBeInViewport();
+                await page.keyboard.press("Escape");
+                await expect(info).toHaveCount(0);
+            }
+        }
         // さかのぼって見ていた手に留まる。
         await expect(visibleButton(page, "1手進む")).toBeEnabled();
         await expectStill(still, async () => {
             live.send("#RESIGN", "#WIN");
             await expect(page.getByText("Win").filter({ visible: true })).toBeVisible();
         });
+        if (viewport.width >= 1000) {
+            await expectWholeNames(page);
+        }
         await expectNoPageScroll(page);
     });
 }
