@@ -753,13 +753,15 @@ export function RshogiCsaGameBrowser({
     }, [isSideShown, isNameEmpty]);
 
     // 欄が消えると日付の途中の文字は失われる。効いていない入力を残すと、出し直した欄と一覧が食い違うので捨てる。
-    const discardHiddenInput = useEffectEvent(() => {
+    useEffect(() => {
+        if (isSideShown) return;
         setDateEditCount(0);
         setDateProblem(null);
-        setDraft({ ...draft, values: toFilterValues(committed) });
-    });
-    useEffect(() => {
-        if (!isSideShown) discardHiddenInput();
+        // 履歴の移動では条件も同時に変わるので、syncDraft が合わせた後の条件から作り直す。
+        setDraft(({ conditionsKey }) => ({
+            conditionsKey,
+            values: toFilterValues(JSON.parse(conditionsKey) as RshogiGameBrowserSearch),
+        }));
     }, [isSideShown]);
 
     /** 条件の面を出せる一覧の条件。面を出さない画面では null。 */

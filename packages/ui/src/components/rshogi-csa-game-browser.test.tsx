@@ -939,6 +939,26 @@ describe("RshogiCsaGameBrowser", () => {
             },
         );
 
+        it("履歴の移動で条件と進行中の対局への切り替えが同時に届いても、終局済みの棋譜に戻すとその条件になる", async () => {
+            const browser = (search: RshogiGameBrowserSearch) => (
+                <RshogiCsaGameBrowser
+                    search={search}
+                    onSearchChange={onSearchChange}
+                    onSelectGame={onSelectGame}
+                    onSelectLiveGame={onSelectLiveGame}
+                />
+            );
+            const { rerender } = render(browser({}));
+            await wait(0);
+            rerender(browser({ result: "resignation", live: 1 }));
+            await wait(0);
+            press(screen.getByRole("button", { name: "終局済みの棋譜" }));
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { result: "resignation" },
+                { replace: true, keepScroll: true },
+            );
+        });
+
         it("逆の日付では検索せずに一覧を残し、直すと検索する", async () => {
             render(<Harness initial={{ from: "2026-10-05" }} />);
             await wait(0);
