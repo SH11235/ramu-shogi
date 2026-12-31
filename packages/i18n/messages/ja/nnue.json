@@ -6,7 +6,6 @@
     "storage.importError": "NNUE のインポートに失敗しました",
     "storage.pathImportUnsupportedError": "このプラットフォームではパスからのインポートがサポートされていません",
     "storage.deleteError": "NNUE の削除に失敗しました",
-    "storage.storageUnavailableError": "評価関数ストレージが利用できません",
     "storage.settingsSaveError": "AI の設定を保存できませんでした",
     "storage.listError": "NNUE 一覧の取得に失敗しました",
     "loader.storageUnavailableError": "評価関数ストレージが利用できません。",

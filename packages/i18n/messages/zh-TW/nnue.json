@@ -6,7 +6,6 @@
     "storage.importError": "匯入 NNUE 失敗",
     "storage.pathImportUnsupportedError": "此平台不支援從路徑匯入",
     "storage.deleteError": "刪除 NNUE 失敗",
-    "storage.storageUnavailableError": "無法使用評估函數儲存空間",
     "storage.settingsSaveError": "儲存 AI 設定失敗",
     "storage.listError": "取得 NNUE 清單失敗",
     "loader.storageUnavailableError": "無法使用評估函數儲存空間。",

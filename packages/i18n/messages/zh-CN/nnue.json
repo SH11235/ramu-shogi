@@ -6,7 +6,6 @@
     "storage.importError": "导入 NNUE 失败",
     "storage.pathImportUnsupportedError": "当前平台不支持从路径导入",
     "storage.deleteError": "删除 NNUE 失败",
-    "storage.storageUnavailableError": "评估函数存储不可用",
     "storage.settingsSaveError": "保存 AI 设置失败",
     "storage.listError": "获取 NNUE 列表失败",
     "loader.storageUnavailableError": "评估函数存储不可用。",

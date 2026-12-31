@@ -2454,7 +2454,6 @@
     "nnue.storage.pathImportUnsupportedError": "此平台不支援從路徑匯入",
     "nnue.storage.providerMissingError": "尚未設定 NnueProvider",
     "nnue.storage.settingsSaveError": "儲存 AI 設定失敗",
-    "nnue.storage.storageUnavailableError": "無法使用評估函數儲存空間",
     "nnue.storage.unsupportedFormatError": "此引擎不支援指定的 NNUE 格式",
     "nnuePage.account.importError": "無法從帳號匯入",
     "nnuePage.account.loadError": "無法載入帳號中的 AI",

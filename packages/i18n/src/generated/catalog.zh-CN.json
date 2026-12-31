@@ -2454,7 +2454,6 @@
     "nnue.storage.pathImportUnsupportedError": "当前平台不支持从路径导入",
     "nnue.storage.providerMissingError": "未配置 NnueProvider",
     "nnue.storage.settingsSaveError": "保存 AI 设置失败",
-    "nnue.storage.storageUnavailableError": "评估函数存储不可用",
     "nnue.storage.unsupportedFormatError": "当前引擎不支持指定的 NNUE 格式",
     "nnuePage.account.importError": "无法从账号导入",
     "nnuePage.account.loadError": "无法加载账号中的 AI",

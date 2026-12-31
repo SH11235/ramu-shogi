@@ -6,7 +6,6 @@
     "storage.importError": "Failed to import NNUE",
     "storage.pathImportUnsupportedError": "Importing from a file path is not supported on this platform.",
     "storage.deleteError": "Failed to delete NNUE",
-    "storage.storageUnavailableError": "Evaluation storage is unavailable",
     "storage.settingsSaveError": "Failed to save AI settings",
     "storage.listError": "Failed to load NNUE list",
     "loader.storageUnavailableError": "Evaluation storage is unavailable.",

@@ -2454,7 +2454,6 @@
     "nnue.storage.pathImportUnsupportedError": "Importing from a file path is not supported on this platform.",
     "nnue.storage.providerMissingError": "NnueProvider is not configured",
     "nnue.storage.settingsSaveError": "Failed to save AI settings",
-    "nnue.storage.storageUnavailableError": "Evaluation storage is unavailable",
     "nnue.storage.unsupportedFormatError": "This engine does not support the specified NNUE format.",
     "nnuePage.account.importError": "Could not import from account",
     "nnuePage.account.loadError": "Could not load account AI",

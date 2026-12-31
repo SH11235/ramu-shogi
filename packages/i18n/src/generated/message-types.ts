@@ -2456,7 +2456,6 @@ export interface MessageArgs {
     "nnue.storage.pathImportUnsupportedError": undefined;
     "nnue.storage.providerMissingError": undefined;
     "nnue.storage.settingsSaveError": undefined;
-    "nnue.storage.storageUnavailableError": undefined;
     "nnue.storage.unsupportedFormatError": undefined;
     "nnuePage.account.importError": undefined;
     "nnuePage.account.loadError": undefined;
