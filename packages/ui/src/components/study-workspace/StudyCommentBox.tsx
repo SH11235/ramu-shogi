@@ -165,12 +165,15 @@ const CONFLICT_TEXT: Record<Conflict, SimpleMessageId> = {
 function saveStatusText({
     saveState,
     dirty,
+    isOver,
     blocked,
 }: {
     saveState: SaveState;
     dirty: boolean;
+    isOver: boolean;
     blocked: boolean;
 }): string {
+    if (isOver) return t("study.commentBox.overLimitLabel");
     if (blocked) return "";
     if (saveState === "saving") return t("study.commentBox.savingLabel");
     if (saveState === "failed") return t("study.commentBox.saveFailedLabel");
@@ -462,6 +465,16 @@ export function StudyCommentBox({
     const isOver = remaining < 0;
     // かな・漢字は 1 文字 3 バイトなので、目安の文字数はバイト数の 1/3。
     const approxChars = Math.ceil(Math.abs(remaining) / 3);
+    const lengthNotice = isOver ? (
+        <span role="alert" className="min-w-0 truncate text-xs text-destructive">
+            {t("study.commentBox.overLimitNotice", { count: approxChars })}
+        </span>
+    ) : !readOnly && remaining < REMAINING_NOTICE_BYTES ? (
+        <span className="min-w-0 truncate text-xs text-wafuu-sumi-light">
+            {t("study.commentBox.remainingCharsNotice", { count: approxChars })}
+        </span>
+    ) : null;
+    const hasDraftActions = conflict !== null || (isHeld && !isOver);
     const choiceButtonClass =
         "min-h-10 rounded-md px-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 md:min-h-8";
 
@@ -480,27 +493,36 @@ export function StudyCommentBox({
         >
             {/* 押すものは見出しの行にまとめ、下の本文が長くても動かさない。 */}
             <div className="flex min-h-10 shrink-0 items-center gap-2 md:min-h-7">
-                <label
-                    htmlFor={textareaId}
-                    className="min-w-0 truncate text-xs text-wafuu-sumi-light"
-                >
-                    {t("study.commentBox.fieldLabel")}
-                </label>
-                {/* 自動で保存されることを見せる（閉じてよいか分かるように）。保存できない理由は、別に出す。 */}
-                <span
-                    className={cn(
-                        "min-w-0 flex-1 truncate text-xs",
-                        saveState === "failed" ? "text-destructive" : "text-wafuu-sumi-light",
-                    )}
-                >
-                    {!readOnly &&
-                        saveStatusText({
-                            saveState,
-                            dirty: draft !== value,
-                            blocked: isOver || conflict !== null || isHeld,
-                        })}
-                </span>
-                {(conflict !== null || (isHeld && !isOver)) && (
+                {/* 長さの知らせは見出しの下の段に入れ、本文の行を減らさない。 */}
+                <div className="flex min-w-0 flex-1 flex-col md:flex-row md:items-center md:gap-2">
+                    <div className="flex min-w-0 items-center gap-2 md:flex-1">
+                        <label
+                            htmlFor={textareaId}
+                            className="min-w-0 truncate text-xs text-wafuu-sumi-light"
+                        >
+                            {t("study.commentBox.fieldLabel")}
+                        </label>
+                        {/* 自動で保存されることを見せる（閉じてよいか分かるように）。 */}
+                        <span
+                            className={cn(
+                                "min-w-0 flex-1 truncate text-xs",
+                                saveState === "failed" || isOver
+                                    ? "text-destructive"
+                                    : "text-wafuu-sumi-light",
+                            )}
+                        >
+                            {!readOnly &&
+                                saveStatusText({
+                                    saveState,
+                                    dirty: draft !== value,
+                                    isOver,
+                                    blocked: conflict !== null || isHeld,
+                                })}
+                        </span>
+                    </div>
+                    {!hasDraftActions && lengthNotice}
+                </div>
+                {hasDraftActions && (
                     <fieldset
                         aria-label={t("study.commentBox.draftActionsLabel")}
                         aria-describedby={conflict !== null ? conflictNoticeId : undefined}
@@ -619,18 +641,7 @@ export function StudyCommentBox({
                     {t("study.commentBox.checkingLatestNotice")}
                 </p>
             )}
-            {isOver ? (
-                <p role="alert" className="shrink-0 text-xs text-destructive">
-                    {t("study.commentBox.overLimitNotice", { count: approxChars })}
-                </p>
-            ) : (
-                !readOnly &&
-                remaining < REMAINING_NOTICE_BYTES && (
-                    <p className="shrink-0 text-xs text-wafuu-sumi-light">
-                        {t("study.commentBox.remainingCharsNotice", { count: approxChars })}
-                    </p>
-                )
-            )}
+            {hasDraftActions && lengthNotice}
         </section>
     );
 }

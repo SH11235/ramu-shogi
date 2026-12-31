@@ -3094,6 +3094,7 @@ export interface MessageArgs {
     "study.commentBox.emptyLabel": undefined;
     "study.commentBox.fieldLabel": undefined;
     "study.commentBox.noSavedCommentLabel": undefined;
+    "study.commentBox.overLimitLabel": undefined;
     "study.commentBox.overLimitNotice": { "count": number };
     "study.commentBox.placeholder": undefined;
     "study.commentBox.regionLabel": undefined;

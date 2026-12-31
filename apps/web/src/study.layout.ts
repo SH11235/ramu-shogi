@@ -812,6 +812,22 @@ const visibleLines = (input: Locator) =>
         const padding = Number.parseFloat(paddingTop) + Number.parseFloat(paddingBottom);
         return (element.clientHeight - padding) / Number.parseFloat(lineHeight);
     });
+/** 保存できる長さの残りが少ないとき・超えたときの知らせが、切れずに出て、本文の行を減らさない。 */
+const expectLengthNotices = async (page: Page, input: Locator, lines: number, label = "") => {
+    for (const [length, notice] of [
+        [1200, /^あと約 .+まで書けます。$/],
+        [1400, /^あと約 .+短くしてください$/],
+    ] as const) {
+        await input.fill("あ".repeat(length));
+        const text = page.locator("#study-comment").getByText(notice);
+        await expect(text).toBeInViewport({ ratio: 0.99 });
+        const cut = await text.evaluate((element) => element.scrollWidth - element.clientWidth);
+        expect.soft(cut, `${label} ${length} 文字の知らせ`).toBeLessThanOrEqual(0);
+        expect
+            .soft(await visibleLines(input), `${label} ${length} 文字`)
+            .toBeGreaterThanOrEqual(lines);
+    }
+};
 const failSaving = (page: Page) =>
     page.evaluate(() => {
         IDBObjectStore.prototype.put = () => {
@@ -850,6 +866,8 @@ for (const [name, size] of Object.entries({
             expect(edges.comment).toBeLessThanOrEqual(edges.graph + 1);
         }
         expect(await visibleLines(input), "見えている行数").toBeGreaterThanOrEqual(5);
+        await expectLengthNotices(page, input, 5);
+        await input.fill(COMMENT_10_LINES);
         await done.click();
         await expect(input).toBeHidden();
         if (!isPhone) await expectNoPageScroll(page);
@@ -910,6 +928,7 @@ for (const [width, heights] of [
                     await expect(input).toBeInViewport({ ratio: 0.99, timeout: 500 });
                 })
                 .toPass({ timeout: 3000 });
+            await expectLengthNotices(page, input, 3, `${height}`);
         }
     });
 }

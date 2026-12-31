@@ -4176,7 +4176,8 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         render(<Harness initialDoc={doc} onOps={onOps} />);
         const tooLong = "あ".repeat(2000);
         fireEvent.change(commentTextbox(), { target: { value: tooLong } });
-        expect(screen.getByRole("alert").textContent).toContain("コメントが長すぎます");
+        expect(screen.getByRole("alert").textContent).toMatch(/^あと約 .+文字短くしてください$/);
+        expect(screen.getByText("長すぎて未保存")).toBeTruthy();
         expect(screen.queryByText("このブラウザに保存済み")).toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: "完了" }));
