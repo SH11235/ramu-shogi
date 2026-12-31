@@ -33,7 +33,20 @@ function AuthenticatedProfileSection({
     onSaveDisplayName: (displayName: string) => Promise<void>;
     onLogout: () => Promise<void>;
 }): ReactElement {
-    const [profileDisplayName, setProfileDisplayName] = useState(sessionUser.displayName);
+    const { displayName } = sessionUser;
+    const [savedDisplayName, setSavedDisplayName] = useState(displayName);
+    const [profileDisplayName, setProfileDisplayName] = useState(displayName);
+    if (savedDisplayName !== displayName) {
+        // 編集していない欄と、保存した欄 (前後の空白はサーバーが除く) だけを新しい名前に合わせる
+        if (profileDisplayName === savedDisplayName || profileDisplayName.trim() === displayName) {
+            setProfileDisplayName(displayName);
+        }
+        setSavedDisplayName(displayName);
+    }
+    // 確かめ直している間に保存すると、替わった後の利用者の名前を書き換えかねない。
+    // disabled にすると焦点が外れるので、押せないことだけを伝える
+    const isBusy = isLoadingSession || isSubmitting;
+    const busyClass = "aria-disabled:cursor-default aria-disabled:opacity-50";
 
     return (
         <Section>
@@ -49,9 +62,9 @@ function AuthenticatedProfileSection({
                 <Button
                     type="button"
                     variant="outline"
-                    onClick={() => void onRefreshSession()}
-                    disabled={isLoadingSession || isSubmitting}
-                    className="shrink-0 px-3"
+                    onClick={isBusy ? undefined : () => void onRefreshSession()}
+                    aria-disabled={isBusy}
+                    className={cn("shrink-0 px-3", busyClass)}
                 >
                     {t("common.reloadButton")}
                 </Button>
@@ -60,7 +73,7 @@ function AuthenticatedProfileSection({
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
-                    void onSaveDisplayName(profileDisplayName);
+                    if (!isBusy) void onSaveDisplayName(profileDisplayName);
                 }}
                 className="flex flex-col gap-3 landscape-phone:flex-row landscape-phone:items-end"
             >
@@ -81,17 +94,18 @@ function AuthenticatedProfileSection({
                 <div className="flex gap-2 *:grow sm:*:grow-0">
                     <Button
                         type="submit"
-                        disabled={isSubmitting || !profileDisplayName.trim()}
-                        className="px-3 sm:px-4"
+                        disabled={!profileDisplayName.trim()}
+                        aria-disabled={isBusy}
+                        className={cn("px-3 sm:px-4", busyClass)}
                     >
                         {t("auth.page.saveDisplayNameButton")}
                     </Button>
                     <Button
                         type="button"
                         variant="outline"
-                        onClick={() => void onLogout()}
-                        disabled={isSubmitting}
-                        className="px-3 sm:px-4"
+                        onClick={isBusy ? undefined : () => void onLogout()}
+                        aria-disabled={isBusy}
+                        className={cn("px-3 sm:px-4", busyClass)}
                     >
                         {t("auth.page.logoutButton")}
                     </Button>
@@ -288,23 +302,23 @@ export default function AuthPage(): ReactElement {
                     </Section>
                 )}
 
-                {isLoadingSession ? (
-                    <Section>
-                        <p className="text-sm text-wafuu-sumi-light">
-                            {t("common.loadingMessage")}
-                        </p>
-                    </Section>
+                {session?.authenticated ? (
+                    <AuthenticatedProfileSection
+                        key={session.user.id}
+                        sessionUser={session.user}
+                        isLoadingSession={isLoadingSession}
+                        isSubmitting={isSubmitting}
+                        onRefreshSession={refreshSession}
+                        onSaveDisplayName={handleUpdateProfile}
+                        onLogout={handleLogout}
+                    />
                 ) : (
-                    session?.authenticated && (
-                        <AuthenticatedProfileSection
-                            key={`${session.user.id}:${session.user.displayName}`}
-                            sessionUser={session.user}
-                            isLoadingSession={isLoadingSession}
-                            isSubmitting={isSubmitting}
-                            onRefreshSession={refreshSession}
-                            onSaveDisplayName={handleUpdateProfile}
-                            onLogout={handleLogout}
-                        />
+                    isLoadingSession && (
+                        <Section>
+                            <p className="text-sm text-wafuu-sumi-light">
+                                {t("common.loadingMessage")}
+                            </p>
+                        </Section>
                     )
                 )}
 
