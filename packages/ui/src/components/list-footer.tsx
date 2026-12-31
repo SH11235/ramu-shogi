@@ -159,13 +159,16 @@ interface ListNoticeProps {
     onRetry?: () => void;
 }
 
-/** 行が 1 つも無いときに、一覧の欄の中央へ出す知らせ（読み込み中・0 件・取得の失敗）。 */
+/**
+ * 行が 1 つも無いときに、一覧の欄の中央へ出す知らせ（読み込み中・0 件・取得の失敗）。
+ * 横に倒したスマートフォンでは、条件の欄と足の間が 70px ほどしか無いので、文とやり直すボタンを 1 行に並べる。
+ */
 export function ListNotice({ children, isError = false, onRetry }: ListNoticeProps): ReactElement {
     return (
         <div
             role={isError ? "alert" : undefined}
             className={cn(
-                "flex flex-col items-center gap-3 px-2 py-12 text-center text-sm",
+                "flex flex-col items-center gap-3 px-2 py-12 text-center text-sm landscape-phone:min-h-16 landscape-phone:flex-row landscape-phone:justify-center landscape-phone:py-2",
                 isError ? "text-destructive" : "text-wafuu-sumi-light",
             )}
         >
@@ -174,7 +177,7 @@ export function ListNotice({ children, isError = false, onRetry }: ListNoticePro
                 <Button
                     type="button"
                     variant="outline"
-                    className="text-wafuu-sumi"
+                    className="shrink-0 text-wafuu-sumi"
                     onClick={onRetry}
                 >
                     {t("common.retryButton")}

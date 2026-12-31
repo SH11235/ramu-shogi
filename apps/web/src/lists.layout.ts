@@ -1103,6 +1103,41 @@ for (const name of sizeNames) {
 }
 
 for (const [name, size] of [
+    ...Object.entries(LANDSCAPE_SIZES),
+    ["landscape-330", { width: 812, height: 330 }],
+] as const) {
+    for (const [source, path] of [
+        ["観戦の棋譜", "/rshogi-viewer"],
+        ["観戦の棋譜から作る画面", "/studies/new"],
+    ] as const) {
+        test(`横に倒しても、${source}を読めなかったときの再試行が足に隠れない ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await prepare(page, "sp", baseURL);
+            await page.setViewportSize(size);
+            let isUsed = false;
+            await page.route(/\/api\/v1\/games(\?|$)/, (route) => {
+                isUsed = true;
+                return route.fulfill({
+                    status: 500,
+                    headers: { "access-control-allow-origin": "*" },
+                    json: {},
+                });
+            });
+            await page.goto(path);
+            const retry = button(page, "再試行");
+            await retry.or(firstRow(page)).first().waitFor();
+            test.skip(!isUsed, NEEDS_VIEWER_API);
+            await expectReachable({
+                失敗の文: page.locator("[data-list-scroll] [role=alert]"),
+                再試行: retry,
+            });
+        });
+    }
+}
+
+for (const [name, size] of [
     ["tablet-768", { width: 768, height: 1024 }],
     ["tablet-820", { width: 820, height: 1180 }],
     ["sp", SIZES.sp],
