@@ -336,6 +336,48 @@ test.describe("並べた局面の控え", () => {
         await expectTwoKings(page);
     });
 
+    test("指しかけの対局があっても、研究ノートの一覧から編集を開いて並べた後に続きから指せる", async ({
+        page,
+        baseURL,
+    }) => {
+        await routeApi(page, baseURL ?? "");
+        await page.goto("/studies");
+        await page.evaluate(() => {
+            const both = (value: unknown) => ({ sente: value, gote: value });
+            const id = "layout-unfinished";
+            const startedAt = 1_765_000_000_000;
+            const record = {
+                id,
+                startedAt,
+                startSfen: "startpos",
+                moves: [{ usi: "7g7f" }, { usi: "3c3d" }],
+                startPly: 0,
+                sides: { sente: { role: "human" }, gote: { role: "engine", engineId: "wasm" } },
+                players: { sente: "あなた", gote: "RAMU" },
+                nnue: both({ presetKey: null, nnueId: null }),
+                timeSettings: both({ mainMs: 0, byoyomiMs: 5000, incrementMs: 0, enabled: true }),
+                searchLimits: both({ kind: "clock" }),
+                engineThreads: both(0),
+                clocks: both({ mainMs: 0, byoyomiMs: 5000 }),
+                hintCount: 0,
+                result: null,
+            };
+            localStorage.setItem(
+                `ramu-local-game:${id}`,
+                JSON.stringify({ v: 1, record, updatedAt: startedAt }),
+            );
+        });
+        await button(page, "局面を並べて作る").click();
+        await button(page, TEXTS.ja.confirm).waitFor({ timeout: 40_000 });
+        await arrange(page, TEXTS.ja.twoKings);
+        await button(page, TEXTS.ja.cancelOrClear).click();
+        await button(page, "編集をやめる").click();
+        await waitForSetup(page);
+        await page.locator("[data-usage-action='play.resume_saved']").click();
+        await expect(square(page, "7f")).toHaveAccessibleName(/先手.*歩/, { timeout: 40_000 });
+        await expect(square(page, "3d")).toHaveAccessibleName(/後手.*歩/);
+    });
+
     test("平手を選んでから読み直すと、平手から始まる", async ({ page, baseURL }) => {
         await openPlay(page, baseURL, {
             stored: { [EDITED_START_KEY]: { startSfen: TWO_KINGS, moves: [], editing: false } },
