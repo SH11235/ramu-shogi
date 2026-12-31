@@ -51,7 +51,7 @@ const SOURCES: { id: NewStudySource; label: SimpleMessageId }[] = [
 type SavedGamesView = "account" | "local";
 
 /** ノートを開いて履歴で戻ったときに戻す、一覧の見え方。リンクで開き直したときは使わない。 */
-interface PickerState extends Pick<RshogiReadGameLists, "recent" | "draft"> {
+interface PickerState extends Pick<RshogiReadGameLists, "recent"> {
     entryKey: string;
     search: RshogiGameBrowserSearch;
     savedView: SavedGamesView | null;
@@ -84,7 +84,6 @@ export default function NewStudyFromGamePage(): ReactElement {
     );
     const [savedView, setSavedView] = useState<SavedGamesView | null>(initial?.savedView ?? null);
     const [recent, setRecent] = useState(initial?.recent);
-    const [draft, setDraft] = useState(initial?.draft);
     // タブの切り替えは履歴の同じ場所を置き換え、キーだけが変わるので、新しいキーで持ち直す。ノートへ
     // 移り始めると行き先のキーに変わるので、この画面の間だけ書く。
     useEffect(() => {
@@ -93,10 +92,9 @@ export default function NewStudyFromGamePage(): ReactElement {
                 entryKey,
                 search: rshogiSearch,
                 recent,
-                draft,
                 savedView,
             });
-    }, [entryKey, index, pathname, rshogiSearch, recent, draft, savedView]);
+    }, [entryKey, index, pathname, rshogiSearch, recent, savedView]);
     const listReturn = useListReturn();
     const saved = useSavedGames(source === "games");
     // 観戦の棋譜やこの端末の対局へ切り替えても続きの行を失わないよう、一覧の外で持つ。
@@ -191,7 +189,7 @@ export default function NewStudyFromGamePage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer fill className="landscape-phone:gap-2 landscape-phone:pt-2">
+            <PageContainer fill width="wide" className="landscape-phone:gap-2 landscape-phone:pt-2">
                 <div className="flex shrink-0 flex-col gap-x-4 gap-y-1 md:flex-row md:items-baseline">
                     {/* 狭い幅と高さの無い画面では一覧を広く見せるため、現在地はパンくずに任せる。 */}
                     <h1 className={cn(PAGE_TITLE_CLASS, "max-sm:sr-only landscape-phone:sr-only")}>
@@ -278,8 +276,6 @@ export default function NewStudyFromGamePage(): ReactElement {
                             initialRecentGames={recent}
                             onLoadRecentGames={setRecent}
                             onExpandRecentGames={setRecent}
-                            initialDraft={draft}
-                            onDraftChange={setDraft}
                             returnFocus={
                                 listReturn.selectedId?.startsWith(RSHOGI_ROW_PREFIX)
                                     ? {

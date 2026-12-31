@@ -9,7 +9,10 @@ import type {
 } from "@shogi/api-contract";
 import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
-import { normalizeRshogiGameBrowserSearch } from "@shogi/ui/game-viewer/search";
+import {
+    normalizeRshogiGameBrowserSearch,
+    type RshogiGameBrowserSearch,
+} from "@shogi/ui/game-viewer/search";
 import { Button } from "@shogi/ui/primitives/button";
 import { createRootRoute, createRoute, createRouter, Link, redirect } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
@@ -304,11 +307,26 @@ const dogSoundsRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/dog-sounds/DogSoundsPage")),
 });
 
+/** 検査が返さなかったキーは、ルーターが URL の値のまま残す。効かない条件を URL からも消すため、undefined で返す。 */
+const NO_RSHOGI_CONDITIONS: Record<keyof RshogiGameBrowserSearch, undefined> = {
+    live: undefined,
+    venue: undefined,
+    event: undefined,
+    name: undefined,
+    result: undefined,
+    from: undefined,
+    to: undefined,
+    page: undefined,
+};
+
 const rshogiViewerListRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/rshogi-viewer",
     // 絞り込み条件 (対局場所・イベントなど) をクエリに置く。不正な値は捨てる。
-    validateSearch: normalizeRshogiGameBrowserSearch,
+    validateSearch: (raw: Record<string, unknown>): RshogiGameBrowserSearch => ({
+        ...NO_RSHOGI_CONDITIONS,
+        ...normalizeRshogiGameBrowserSearch(raw),
+    }),
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiViewerListPage")),
 });
 

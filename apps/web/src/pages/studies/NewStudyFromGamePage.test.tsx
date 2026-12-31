@@ -27,11 +27,11 @@ vi.mock("@shogi/ui/game-viewer/browser", () => ({
     RshogiCsaGameBrowser: ({
         onSelectGame,
         onSelectLiveGame,
-        initialDraft,
-        onDraftChange,
+        search,
+        onSearchChange,
     }: {
-        initialDraft?: string;
-        onDraftChange: (draft: string) => void;
+        search: { name?: string };
+        onSearchChange: (search: { name?: string }) => void;
         onSelectGame: (id: string, element: HTMLElement) => void;
         onSelectLiveGame?: unknown;
     }) => (
@@ -39,8 +39,8 @@ vi.mock("@shogi/ui/game-viewer/browser", () => ({
             {onSelectLiveGame !== undefined && <p>進行中の対局</p>}
             <input
                 aria-label="名前"
-                defaultValue={initialDraft}
-                onChange={(event) => onDraftChange(event.target.value)}
+                defaultValue={search.name}
+                onChange={(event) => onSearchChange({ name: event.target.value })}
             />
             <button type="button" onClick={(event) => onSelectGame("wdoor-1", event.currentTarget)}>
                 RAMU vs Panda
@@ -329,7 +329,7 @@ describe("NewStudyFromGamePage", () => {
             await row("second");
         });
 
-        it("検索していない入力は、マイ棋譜へ移って戻っても残る", () => {
+        it("検索の条件は、マイ棋譜へ移って戻っても残る", () => {
             vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, {}));
             const { rerender } = render(<NewStudyFromGamePage />);
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RA" } });
@@ -339,7 +339,7 @@ describe("NewStudyFromGamePage", () => {
             expect(screen.getByLabelText<HTMLInputElement>("名前").value).toBe("RA");
         });
 
-        it("末尾に / の付いた URL で開いても、棋譜を開いて戻ると入力が残る", () => {
+        it("末尾に / の付いた URL で開いても、棋譜を開いて戻ると検索の条件が残る", () => {
             pathname = "/studies/new/";
             const { unmount } = render(<NewStudyFromGamePage />);
             fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RA" } });

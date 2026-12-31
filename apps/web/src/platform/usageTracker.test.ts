@@ -28,7 +28,7 @@ function setup() {
         send: (_path, body) => sent.push(JSON.parse(body)),
     });
     const track = createUsageTracker(client, () => clock);
-    return { track, sent, advance: (ms: number) => (clock += ms) };
+    return { client, track, sent, advance: (ms: number) => (clock += ms) };
 }
 
 const accepted = (body: unknown) =>
@@ -50,6 +50,17 @@ describe("createUsageTracker", () => {
         const { track, sent } = setup();
         track("match_end", { result: "loss", plies: 3 });
         expect(sent[0]).toMatchObject({ props: { durationSec: 0 } });
+    });
+
+    it("印の無い操作は、いま表示しているルートと一緒に送る", () => {
+        const { client, track, sent } = setup();
+        client.trackPageView("/rshogi-viewer", "/rshogi-viewer");
+        track("ui_action", { action: "viewer.search" });
+        expect(sent[1]).toMatchObject({
+            event: "ui_action",
+            props: { route: "/rshogi-viewer", action: "viewer.search" },
+        });
+        expect(accepted(sent[1])).not.toBeNull();
     });
 
     it("画面の部品から来るどのイベントも、Worker の検証に通る形で送る", () => {

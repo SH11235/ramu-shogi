@@ -49,7 +49,7 @@ function FooterButton({
             aria-disabled={inactive || undefined}
             onClick={inactive ? undefined : onClick}
             className={cn(
-                "shrink-0 text-wafuu-sumi aria-disabled:pointer-events-none aria-disabled:opacity-50 max-md:h-10",
+                "shrink-0 text-wafuu-sumi aria-disabled:pointer-events-none aria-disabled:opacity-50 max-md:h-11",
                 className,
             )}
             {...props}
@@ -97,7 +97,8 @@ interface ListPageButtonsProps {
     nextLabel: string;
     /** 出しているページ。一覧を出せていないときは null。 */
     page: number | null;
-    totalPages: number;
+    /** 出しているページの次があるか。 */
+    hasNext: boolean;
     isLoading: boolean;
     /** 取りに行っているページ。 */
     loadingPage: number | null;
@@ -111,7 +112,7 @@ export function ListPageButtons({
     previousLabel,
     nextLabel,
     page,
-    totalPages,
+    hasNext,
     isLoading,
     loadingPage,
     failedPage,
@@ -126,8 +127,8 @@ export function ListPageButtons({
     const pageButton = (direction: PageDirection, label: string): ReactElement => {
         const neighbor = (page ?? 0) + (direction === "next" ? 1 : -1);
         const target = failed === direction && failedPage !== null ? failedPage : neighbor;
-        const exists =
-            page !== null && (failed === direction || (target >= 1 && target <= totalPages));
+        const hasNeighbor = direction === "next" ? hasNext : neighbor >= 1;
+        const exists = page !== null && (failed === direction || hasNeighbor);
         return (
             <FooterButton
                 inactive={!exists || isLoading}

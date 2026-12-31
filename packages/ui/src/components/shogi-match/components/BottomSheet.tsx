@@ -36,6 +36,8 @@ interface BottomSheetProps {
      * 並ぶ（3 つ渡すと 2 列 2 段）。
      */
     footer?: ReactNode;
+    /** 左下の閉じるボタンの文言。開いている間の変更を捨てて閉じるシートで「キャンセル」にする。 */
+    closeLabel?: string;
     /** 主な操作の理由や注意。ボタンの段の上に出す（2 行まで）。 */
     footerNote?: ReactNode;
     /** 高さ: 'half' | 'full' | 'auto' */
@@ -85,6 +87,7 @@ export function BottomSheet({
     description,
     children,
     footer,
+    closeLabel,
     footerNote,
     height = "auto",
     className,
@@ -184,7 +187,7 @@ export function BottomSheet({
                     >
                         <DialogClose asChild>
                             <Button type="button" variant="secondary">
-                                {t("common.closeButton")}
+                                {closeLabel ?? t("common.closeButton")}
                             </Button>
                         </DialogClose>
                         {footer}

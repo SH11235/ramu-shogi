@@ -22,6 +22,10 @@ export function createUsageTracker(
             });
             return;
         }
+        if (event === "ui_action") {
+            client.trackAction((props as UsageEvents["ui_action"]).action);
+            return;
+        }
         if (event === "match_start") matchStartedAt = now();
         client.track(event, props as never);
     };
