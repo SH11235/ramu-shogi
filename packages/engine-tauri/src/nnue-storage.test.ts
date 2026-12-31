@@ -134,10 +134,17 @@ describe("nnue-storage", () => {
             "shogi-nnue-meta",
             JSON.stringify([{ ...meta, progressCoefficientsStored: true }]),
         );
-        const mockInvoke = vi.fn().mockImplementation(async (command: string) => {
-            if (command === "read_nnue_progress") throw new Error("corrupt sidecar");
-            return command === "list_nnue_files" ? [meta.id] : undefined;
-        });
+        let sidecar: string | null = null;
+        const mockInvoke = vi
+            .fn()
+            .mockImplementation(async (command: string, input?: { args: { base64: string } }) => {
+                if (command === "save_nnue_progress") sidecar = input?.args.base64 ?? null;
+                if (command === "read_nnue_progress") {
+                    if (sidecar === null) throw new Error("corrupt sidecar");
+                    return sidecar;
+                }
+                return command === "list_nnue_files" ? [meta.id] : undefined;
+            });
         const storage = createTauriNnueStorage({
             invoke: mockInvoke as TauriNnueStorageOptions["invoke"],
         });
@@ -186,6 +193,7 @@ describe("nnue-storage", () => {
                         return undefined;
                     }
                     if (command === "read_nnue_progress") return file.coefficients;
+                    if (command === "delete_nnue") file.coefficients = null;
                     return command === "list_nnue_files" ? [before.id] : undefined;
                 },
             );
@@ -240,22 +248,209 @@ describe("nnue-storage", () => {
             expect(localStorage.getItem("shogi-nnue-meta")).toBe("[]");
         });
 
-        it("係数を読む間に変えた設定を、読み終えた古い設定で上書きしない", async () => {
-            const { invoke, open } = await setup();
-            const storage = open();
+        it("係数を読む間に設定を変えても、設定と係数は同じ時点の組で返す", async () => {
+            const { file, invoke, storage } = await setup();
             let finishRead: () => void = () => {};
             invoke.mockImplementationOnce(
                 () =>
-                    new Promise<string>((resolve) => {
-                        finishRead = () => resolve("old");
+                    new Promise<string | null>((resolve) => {
+                        finishRead = () => resolve(file.coefficients);
                     }),
             );
             const reading = storage.getMeta(before.id);
-            await storage.updateMeta(before.id, changes);
+            const updating = storage.updateMeta(before.id, changes);
+            await vi.waitFor(() =>
+                expect(invoke).toHaveBeenCalledWith("read_nnue_progress", expect.anything()),
+            );
+            await new Promise((resolve) => setTimeout(resolve));
             finishRead();
-            await reading;
+            expect(await reading).toMatchObject(before);
+            await updating;
             expect(await storage.getMeta(before.id)).toMatchObject(changes);
         });
+
+        it("係数を書く間に読んでも、設定と係数は同じ時点の組で返す", async () => {
+            const { file, invoke, storage } = await setup();
+            let finishWrite: () => void = () => {};
+            invoke.mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        finishWrite = () => {
+                            file.coefficients = "new";
+                            resolve(undefined);
+                        };
+                    }),
+            );
+            const updating = storage.updateMeta(before.id, changes);
+            await vi.waitFor(() =>
+                expect(invoke).toHaveBeenLastCalledWith("save_nnue_progress", expect.anything()),
+            );
+            const reading = storage.getMeta(before.id);
+            await new Promise((resolve) => setTimeout(resolve));
+            finishWrite();
+            await updating;
+            expect(await reading).toMatchObject(changes);
+        });
+
+        it("書く間に消した AI は、書き終えた係数のファイルも残さない", async () => {
+            const { file, invoke, storage } = await setup();
+            let finishWrite: () => void = () => {};
+            invoke.mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        finishWrite = () => {
+                            file.coefficients = "new";
+                            resolve(undefined);
+                        };
+                    }),
+            );
+            const updating = storage.updateMeta(before.id, changes);
+            await vi.waitFor(() =>
+                expect(invoke).toHaveBeenLastCalledWith("save_nnue_progress", expect.anything()),
+            );
+            await storage.delete(before.id);
+            finishWrite();
+            await updating;
+            expect(file.coefficients).toBeNull();
+            expect(await storage.getMeta(before.id)).toBeNull();
+        });
+
+        it("2 つ起動したアプリの片方で変えても、もう片方が保存した AI と設定を消さない", async () => {
+            const { open, storage } = await setup();
+            const other = open();
+            const added: NnueMeta = { ...before, id: "added", layerStacks: undefined };
+            await other.save(added.id, new Uint8Array([0]), added);
+            await other.updateMeta(before.id, { fvScale: 24 });
+
+            await storage.updateMeta(before.id, { displayName: "新しい名前" });
+
+            for (const reader of [storage, other, open()]) {
+                expect(await reader.getMeta(added.id)).toMatchObject({ id: "added" });
+                expect(await reader.getMeta(before.id)).toMatchObject({
+                    displayName: "新しい名前",
+                    fvScale: 24,
+                });
+            }
+        });
+
+        it("係数を書けずに戻すとき、待つ間に変わったほかの項目は戻さない", async () => {
+            const { invoke, open, storage } = await setup();
+            let failWrite: () => void = () => {};
+            invoke.mockImplementationOnce(
+                () =>
+                    new Promise((_, reject) => {
+                        failWrite = () => reject(new Error("disk full"));
+                    }),
+            );
+            const updating = storage.updateMeta(before.id, { layerStacks: changes.layerStacks });
+            await vi.waitFor(() =>
+                expect(invoke).toHaveBeenLastCalledWith("save_nnue_progress", expect.anything()),
+            );
+            await open().updateMeta(before.id, { fvScale: 24 });
+            failWrite();
+            await expect(updating).rejects.toThrow("disk full");
+            expect(await storage.getMeta(before.id)).toMatchObject({ ...before, fvScale: 24 });
+        });
+
+        it("元の設定に戻せなくても、係数を書けなかった理由を伝える", async () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const { invoke, storage } = await setup();
+            let restore: () => void = () => {};
+            invoke.mockImplementationOnce(async () => {
+                const write = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+                    throw new Error("storage full");
+                });
+                restore = () => write.mockRestore();
+                throw new Error("disk full");
+            });
+            await expect(storage.updateMeta(before.id, changes)).rejects.toThrow("disk full");
+            restore();
+            warn.mockRestore();
+        });
+    });
+
+    describe("パスからの取り込みの失敗", () => {
+        const importWith = (failing: string, { cleanupFails = false } = {}) => {
+            const files = new Set<string>();
+            const invoke = vi.fn(
+                async (command: string, input: { id?: string; args?: { id: string } }) => {
+                    const id = input.id ?? input.args?.id ?? "";
+                    if (command === "import_nnue_from_path") files.add(id);
+                    if (command === failing) throw new Error(`${failing} failed`);
+                    if (command === "delete_nnue") {
+                        if (cleanupFails) throw new Error("cleanup failed");
+                        files.delete(id);
+                    }
+                    return command === "calculate_nnue_hash" ? "hash" : { id, size: 1, path: "x" };
+                },
+            );
+            const storage = createTauriNnueStorage({
+                invoke: invoke as unknown as TauriNnueStorageOptions["invoke"],
+            });
+            return { files, importing: storage.importFromPath?.("net.nnue") };
+        };
+
+        it.each(["import_nnue_from_path", "calculate_nnue_hash"])(
+            "%s が失敗したら、置いたファイルを片付けて理由を伝える",
+            async (failing) => {
+                const { files, importing } = importWith(failing);
+                await expect(importing).rejects.toThrow(`${failing} failed`);
+                expect([...files]).toEqual([]);
+            },
+        );
+
+        it("一覧に書けなければ、置いたファイルを片付けて理由を伝える", async () => {
+            const write = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+                throw new DOMException("full", "QuotaExceededError");
+            });
+            const { files, importing } = importWith("");
+            await expect(importing).rejects.toThrow("full");
+            write.mockRestore();
+            expect([...files]).toEqual([]);
+        });
+
+        it("片付けにも失敗したら、元の理由の方を伝える", async () => {
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+            const { importing } = importWith("calculate_nnue_hash", { cleanupFails: true });
+            await expect(importing).rejects.toThrow("calculate_nnue_hash failed");
+            warn.mockRestore();
+        });
+    });
+
+    it("本体のファイルが無い AI は一覧から外し、残った係数のファイルも片付ける", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        localStorage.setItem("shogi-nnue-meta", JSON.stringify([{ id: "gone", size: 5 }]));
+        const invoke = vi.fn(async (command: string) =>
+            command === "list_nnue_files" ? [] : undefined,
+        );
+        const storage = createTauriNnueStorage({
+            invoke: invoke as unknown as TauriNnueStorageOptions["invoke"],
+        });
+        // 一覧に書けない間も、無い AI は見せない。
+        const write = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+            throw new Error("full");
+        });
+        expect(await storage.listMeta()).toEqual([]);
+        expect(await storage.getUsage()).toEqual({ used: 0 });
+        write.mockRestore();
+        expect(invoke).toHaveBeenCalledWith("delete_nnue", { id: "gone" });
+        await storage.listMeta();
+        expect(localStorage.getItem("shogi-nnue-meta")).toBe("[]");
+        warn.mockRestore();
+    });
+
+    it("ファイルを消した後で一覧に書けなくても、削除は成功にする", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        localStorage.setItem("shogi-nnue-meta", JSON.stringify([{ id: "net", size: 5 }]));
+        const storage = createTauriNnueStorage({
+            invoke: vi.fn(async () => undefined) as unknown as TauriNnueStorageOptions["invoke"],
+        });
+        const write = vi.spyOn(localStorage, "setItem").mockImplementation(() => {
+            throw new Error("full");
+        });
+        await expect(storage.delete("net")).resolves.toBeUndefined();
+        write.mockRestore();
+        warn.mockRestore();
     });
 
     it("保存を終えられなければ、一覧に載らないファイルを残さない", async () => {
