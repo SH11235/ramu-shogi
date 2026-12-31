@@ -46,11 +46,20 @@ async function openNote(
         positions = [],
         locale = "ja",
         ply = 0,
-    }: { kifu: string; positions?: readonly NotePosition[]; locale?: Locale; ply?: number },
+        beforeOpen,
+    }: {
+        kifu: string;
+        positions?: readonly NotePosition[];
+        locale?: Locale;
+        ply?: number;
+        /** API の答えを差し替えるときなど、画面を開く直前にすること。 */
+        beforeOpen?: () => Promise<void>;
+    },
 ): Promise<void> {
     const url = baseURL ?? "";
     await page.context().addCookies([{ name: "ramu_locale", value: locale, url }]);
     await routeApi(page, url);
+    await beforeOpen?.();
     await page.addInitScript(() => {
         localStorage.setItem("shogi:studyReadMode", '"stop"');
         // 配布 AI の一覧を読めると既定の AI がダウンロードの要るものになり、確認の画面で止まる
@@ -1135,4 +1144,46 @@ for (const [name, size] of Object.entries({
             for (const width of labels) expect(width).toBeGreaterThan(8);
         });
     }
+}
+
+for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se, ...LANDSCAPE_SIZES })) {
+    test(`見ている間にログインが切れても、盤とメニューが動かず、理由とログインが見える ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        let signedIn = true;
+        await openNote(page, baseURL, {
+            kifu: BISHOP_KIFU,
+            beforeOpen: async () => {
+                await page.route("**/api/auth/session", (route) =>
+                    route.fulfill({
+                        json: signedIn
+                            ? { authenticated: true, user: { id: "u1", displayName: "layout" } }
+                            : { authenticated: false, user: null },
+                    }),
+                );
+            },
+        });
+        const menu = page.getByRole("button", { name: "メニュー", exact: true });
+        const parts = {
+            メニュー: menu,
+            候補手のタブ: page.locator("#study-tab-candidates"),
+            "9 一": page.locator("[data-square='9a']:visible"),
+            "5 九": square(page),
+            最後へ: page.getByRole("button", { name: /最後へ|最後の局面へ/ }),
+        };
+        const notice = page.getByRole("alert").filter({ hasText: "ログインが切れたため" });
+        await expectStill(parts, async () => {
+            signedIn = false;
+            await page.evaluate(() => window.dispatchEvent(new Event("ramu-auth-session-sync")));
+            await notice.waitFor();
+        });
+        await expectReachable({
+            メニュー: menu,
+            ログインし直す: notice.getByRole("button", { name: "ログインし直す" }),
+        });
+        await expect(notice).toBeInViewport({ ratio: 0.99 });
+        await expectNoPageScroll(page);
+    });
 }

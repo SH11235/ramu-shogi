@@ -3024,6 +3024,23 @@ function StudyWorkspaceContent({
     );
     const commitTitle = (value: string): void => void onApplyOps([{ type: "setTitle", value }]);
     const { rootTop } = mobileMeasure;
+    const lockedNotice = locked && (
+        <div
+            role="alert"
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning shadow-panel"
+        >
+            <p className="min-w-0 flex-1">{t("study.workspace.signedOutNotice")}</p>
+            {onLogin && (
+                <button
+                    type="button"
+                    onClick={onLogin}
+                    className="min-h-10 shrink-0 rounded-md border border-current px-3 text-xs font-medium transition-colors hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                    {t("study.workspace.signInButton")}
+                </button>
+            )}
+        </div>
+    );
     return (
         <TooltipProvider delayDuration={TOOLTIP_DELAY_DURATION_MS}>
             {isMobile && navigation && <div className="shrink-0 px-3">{navigation}</div>}
@@ -3073,24 +3090,9 @@ function StudyWorkspaceContent({
                     />
                 )}
 
-                {locked && (
-                    // スクロール位置によらず見えるよう、画面の上端に貼り付ける（下にあるのは、
-                    // 薄くなって操作できない画面だけなので、理由が見えないと困る）。
-                    <div
-                        role="alert"
-                        className="sticky top-2 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning shadow-panel"
-                    >
-                        <p className="min-w-0 flex-1">{t("study.workspace.signedOutNotice")}</p>
-                        {onLogin && (
-                            <button
-                                type="button"
-                                onClick={onLogin}
-                                className="min-h-10 shrink-0 rounded-md border border-current px-3 text-xs font-medium transition-colors hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            >
-                                {t("study.workspace.signInButton")}
-                            </button>
-                        )}
-                    </div>
+                {/* PC はスクロール位置によらず見えるよう、画面の上端に貼り付ける。 */}
+                {!isMobile && lockedNotice && (
+                    <div className="sticky top-2 z-30">{lockedNotice}</div>
                 )}
 
                 {/* 編集できない間は、画面を残したまま操作だけを止める。棋譜・局面の書き出し（PC は盤の下、
@@ -3116,14 +3118,17 @@ function StudyWorkspaceContent({
                             leading={mobileLeading}
                             measure={mobileMeasure}
                             locked={locked}
+                            lockedNotice={lockedNotice}
                             menu={mobileMenu}
                             // この局面の読みは帯にラムが出るので、タブには帯に出ない読み（全体の解析・
                             // 詰み探索・別の局面の読み）だけを知らせる。
                             isReading={isReading && !bandReading}
                             hasFullAnalysisProgress={analysis.mode === "full"}
                             // ログインしていないことはメニューの「ログイン」と操作のメニューの保存先で分かるので、
-                            // 盤と候補手に高さを回すため帯は出さない。ログインが切れて保存が止まっているときだけ出す。
+                            // 盤と候補手に高さを回すため帯は出さない。ログインが切れて保存が止まっているときだけ出す
+                            // （編集を止めたときは、その理由の知らせがログインも兼ねる）。
                             saveStrip={
+                                locked ||
                                 readOnly ||
                                 saveStatus.state !== "local" ||
                                 saveStatus.reason !== "signed_out" ? null : (
