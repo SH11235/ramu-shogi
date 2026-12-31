@@ -58,8 +58,8 @@ interface UsePlayScreenOptions
     isEditMode: boolean;
     editAllowed: boolean;
     setPositionEditOpen: (open: boolean) => void;
-    playStartPly: number;
-    setPlayStartPly: (ply: number) => void;
+    matchStartPly: number;
+    setMatchStartPly: (ply: number) => void;
     matchEndedRef: { current: boolean };
     sides: { sente: SideSetting; gote: SideSetting };
     timeSettings: ClockSettings;
@@ -137,8 +137,8 @@ export function usePlayScreen({
     isEditMode,
     editAllowed,
     setPositionEditOpen,
-    playStartPly,
-    setPlayStartPly,
+    matchStartPly,
+    setMatchStartPly,
     gameResult,
     setGameResult,
     showResultDialog,
@@ -280,7 +280,7 @@ export function usePlayScreen({
         phase: playPhase,
         tree: navigation.tree,
         moves,
-        startPly: playStartPly,
+        startPly: matchStartPly,
         startSfen,
         gameResult,
         sides,
@@ -392,7 +392,7 @@ export function usePlayScreen({
             sfen: record.startSfen,
             moves: record.moves.slice(0, record.startPly).map((move) => move.usi),
         };
-        setPlayStartPly(record.startPly);
+        setMatchStartPly(record.startPly);
     };
     // 指しかけの対局を読み込む。設定と棋譜が行き渡ってから、残り時間を戻して一時停止からの再開と同じ道を通す。
     const [pendingResume, setPendingResume] = useState<PlayRecord | null>(null);
@@ -561,9 +561,8 @@ export function usePlayScreen({
         if (!pendingPlayStartCapture || !isMatchRunning) return;
         setPendingPlayStartCapture(false);
         playStartRef.current = { sfen: startSfen, moves: [...moves] };
-        setPlayStartPly(moves.length);
         reportMatchStart();
-    }, [pendingPlayStartCapture, isMatchRunning, startSfen, moves, setPlayStartPly]);
+    }, [pendingPlayStartCapture, isMatchRunning, startSfen, moves]);
     // 始められなかった・取り消した開始を残すと、次に動き出した対局（続きから指す対局）を
     // 新しい対局として記録してしまう。
     useEffect(() => {
@@ -588,10 +587,10 @@ export function usePlayScreen({
                         ? "loading"
                         : null,
               startNotice:
-                  playPhase === "playing" && moves.length - playStartPly < 2
+                  playPhase === "playing" && moves.length - matchStartPly < 2
                       ? playStartNotice
                       : null,
-              startPly: playStartPly,
+              startPly: matchStartPly,
               // 開始の試みが決着したら（始まった・始められなかった）解決する。
               startMatch: async (notice?: string) => {
                   if (!positionReady || isPlayResetting || isPlayStarting) return;

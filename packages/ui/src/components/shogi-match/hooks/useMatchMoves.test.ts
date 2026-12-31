@@ -32,7 +32,7 @@ describe("対局中の待った", () => {
                 isPausedRef: { current: false },
                 handleMoveFromEngineRef: { current: () => {} },
                 isPlayScreen: true,
-                playStartPly: 0,
+                matchStartPly: 0,
                 sides: { sente: { role: "engine" }, gote: { role: "human" } },
                 moves: ["7g7f", "3c3d", "2g2f"],
                 navigation: { goBack, truncate },
@@ -85,7 +85,7 @@ describe("対局中の待った", () => {
             isPausedRef: { current: paused },
             handleMoveFromEngineRef: { current: () => {} },
             isPlayScreen: true,
-            playStartPly: 0,
+            matchStartPly: 0,
             sides,
             moves,
             navigation: { goBack, truncate: vi.fn() },
@@ -133,6 +133,19 @@ describe("対局中の待った", () => {
         t.options.isPlayScreen = false;
         await useMatchMoves(t.options).handleUndo();
         expect(t.goBack).toHaveBeenCalledTimes(count);
+    });
+
+    it("対局を始める前の棋譜の手は、対局画面でなくても戻さない", async () => {
+        const t = undoSetup({
+            turn: "gote",
+            sides: { sente: human, gote: engine },
+            moves: ["7g7f"],
+        });
+        t.options.isPlayScreen = false;
+        t.options.matchStartPly = 1;
+        await useMatchMoves(t.options).handleUndo();
+        expect(t.goBack).not.toHaveBeenCalled();
+        expect(t.options.stopTicking).not.toHaveBeenCalled();
     });
 
     it.each([false, true])(
@@ -192,6 +205,7 @@ describe("パスの待った", () => {
         const handleMoveFromEngineRef = { current: (_move: string) => {} };
         const settled = { current: async () => {} };
         const lastPassAtRef = { current: 0 };
+        const updateClocksForNextTurn = vi.fn();
         const noop = vi.fn();
         const { result } = renderHook(() => {
             const navigation = useKifuNavigation({
@@ -213,7 +227,7 @@ describe("パスの待った", () => {
                 isPausedRef: { current: false },
                 handleMoveFromEngineRef,
                 isPlayScreen: true,
-                playStartPly: 0,
+                matchStartPly: 0,
                 sides: { sente: human, gote },
                 startSfen: "startpos",
                 moves,
@@ -224,7 +238,7 @@ describe("パスの待った", () => {
                 legalCache: { getOrResolve: async () => new Set(["pass"]) },
                 clearLegalCache: noop,
                 stopTicking: noop,
-                updateClocksForNextTurn: noop,
+                updateClocksForNextTurn,
                 endIfFlaggedBeforeMove: () => false,
                 setLastMove: noop,
                 setSelection: noop,
@@ -251,6 +265,9 @@ describe("パスの待った", () => {
             passRights: { sente: 2, gote: 2 },
         });
         expect(lastPassAtRef.current).toBe(0);
+        expect(updateClocksForNextTurn).toHaveBeenLastCalledWith("sente", {
+            undone: { sente: 1, gote: replies.length },
+        });
     });
 });
 
@@ -293,6 +310,7 @@ describe("パスを受け付けないとき", () => {
             sides: { sente: human, gote },
             startSfen: "startpos",
             moves,
+            matchStartPly: 0,
             navigation: { addMove },
             passRightsSettings: { enabled: true, senteInitialCount: 2, goteInitialCount: 1 },
             passRights: { getPassRightsOption: () => ({}), passButtonDisabledReason: reason },

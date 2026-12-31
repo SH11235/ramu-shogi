@@ -253,6 +253,7 @@ function gameControlsProps(position: PositionState): Parameters<typeof useGameCo
         setIsMatchRunning: vi.fn(),
         setIsPaused: vi.fn(),
         setIsEditMode: vi.fn(),
+        setMatchStartPly: vi.fn(),
         setPosition: vi.fn(),
         setBasePosition: vi.fn(),
         setInitialBoard: vi.fn(),

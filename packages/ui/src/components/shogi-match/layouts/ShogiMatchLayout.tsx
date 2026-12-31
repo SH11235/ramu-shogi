@@ -134,6 +134,7 @@ export function ShogiMatchLayout({
         promotionSelection,
         lastMove,
         moves,
+        canUndo,
         editFromSquare,
         flipBoard,
         displaySettings,
@@ -442,6 +443,7 @@ export function ShogiMatchLayout({
                             passRightsSettings={passRightsSettings}
                             sides={sides}
                             moves={moves}
+                            canUndo={canUndo}
                             editFromSquare={editFromSquare}
                             hideEmptyHandPieces={hideEmptyHandPieces}
                             getHandInfo={getHandInfo}
@@ -584,6 +586,7 @@ export function ShogiMatchLayout({
                             passRightsSettings={passRightsSettings}
                             sides={sides}
                             moves={moves}
+                            canUndo={canUndo}
                             editFromSquare={editFromSquare}
                             hideEmptyHandPieces={hideEmptyHandPieces}
                             getHandInfo={getHandInfo}

@@ -140,6 +140,7 @@ function renderControls({
         setIsMatchRunning,
         setIsPaused,
         setIsEditMode: vi.fn(),
+        setMatchStartPly: vi.fn(),
         setPosition: vi.fn(),
         setBasePosition: vi.fn(),
         setInitialBoard: vi.fn(),
@@ -245,6 +246,22 @@ describe("pass rights of a match", () => {
         await c.settle(() => c.engines.resolve(true));
         await started();
         expect(c.props.positionRef.current.passRights).toEqual({ sente: 5, gote: 1 });
+    });
+
+    it.each([
+        ["a record continued from its middle", { leftRights: chosen }, 4],
+        ["a middle position that becomes the new start", {}, 0],
+    ])("remembers where %s began", async (_, options, startPly) => {
+        const { props } = await run({ currentPly: 4, ...options });
+        expect(props.setMatchStartPly).toHaveBeenCalledExactlyOnceWith(startPly);
+    });
+
+    it("keeps where a paused match began unless it resumes from an earlier position", async () => {
+        const { props } = await run({ currentPly: 4, isPaused: true });
+        const update = vi.mocked(props.setMatchStartPly).mock.calls[0][0] as (
+            ply: number,
+        ) => number;
+        expect([update(2), update(6)]).toEqual([2, 4]);
     });
 
     it("starts anew with the chosen counts when another record replaces the paused match", async () => {

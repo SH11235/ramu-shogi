@@ -54,8 +54,8 @@ function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}, reactStric
         isEditMode: false,
         editAllowed: true,
         setPositionEditOpen: vi.fn(),
-        playStartPly: 0,
-        setPlayStartPly: vi.fn(),
+        matchStartPly: 0,
+        setMatchStartPly: vi.fn(),
         gameResult: null,
         setGameResult: vi.fn(),
         showResultDialog: false,
@@ -457,7 +457,7 @@ describe("usePlayScreen の対局の記録", () => {
         const restored = { ...result, startSfen: saved.startSfen, moves: ["7g7f"] };
         expect(options.setGameResult).toHaveBeenCalledExactlyOnceWith(restored);
         expect(options.setShowResultDialog).toHaveBeenLastCalledWith(false);
-        expect(options.setPlayStartPly).toHaveBeenLastCalledWith(0);
+        expect(options.setMatchStartPly).toHaveBeenLastCalledWith(0);
 
         await act(async () =>
             hook.rerender({
@@ -777,7 +777,7 @@ it("振り駒の結果は、引き継いだ手順の長さによらず、この�
             ...options,
             playPhase: "playing",
             isMatchRunning: true,
-            playStartPly: 2,
+            matchStartPly: 2,
             moves,
         });
         return hook.result.current?.startNotice;

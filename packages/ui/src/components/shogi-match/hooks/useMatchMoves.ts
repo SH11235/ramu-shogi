@@ -33,7 +33,7 @@ export function useMatchMoves({
     isPausedRef,
     handleMoveFromEngineRef,
     isPlayScreen,
-    playStartPly,
+    matchStartPly,
     sides,
     startSfen,
     moves,
@@ -72,7 +72,8 @@ export function useMatchMoves({
     /** エンジンの制御から呼ぶための参照。毎回のレンダーで、いまの処理を入れる。 */
     handleMoveFromEngineRef: { current: (move: string) => void };
     isPlayScreen: boolean;
-    playStartPly: number;
+    /** この対局を始めたときの手数（読み込んだ・引き継いだ棋譜の途中から始めると 0 でない）。 */
+    matchStartPly: number;
     sides: { sente: SideSetting; gote: SideSetting };
     startSfen: string;
     moves: string[];
@@ -101,12 +102,12 @@ export function useMatchMoves({
         // 処理中なら無視（連打・競合防止）
         if (moveProcessingRef.current) return;
 
-        // 対局画面では、この対局で指した手だけを戻す（引き継いだ棋譜の手は戻さない）。戻せる手が
+        // この対局で指した手だけを戻す（読み込んだ・引き継いだ棋譜の手は戻さない）。戻せる手が
         // 無ければ、時計やエンジンを止める前に何もせず戻る。
         const undoCount = undoMoveCount(
             sides,
             positionRef.current.turn,
-            isPlayScreen ? moves.length - playStartPly : moves.length,
+            moves.length - matchStartPly,
         );
         if (undoCount === 0) return;
 

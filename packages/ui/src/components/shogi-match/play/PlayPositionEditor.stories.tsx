@@ -64,6 +64,7 @@ function Providers({
         grid: boardToGrid(position.board),
         sides,
         moves: [],
+        canUndo: false,
         flipBoard: false,
         onFlipBoardChange: fn(),
         displaySettings: { showEngineReading: true },

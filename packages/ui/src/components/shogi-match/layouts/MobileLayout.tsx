@@ -47,7 +47,6 @@ import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { formatEval } from "../utils/kifFormat";
 import type { ImportKifHandler, ImportSfenHandler } from "../utils/kifuImport";
 import { remainingPassRights } from "../utils/passRightsSettings";
-import { undoMoveCount } from "../utils/undoMoveCount";
 
 // 棋譜を見るだけの画面で、盤の下の行まで最初の画面に入れるために盤を絞るときのマスの下限。
 const VIEWER_MIN_CELL_SIZE = 20;
@@ -121,6 +120,7 @@ export function MobileLayout({
         gameMode,
         editFromSquare,
         moves,
+        canUndo,
         displaySettings,
         onDisplaySettingsChange,
         passRightsSettings,
@@ -194,8 +194,6 @@ export function MobileLayout({
     const goBackTen = () => goBackBy(KIFU_NAV_STEP_TEN);
     const goForwardTen = () =>
         goForwardBy(KIFU_NAV_STEP_TEN, navigation.selectedBranchNodeId ?? undefined);
-
-    const canUndo = undoMoveCount(sides, position.turn, moves.length) > 0;
 
     // 評価値の取得
     const evalCp = displayEvalHistory[currentPly]?.evalCp ?? undefined;

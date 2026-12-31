@@ -85,6 +85,8 @@ export interface BoardStateProps {
     promotionSelection: PromotionSelection | null;
     lastMove?: LastMove;
     moves: string[];
+    /** 待ったで戻せる手があるか */
+    canUndo: boolean;
     editFromSquare: import("@shogi/app-core").Square | null;
     flipBoard: boolean;
     displaySettings: DisplaySettings;

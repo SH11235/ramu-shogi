@@ -58,6 +58,7 @@ interface MatchStateProviderProps {
     // 手番・プレイヤー情報
     sides: { sente: SideSetting; gote: SideSetting };
     moves: string[];
+    canUndo: boolean;
 
     // 編集モード
     editFromSquare: Square | null;
@@ -132,6 +133,7 @@ export function MatchStateProvider({
     passRightsSettings,
     sides,
     moves,
+    canUndo,
     editFromSquare,
     hideEmptyHandPieces,
     getHandInfo,
@@ -181,6 +183,7 @@ export function MatchStateProvider({
         passRightsSettings,
         sides,
         moves,
+        canUndo,
         editFromSquare,
         hideEmptyHandPieces,
         getHandInfo,

@@ -10,7 +10,7 @@ import {
     type Square,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import type { MutableRefObject } from "react";
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useEffect, useRef } from "react";
 import type { Message, PassRightsSettings } from "../types";
 import { cloneHandsState, matchStartProblem } from "../utils/boardUtils";
@@ -116,6 +116,8 @@ interface UseGameControlsProps {
     setIsPaused: (value: boolean) => void;
     /** 編集モードを設定する */
     setIsEditMode: (value: boolean) => void;
+    /** この対局を始めたときの手数を控える */
+    setMatchStartPly: Dispatch<SetStateAction<number>>;
     /** 局面を設定する */
     setPosition: (position: PositionState) => void;
     /** 基準局面を設定する */
@@ -205,6 +207,7 @@ export function useGameControls({
     setIsMatchRunning,
     setIsPaused,
     setIsEditMode,
+    setMatchStartPly,
     setPosition,
     setBasePosition,
     setInitialBoard,
@@ -364,7 +367,11 @@ export function useGameControls({
             const latest = latestRef.current;
             if (latest.isPaused) {
                 setIsPaused(false);
+                // 対局を始めた局面より前へ戻って再開したら、そこからの対局になる。
+                const { currentPly } = latest.navigation.state;
+                setMatchStartPly((startPly) => Math.min(startPly, currentPly));
             } else {
+                let startPly = latest.navigation.state.currentPly;
                 // パス権は、この対局の設定の回数で始める。局面に残った前の対局や前の設定の回数は使わない。
                 // 始められなかったときに残さないよう、対局を動かす直前に入れる。
                 const passRights = {
@@ -388,7 +395,9 @@ export function useGameControls({
                     setPosition(updatedPosition);
                     positionRef.current = updatedPosition;
                     latest.navigation.reset(updatedPosition, rootSfen);
+                    startPly = 0;
                 }
+                setMatchStartPly(startPly);
             }
 
             setIsMatchRunning(true);

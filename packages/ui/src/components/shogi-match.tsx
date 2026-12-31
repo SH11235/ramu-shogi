@@ -98,6 +98,7 @@ import {
 import { isSameNnueSelection } from "./shogi-match/utils/nnueSelectionUtils";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { matchTimeProblemText } from "./shogi-match/utils/searchLimits";
+import { undoMoveCount } from "./shogi-match/utils/undoMoveCount";
 import { TooltipProvider } from "./tooltip";
 
 const EMPTY_ANALYSIS_MARKERS: Array<{ seat: "b" | "w"; ply: number }> = [];
@@ -381,8 +382,8 @@ export function ShogiMatch({
             : positionEditOpen
               ? "editing"
               : "setup";
-    // この対局で指し始めた手数（引き継いだ棋譜の途中から始めた対局では 0 でない）。待ったで戻せる範囲に使う。
-    const [playStartPly, setPlayStartPly] = useState(0);
+    // この対局で指し始めた手数（読み込んだ・引き継いだ棋譜の途中から始めた対局では 0 でない）。待ったで戻せる範囲に使う。
+    const [matchStartPly, setMatchStartPly] = useState(0);
     const {
         liveSearchInfo,
         clearLiveSearchDisplay,
@@ -830,7 +831,7 @@ export function ShogiMatch({
         isPausedRef,
         handleMoveFromEngineRef,
         isPlayScreen,
-        playStartPly,
+        matchStartPly,
         sides,
         startSfen,
         moves,
@@ -982,6 +983,7 @@ export function ShogiMatch({
         setIsMatchRunning,
         setIsPaused,
         setIsEditMode,
+        setMatchStartPly,
         setPosition,
         setBasePosition,
         setInitialBoard,
@@ -1348,6 +1350,7 @@ export function ShogiMatch({
         promotionSelection,
         lastMove,
         moves,
+        canUndo: undoMoveCount(sides, position.turn, moves.length - matchStartPly) > 0,
         editFromSquare,
         flipBoard,
         displaySettings,
@@ -1608,8 +1611,8 @@ export function ShogiMatch({
                 );
             }
         },
-        playStartPly,
-        setPlayStartPly,
+        matchStartPly,
+        setMatchStartPly,
         gameResult,
         setGameResult,
         showResultDialog,

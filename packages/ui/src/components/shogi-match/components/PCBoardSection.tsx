@@ -13,7 +13,6 @@ import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { remainingPassRights } from "../utils/passRightsSettings";
 import { remainingInBox } from "../utils/pieceBox";
-import { undoMoveCount } from "../utils/undoMoveCount";
 import { ClockDisplay } from "./ClockDisplay";
 import { MatchControls } from "./MatchControls";
 import { PCBoardContent } from "./PCBoardContent";
@@ -53,6 +52,7 @@ export function PCBoardSection({
         clocks,
         isMatchRunning,
         moves,
+        canUndo,
         position,
         sides,
         flipBoard,
@@ -235,7 +235,7 @@ export function PCBoardSection({
                         onEnterEditMode={isPaused ? enterEditModeFromPaused : handleEnterEditMode}
                         onResign={handleResign}
                         onUndo={handleUndo}
-                        canUndo={undoMoveCount(sides, position.turn, moves.length) > 0}
+                        canUndo={canUndo}
                         isMatchRunning={isMatchRunning}
                         gameMode={gameMode}
                         message={message}
