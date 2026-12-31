@@ -168,6 +168,8 @@ export function StudyBandVerdict({
             fullWidthCount(compactMove(move)),
         ),
     );
+    // 「深さ」が長い言語では、手が切れる前に深さを省く。
+    const detailCrowds = widest + fullWidthCount(next?.detail ?? "") > 8.5;
     const scored = (score: StudyMoveVerdict["score"]) => (
         <span className={cn("text-right", scoreClass(score))}>{formatStudyScore(score)}</span>
     );
@@ -225,7 +227,7 @@ export function StudyBandVerdict({
                         <span
                             className={cn(
                                 "text-right tabular-nums text-wafuu-sumi-light",
-                                widest <= 4.6 ? "@max-[10.5rem]:sr-only" : "@max-[14rem]:sr-only",
+                                detailCrowds ? "@max-[14rem]:sr-only" : "@max-[10.5rem]:sr-only",
                             )}
                         >
                             {next.detail}

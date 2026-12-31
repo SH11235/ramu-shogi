@@ -529,14 +529,15 @@ for (const [name, size] of Object.entries({
                 "[data-study-verdict]:visible, [data-study-band-verdict]:visible",
             );
             await expect(words.locator(".text-study-best:visible").first()).toBeInViewport();
-            const cut = await words.evaluateAll((elements) =>
-                elements.flatMap((element) =>
-                    Array.from(element.querySelectorAll<HTMLElement>(".truncate"))
-                        .filter((move) => move.scrollWidth > move.clientWidth)
-                        .map((move) => move.textContent),
-                ),
-            );
-            expect.soft(cut, "切れた手").toEqual([]);
+            const cutMoves = () =>
+                words.evaluateAll((elements) =>
+                    elements.flatMap((element) =>
+                        Array.from(element.querySelectorAll<HTMLElement>(".truncate"))
+                            .filter((move) => move.scrollWidth > move.clientWidth)
+                            .map((move) => move.textContent),
+                    ),
+                );
+            expect.soft(await cutMoves(), "切れた手").toEqual([]);
 
             await expectLabelInsideBoard(page, "review");
             const parts = { 盤: square(page), 候補手の欄: panel(page), 解析: analyze };
@@ -546,11 +547,12 @@ for (const [name, size] of Object.entries({
             });
             await expect(missed).toHaveCount(0);
             await expectLabelInsideBoard(page, "primary");
+            expect.soft(await cutMoves(), "解析を入れた後の切れた手").toEqual([]);
             // 矢印が次の手に替わったら、言葉も次の手を指す。スマホの帯に緑の言葉を残さない。
             const nextWord = page
                 .locator("[data-study-next-move].text-wafuu-ai:visible")
                 .or(page.locator("[data-study-band-verdict] .text-wafuu-ai:visible"))
-                .filter({ hasText: locale === "ja" ? "次の一手" : "Next move" });
+                .filter({ hasText: locale === "ja" ? "次の一手" : "Next" });
             // 見出しに入らない幅では、折り返して隠れた見出しの代わりに読みの帯の言葉が見える。
             await expect.poll(() => inViewportCount(nextWord)).toBeGreaterThan(0);
             await expect(

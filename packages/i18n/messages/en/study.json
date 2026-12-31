@@ -67,7 +67,7 @@
     "analysisSettings.usePassLabel": "Allow pass",
     "apiError.rateLimited": "Too many requests. Wait a moment and try again.",
     "boardArrow.nextLabel": "{side, select, sente {☗} other {☖}} Next move",
-    "boardArrow.nextShortLabel": "Next move",
+    "boardArrow.nextShortLabel": "Next",
     "boardArrow.rankLabel": "#{rank} {score}",
     "bookExport.approveToggleLabel": "Approve",
     "bookExport.approvedToggleLabel": "✓ Approved",

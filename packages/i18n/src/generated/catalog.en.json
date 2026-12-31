@@ -2969,7 +2969,7 @@
     "study.analysisSettings.usePassLabel": "Allow pass",
     "study.apiError.rateLimited": "Too many requests. Wait a moment and try again.",
     "study.boardArrow.nextLabel": "{side, select, sente {☗} other {☖}} Next move",
-    "study.boardArrow.nextShortLabel": "Next move",
+    "study.boardArrow.nextShortLabel": "Next",
     "study.boardArrow.rankLabel": "#{rank} {score}",
     "study.bookExport.approveToggleLabel": "Approve",
     "study.bookExport.approvedToggleLabel": "✓ Approved",
