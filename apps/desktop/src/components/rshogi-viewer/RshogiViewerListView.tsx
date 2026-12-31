@@ -1,5 +1,5 @@
 import { t } from "@shogi/i18n";
-import type { RshogiGameBrowserSearch } from "@shogi/ui";
+import type { RshogiGameBrowserSearch, RshogiReadGameLists } from "@shogi/ui";
 import { RshogiCsaGameBrowser } from "@shogi/ui";
 import { returnToListRow } from "@shogi/ui/components/list-scroll";
 import { Button } from "@shogi/ui/primitives/button";
@@ -18,6 +18,9 @@ export interface RshogiViewerListTarget {
 
 interface Props {
     returnTo?: RshogiViewerListTarget;
+    /** 読んであった一覧。開いた時点のものを出す。 */
+    lists?: RshogiReadGameLists;
+    onListsChange?: (change: RshogiReadGameLists) => void;
     search: RshogiGameBrowserSearch;
     onSearchChange: (search: RshogiGameBrowserSearch) => void;
     onBackToLocal: () => void;
@@ -34,6 +37,8 @@ export function RshogiViewerListView({
     search,
     onSearchChange,
     returnTo,
+    lists,
+    onListsChange,
     onBackToLocal,
     onSelectGame,
 }: Props): ReactElement {
@@ -60,6 +65,10 @@ export function RshogiViewerListView({
             <RshogiCsaGameBrowser
                 apiBaseUrl={apiBaseUrl}
                 returnFocus={returnTo ? { ...returnTo, ref: restoreFocus } : undefined}
+                initialRecentGames={lists?.recent}
+                onExpandRecentGames={(recent) => onListsChange?.({ recent })}
+                initialLiveGames={lists?.live}
+                onLiveGamesChange={(live) => onListsChange?.({ live })}
                 search={search}
                 onSearchChange={onSearchChange}
                 onSelectGame={(gameId, element) => selectGame(gameId, false, element)}

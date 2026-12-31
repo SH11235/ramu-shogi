@@ -60,7 +60,10 @@ export {
     PositionPresetSelector,
 } from "./components/PositionPresetSelector";
 export { Progress } from "./components/progress";
-export type { RshogiGameBrowserSearch } from "./components/rshogi-csa-game-browser";
+export type {
+    RshogiGameBrowserSearch,
+    RshogiReadGameLists,
+} from "./components/rshogi-csa-game-browser";
 export { RshogiCsaGameBrowser } from "./components/rshogi-csa-game-browser";
 export { RshogiCsaLiveViewer } from "./components/rshogi-csa-live-viewer";
 export { formatRshogiTimeControl } from "./components/rshogi-csa-time-control";

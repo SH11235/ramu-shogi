@@ -11,7 +11,12 @@ import {
     is_nnue_compatible,
 } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
-import type { EngineOption, PlayFromPosition, RshogiGameBrowserSearch } from "@shogi/ui";
+import type {
+    EngineOption,
+    PlayFromPosition,
+    RshogiGameBrowserSearch,
+    RshogiReadGameLists,
+} from "@shogi/ui";
 import { EngineControlPanel, NnueLibraryDialog, NnueProvider, ShogiMatch } from "@shogi/ui";
 import { engineErrorText } from "@shogi/ui/engine/errors";
 import { Button } from "@shogi/ui/primitives/button";
@@ -123,6 +128,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
     const [rshogiViewerGameId, setRshogiViewerGameId] = useState<string | null>(null);
     const [rshogiViewerSearch, setRshogiViewerSearch] = useState<RshogiGameBrowserSearch>({});
     const [rshogiViewerReturnTo, setRshogiViewerReturnTo] = useState<RshogiViewerListTarget>();
+    const [rshogiViewerLists, setRshogiViewerLists] = useState<RshogiReadGameLists>({});
     // rshogi viewer の「この局面から対局」で引き継いだ局面。ローカル対局をこの局面を読み込んだ
     // 検討の状態で開く（対局は始めない）。viewer や CSA 対局へ移るときに忘れる。
     const [playHandoff, setPlayHandoff] = useState<PlayFromPosition | null>(null);
@@ -195,6 +201,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
         setRshogiViewerGameId(null);
         setRshogiViewerSearch({});
         setRshogiViewerReturnTo(undefined);
+        setRshogiViewerLists({});
         setAppMode("rshogi-viewer-list");
     };
 
@@ -348,6 +355,10 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                             setRshogiViewerSearch(search);
                         }}
                         returnTo={rshogiViewerReturnTo}
+                        lists={rshogiViewerLists}
+                        onListsChange={(change) =>
+                            setRshogiViewerLists((lists) => ({ ...lists, ...change }))
+                        }
                         onBackToLocal={() => setAppMode("local")}
                         onSelectGame={handleSelectRshogiGame}
                     />

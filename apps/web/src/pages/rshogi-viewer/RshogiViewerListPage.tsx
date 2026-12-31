@@ -1,9 +1,9 @@
 import { t } from "@shogi/i18n";
-import type { RshogiGameListPage } from "@shogi/match-client";
 import {
     RshogiCsaGameBrowser,
     type RshogiGameBrowserChangeOptions,
     type RshogiGameBrowserSearch,
+    type RshogiReadGameLists,
 } from "@shogi/ui/game-viewer/browser";
 import { getRouteApi, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { type ReactElement, useEffect, useRef, useState } from "react";
@@ -22,14 +22,8 @@ const routeApi = getRouteApi("/rshogi-viewer");
 // 進行中の対局と終局済みの棋譜は同じ ID を持ち得るので、戻る行を分けて覚える。
 const LIVE_ROW_PREFIX = "live/";
 
-// 開き直した一覧は新着を取り直し、履歴を戻ったときだけ追加取得済みの棋譜を戻す。
-let expandedRecent:
-    | {
-          entryKey: string;
-          apiBaseUrl?: string;
-          page: RshogiGameListPage;
-      }
-    | undefined;
+// 開き直した一覧は取り直し、履歴を戻ったときだけ、その場所で読んであった一覧を戻す。
+const previousLists = new Map<number, { entryKey: string; lists: RshogiReadGameLists }>();
 
 /**
  * rshogi viewer の一覧ページ。終局済みの棋譜と進行中の対局を切り替えて出す。
@@ -44,21 +38,20 @@ export default function RshogiViewerListPage(): ReactElement {
     const search = routeApi.useSearch();
     const apiBaseUrl = resolveApiBaseUrl();
     const { pathname, state } = useLocation();
-    const entryKey = state.__TSR_key;
+    const { __TSR_key: entryKey, __TSR_index: index } = state;
     const [listPathname] = useState(pathname);
     const { selectedId, remember, restore } = useListReturn();
-    const [initialRecentGames] = useState(() =>
-        expandedRecent?.entryKey === entryKey && expandedRecent?.apiBaseUrl === apiBaseUrl
-            ? expandedRecent?.page
-            : undefined,
-    );
-    const recentPage = useRef(initialRecentGames);
-    // 進行中の対局との切り替えは履歴の同じ場所を置き換え、キーだけが変わる。追加取得済みの棋譜を新しいキーで持ち直す。
+    const [initialLists] = useState<RshogiReadGameLists>(() => {
+        const previous = previousLists.get(index);
+        return previous && previous.entryKey === entryKey ? previous.lists : {};
+    });
+    const lists = useRef({ ...initialLists });
+    // 進行中の対局との切り替えは履歴の同じ場所を置き換え、キーだけが変わるので、新しいキーで持ち直す。
     // 行を開くと、一覧が消える前に行き先のキーに変わるので、この一覧の間だけ書く。
     useEffect(() => {
-        if (entryKey && pathname === listPathname && recentPage.current)
-            expandedRecent = { entryKey, apiBaseUrl, page: recentPage.current };
-    }, [entryKey, apiBaseUrl, pathname, listPathname]);
+        if (entryKey && pathname === listPathname)
+            previousLists.set(index, { entryKey, lists: lists.current });
+    }, [entryKey, index, pathname, listPathname]);
     const openGame = (gameId: string, live: boolean, element: HTMLElement) => {
         remember(live ? `${LIVE_ROW_PREFIX}${gameId}` : gameId, element);
         void navigate({
@@ -72,6 +65,8 @@ export default function RshogiViewerListPage(): ReactElement {
         next: RshogiGameBrowserSearch,
         options?: RshogiGameBrowserChangeOptions,
     ): void => {
+        // 検索の応答によるページの直しは、行を開き始めた後にも届く。開くのを取り消さない。
+        if (options?.replace && router.latestLocation.pathname !== listPathname) return;
         void navigate({
             to: "/rshogi-viewer",
             search: next,
@@ -107,10 +102,13 @@ export default function RshogiViewerListPage(): ReactElement {
                               }
                     }
                     apiBaseUrl={apiBaseUrl}
-                    initialRecentGames={initialRecentGames}
+                    initialRecentGames={initialLists.recent}
                     onExpandRecentGames={(page) => {
-                        recentPage.current = page;
-                        if (entryKey) expandedRecent = { entryKey, apiBaseUrl, page };
+                        lists.current.recent = page;
+                    }}
+                    initialLiveGames={initialLists.live}
+                    onLiveGamesChange={(snapshot) => {
+                        lists.current.live = snapshot;
                     }}
                     search={search}
                     onSearchChange={handleSearchChange}
