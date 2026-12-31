@@ -354,11 +354,14 @@ function useSavedGames(enabled: boolean) {
             });
         return () => controller.abort();
     }, [enabled, attempt]);
-    const isAuthenticated = session?.authenticated === true && account.status !== "needsAuth";
+    // 棋譜の応答とセッションの応答は、どちらが先に届くか決まっていない。棋譜が読めていればログインしている。
+    const isAuthenticated =
+        account.status === "ready" ||
+        (session?.authenticated === true && account.status !== "needsAuth");
     return {
         account,
         isAuthenticated,
-        isCheckingLogin: isLoadingSession && account.status === "loading",
+        isCheckingLogin: isLoadingSession && account.status !== "needsAuth",
         needsLogin: account.status === "needsAuth" || session?.authenticated === false,
         retry: () => {
             setAccount({ status: "loading" });

@@ -4,6 +4,7 @@ import { saveLocalGame } from "../../lib/localGames";
 import NewStudyFromGamePage from "./NewStudyFromGamePage";
 
 let search: { from?: "games" } = {};
+let isLoadingSession = false;
 const navigate = vi.fn();
 let historyState: { __TSR_key: string; __TSR_index: number };
 const fetchRshogiGame = vi.fn();
@@ -42,7 +43,7 @@ vi.mock("../../lib/studyEntry", () => ({
     openStudyFromGameRecord: (...args: unknown[]) => openStudyFromGameRecord(...args),
 }));
 vi.mock("../../hooks/useAuthSession", () => ({
-    useAuthSession: () => ({ session: null, isLoadingSession: false, sessionError: null }),
+    useAuthSession: () => ({ session: null, isLoadingSession, sessionError: null }),
 }));
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
 vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
@@ -82,6 +83,7 @@ describe("NewStudyFromGamePage", () => {
     beforeEach(() => {
         localStorage.clear();
         search = {};
+        isLoadingSession = false;
         historyState = { __TSR_key: crypto.randomUUID(), __TSR_index: 1 };
         navigate.mockResolvedValue(undefined);
     });
@@ -172,6 +174,23 @@ describe("NewStudyFromGamePage", () => {
             }),
         );
         expect(openStudyFromLocalGame.mock.calls[0][0].record.id).toBe("local-1");
+    });
+
+    it("ログイン状態より先にアカウントの棋譜が届いても、この端末の対局を先に出さない", async () => {
+        search = { from: "games" };
+        isLoadingSession = true;
+        saveAliceVsBob();
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(
+            jsonResponse(200, { games: [], nextCursor: null }),
+        );
+        const { rerender } = render(<NewStudyFromGamePage />);
+
+        const account = await screen.findByRole("button", { name: "アカウントの棋譜" });
+        await waitFor(() => expect(account.getAttribute("aria-pressed")).toBe("true"));
+        isLoadingSession = false;
+        rerender(<NewStudyFromGamePage />);
+        expect(account.getAttribute("aria-pressed")).toBe("true");
+        expect(screen.queryByText(/Alice/)).toBeNull();
     });
 
     it("別のタブで指していると分かる前に押しても、途中の対局をノートにしない", async () => {
