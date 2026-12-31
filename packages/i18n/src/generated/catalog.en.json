@@ -3622,6 +3622,7 @@
     "tsume.solvedLengthShort": "{count}-move (solved)",
     "tsume.solvedTotal": "{count, plural, one {# problem} other {# problems}} solved",
     "tsume.steps": "Moves",
+    "tsume.strayMateResult": "Mate, but not the intended solution",
     "tsume.takeBack": "Undo",
     "tsume.triedLengthShort": "{count}-move (in progress)",
     "tsume.triedTotal": "{count, plural, one {# problem} other {# problems}} in progress",

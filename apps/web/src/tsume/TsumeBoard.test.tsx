@@ -43,6 +43,7 @@ function renderBoard(problem = PROBLEM) {
             onMiss={onMiss}
             onTry={onTry}
             onSolved={onSolved}
+            changedAtRef={{ current: Number.NEGATIVE_INFINITY }}
             onLeave={() => {}}
             next={() => <button type="button">次</button>}
         />,
@@ -64,21 +65,38 @@ it("正解を指すと受け方が応じ、詰ませると次へ進める", () =
     expect(button("次")).toBeTruthy();
 });
 
-it("詰まない王手は受け方が逃れ、盤を押すか「1手戻す」で指し直せる", () => {
+it("詰まない王手は受け方が逃れ、盤を止めずにそのまま指し続けられる", () => {
     const onSolved = renderBoard();
     click(rook());
     click(square("1b"));
     wait();
     expect(status()).toMatch(/後手/);
     expect(status()).toContain("この手では詰みません");
-    click(square("5e"));
-    expect(rook()).toBeTruthy();
+    // 駒を選んでも手は戻らず、次の手を指せる
     click(square("2c"));
+    expect(square("1b").querySelector("img")?.getAttribute("alt")).toBe("後手の玉");
     click(square("2a"));
     wait();
+    expect(square("2c").querySelector("img")).toBeNull();
+    expect(onMiss).toHaveBeenCalledOnce();
+    expect(onSolved).not.toHaveBeenCalled();
+});
+
+it("外れてから何手指しても、「1手戻す」で外れる前まで戻れる", () => {
+    renderBoard();
+    click(square("2c"));
+    click(square("2b"));
+    click(button("成らない"));
+    wait();
+    click(rook());
+    click(square("5e"));
+    wait();
+    click(button("1手戻す"));
+    expect(rook().hasAttribute("disabled")).toBe(false);
+    expect(square("2c").querySelector("img")).toBeNull();
     click(button("1手戻す"));
     expect(square("2c").querySelector("img")).toBeTruthy();
-    expect(onSolved).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "1手戻す" })).toBeNull();
 });
 
 it("答えを見ても、解いたことにはしない", () => {
@@ -96,8 +114,7 @@ it("手を戻した直後の連打で、答えを始めない", () => {
     renderBoard();
     click(rook());
     click(square("5e"));
-    expect(status()).toContain("王手ではありません");
-    click(square("5e"));
+    wait();
     expect(status()).toContain("王手ではありません");
     click(button("1手戻す"));
     click(button("答え"));
@@ -119,10 +136,22 @@ it("間違えた後も「答え」を残し、手を戻さなくても答えを�
     expect(currentStep()).toBe("☗2二飛成");
 });
 
+it("受け方が応じるのを待つ間でも、「答え」を押せる", () => {
+    renderBoard();
+    wait();
+    click(rook());
+    click(square("1b"));
+    click(button("答え"));
+    expect(onTry).toHaveBeenLastCalledWith("answer");
+    for (let i = 0; i < 4; i++) wait();
+    expect(currentStep()).toBe("☗2二飛成");
+});
+
 it("「1手戻す」を押すと、フォーカスを「答え」へ移す", () => {
     renderBoard();
     click(rook());
     click(square("5e"));
+    wait();
     button("1手戻す").focus();
     click(button("1手戻す"));
     expect(document.activeElement).toBe(button("答え"));
@@ -140,17 +169,6 @@ it("使い切った持ち駒は、ほかの駒が残る間は場所を残して�
     expect(usedRook.hasAttribute("disabled")).toBe(true);
     click(button("1手戻す"));
     expect(rook()).toBe(usedRook);
-});
-
-it("誤った手のあとに持ち駒を押すと、手を戻してその駒を選ぶ", () => {
-    renderBoard();
-    click(square("2c"));
-    click(square("2b"));
-    click(button("成らない"));
-    wait();
-    click(rook());
-    expect(rook().getAttribute("aria-pressed")).toBe("true");
-    expect(square("2c").querySelector("img")).toBeTruthy();
 });
 
 const step = (name: RegExp) => screen.getByRole("button", { name });

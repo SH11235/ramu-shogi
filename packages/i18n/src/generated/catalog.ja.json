@@ -3622,6 +3622,7 @@
     "tsume.solvedLengthShort": "{count}手詰（解いた）",
     "tsume.solvedTotal": "解いた {count, plural, other {#問}}",
     "tsume.steps": "手順",
+    "tsume.strayMateResult": "詰みましたが、正解の手順とは違います",
     "tsume.takeBack": "1手戻す",
     "tsume.triedLengthShort": "{count}手詰（挑戦中）",
     "tsume.triedTotal": "挑戦中 {count, plural, other {#問}}",
