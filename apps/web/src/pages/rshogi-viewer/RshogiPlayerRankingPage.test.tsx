@@ -206,6 +206,44 @@ describe("RshogiPlayerRankingPage", () => {
         expect(testRouter.history.length).toBe(2);
     });
 
+    it.each(["press", "history"] as const)(
+        "%s で移ったページが無くなり、出しているページが最後になったら、取り直して次のページを押せなくする",
+        async (by) => {
+            const total = (totalCount: number) => (options: { page?: number }) =>
+                Promise.resolve({ ...rankingResponse, page: options.page ?? 1, totalCount });
+            fetchRshogiPlayerList.mockImplementation(total(101));
+            const testRouter = await showRanking("/rshogi-viewer/players?page=2");
+            await screen.findByText("2 / 3");
+            fetchRshogiPlayerList.mockImplementation(total(100));
+            if (by === "press") fireEvent.click(screen.getByRole("button", { name: "下位 →" }));
+            else
+                await act(() =>
+                    testRouter.navigate({ to: "/rshogi-viewer/players", search: { page: 3 } }),
+                );
+            await screen.findByText("2 / 2");
+            const next = screen.getByRole("button", { name: "下位 →" });
+            await waitFor(() => expect(next.getAttribute("aria-disabled")).toBe("true"));
+            await waitFor(() => expect(testRouter.state.location.searchStr).toBe("?page=2"));
+            expect(fetchRshogiPlayerList).toHaveBeenCalledTimes(3);
+        },
+    );
+
+    it("出しているページの取り直しに失敗しても、再試行で取り直せる", async () => {
+        const total = (totalCount: number) => (options: { page?: number }) =>
+            Promise.resolve({ ...rankingResponse, page: options.page ?? 1, totalCount });
+        fetchRshogiPlayerList.mockImplementation(total(101));
+        await showRanking("/rshogi-viewer/players?page=2");
+        await screen.findByText("2 / 3");
+        fetchRshogiPlayerList
+            .mockImplementationOnce(total(100))
+            .mockRejectedValueOnce(new Error("page unavailable"))
+            .mockImplementation(total(100));
+        fireEvent.click(screen.getByRole("button", { name: "下位 →" }));
+        fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+        await screen.findByText("2 / 2");
+        expect(screen.queryByRole("alert")).toBeNull();
+    });
+
     it("下位ページの取得に失敗しても、残った行を開いて戻るとその行に戻る", async () => {
         const testRouter = await showRanking();
         await screen.findByText("桂馬");
