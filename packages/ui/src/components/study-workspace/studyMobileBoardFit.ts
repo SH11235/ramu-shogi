@@ -19,6 +19,9 @@ const lowerHeight = (candidateRows: number) => 42 + 6 + 35 + 59 * candidateRows;
 const MOBILE_LOWER_HEIGHT = lowerHeight(3);
 // 低い画面でも、候補手の 1 行と操作の行が送らずに見える高さは残す。
 const MOBILE_LOWER_ONE_ROW_HEIGHT = lowerHeight(1);
+// 行間と余白を詰めたコメント欄の、見出しの行と本文 5 行。マスを下の大きさより縮めずに入るときだけ残す。
+const MOBILE_LOWER_COMMENT_HEIGHT = 174;
+const MOBILE_COMMENT_MIN_CELL_SIZE = 22;
 // 横向きなど、それも入らない高さで残す下限は、局面の帯と読み方の 1 行と間の分。
 const MOBILE_LOWER_SHORT_HEIGHT = 48;
 // コメント欄の高さの下限（見出しの行と、2 行の入力欄が収まる高さ）。
@@ -85,6 +88,7 @@ export const fitMobileBoard = (width: number, height: number): MobileBoardFit =>
     const comfortable = Math.min(MOBILE_COMFORTABLE_CELL_SIZE, LAYOUTS.sides.widthCell(width));
     for (const lower of [
         MOBILE_LOWER_HEIGHT,
+        MOBILE_LOWER_COMMENT_HEIGHT,
         MOBILE_LOWER_ONE_ROW_HEIGHT,
         MOBILE_LOWER_SHORT_HEIGHT,
     ]) {
@@ -93,8 +97,12 @@ export const fitMobileBoard = (width: number, height: number): MobileBoardFit =>
         const sides = largestCell("sides", width, space);
         const fit =
             rows !== null && (sides === null || rows.cellSize > sides.cellSize) ? rows : sides;
-        if (lower === MOBILE_LOWER_HEIGHT) {
-            if (fit !== null && fit.cellSize >= comfortable) return fit;
+        if (lower >= MOBILE_LOWER_COMMENT_HEIGHT) {
+            const minCell =
+                lower === MOBILE_LOWER_COMMENT_HEIGHT
+                    ? Math.max(comfortable, MOBILE_COMMENT_MIN_CELL_SIZE)
+                    : comfortable;
+            if (fit !== null && fit.cellSize >= minCell) return fit;
             continue;
         }
         if (fit !== null) return fit;

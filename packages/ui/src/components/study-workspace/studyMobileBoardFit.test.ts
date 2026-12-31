@@ -5,6 +5,8 @@ import { fitLandscapeBoard, fitMobileBoard } from "./studyMobileBoardFit";
 const LOWER = 260;
 // 低い画面でも残す高さ（同じ欄で候補手 1 行。棋譜の現在の行と「全体を解析」もこの高さに入る）。
 const LOWER_ONE_ROW = 142;
+// 行間と余白を詰めたコメント欄の、見出しの行と本文 5 行。
+const COMMENT_FIVE_LINES = 174;
 const belowBoard = (height: number, boardHeight: number) => height - 40 - 12 - boardHeight;
 
 describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
@@ -79,6 +81,18 @@ describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
                 const fit = fitMobileBoard(width, height);
                 expect(fit.cellSize * fit.scale).toBeGreaterThanOrEqual(24);
                 expect(belowBoard(height, fit.boardHeight)).toBeGreaterThanOrEqual(LOWER_ONE_ROW);
+            }
+        }
+    });
+
+    it("縦の画面の高さが 590px 以上なら、コメントの本文を 5 行見せる場所を盤の下に残す", () => {
+        for (let height = 526; height <= 750; height++) {
+            for (let width = 296; width <= 456; width++) {
+                const fit = fitMobileBoard(width, height);
+                expect(
+                    belowBoard(height, fit.boardHeight),
+                    `${width}×${height}`,
+                ).toBeGreaterThanOrEqual(COMMENT_FIVE_LINES);
             }
         }
     });

@@ -806,6 +806,12 @@ const openComment = async (page: Page, isPhone: boolean) => {
     await page.getByRole("button", { name: /^コメントを開く/ }).click();
     return page.locator("#study-comment textarea");
 };
+const visibleLines = (input: Locator) =>
+    input.evaluate((element) => {
+        const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(element);
+        const padding = Number.parseFloat(paddingTop) + Number.parseFloat(paddingBottom);
+        return (element.clientHeight - padding) / Number.parseFloat(lineHeight);
+    });
 const failSaving = (page: Page) =>
     page.evaluate(() => {
         IDBObjectStore.prototype.put = () => {
@@ -843,12 +849,7 @@ for (const [name, size] of Object.entries({
             // 下の欄の見出しに途中まで重ねない。
             expect(edges.comment).toBeLessThanOrEqual(edges.graph + 1);
         }
-        const lines = await input.evaluate((element) => {
-            const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(element);
-            const padding = Number.parseFloat(paddingTop) + Number.parseFloat(paddingBottom);
-            return (element.clientHeight - padding) / Number.parseFloat(lineHeight);
-        });
-        expect(lines, "見えている行数").toBeGreaterThanOrEqual(5);
+        expect(await visibleLines(input), "見えている行数").toBeGreaterThanOrEqual(5);
         await done.click();
         await expect(input).toBeHidden();
         if (!isPhone) await expectNoPageScroll(page);
@@ -883,6 +884,24 @@ for (const [name, size] of Object.entries({
             await problem.click();
         }
         await expect(reason).toBeInViewport({ ratio: 0.99 });
+    });
+}
+
+for (const width of [360, 375, 412]) {
+    test(`縦の画面の高さが変わっても、コメントの本文が 5 行見える ${width}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize({ width, height: 650 });
+        await openNote(page, baseURL, { kifu: BISHOP_KIFU, ply: 1 });
+        const input = await openComment(page, true);
+        await input.fill(COMMENT_10_LINES);
+        for (const height of [590, 600, 601, 610, 615, 620, 621, 630, 640, 650]) {
+            await page.setViewportSize({ width, height });
+            await expect
+                .soft(async () => expect(await visibleLines(input)).toBeGreaterThanOrEqual(5))
+                .toPass({ timeout: 2000 });
+        }
     });
 }
 
