@@ -25,7 +25,11 @@ const NAMES: Record<PlayerSeat, string> = { b: "先手テスト", w: "後手テ�
 
 const LOST_CONNECTION_NOTICE = /^接続が切れました。再読み込みすると元の席に戻れます/;
 
+const WAITING_NOTICE = "接続しました。対局開始を待っています...";
+
 const SECOND_TAB_NOTICE = "この画面では操作できません。対局中のタブかウィンドウで続けてください";
+
+type AiPlayerSettings = { mode: "limited"; limitCount: number };
 
 interface RoomSettings {
     startSfen: string;
@@ -33,7 +37,12 @@ interface RoomSettings {
         | { type: "byoyomi"; initialMs: number; byoyomiMs: number }
         | { type: "fischer"; initialMs: number; fischerIncrementMs: number };
     passRights: null;
-    aiSupport: null;
+    aiSupport: null | {
+        b: AiPlayerSettings;
+        w: AiPlayerSettings;
+        searchDepth: null;
+        searchTimeMs: number;
+    };
     takeback: boolean;
 }
 
@@ -509,9 +518,110 @@ test.describe("オンライン対局", () => {
         await b.goto(`/online/${roomId}`);
         await expectBoard(b);
         await expectBoard(w);
-        await expect(w.getByText(/^残り (10:00|9:5\d)$/).filter({ visible: true })).toHaveCount(2);
+        await expect(w.getByText(/^残り (10:00|09:5\d)$/).filter({ visible: true })).toHaveCount(2);
 
         await closeAll(contextB, contextW);
+    });
+
+    test("画面を見ていないタブで席へ戻っても対局は始まらず、見ると始まる", async ({
+        browser,
+        request,
+    }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const contextW = await newContext(browser, 2);
+        const b = await contextB.newPage();
+        const w = await contextW.newPage();
+
+        await joinRoom(b, roomId, "b", NAMES.b);
+        await expect(b.getByText(WAITING_NOTICE)).toBeVisible();
+        await b.close();
+        await joinRoom(w, roomId, "w", NAMES.w);
+        const waiting = w.getByText("相手が戻るのを待っています。戻ると始まります");
+        await expect(waiting).toBeVisible();
+
+        const background = await contextB.newPage();
+        await background.addInitScript(() => {
+            let hidden = true;
+            Object.defineProperty(document, "hidden", { get: () => hidden });
+            window.addEventListener("test:show", () => {
+                hidden = false;
+                document.dispatchEvent(new Event("visibilitychange"));
+            });
+        });
+        await background.goto(`/online/${roomId}`);
+        await expectUnchangedFor(w, 3_000, () => expect(waiting).toBeVisible());
+
+        await background.evaluate(() => window.dispatchEvent(new Event("test:show")));
+        await expectBoard(background);
+        await expectBoard(w);
+
+        await closeAll(contextB, contextW);
+    });
+
+    test("参加の受理が届く前に切れても、つなぎ直して確保した席に着き、対局できる", async ({
+        browser,
+        request,
+    }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const contextW = await newContext(browser, 2);
+        const b = await contextB.newPage();
+        const w = await contextW.newPage();
+
+        let connections = 0;
+        await b.routeWebSocket(/\/api\/rooms\/[^/]+\/ws$/, (ws) => {
+            connections += 1;
+            const server = ws.connectToServer();
+            if (connections > 1) return;
+            server.onMessage((data) => {
+                if ((JSON.parse(String(data)) as { t: string }).t !== "joined") return;
+                void server.close();
+                void ws.close();
+            });
+        });
+
+        await joinRoom(b, roomId, "b", NAMES.b);
+        await expect(b.getByText(WAITING_NOTICE)).toBeVisible();
+        expect(connections).toBe(2);
+        await joinRoom(w, roomId, "w", NAMES.w);
+        await expectBoard(b);
+        await expectBoard(w);
+        const match: Match = { roomId, b, w, contexts: { b: contextB, w: contextW } };
+        await playMoveOnBoth(match, "b", "7g", "7f", "先手の歩");
+        await b.reload();
+        await expectSquare(b, "7f", "先手の歩");
+        await playMoveOnBoth(match, "w", "3c", "3d", "後手の歩");
+
+        await closeAll(contextB, contextW);
+    });
+
+    test("別のタブが席を操作していても、待機中に変えた開始局面がサーバーに届く", async ({
+        browser,
+        request,
+    }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const first = await contextB.newPage();
+        await joinRoom(first, roomId, "b", NAMES.b);
+        await expect(first.getByText(WAITING_NOTICE)).toBeVisible();
+        const second = await contextB.newPage();
+        await second.goto(`/online/${roomId}`);
+        await expect(second.getByText(WAITING_NOTICE)).toBeVisible();
+
+        await first.getByRole("combobox", { name: "開始局面を選択" }).click();
+        await first.getByRole("option", { name: "角落ち", exact: true }).click();
+        for (const page of [first, second]) {
+            await expect(page.getByRole("combobox", { name: "開始局面を選択" })).toHaveText(
+                "角落ち",
+            );
+            await expect(page.getByText(/^今の開始局面/)).toHaveCount(0);
+        }
+        const response = await request.get(`/api/rooms/${roomId}`);
+        const room = (await response.json()) as { settings: { startSfen: string } };
+        expect(room.settings.startSfen).toBe("handicap:bishop");
+
+        await closeAll(contextB);
     });
 
     test("待機中に席を離れると、反対の席で参加し直して対局できる", async ({ browser, request }) => {
@@ -906,6 +1016,36 @@ test.describe("オンライン対局", () => {
         await playMove(secondTab, "2g", "2f", "先手の歩");
         for (const page of [match.b, match.w, secondTab]) {
             await expectSquare(page, "2f", "先手の歩");
+        }
+
+        await closeAll(match.contexts.b, match.contexts.w);
+    });
+
+    test("回数を決めた解析は、操作権の無いタブでは始まらず、回数も減らない", async ({
+        browser,
+        request,
+    }) => {
+        const player = { mode: "limited", limitCount: 2 } as const;
+        const match = await startMatch(browser, request, {
+            aiSupport: { b: player, w: player, searchDepth: null, searchTimeMs: 1000 },
+        });
+        const secondTab = await match.contexts.b.newPage();
+        await secondTab.goto(`/online/${match.roomId}`);
+        await expectBoard(secondTab);
+
+        const analyze = async (page: Page) => {
+            await page.getByRole("tab", { name: /^AI/ }).click();
+            await page.getByRole("button", { name: "解析する (残り 2 回)" }).click();
+        };
+        await analyze(match.b);
+        await expect(match.b.getByRole("alert")).toHaveText(SECOND_TAB_NOTICE);
+        await expect(match.b.getByRole("button", { name: "解析する (残り 2 回)" })).toBeEnabled();
+
+        await analyze(secondTab);
+        for (const page of [match.b, secondTab]) {
+            await expect(page.getByRole("button", { name: /残り 1 回/ })).toBeVisible({
+                timeout: 30_000,
+            });
         }
 
         await closeAll(match.contexts.b, match.contexts.w);

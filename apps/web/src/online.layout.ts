@@ -114,6 +114,8 @@ async function openGame(
     let current: WebSocketRoute | null = null;
     let refuse = false;
     let eventId = 10;
+    let lastUseId: number | null = null;
+    let lastPingTs = 0;
     const send = (t: string, payload: unknown) =>
         current?.send(JSON.stringify({ v: 1, t, payload }));
     await page.routeWebSocket(/\/api\/rooms\/Layout\/ws$/, (ws) => {
@@ -123,7 +125,9 @@ async function openGame(
         }
         current = ws;
         ws.onMessage((data) => {
-            const { t } = JSON.parse(String(data)) as { t: string };
+            const { t, clientMsgId, payload } = JSON.parse(String(data));
+            if (t === "use_analysis") lastUseId = clientMsgId;
+            if (t === "ping") lastPingTs = payload.ts;
             if (t !== "join" && t !== "resume") return;
             send("joined", {
                 roomId: ROOM_ID,
@@ -175,6 +179,12 @@ async function openGame(
     return {
         event,
         error: (code: ErrorCode) => send("error", { code, message: "" }),
+        /** 解析の使用の届け出を拒む。 */
+        refuseAnalysis: async (code: ErrorCode) => {
+            await expect.poll(() => lastUseId).not.toBeNull();
+            send("error", { code, message: "", clientMsgId: lastUseId });
+            send("pong", { ts: lastPingTs, serverTs: Date.now() });
+        },
         /** 手順の次の 1 手を進める。 */
         move: (remainMs = initialMs) =>
             event("move", {
@@ -494,6 +504,56 @@ for (const size of ["se", "landscape-667"] as const) {
                 閉じる: page.getByRole("button", { name: "閉じる" }),
             });
         });
+
+        test(`回数を決めた部屋で、使用の答えを待つ間もボタンは動かず、拒まれたらわけが見える ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            const game = await openGame(page, baseURL, {
+                seat: "b",
+                ply: 4,
+                settings: FULL_SETTINGS,
+            });
+            const board = await fixedParts(page);
+            await expectStill(board, async () => {
+                await actions(page)
+                    .getByRole("button", { name: /^AI解析/ })
+                    .click();
+                const sheet = page.getByRole("dialog");
+                const analyze = sheet.locator("button").last();
+                await expect(analyze).toHaveText(/^解析する/);
+                // 開く動きの途中の場所を比べない
+                await page.waitForTimeout(400);
+                await expectStill({ シート: sheet, 解析する: analyze }, async () => {
+                    await analyze.click();
+                    await expect(analyze).toBeDisabled();
+                    await expect(analyze).toHaveText(/^解析中/);
+                });
+                await game.refuseAnalysis("SPECTATOR_FORBIDDEN");
+                await expect(sheet).toBeHidden();
+                await expect(slot(page)).toContainText("この画面では操作できません");
+            });
+            await expectReachable({ わけ: slot(page).locator("p") });
+        });
+
+        test(`シートを開くと中へ、閉じると開いたボタンへフォーカスが移る ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await openGame(page, baseURL, { seat: "b", ply: 4, settings: FULL_SETTINGS });
+            for (const name of [/^棋譜$/, /^AI解析/]) {
+                const opener = actions(page).getByRole("button", { name });
+                await opener.focus();
+                await page.keyboard.press("Enter");
+                const sheet = page.getByRole("dialog");
+                await expect(sheet).toBeFocused();
+                await page.keyboard.press("Tab");
+                await expect(sheet.locator(":focus")).toHaveCount(1);
+                await page.keyboard.press("Escape");
+                await expect(sheet).toBeHidden();
+                await expect(opener).toBeFocused();
+            }
+        });
     });
 }
 
@@ -559,6 +619,12 @@ async function chooseSfen(page: Page): Promise<void> {
     await sfenInput(page).fill("abc");
     await expect(sfenInput(page)).toHaveAttribute("aria-invalid", "true");
 }
+
+/** 設定のシートの中で、選ぶ・打つ・押すところの数。詳細設定は、使う設定を全部選んだとき */
+const CLOCK_SHEET_CONTROLS = 6;
+const DETAIL_SHEET_CONTROLS = 13;
+/** パス権・解析の時間・先手と後手の解析の回数 */
+const DETAIL_NUMBER_INPUTS = 4;
 
 async function openCreate(page: Page, baseURL: string | undefined, locale: Locale = "ja") {
     if (!baseURL) throw new Error("baseURL がありません");
@@ -657,17 +723,21 @@ for (const [size, viewport] of Object.entries(FORM_SIZES)) {
                         // 開く動きの途中の場所を測らない
                         await page.waitForTimeout(400);
                     };
-                    const expectAllReachable = async () => {
-                        const controls = dialog.locator("label:has(input), input[id], button");
+                    const expectAllReachable = async (count: number) => {
+                        const controls = dialog
+                            .locator("label:has(input), input:not(label input), button")
+                            .filter({ visible: true });
+                        await expect(controls).toHaveCount(count);
                         const parts: Record<string, Locator> = {};
-                        for (const control of await controls.filter({ visible: true }).all()) {
-                            parts[await control.evaluate((e) => e.id || e.textContent || "")] =
-                                control;
+                        // 先手と後手の欄は文が同じなので、順番を付けて区別する
+                        for (const [index, control] of (await controls.all()).entries()) {
+                            const name = await control.evaluate((e) => e.id || e.textContent || "");
+                            parts[`${index + 1} ${name}`] = control;
                         }
                         await expectReachable(parts);
                     };
                     await openSheet(0);
-                    await expectAllReachable();
+                    await expectAllReachable(CLOCK_SHEET_CONTROLS);
                     await page.locator("#initial-minutes").fill("7");
                     await page.keyboard.press("Escape");
                     await expect(dialog).toBeHidden();
@@ -679,7 +749,10 @@ for (const [size, viewport] of Object.entries(FORM_SIZES)) {
                     for (const name of ["aiBMode", "aiWMode"]) {
                         await page.locator(`[name='${name}']`).last().check();
                     }
-                    await expectAllReachable();
+                    await expect(dialog.locator("input[type='number']")).toHaveCount(
+                        DETAIL_NUMBER_INPUTS,
+                    );
+                    await expectAllReachable(DETAIL_SHEET_CONTROLS);
                     await page.keyboard.press("Escape");
                     await expect(dialog).toBeHidden();
                     await expectTextFits(page, triggers.nth(0));
@@ -742,23 +815,44 @@ async function openLobby(
             json: { roomId: ROOM_ID, settings: FULL_SETTINGS, status: "waiting", players: seats },
         }),
     );
+    let current: WebSocketRoute | null = null;
+    let refuseConnection = false;
+    let dropSettings = false;
+    let startSfen = FULL_SETTINGS.startSfen;
     await page.routeWebSocket(/\/api\/rooms\/Layout\/ws$/, (ws) => {
+        if (refuseConnection) {
+            void ws.close();
+            return;
+        }
+        current = ws;
         const send = (t: string, payload?: unknown) =>
             ws.send(JSON.stringify({ v: 1, t, payload }));
         ws.onMessage((data) => {
             const { t, payload } = JSON.parse(String(data));
+            if (t === "ping") send("pong", { ts: payload.ts, serverTs: Date.now() });
+            if (t === "update_settings" && !dropSettings) {
+                startSfen = payload.startSfen;
+                send("event", {
+                    kind: "settings_updated",
+                    eventId: 2,
+                    serverTs: Date.now(),
+                    settings: { startSfen },
+                });
+            }
             if (t === "leave") {
                 for (const seat of ["b", "w"]) if (seats[seat]?.online) seats[seat] = null;
                 send("left");
             }
-            if (t !== "join") return;
-            seats[payload.seat] = { name: payload.name, online: true };
-            send("joined", {
-                roomId: ROOM_ID,
-                seat: payload.seat,
-                youAre: "player",
-                resumeToken: "layout-token",
-            });
+            if (t !== "join" && t !== "resume") return;
+            if (t === "join") {
+                seats[payload.seat] = { name: payload.name, online: true };
+                send("joined", {
+                    roomId: ROOM_ID,
+                    seat: payload.seat,
+                    youAre: "player",
+                    resumeToken: "layout-token",
+                });
+            }
             const { initialMs } = FULL_SETTINGS.timeControl;
             send("snapshot", {
                 eventId: 1,
@@ -775,7 +869,7 @@ async function openLobby(
                 passRights: null,
                 players: seats,
                 spectators: 0,
-                settings: FULL_SETTINGS,
+                settings: { ...FULL_SETTINGS, startSfen },
             });
         });
     });
@@ -787,6 +881,19 @@ async function openLobby(
     }, ROOM_ID);
     await page.goto(`/online/${ROOM_ID}`);
     await expect(page.locator("#join-name")).toBeVisible({ timeout: 30_000 });
+    return {
+        /** 開始局面の変更を、知らせずに捨てる。 */
+        ignoreSettings: () => {
+            dropSettings = true;
+        },
+        cut: async () => {
+            refuseConnection = true;
+            await current?.close();
+        },
+        allowReconnect: () => {
+            refuseConnection = false;
+        },
+    };
 }
 
 /** 先手・後手・観戦の順に並ぶ、参加のボタン。 */
@@ -837,6 +944,70 @@ for (const [size, viewport] of Object.entries(FORM_SIZES)) {
             await parts.席を離れる.click();
             await expect(page.locator("#join-name")).toBeVisible();
             await expectReachable({ 先手: page.getByRole("button", { name: /^先手/ }) });
+        });
+
+        test(`待機中に切れて、つなぎ直しても部品は動かず、つながるまでは届かない操作を押せない ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            const lobby = await openLobby(page, baseURL, { players: { b: LONG_NAMES.b } });
+            await page.locator("#join-name").fill(LONG_NAMES.w);
+            await page.getByRole("button", { name: /^後手で参加/ }).click();
+            const leave = page.getByRole("button", { name: "席を離れる" });
+            const parts = {
+                招待リンク: page.locator("#room-invite-url"),
+                コピー: page.getByRole("button", { name: "コピー" }),
+                相手の名前: page.getByText(LONG_NAMES.b, { exact: true }),
+                席を離れる: leave,
+                開始局面: startPosition(page),
+            };
+            const status = page.getByText("再接続中...").filter({ visible: true });
+            await expect(leave).toBeEnabled();
+            await expectStill(parts, async () => {
+                await lobby.cut();
+                await expect(status).toBeVisible();
+                await expect(leave).toBeDisabled();
+                await expect(startPosition(page)).toBeDisabled();
+            });
+            await expectReachable(parts);
+            await expectNoPageScroll(page);
+            await expectTextFits(page, status);
+            await expectStill(parts, async () => {
+                lobby.allowReconnect();
+                await expect(leave).toBeEnabled({ timeout: 20_000 });
+                await expect(startPosition(page)).toBeEnabled();
+            });
+        });
+
+        test(`開始局面を選び直しても部品は動かず、サーバーが受理しなければ元へ戻す ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            const lobby = await openLobby(page, baseURL, {});
+            await page.locator("#join-name").fill(LONG_NAMES.b);
+            await page.getByRole("button", { name: /^先手で参加/ }).click();
+            const parts = {
+                招待リンク: page.locator("#room-invite-url"),
+                席を離れる: page.getByRole("button", { name: "席を離れる" }),
+                開始局面: startPosition(page),
+            };
+            await expect(startPosition(page)).toBeEnabled();
+            await expectStill(parts, async () => {
+                await startPosition(page).click();
+                await page.getByRole("option", { name: "角落ち", exact: true }).click();
+                await expect(startPosition(page)).toHaveText("角落ち");
+                await expect(page.getByText(/^今の開始局面/)).toHaveCount(0);
+            });
+            lobby.ignoreSettings();
+            const failed = page.getByText(/^変更できませんでした/);
+            await expectStill(parts, async () => {
+                await startPosition(page).click();
+                await page.getByRole("option", { name: "飛車落ち", exact: true }).click();
+                await expect(failed).toBeVisible();
+                await expect(startPosition(page)).toHaveText("角落ち");
+            });
+            await expectReachable({ わけ: failed });
+            await expectNoPageScroll(page);
         });
     });
 }
