@@ -216,6 +216,30 @@ for (const pending of [false, true]) {
     });
 }
 
+test("読み直しを待つ間に別の画面へ移りかけて、圏外で戻っても、通信が戻ると読み直して開く", async ({
+    page,
+    context,
+}) => {
+    const loads = await missAssets(page, WASM, 4);
+    await page.route(/\/assets\/RshogiViewerListPage-[^/]+\.js$/, () => {});
+    await page.goto("/privacy");
+    await openPlay(page);
+    // 4 回目の失敗のあとは次の読み直しまで 4 秒ある
+    await expect.poll(loads, { timeout: 15_000 }).toBe(4);
+    await page.waitForFunction(() => document.documentElement.dataset.staleReload);
+    await page.getByRole("link", { name: "観戦", exact: true }).first().click();
+    await page.waitForFunction(() => !document.documentElement.dataset.staleReload);
+    await context.setOffline(true);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/play$/);
+    // 圏外の間は、読み直してブラウザのエラー画面にしない
+    await page.waitForTimeout(5_000);
+    expect(loads()).toBe(4);
+    await context.setOffline(false);
+    await expect.poll(loads, { timeout: 15_000 }).toBe(5);
+    await expect(startButton(page)).toBeEnabled({ timeout: 15_000 });
+});
+
 test("起動用の JS がずっと 404 なら、読み直しを止めて伝える", async ({ page }) => {
     await page.clock.install();
     const loads = await missAssets(page, /\/assets\/index-[^/]+\.js$/, Number.POSITIVE_INFINITY);
