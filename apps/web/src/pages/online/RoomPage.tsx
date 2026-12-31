@@ -241,6 +241,7 @@ const JOIN_MESSAGE_SIZERS = [
 function SeatButton({
     side,
     player,
+    rejoinable,
     connecting,
     disabled,
     describedBy,
@@ -248,6 +249,8 @@ function SeatButton({
 }: {
     side: "b" | "w";
     player: RoomPlayer;
+    /** 埋まっていても、返事を受け取れなかった自分の席かもしれない */
+    rejoinable: boolean;
     connecting: boolean;
     disabled: boolean;
     describedBy: string | undefined;
@@ -256,21 +259,22 @@ function SeatButton({
     const joinLabel =
         side === "b" ? t("online.room.joinAsSenteButton") : t("online.room.joinAsGoteButton");
     const seatLabel = side === "b" ? t("common.senteLabel") : t("common.goteLabel");
+    const taken = player !== null && !rejoinable;
     return (
         <Button
             type="button"
-            variant={player ? "outline" : "secondary"}
-            disabled={disabled || player !== null}
+            variant={taken ? "outline" : "secondary"}
+            disabled={disabled || taken}
             aria-describedby={describedBy}
             onClick={onJoin}
             className={cn(
                 "h-14 min-w-0 flex-col gap-0.5 px-2 py-1",
                 // 埋まった席は、押せないことより誰がいるかを読ませる
-                player && "disabled:opacity-100",
+                taken && "disabled:opacity-100",
             )}
         >
             <span className="font-semibold">
-                {connecting ? t("online.room.connectingMessage") : player ? seatLabel : joinLabel}
+                {connecting ? t("online.room.connectingMessage") : taken ? seatLabel : joinLabel}
             </span>
             <span className="flex w-full min-w-0 justify-center gap-1.5 text-xs font-normal text-wafuu-sumi-light">
                 {player ? (
@@ -294,6 +298,7 @@ function JoinFormSection({
     nameSaveError,
     joinError,
     waitingForJoinReply,
+    unansweredSeats,
     players,
     onJoin,
 }: {
@@ -304,6 +309,7 @@ function JoinFormSection({
     nameSaveError: string | null;
     joinError: string | null;
     waitingForJoinReply: boolean;
+    unansweredSeats: readonly ("b" | "w")[];
     players: { b: RoomPlayer; w: RoomPlayer };
     onJoin: (seat: "b" | "w" | "s") => void;
 }): ReactElement {
@@ -316,6 +322,7 @@ function JoinFormSection({
         <SeatButton
             side={side}
             player={players[side]}
+            rejoinable={unansweredSeats.includes(side)}
             connecting={isJoining && joinSeat === side}
             disabled={disabled}
             describedBy={describedBy}
@@ -442,6 +449,7 @@ export default function RoomPage(): ReactElement {
         isJoining,
         joinError,
         waitingForJoinReply,
+        unansweredSeats,
         snapshot,
         joined,
         connectionLost,
@@ -459,6 +467,7 @@ export default function RoomPage(): ReactElement {
     } = useRoomConnection({
         roomId,
         roomStatus: roomInfo.status,
+        roomPlayers: roomInfo.players,
         onSeatsChanged: () => void router.invalidate(),
     });
 
@@ -793,6 +802,7 @@ export default function RoomPage(): ReactElement {
                             nameSaveError={nameSaveError}
                             joinError={joinError}
                             waitingForJoinReply={waitingForJoinReply}
+                            unansweredSeats={unansweredSeats}
                             players={players}
                             onJoin={(seat) => void handleJoinWithProfileSync(seat)}
                         />

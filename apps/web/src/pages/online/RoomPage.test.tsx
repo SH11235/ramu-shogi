@@ -2057,6 +2057,37 @@ describe("RoomPage", () => {
                 expect(sockets).toHaveLength(6);
             });
 
+            it("参加の返事が無いまま再読み込みし、戻るのにも失敗したら、自分の名前の付いた席を押し直せる", async () => {
+                const previous = ROOM_INFO.players;
+                const opened = render(<RoomPage />);
+                fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Alice" } });
+                await act(async () => {
+                    fireEvent.click(screen.getByRole("button", { name: /^先手で参加/ }));
+                });
+                await deliverOnOpen("test-room", []);
+                const [first] = socketFor("test-room").sent;
+                opened.unmount();
+                ROOM_INFO.players = { b: { name: "Alice", online: false }, w: null } as never;
+                vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+                try {
+                    render(<RoomPage />);
+                    expect(sockets).toHaveLength(2);
+                    await act(async () => vi.advanceTimersByTime(5_000));
+                    const seat = screen.getByRole<HTMLButtonElement>("button", { name: /Alice/ });
+                    expect(seat.textContent).toBe("先手で参加Alice離席中");
+                    expect(seat.disabled).toBe(false);
+
+                    await act(async () => fireEvent.click(seat));
+                    await deliverOnOpen("test-room", []);
+                    expect(sockets).toHaveLength(3);
+                    expect(first?.t).toBe("join");
+                    expect(socketFor("test-room").sent[0]?.payload).toEqual(first?.payload);
+                } finally {
+                    vi.useRealTimers();
+                    ROOM_INFO.players = previous;
+                }
+            });
+
             it("参加できなかったときは、エラーを表示した参加フォームをそのまま操作できる", async () => {
                 render(<RoomPage />);
                 fireEvent.change(screen.getByLabelText(/名前/), { target: { value: "Alice" } });

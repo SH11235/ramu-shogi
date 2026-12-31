@@ -8,11 +8,14 @@ import type {
 } from "@shogi/match-client";
 import {
     createRoomClient,
+    getPendingJoinId,
     getStoredResumeToken,
     getStoredSeat,
     isResumeTokenRejected,
+    removePendingJoinId,
     removeStoredResumeToken,
     removeStoredSeat,
+    storePendingJoinId,
     storeSeat,
 } from "@shogi/match-client";
 import { useEffect, useEffectEvent, useReducer, useRef } from "react";
@@ -53,11 +56,15 @@ function errorCodeToMessage(code: ErrorCode): string {
 
 // ─── 参加フォーム状態（内部専用） ────────────────────────────────────────────
 
+type PlayerSeat = "b" | "w";
+const PLAYER_SEATS: readonly PlayerSeat[] = ["b", "w"];
+
 type JoinFormState = {
     name: string;
     seat: "b" | "w" | "s";
     isJoining: boolean;
     waitingForJoinReply: boolean;
+    unansweredSeats: readonly PlayerSeat[];
     error: string | null;
 };
 
@@ -66,6 +73,7 @@ type JoinFormAction =
     | { type: "start_join"; seat: "b" | "w" | "s" }
     | { type: "joined" }
     | { type: "join_reply_delayed" }
+    | { type: "unanswered_seats"; seats: readonly PlayerSeat[] }
     | { type: "error"; message: string }
     | { type: "room_changed" };
 
@@ -85,6 +93,8 @@ function joinFormReducer(state: JoinFormState, action: JoinFormAction): JoinForm
             return { ...state, isJoining: false, waitingForJoinReply: false };
         case "join_reply_delayed":
             return { ...state, waitingForJoinReply: true };
+        case "unanswered_seats":
+            return { ...state, unansweredSeats: action.seats };
         case "error":
             return {
                 ...state,
@@ -250,6 +260,11 @@ function forgetSeat(roomId: string): void {
     removeStoredSeat(roomId);
 }
 
+/** 同じ joinId で参加し直しても、席へ戻れないと分かる応答か */
+function isJoinRefused(code: ErrorCode): boolean {
+    return code === "ROOM_FULL" || code === "ROOM_FINISHED" || isResumeTokenRejected(code);
+}
+
 const LEAVE_TIMEOUT_MS = 5_000;
 /** 席を離れられなかったことを知らせる長さ。過ぎたら、待っている状態の案内に戻す */
 const LEAVE_FAILED_NOTICE_MS = 5_000;
@@ -385,6 +400,8 @@ interface UseRoomConnectionOptions {
     onSeatsChanged?: () => void;
     /** 画面を開いたときの部屋の状態。待機中でなければ、画面を見ていなくても席へ戻る */
     roomStatus?: SnapshotPayload["status"];
+    /** 画面を開いたときに席に着いている人。返事を受け取れなかった自分の席かを見分けて戻る */
+    roomPlayers?: { b: { name: string } | null; w: { name: string } | null };
 }
 
 interface UseRoomConnectionReturn {
@@ -395,6 +412,8 @@ interface UseRoomConnectionReturn {
     isJoining: boolean;
     joinError: string | null;
     waitingForJoinReply: boolean;
+    /** 参加を送ったまま返事を受け取っていない席。埋まっていても自分の席かもしれず、参加し直すと戻れる */
+    unansweredSeats: readonly PlayerSeat[];
 
     // ルーム状態
     snapshot: SnapshotPayload | null;
@@ -430,12 +449,14 @@ export function useRoomConnection({
     buildWsUrl = defaultBuildWsUrl,
     onSeatsChanged,
     roomStatus = "waiting",
+    roomPlayers,
 }: UseRoomConnectionOptions): UseRoomConnectionReturn {
     const [joinForm, dispatchJoin] = useReducer(joinFormReducer, {
         name: initialName,
         seat: "w" as "b" | "w" | "s",
         isJoining: false,
         waitingForJoinReply: false,
+        unansweredSeats: [],
         error: null,
     });
     const [roomState, dispatchRoom] = useReducer(roomReducer, INITIAL_ROOM_STATE);
@@ -803,18 +824,25 @@ export function useRoomConnection({
 
     // ─── WebSocket 接続 + join 送信 ──────────────────────────────────────────
 
-    const handleJoin = (seatToJoin: "b" | "w" | "s"): void => {
-        // 画面を離れた後に呼ばれて接続を作ると、本人のいない席が残る
-        if (joinForm.isJoining || shownRoomIdRef.current !== roomId) return;
-        if (!joinForm.name.trim()) {
-            dispatchJoin({ type: "error", message: t("onlineGame.room.playerNameRequiredError") });
-            return;
-        }
+    const refreshUnansweredSeats = (): void => {
+        dispatchJoin({
+            type: "unanswered_seats",
+            seats: PLAYER_SEATS.filter((seat) => getPendingJoinId(roomId, seat) !== null),
+        });
+    };
+
+    const joinSeatAs = (seatToJoin: "b" | "w" | "s", name: string): void => {
         dispatchJoin({ type: "start_join", seat: seatToJoin });
 
-        const trimmedName = joinForm.name.trim();
-        // 対局者の席は、joined が届く前に切れても同じ値で送り直せば、確保済みの席に戻れる
-        let joinId = seatToJoin === "s" ? undefined : crypto.randomUUID();
+        // 対局者の席は、joined が届く前に切れても同じ値で送り直せば、確保済みの席に戻れる。
+        // つなぎ直しを諦めた後の押し直しや再読み込みでも戻れるよう、返事が届くまで同じ値を使う
+        let pendingJoin =
+            seatToJoin === "s"
+                ? null
+                : {
+                      seat: seatToJoin,
+                      joinId: getPendingJoinId(roomId, seatToJoin) ?? crypto.randomUUID(),
+                  };
         const waitingRoom = createWaitingRoomHandlers({
             roomId,
             seat: seatToJoin,
@@ -827,22 +855,55 @@ export function useRoomConnection({
             timeoutMessage: t("onlineGame.room.joinTimeoutError"),
             seat: seatToJoin,
             onOpen: (client) => {
+                if (pendingJoin) {
+                    storePendingJoinId(roomId, pendingJoin.seat, pendingJoin.joinId);
+                    refreshUnansweredSeats();
+                }
                 client.join({
                     seat: seatToJoin,
-                    name: trimmedName,
-                    ...(joinId && { joinId }),
+                    name,
+                    ...(pendingJoin && { joinId: pendingJoin.joinId }),
                 });
             },
             onMessage: (context) => {
-                if (context.message.t === "joined") joinId = undefined;
+                const { message } = context;
+                if (
+                    pendingJoin &&
+                    (message.t === "joined" ||
+                        (message.t === "error" && isJoinRefused(message.payload.code)))
+                ) {
+                    removePendingJoinId(roomId, pendingJoin.seat);
+                    pendingJoin = null;
+                    refreshUnansweredSeats();
+                }
                 waitingRoom.onMessage(context);
             },
         });
     };
 
+    const handleJoin = (seatToJoin: "b" | "w" | "s"): void => {
+        // 画面を離れた後に呼ばれて接続を作ると、本人のいない席が残る
+        if (joinForm.isJoining || shownRoomIdRef.current !== roomId) return;
+        if (!joinForm.name.trim()) {
+            dispatchJoin({ type: "error", message: t("onlineGame.room.playerNameRequiredError") });
+            return;
+        }
+        joinSeatAs(seatToJoin, joinForm.name.trim());
+    };
+
     // ─── ページロード時 resume 自動接続・ルームを離れる時の cleanup ─────────
 
     const connectClientEvent = useEffectEvent(connectClient);
+    const refreshUnansweredSeatsEvent = useEffectEvent(refreshUnansweredSeats);
+    const returnToUnansweredSeat = useEffectEvent(() => {
+        if (roomStatus === "finished") return;
+        for (const seat of PLAYER_SEATS) {
+            const player = roomPlayers?.[seat];
+            if (!player || getPendingJoinId(roomId, seat) === null) continue;
+            joinSeatAs(seat, player.name);
+            return;
+        }
+    });
 
     useEffect(() => {
         // ルーターは roomId だけが変わる遷移でページを作り直さないので、
@@ -856,9 +917,13 @@ export function useRoomConnection({
             dispatchJoin({ type: "room_changed" });
         };
 
+        refreshUnansweredSeatsEvent();
         const token = getStoredResumeToken(roomId);
         const seat = getStoredSeat(roomId);
-        if (!token || (seat !== "b" && seat !== "w")) return leaveRoom;
+        if (!token || (seat !== "b" && seat !== "w")) {
+            returnToUnansweredSeat();
+            return leaveRoom;
+        }
 
         dispatchJoin({ type: "start_join", seat });
 
@@ -914,6 +979,7 @@ export function useRoomConnection({
         isJoining: joinForm.isJoining,
         joinError: joinForm.error,
         waitingForJoinReply: joinForm.waitingForJoinReply,
+        unansweredSeats: joinForm.unansweredSeats,
 
         snapshot: roomState.snapshot,
         joined: roomState.joined,
