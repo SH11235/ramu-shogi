@@ -90,8 +90,8 @@ const VERDICT_RADIUS = 0.21;
 const clamp = (value: number, min: number, max: number): number =>
     Math.min(max, Math.max(min, value));
 
-/** 札の文字の大きさ。1 マスの 0.243 倍（盤の幅の 2.7%）だが、小さな盤でも読めるよう下限を持つ。 */
-const LABEL_FONT = { perCell: 0.243, minPx: 9, maxPx: 15 } as const;
+/** 札の文字の大きさ。1 マスの 0.243 倍（盤の幅の 2.7%）だが、読める下限を持つ。下限の札が駒を覆う小さな盤では出さない。 */
+const LABEL_FONT = { perCell: 0.243, minPx: 11, maxPx: 15 } as const;
 /** 大きさを測るまでの 1 マスの px。文字の下限にも上限にも当たらない大きさ。 */
 const UNMEASURED_CELL_PX = 48;
 
@@ -342,9 +342,9 @@ export function ShogiBoardArrows({
                 <span
                     key={`${arrow.from ?? arrow.dropPiece}-${arrow.to}-${arrow.emphasis}`}
                     data-arrow-label={arrow.emphasis}
-                    // 小さな盤では、札が駒の字を覆ってしまうので出さない。
+                    // マスが 38px に満たない盤では、札が駒の字を覆ってしまうので、矢印だけにする。
                     className={cn(
-                        "absolute hidden -translate-x-1/2 -translate-y-1/2 items-center whitespace-nowrap rounded-sm border px-[0.25em] font-mono font-semibold leading-none tabular-nums @min-[18rem]:flex",
+                        "absolute hidden -translate-x-1/2 -translate-y-1/2 items-center whitespace-nowrap rounded-sm border px-[0.25em] font-mono font-semibold leading-none tabular-nums @min-[21.5rem]:flex",
                         LABEL_TONE[arrow.emphasis][arrow.side],
                     )}
                     style={

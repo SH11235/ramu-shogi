@@ -97,8 +97,8 @@ describe("ShogiBoardArrows", () => {
         }
     });
 
-    it("小さな盤でも、盤の上の端へ向かう手の札を盤の中に収める", () => {
-        const cell = 24;
+    it("札を出すいちばん小さい盤でも、盤の上の端へ向かう手の札を盤の中に収める", () => {
+        const cell = 38;
         const size = vi
             .spyOn(HTMLElement.prototype, "clientWidth", "get")
             .mockReturnValue(cell * 9);
@@ -125,8 +125,8 @@ describe("ShogiBoardArrows", () => {
             ]);
             const label = container.querySelector<HTMLElement>("[data-arrow-label]");
             const center = (Number.parseFloat(label?.style.top ?? "") / 100) * 9 * cell;
-            // 文字の下限 9px の 1 行と、上下の枠。
-            expect(center * 2).toBeGreaterThanOrEqual(9 * 1.1 + 2 - 0.01);
+            // 文字の下限 11px の 1 行と、上下の枠。
+            expect(center * 2).toBeGreaterThanOrEqual(11 * 1.1 + 2 - 0.01);
         } finally {
             size.mockRestore();
             observe.mockRestore();
