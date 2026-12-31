@@ -1,6 +1,6 @@
 import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode } from "react";
-import { shortenName } from "./shortenName";
+import { FittedName } from "./FittedName";
 
 /**
  * 追加した AI の 1 行。処理中の知らせは詳細と同じ場所に重ね、アカウントへの保存の段は、押せる・途中・保存済みの
@@ -29,8 +29,6 @@ export function AddedRow({
     muted?: boolean;
     children: ReactNode;
 }): ReactElement {
-    // 狭い行の 2 行に入る長さ。
-    const shortTitle = shortenName(title, 38, 20);
     return (
         <li
             data-nnue-row={rowKey}
@@ -41,20 +39,11 @@ export function AddedRow({
                 <h3
                     title={title}
                     className={cn(
-                        "col-span-2 line-clamp-2 break-all text-base font-medium leading-6 @min-[440px]/row:col-span-1",
+                        "col-span-2 text-base font-medium leading-6 @min-[440px]/row:col-span-1",
                         muted ? "text-wafuu-sumi-light" : "text-wafuu-sumi",
                     )}
                 >
-                    {shortTitle === title ? (
-                        title
-                    ) : (
-                        <>
-                            <span aria-hidden className="@min-[440px]/row:hidden">
-                                {shortTitle}
-                            </span>
-                            <span className="sr-only @min-[440px]/row:not-sr-only">{title}</span>
-                        </>
-                    )}
+                    <FittedName name={title} />
                 </h3>
                 <div className="col-start-2 row-start-2 flex items-center gap-1 @min-[440px]/row:row-span-2 @min-[440px]/row:row-start-1">
                     {children}
