@@ -1704,16 +1704,16 @@ describe("RshogiLiveScoreboard: 形勢・考慮時間・時計", () => {
         expect(container.querySelector('[data-side="sente"] .bg-wafuu-shu')).toBeNull();
     });
 
-    it("狭い幅では、勝った側だけ先後の文字を読み上げ専用にして名前の場所を空ける", () => {
+    it("狭い幅では、先後の文字を読み上げ専用にして名前の場所を空ける", () => {
         const { container } = renderScoreboard({
             result: { kind: "resignation", winner: "gote" },
         });
         const hiddenWhenNarrow = (side: string) =>
-            [...container.querySelectorAll(`[data-side="${side}"] .max-lg\\:sr-only`)].map(
-                (label) => label.textContent,
-            );
+            [
+                ...container.querySelectorAll(`[data-side="${side}"] .max-\\[1279px\\]\\:sr-only`),
+            ].map((label) => label.textContent);
         expect(hiddenWhenNarrow("gote")).toEqual(["後手"]);
-        expect(hiddenWhenNarrow("sente")).toEqual([]);
+        expect(hiddenWhenNarrow("sente")).toEqual(["先手"]);
     });
 });
 

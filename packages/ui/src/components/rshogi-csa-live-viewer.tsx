@@ -43,7 +43,7 @@ import {
     type RshogiTimeControl,
     subscribeRshogiLiveGame,
 } from "@shogi/match-client";
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
 import { convertPvToDisplay } from "../notation/moveDisplay";
 import { Button } from "./button";
@@ -610,13 +610,8 @@ function ScoreboardSide({
                     {name || sideLabel}
                 </span>
                 {name && (
-                    // 狭い幅では、勝ちの印と先後の文字を両方出すと名前が切れる。先後は駒の印でも分かる。
-                    <span
-                        className={cn(
-                            "flex-none text-xs text-wafuu-sumi-light",
-                            won && "max-lg:sr-only",
-                        )}
-                    >
+                    // 狭い幅では、先後の文字を出すと名前が切れる。先後は駒の印でも分かる。
+                    <span className="flex-none text-xs text-wafuu-sumi-light max-[1279px]:sr-only">
                         {sideLabel}
                     </span>
                 )}
@@ -727,6 +722,10 @@ export function RshogiLiveScoreboard({
             className={cn(
                 cardVariants({ variant: "washi", elevation: "raised" }),
                 "grid grid-cols-[minmax(11rem,1fr)_minmax(0,28rem)_minmax(11rem,1fr)] items-center gap-x-4 px-4 py-3",
+                // 狭い幅では中央を詰め、長い名前に譲る。終局後は勝ちの印の分も空ける。
+                finished
+                    ? "max-[1279px]:grid-cols-[minmax(11rem,1fr)_minmax(0,17rem)_minmax(11rem,1fr)]"
+                    : "max-[1279px]:grid-cols-[minmax(11rem,1fr)_minmax(0,22rem)_minmax(11rem,1fr)]",
             )}
         >
             {renderSide("sente")}
@@ -927,7 +926,7 @@ export function RshogiLiveMobileHeader({
     return (
         <section
             aria-label={t("viewer.live.playerClocksLabel")}
-            className="relative flex min-w-0 flex-col gap-1 text-xs leading-5 text-wafuu-sumi"
+            className="relative flex min-w-0 flex-col gap-0.5 text-xs leading-5 text-wafuu-sumi"
         >
             <div className="flex min-w-0 items-center gap-2">
                 <div className="flex min-w-0 flex-1 flex-col">
@@ -972,7 +971,7 @@ function PassingNotice({ text }: { text: string }): ReactElement | null {
     ) : null;
 }
 
-/** 対局者の名前。盤の上の行では長い名前を省略するので、スマホの対局情報のシートに全文を出す。 */
+/** 対局者の名前。盤の上の行では長い名前を省略するので、対局情報のシートに全文を出す。 */
 function RshogiLivePlayerNames({ meta }: { meta: RshogiGameMeta }): ReactElement {
     return (
         <section
@@ -1046,12 +1045,16 @@ function LatestLine({
             >
                 {line.length > 0 ? (
                     line.map((move) => (
-                        <span
-                            key={move.offset}
-                            className={move.turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"}
-                        >
-                            {move.displayText}{" "}
-                        </span>
+                        <Fragment key={move.offset}>
+                            <span
+                                className={cn(
+                                    "whitespace-nowrap",
+                                    move.turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai",
+                                )}
+                            >
+                                {move.displayText}
+                            </span>{" "}
+                        </Fragment>
                     ))
                 ) : (
                     <span className="text-wafuu-sumi-light">-</span>
@@ -1540,6 +1543,15 @@ function LiveViewer({
                 onClick={() => onPlayFromPosition(shownPosition.getShownPosition(startSfen))}
             />
         );
+    const sheetInfo = (meta: RshogiGameMeta, gameInfo: ReactElement): ReactElement => (
+        <div className="flex flex-col gap-3">
+            <RshogiLivePlayerNames meta={meta} />
+            {gameInfo}
+        </div>
+    );
+    // 2 列の幅では、対局情報もシートの中に出る。
+    const leftInfo = (meta: RshogiGameMeta, gameInfo: ReactElement): ReactElement =>
+        columns === "two" ? sheetInfo(meta, gameInfo) : gameInfo;
     const renderMobileGameInfo = (
         meta: RshogiGameMeta,
         gameInfo: ReactElement,
@@ -1547,12 +1559,7 @@ function LiveViewer({
         recordReady: boolean,
     ): ReactElement => (
         <>
-            <MobileGameInfo footer={playAction}>
-                <div className="flex flex-col gap-3">
-                    <RshogiLivePlayerNames meta={meta} />
-                    {gameInfo}
-                </div>
-            </MobileGameInfo>
+            <MobileGameInfo footer={playAction}>{sheetInfo(meta, gameInfo)}</MobileGameInfo>
             {savedRecordLink && <SavedRecordAction link={savedRecordLink} ready={recordReady} />}
         </>
     );
@@ -1628,7 +1635,7 @@ function LiveViewer({
                             archived
                         />
                     }
-                    reviewLeftContent={gameInfo}
+                    reviewLeftContent={leftInfo(game.meta, gameInfo)}
                     reviewPrimaryAction={finished && rowRecordLink}
                     reviewSecondaryActions={playAction}
                     mobileReviewActions={renderMobileGameInfo(
@@ -1785,7 +1792,7 @@ function LiveViewer({
                 onPositionSnapshot={shownPosition.handlePositionSnapshot}
                 reviewEmptyNote={emptyNote}
                 mobileReviewActions={renderMobileGameInfo(meta, gameInfo, playAction, recordReady)}
-                reviewLeftContent={gameInfo}
+                reviewLeftContent={leftInfo(meta, gameInfo)}
                 reviewPrimaryAction={recordReady && rowRecordLink}
                 reviewSecondaryActions={playAction}
             />
