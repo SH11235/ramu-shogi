@@ -16,6 +16,25 @@ import {
 import { useNnueContextOptional } from "../providers/NnueContext";
 import { useUsageTracker } from "../providers/UsageContext";
 
+/** 評価関数の先頭の、形式を書いてある部分だけを読む。 */
+async function readHeader(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+    const header = new Uint8Array(NNUE_HEADER_SIZE);
+    const reader = stream.getReader();
+    let length = 0;
+    try {
+        while (length < header.length) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const part = value.subarray(0, header.length - length);
+            header.set(part, length);
+            length += part.length;
+        }
+    } finally {
+        void reader.cancel().catch(() => {});
+    }
+    return header.subarray(0, length);
+}
+
 interface UsePresetManagerReturn {
     /** プリセット一覧（状態付き） */
     presets: PresetWithStatus[];
@@ -150,17 +169,18 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
         });
     }, [error, manifestUrl]);
 
-    const validatePresetMeta = async (meta: NnueMeta) => {
-        if (!storage || !validateNnueHeader) return;
-        if (!storage.capabilities.supportsLoad || !storage.load) return;
-
+    /**
+     * 保存した配布 AI の形式を、ファイルの見出しから確かめて書き足す。使えるかどうかには関わらないので、
+     * ダウンロードの完了を待たせない（確かめる部品の読み込みは、終わらないことがある）。
+     */
+    const fillFormat = async (meta: NnueMeta) => {
+        if (!storage?.loadStream || !validateNnueHeader) return;
         try {
-            const data = await storage.load(meta.id);
-            const header = data.subarray(0, Math.min(NNUE_HEADER_SIZE, data.byteLength));
-            const result = await validateNnueHeader(header, data.byteLength);
-            if (result.isCompatible && result.format) {
-                await storage.updateMeta(meta.id, { format: result.format });
-            }
+            const header = await readHeader(await storage.loadStream(meta.id));
+            const result = await validateNnueHeader(header, meta.size);
+            if (!result.isCompatible || !result.format) return;
+            await storage.updateMeta(meta.id, { format: result.format });
+            await context?.refreshList({ quiet: true });
         } catch {
             // 検証失敗時はフォーマット情報を更新しない
         }
@@ -183,13 +203,8 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
             downloadSignal = signal;
             const { presets: configs } = await manager.getManifest();
             const preset = configs.find((p) => p.presetKey === presetKey);
-            if (preset && (await manager.isDuplicate(presetKey))) {
-                const [existing] = await storage.listByContentHash(preset.sha256);
-                if (existing) {
-                    await validatePresetMeta(existing);
-                    return existing;
-                }
-            }
+            const saved = await manager.findSaved(presetKey);
+            if (saved) return saved;
             if (preset?.recommendedFvScale !== undefined) {
                 const oldVersions = await storage.listByPresetKey(presetKey);
                 const [newest] = [...oldVersions].sort((a, b) => b.createdAt - a.createdAt);
@@ -200,7 +215,6 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
                 }
             }
             const meta = await manager.download(presetKey, signal, onProgress);
-            await validatePresetMeta(meta);
             track("nnue_download", { ai: presetKey });
             return meta;
         };
@@ -218,6 +232,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
         }
         try {
             const meta = await started;
+            void fillFormat(meta);
             onDownloadComplete?.(meta);
             // 確かめる間に取り消されたら、保存済みのファイルでも呼び出し元の処理（計測など）を始めない。
             return downloadSignal?.aborted ? undefined : meta;

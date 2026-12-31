@@ -76,6 +76,18 @@ const createMockStorage = (overrides: Partial<NnueStorage> = {}): NnueStorage =>
     ...overrides,
 });
 
+/** 保存した中身を覚えているストレージ */
+function createMemoryStorage(initial: NnueMeta[]): NnueStorage {
+    const metas = new Map(initial.map((meta) => [meta.id, meta]));
+    return createMockStorage({
+        save: async (id, _data, meta) => void metas.set(id, meta),
+        delete: async (id) => void metas.delete(id),
+        listMeta: async () => [...metas.values()],
+        listByPresetKey: async (key) =>
+            [...metas.values()].filter((meta) => meta.presetKey === key),
+    });
+}
+
 // fetch モックのセットアップと復元
 beforeEach(() => {
     originalFetch = fetchCarrier.fetch;
@@ -421,29 +433,27 @@ describe("createPresetManager", () => {
         expect(mockFetch).toHaveBeenCalledTimes(2);
     });
 
-    it("isDuplicate で重複をチェックできる", async () => {
+    it("同じ中身でも、利用者が足したファイルは保存済みの配布 AI とみなさない", async () => {
         const preset = createTestPreset();
-        const manifest = createTestManifest([preset]);
-        const meta = createTestMeta({ contentHashSha256: preset.sha256 });
-
-        const storage = createMockStorage({
-            listByContentHash: vi.fn().mockResolvedValue([meta]),
-        });
-
+        const metas = [
+            createTestMeta({ id: "mine", source: "user-uploaded", presetKey: undefined }),
+            createTestMeta({ id: "other", presetKey: "other-nnue" }),
+        ];
+        const storage = createMemoryStorage(metas);
         mockFetch.mockResolvedValue({
             ok: true,
-            json: () => Promise.resolve(manifest),
+            json: () => Promise.resolve(createTestManifest([preset])),
         });
-
         const manager = createPresetManager({
             manifestUrl: "https://example.com/manifest.json",
             storage,
         });
 
-        const result = await manager.isDuplicate("test-nnue");
-
-        expect(result).toBe(true);
-        expect(storage.listByContentHash).toHaveBeenCalledWith(preset.sha256);
+        expect(await manager.findSaved(preset.presetKey)).toBeNull();
+        expect(getPresetStatus(preset, metas).status).toBe("not-downloaded");
+        const saved = createTestMeta({ id: "preset" });
+        await storage.save(saved.id, new Uint8Array(), saved);
+        expect(await manager.findSaved(preset.presetKey)).toEqual(saved);
     });
 
     it("存在しないプリセットの download で NNUE_NOT_FOUND エラーをスローする", async () => {
@@ -463,6 +473,107 @@ describe("createPresetManager", () => {
         await expect(manager.download("non-existent")).rejects.toMatchObject({
             code: "NNUE_NOT_FOUND",
         });
+    });
+});
+
+describe("複数のタブでの保存", () => {
+    const data = new Uint8Array([1, 2, 3, 4]);
+
+    async function setup() {
+        mockFetch.mockReset();
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+        const sha256 = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+        mockFetch.mockImplementation(async () => ({
+            ok: true,
+            headers: new Headers(),
+            body: createMockReadableStream(data),
+        }));
+        const old = createTestMeta({ id: "old", contentHashSha256: "old" });
+        const mine = createTestMeta({
+            id: "mine",
+            source: "user-uploaded",
+            presetKey: undefined,
+            contentHashSha256: sha256,
+        });
+        return {
+            preset: createTestPreset({ size: data.length, sha256 }),
+            storage: createMemoryStorage([old, mine]),
+        };
+    }
+    const idsOf = async (storage: NnueStorage) => (await storage.listMeta()).map(({ id }) => id);
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it("Web Locks が無くても、同時に保存した 2 つのタブが互いの新しいファイルを消さない", async () => {
+        vi.stubGlobal("navigator", {});
+        const { preset, storage } = await setup();
+        // 2 つのタブに同じ時点の一覧を見せる。
+        const { listByPresetKey } = storage;
+        let listing = 0;
+        let release: () => void = () => {};
+        const bothListing = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        storage.listByPresetKey = async (key) => {
+            if (++listing === 2) release();
+            await bothListing;
+            return listByPresetKey(key);
+        };
+
+        const [first, second] = await Promise.all([
+            downloadPreset(preset, storage),
+            downloadPreset(preset, storage),
+        ]);
+
+        expect(new Set(await idsOf(storage))).toEqual(new Set(["mine", first.id, second.id]));
+    });
+
+    it("Web Locks があれば 1 つずつ保存し、後のタブは先に保存されたものを使う", async () => {
+        const names: string[] = [];
+        let last: Promise<unknown> = Promise.resolve();
+        vi.stubGlobal("navigator", {
+            locks: {
+                request: (name: string, _options: unknown, work: () => Promise<unknown>) => {
+                    names.push(name);
+                    last = last.then(work);
+                    return last;
+                },
+            },
+        });
+        const { preset, storage } = await setup();
+
+        const [first, second] = await Promise.all([
+            downloadPreset(preset, storage),
+            downloadPreset(preset, storage),
+        ]);
+
+        expect(second).toEqual(first);
+        expect(await idsOf(storage)).toEqual(["mine", first.id]);
+        expect(names).toHaveLength(2);
+        expect(new Set(names).size).toBe(1);
+    });
+
+    it("ほかのタブの保存を待つ間に取り消すと、保存せずに終わる", async () => {
+        vi.stubGlobal("navigator", {
+            locks: {
+                request: (_name: string, { signal }: { signal: AbortSignal }) =>
+                    new Promise((_, reject) => {
+                        signal.addEventListener("abort", () => reject(signal.reason));
+                    }),
+            },
+        });
+        const { preset, storage } = await setup();
+        const controller = new AbortController();
+        const phases: string[] = [];
+        const pending = downloadPreset(preset, storage, ({ phase }) => phases.push(phase), {
+            signal: controller.signal,
+        });
+        await vi.waitFor(() => expect(phases).toContain("validating"));
+        controller.abort();
+
+        await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+        expect(phases).not.toContain("saving");
+        expect(await idsOf(storage)).toEqual(["old", "mine"]);
     });
 });
 

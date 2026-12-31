@@ -166,11 +166,25 @@ async function computeSha256(data: ArrayBuffer): Promise<string> {
 }
 
 /**
+ * 配布 AI の保存と旧版の整理を、開いているタブの間でも 1 つずつ行う。Web Locks の無い環境ではそのまま行う。
+ * `signal` で、順番を待つのをやめる（始まった `work` は止めない）。
+ */
+async function withPresetLock<T>(
+    presetKey: string,
+    signal: AbortSignal,
+    work: () => Promise<T>,
+): Promise<T> {
+    const locks = globalThis.navigator?.locks;
+    return locks ? locks.request(`shogi-nnue-preset:${presetKey}`, { signal }, work) : work();
+}
+
+/**
  * プリセットをダウンロード
  *
  * ダウンロード時の動作:
  * - recommendedFvScale が自動的に FV_SCALE として設定される
  * - 同じ presetKey で異なるバージョンが存在する場合、古いバージョンは自動的に削除される
+ * - ダウンロードの間に別のタブが同じ版を保存していれば、重ねて保存せずにそれを返す
  * - `signal` で取り消すと、保存する前なら何も残さずに AbortError で終わる
  * - `stallMs` の間データが届かなければ、NNUE_DOWNLOAD_STALLED で終わる
  */
@@ -408,18 +422,6 @@ async function downloadPresetGuarded(
     }
     if (layerStacks) validateLayerStacks(layerStacks);
 
-    loaded = totalSize;
-    // 保存を始めたら取り消せない（途中で止めると古い版の削除と食い違う）。
-    if (guard.signal.aborted) throw guard.signal.reason;
-
-    // 進捗通知: 保存中
-    onProgress?.({
-        targetKey: preset.presetKey,
-        loaded,
-        total: totalSize,
-        phase: "saving",
-    });
-
     // ID を生成
     const id = generateNnueId();
 
@@ -453,20 +455,30 @@ async function downloadPresetGuarded(
         progressCoefficientsSha256: preset.progressCoefficients?.sha256,
     };
 
-    // 先に新バージョンを保存する
-    await storage.save(id, data, meta);
+    return withPresetLock(preset.presetKey, guard.signal, async () => {
+        // 整理する相手は、自分が保存する前にあった版だけにする。保存した後で数えると、同時に保存した 2 つの
+        // タブが互いの新しいファイルを旧版とみなし、両方とも消す。
+        const oldMetas = await storage.listByPresetKey(preset.presetKey);
+        const saved = oldMetas.find((old) => matchesPreset(old, preset));
+        if (saved) return saved;
 
-    // 保存成功後に同じ presetKey の旧バージョンを削除
-    const oldMetas = await storage.listByPresetKey(preset.presetKey);
-    for (const old of oldMetas) {
-        if (old.id !== id) {
-            await storage.delete(old.id);
-        }
-    }
+        // 保存を始めたら取り消せない（途中で止めると古い版の削除と食い違う）。
+        if (guard.signal.aborted) throw guard.signal.reason;
+        onProgress?.({
+            targetKey: preset.presetKey,
+            loaded: totalSize,
+            total: totalSize,
+            phase: "saving",
+        });
 
-    return meta;
+        // 先に新バージョンを保存し、成功してから旧バージョンを削除する
+        await storage.save(id, data, meta);
+        for (const old of oldMetas) await storage.delete(old.id);
+        return meta;
+    });
 }
 
+/** 端末に保存した配布 AI が、配布中のものと同じか（同じ中身の利用者のファイルは、配布 AI とみなさない） */
 function matchesPreset(meta: NnueMeta, preset: PresetConfig): boolean {
     if (
         (meta.layerStacks?.bucketMode === "progresskpabs" ||
@@ -476,6 +488,8 @@ function matchesPreset(meta: NnueMeta, preset: PresetConfig): boolean {
     )
         return false;
     return (
+        meta.source === "preset" &&
+        meta.presetKey === preset.presetKey &&
         meta.contentHashSha256 === preset.sha256 &&
         meta.layerStacks?.bucketMode === preset.layerStacks?.bucketMode &&
         meta.layerStacks?.progressBuckets === preset.layerStacks?.progressBuckets &&
@@ -548,16 +562,13 @@ export function createPresetManager(options: PresetManagerOptions) {
             return downloadPreset(preset, storage, onProgress, { signal });
         },
 
-        /**
-         * 重複チェック（同じハッシュが既に存在するか）
-         */
-        async isDuplicate(presetKey: string): Promise<boolean> {
+        /** 端末に保存してある、配布中のものと同じ版。無ければ null */
+        async findSaved(presetKey: string): Promise<NnueMeta | null> {
             const manifest = await this.getManifest();
             const preset = manifest.presets.find((p) => p.presetKey === presetKey);
-            if (!preset) return false;
-
-            const existing = await storage.listByContentHash(preset.sha256);
-            return existing.some((meta) => matchesPreset(meta, preset));
+            if (!preset) return null;
+            const metas = await storage.listByPresetKey(presetKey);
+            return metas.find((meta) => matchesPreset(meta, preset)) ?? null;
         },
 
         /**

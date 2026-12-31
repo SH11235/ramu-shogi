@@ -2,7 +2,7 @@ import type { NnueMeta, NnueStorage, PresetManifest } from "@shogi/app-core";
 import { act, render, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NnueProvider } from "../providers/NnueContext";
+import { NnueProvider, type ValidateNnueHeader } from "../providers/NnueContext";
 import { UsageTrackingProvider } from "../providers/UsageContext";
 import { getDownloadedMeta, usePresetManager } from "./usePresetManager";
 
@@ -291,11 +291,102 @@ describe("usePresetManager", () => {
             resolveDownload?.();
         });
 
+        it("同じ中身のファイルを手で足してあっても、配布 AI として別に保存し、手で足した方は変えない", async () => {
+            const data = new Uint8Array(1024).fill(7);
+            const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+            const sha256 = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+            const manifest = createTestManifest();
+            manifest.presets[0].sha256 = sha256;
+            const mine = createTestMeta({
+                id: "mine",
+                displayName: "自分の名前",
+                source: "user-uploaded",
+                presetKey: undefined,
+                contentHashSha256: sha256,
+                fvScale: 30,
+            });
+            const metas = new Map([[mine.id, mine]]);
+            const storage = createMockStorage({
+                save: vi.fn(async (id, _data, meta) => void metas.set(id, meta)),
+                listMeta: vi.fn(async () => [...metas.values()]),
+                listByContentHash: vi.fn(async () => [...metas.values()]),
+                listByPresetKey: vi.fn(async (key) =>
+                    [...metas.values()].filter((meta) => meta.presetKey === key),
+                ),
+            });
+            mockFetch.mockImplementation(async (url: string) =>
+                url.endsWith("manifest.json")
+                    ? { ok: true, json: async () => manifest }
+                    : { ok: true, headers: new Headers(), body: new Response(data).body },
+            );
+            const { result } = renderHook(
+                () => usePresetManager({ manifestUrl: "https://example.com/manifest.json" }),
+                { wrapper: createWrapper(storage) },
+            );
+            await waitFor(() => expect(result.current.presets[0]?.status).toBe("not-downloaded"));
+
+            await act(async () => {
+                await result.current.download("test-nnue");
+            });
+
+            expect(result.current.presets[0].status).toBe("latest");
+            expect(metas.get(mine.id)).toEqual(mine);
+            expect(storage.delete).not.toHaveBeenCalled();
+            expect(storage.updateMeta).not.toHaveBeenCalled();
+        });
+
+        it("保存した後の形式の確かめが終わらなくても、ダウンロードを終えて次を始められる", async () => {
+            const saved = createTestMeta({ size: 1024 });
+            const storage = createMockStorage({
+                listByPresetKey: vi.fn().mockResolvedValue([saved]),
+                loadStream: vi.fn(async () => new Response(new Uint8Array(1024)).body as never),
+            });
+            mockFetch.mockResolvedValue({ ok: true, json: async () => createTestManifest() });
+            const format = { architecture: "HalfKP" } as NnueMeta["format"];
+            const validate = vi
+                .fn<ValidateNnueHeader>()
+                .mockReturnValueOnce(new Promise(() => {}))
+                .mockResolvedValue({ isCompatible: true, format });
+            const { result } = renderHook(
+                () =>
+                    usePresetManager({
+                        manifestUrl: "https://example.com/manifest.json",
+                        autoFetch: false,
+                    }),
+                {
+                    wrapper: ({ children }: { children: ReactNode }) => (
+                        <NnueProvider storage={storage} validateNnueHeader={validate}>
+                            {children}
+                        </NnueProvider>
+                    ),
+                },
+            );
+            const download = async () => {
+                let meta: NnueMeta | undefined;
+                await act(async () => {
+                    void result.current.download("test-nnue").then((value) => {
+                        meta = value;
+                    });
+                });
+                await waitFor(() => expect(meta).toEqual(saved));
+            };
+
+            await download();
+            await waitFor(() => expect(validate).toHaveBeenCalledTimes(1));
+            expect(result.current.downloadingKey).toBeNull();
+
+            await download();
+            await waitFor(() =>
+                expect(storage.updateMeta).toHaveBeenCalledWith(saved.id, { format }),
+            );
+            expect(validate).toHaveBeenLastCalledWith(expect.any(Uint8Array), saved.size);
+        });
+
         it("重複ファイルがある場合は既存のメタを返す", async () => {
             const manifest = createTestManifest();
             const existingMeta = createTestMeta();
             const storage = createMockStorage({
-                listByContentHash: vi.fn().mockResolvedValue([existingMeta]),
+                listByPresetKey: vi.fn().mockResolvedValue([existingMeta]),
             });
 
             mockFetch.mockResolvedValue({
@@ -405,7 +496,7 @@ describe("usePresetManager", () => {
                 release = resolve;
             });
             const storage = createMockStorage({
-                listByContentHash: vi.fn(async () => {
+                listByPresetKey: vi.fn(async () => {
                     await gate;
                     return [existingMeta];
                 }),
@@ -424,7 +515,7 @@ describe("usePresetManager", () => {
             act(() => {
                 pending = result.current.download("test-nnue");
             });
-            await waitFor(() => expect(storage.listByContentHash).toHaveBeenCalled());
+            await waitFor(() => expect(storage.listByPresetKey).toHaveBeenCalled());
 
             await act(async () => {
                 result.current.cancelDownload();
