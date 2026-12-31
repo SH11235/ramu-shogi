@@ -61,6 +61,28 @@ describe("useClockManager", () => {
     });
 
     describe("clock operations", () => {
+        it("手番が時間無制限の側へ替わり、画面に反映される前の更新で時間切れにしない", () => {
+            const timeSettings: ClockSettings = {
+                sente: { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: false },
+                gote: { mainMs: 0, byoyomiMs: 1000, incrementMs: 0, enabled: true },
+            };
+            const { result } = renderHook(() =>
+                useClockManager({
+                    timeSettings,
+                    isMatchRunning: true,
+                    onTimeExpired,
+                    matchEndedRef,
+                }),
+            );
+            act(() => result.current.startTicking("gote"));
+            act(() => {
+                vi.advanceTimersByTime(400);
+                result.current.updateClocksForNextTurn("sente", { moved: true });
+                vi.advanceTimersByTime(400);
+            });
+            expect(onTimeExpired).not.toHaveBeenCalled();
+        });
+
         it("resetClocks が時間をリセットする（startTick = false）", () => {
             const timeSettings: ClockSettings = {
                 sente: { mainMs: 600000, byoyomiMs: 10000, incrementMs: 0, enabled: true },
