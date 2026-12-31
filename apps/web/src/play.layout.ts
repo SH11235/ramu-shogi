@@ -992,6 +992,45 @@ for (const size of ["pc", "laptop", "window-820"] as const) {
     });
 }
 
+for (const locale of LOCALES) {
+    for (const size of [
+        "landscape-812",
+        "landscape-740",
+        "landscape-667",
+        "se",
+        "small",
+    ] as const) {
+        test(`スマホでヒントの候補手を 5 にしても、全部と閉じる操作が送らずに見える ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+            await page.addInitScript(() =>
+                window.localStorage.setItem("shogi-play-hint-multipv", "5"),
+            );
+            const match = await resumeMatch(page, baseURL, VS_AI_GAME, locale);
+            await waitForMyTurn(match);
+            await match.hint.click();
+            await match.hintLine.click();
+            const sheet = page.getByRole("dialog");
+            const candidates = sheet.locator("ol > li");
+            await expect(candidates).toHaveCount(5, { timeout: 40_000 });
+            // 読んでいる間は候補が並べ替わり、測っている途中で要素が入れ替わる。
+            await match.stopHint.click();
+            const rows = [0, 1, 2, 3, 4].map((i) => [`${i + 1} 番目`, candidates.nth(i)]);
+            await expectReachable({
+                続けて読む: match.continueHint,
+                ...Object.fromEntries(rows),
+                案内: sheet.locator("p"),
+                閉じる: sheet.getByRole("button").last(),
+            });
+            const moves = candidates.locator("button > span:first-child");
+            const heights = await moves.evaluateAll((all) => all.map((e) => e.clientHeight));
+            expect(Math.max(...heights), "手と評価値が 1 行に入る（px）").toBeLessThanOrEqual(24);
+        });
+    }
+}
+
 for (const viewport of [
     { width: 1280, height: 800 },
     { width: 1680, height: 1050 },

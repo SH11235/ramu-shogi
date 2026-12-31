@@ -206,7 +206,11 @@ export function HintCandidateItems({
 }): ReactElement {
     const notation = useMoveDisplayNotation();
     return (
-        <ol className="flex flex-col gap-1" aria-live="polite">
+        <ol
+            // 横に倒したスマホでは、5 件が送らずに入るよう 2 列に並べる
+            className="flex flex-col gap-1 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-x-2"
+            aria-live="polite"
+        >
             {moves.map((move, index) => {
                 const pvText = describePv(move, position, notation);
                 return (
@@ -601,33 +605,42 @@ export function PlayHintLine({
                 title={t("match.hint.heading")}
                 height="auto"
             >
-                <div className="flex flex-col gap-2 px-1 pb-4">
-                    <div className="flex min-h-10 items-center gap-2">
-                        <HintSearchStatus moves={moves} />
-                        {isSearching ? (
+                {/* 横に倒したスマホでは高さが足りないので、案内を読みの具合とボタンの間に置く */}
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-1 pb-4 landscape-phone:grid-cols-[auto_1fr_auto] landscape-phone:gap-x-4 landscape-phone:-my-2 landscape-phone:gap-y-1 landscape-phone:pb-0">
+                    <div className="flex min-h-10 items-center">
+                        <HintSearchStatus moves={moves} className="whitespace-normal" />
+                    </div>
+                    {isSearching ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className={cn(
+                                PLAY_OUTLINE_BUTTON,
+                                "col-start-2 row-start-1 landscape-phone:col-start-3",
+                            )}
+                            onClick={() => play?.stopHint()}
+                        >
+                            {t("match.hint.stopReadingButton")}
+                        </Button>
+                    ) : (
+                        canContinue && (
                             <Button
                                 type="button"
                                 variant="outline"
-                                className={cn(PLAY_OUTLINE_BUTTON, "ml-auto")}
-                                onClick={() => play?.stopHint()}
+                                className={cn(
+                                    PLAY_OUTLINE_BUTTON,
+                                    "col-start-2 row-start-1 landscape-phone:col-start-3",
+                                )}
+                                onClick={continueHint}
                             >
-                                {t("match.hint.stopReadingButton")}
+                                {t("match.hint.continueButton")}
                             </Button>
-                        ) : (
-                            canContinue && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    className={cn(PLAY_OUTLINE_BUTTON, "ml-auto")}
-                                    onClick={continueHint}
-                                >
-                                    {t("match.hint.continueButton")}
-                                </Button>
-                            )
-                        )}
+                        )
+                    )}
+                    <div className="col-span-full">
+                        <HintCandidateList moves={moves} onSelect={() => setSheetOpen(false)} />
                     </div>
-                    <HintCandidateList moves={moves} onSelect={() => setSheetOpen(false)} />
-                    <p className="text-xs text-wafuu-sumi-light">
+                    <p className="col-span-full text-xs text-wafuu-sumi-light landscape-phone:col-span-1 landscape-phone:col-start-2 landscape-phone:row-start-1">
                         {t("match.hint.previewInstructions")}
                     </p>
                 </div>
