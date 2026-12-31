@@ -172,42 +172,71 @@ async function expectNoClippedText(setup: Setup) {
 }
 
 for (const locale of LOCALES) {
-    for (const size of ["pc", "laptop", "short", "se", "small", "landscape-667"] as const) {
-        test(`加算だけの時計では始められず、理由が開始ボタンの中に収まって何も動かない ${locale} ${size}`, async ({
+    for (const [size, viewport] of Object.entries({ ...SIZES, ...LANDSCAPE_SIZES })) {
+        test(`時間をどう選んでも、すぐに対局開始を押せて何も動かない ${locale} ${size}`, async ({
             page,
             baseURL,
         }) => {
-            await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+            test.setTimeout(120_000);
+            await page.setViewportSize(viewport);
             const setup = await openSetup(page, baseURL, { locale });
+            // 「分・秒を決める」の札を、指定した時間の札にしておく。
             await chooseTime(page, setup, "7", "45");
-            const setAdvanced = async (minutes: string, increment: string) => {
-                await setup.advanced.click();
-                const inputs = page.getByRole("tabpanel").getByRole("spinbutton");
-                await inputs.nth(0).fill(minutes);
-                await inputs.nth(3).fill(increment);
-                await closeDialogs(page);
-            };
             const targets = {
                 対局開始: setup.start,
                 詳細設定: setup.advanced,
-                相手: setup.opponent,
+                組み合わせ: setup.kinds.vsAi,
                 時間の指定: setup.times.last(),
             };
-            await expectStill(targets, async () => {
-                await setAdvanced("0", "5");
-                await expect(setup.start).toBeDisabled();
-            });
-            const reason = setup.start.locator("[id]");
-            await expect(setup.start).toHaveAccessibleDescription(
-                (await reason.textContent()) ?? "",
-            );
-            const [button, text] = [await setup.start.boundingBox(), await reason.boundingBox()];
-            expect(text?.height ?? 99).toBeLessThanOrEqual((button?.height ?? 0) - 12);
-            await expectReachable(targets);
-            await expectStill(targets, async () => {
-                await setAdvanced("5", "5");
+            const expectStartable = async () => {
                 await expect(setup.start).toBeEnabled();
+                await expectReachable(targets);
+                await expectNoClippedText(setup);
+            };
+            const chooseEveryTime = async () => {
+                const presets = (await setup.times.count()) - 1;
+                expect(presets).toBeGreaterThan(1);
+                for (let i = 0; i < presets; i++) {
+                    await setup.times.nth(i).click();
+                    await expect(setup.times.nth(i)).toHaveAttribute("aria-pressed", "true");
+                    await expect(setup.start).toBeEnabled();
+                }
+                const dialog = page.getByRole("dialog");
+                for (const [rule, minutes, seconds] of [
+                    [0, "0", "30"],
+                    [0, "10", "0"],
+                    [1, "10", "5"],
+                    [1, "0", "5"],
+                    [1, "0", "0"],
+                ] as const) {
+                    await setup.times.last().click();
+                    await dialog.locator("button[aria-pressed]").nth(rule).click();
+                    await dialog.getByRole("textbox").nth(0).fill(minutes);
+                    await dialog.getByRole("textbox").nth(1).fill(seconds);
+                    await dialog.locator("button[type='submit']").click();
+                    await expect(dialog).toHaveCount(0);
+                    await expectStartable();
+                }
+                // 全部 0 は、無制限を選んだのと同じに見える。
+                await expect(setup.times.last()).toHaveAttribute("aria-pressed", "false");
+            };
+
+            await expectStill({ ...targets, 考慮時間: setup.aiTime }, async () => {
+                await chooseEveryTime();
+                // 自分の時間を決めておくと、「自分と同じ」も選べる。
+                await setup.times.nth(1).click();
+                // 時間や読む量を打つダイアログを開く項目は除く。
+                const values = await setup.aiTime
+                    .locator("option:not([value^='custom'])")
+                    .evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+                expect(values.length).toBeGreaterThan(3);
+                for (const value of values) {
+                    await setup.aiTime.selectOption(value);
+                    await expect(setup.start).toBeEnabled();
+                }
             });
+            await setup.kinds.humans.click();
+            await expectStill(targets, chooseEveryTime);
         });
     }
 }
@@ -327,6 +356,7 @@ for (const locale of LOCALES) {
         "pc-low",
         "hd",
         "laptop",
+        "sp",
         "short",
         "se",
         "android",
@@ -349,8 +379,10 @@ for (const locale of LOCALES) {
             const still = {
                 先手: tabs.nth(0),
                 盤の表示: tabs.nth(3),
-                閉じる: dialog.locator("button").last(),
+                閉じる: dialog.locator("button:text-matches('^(閉じる|Close|关闭|關閉)$')"),
+                対局開始: dialog.locator("button[aria-busy]"),
             };
+            await expect(still.対局開始).toBeEnabled();
             for (let index = 0; index < 4; index++) {
                 await expectStill(still, () => tabs.nth(index).click());
                 const panel = dialog.locator("[role='tabpanel']:not(.invisible)");
@@ -385,6 +417,30 @@ for (const locale of LOCALES) {
             await expectWholeText({ パス権の行: steps.first().locator("xpath=../../..") });
         });
     }
+}
+
+for (const size of ["laptop", "se", "landscape-812"] as const) {
+    test(`詳細設定のどのタブからでも、そのまま対局を始められる ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        test.setTimeout(180_000);
+        await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+        for (let index = 0; index < 4; index++) {
+            await test.step(`${index + 1} 番目のタブ`, async () => {
+                const setup = await openSetup(page, baseURL);
+                await setup.opponent.selectOption(SIMPLE_AI);
+                await setup.advanced.click();
+                const dialog = page.getByRole("dialog");
+                await dialog.getByRole("tab").nth(index).click();
+                await dialog.locator("button[aria-busy]").click();
+                await expect(dialog).toHaveCount(0);
+                const match = matchParts(page);
+                await expect(match.pause).toBeEnabled({ timeout: 40_000 });
+                await expect(setup.section).toHaveCount(0);
+            });
+        }
+    });
 }
 
 test("英語のスマホで、始めた直後の札の「Start position」が切れない small", async ({
