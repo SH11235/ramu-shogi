@@ -8,6 +8,7 @@ interface TestSession {
 }
 
 let session: TestSession = { authenticated: false, user: null };
+let isLoadingSession = false;
 const historyPush = vi.fn();
 const invalidate = vi.fn(async () => undefined);
 const refreshSession = vi.fn(async () => undefined);
@@ -26,7 +27,7 @@ vi.mock("../../hooks/useAuthSession", () => ({
     useAuthSession: () => ({
         session,
         sessionError: null,
-        isLoadingSession: false,
+        isLoadingSession,
         refreshSession,
     }),
     dispatchAuthSessionSyncEvent: vi.fn(),
@@ -56,6 +57,7 @@ const startLoginAndReadNext = (buttonName = "Google アカウントでログイ�
 describe("AuthPage", () => {
     beforeEach(() => {
         session = { authenticated: false, user: null };
+        isLoadingSession = false;
         historyPush.mockClear();
         invalidate.mockClear();
         refreshSession.mockClear();
@@ -208,6 +210,61 @@ describe("AuthPage", () => {
             await saveDisplayName();
 
             expect(historyPush).toHaveBeenCalledWith("/");
+        });
+    });
+
+    describe("セッションの取り直し", () => {
+        const nameInput = () =>
+            screen.getByRole<HTMLInputElement>("textbox", { name: "ユーザー名" });
+        const signedInAs = (id: string, displayName: string): TestSession => ({
+            authenticated: true,
+            user: { id, displayName },
+        });
+        /** 名前を「編集中」に書き換えて、取り直しが始まったところまで進める */
+        const editThenReload = () => {
+            session = signedInAs("user-1", "ラム");
+            const view = render(<AuthPage />);
+            const reload = (next: TestSession, loading = false) => {
+                session = next;
+                isLoadingSession = loading;
+                view.rerender(<AuthPage />);
+            };
+            nameInput().focus();
+            fireEvent.change(nameInput(), { target: { value: "編集中" } });
+            reload(session, true);
+            return reload;
+        };
+
+        it("同じ利用者なら、取得中も後も編集中の名前と焦点を残し、取得中は保存しない", () => {
+            const fetchMock = vi.fn();
+            vi.stubGlobal("fetch", fetchMock);
+            const reload = editThenReload();
+            const input = nameInput();
+            expect(input.value).toBe("編集中");
+            fireEvent.click(screen.getByRole("button", { name: "ユーザー名を保存" }));
+            expect(fetchMock).not.toHaveBeenCalled();
+
+            reload(signedInAs("user-1", "別の端末で変えた名前"));
+            expect(nameInput()).toBe(input);
+            expect(document.activeElement).toBe(input);
+            expect(input.value).toBe("編集中");
+
+            reload(signedInAs("user-1", "編集中"));
+            reload(signedInAs("user-1", "もう一度変えた名前"));
+            expect(input.value).toBe("もう一度変えた名前");
+        });
+
+        it("別の利用者に替わったら、前の利用者の編集中の名前を出さない", () => {
+            editThenReload()(signedInAs("user-2", "ココ"));
+            expect(nameInput().value).toBe("ココ");
+        });
+
+        it("ログアウトして入り直したら、前の編集中の名前を出さない", () => {
+            const reload = editThenReload();
+            reload({ authenticated: false, user: null });
+            expect(screen.queryByRole("textbox")).toBeNull();
+            reload(signedInAs("user-1", "ラム"));
+            expect(nameInput().value).toBe("ラム");
         });
     });
 
