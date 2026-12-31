@@ -115,8 +115,12 @@ export function RshogiEventLinks({ meta }: { meta: RshogiGameEventMeta }): React
             className="flex items-center justify-end gap-3 text-xs max-md:ml-auto max-md:shrink-0 md:min-w-max md:flex-1"
         >
             {meta.organizer && (
-                <span className="w-0 flex-1 truncate text-right text-wafuu-sumi-light max-md:hidden">
-                    {t("viewer.event.organizerLabel", { organizer: meta.organizer })}
+                // 入りきらない主催は、途中で切らずに次の行へ折り返させ、高さで隠す。
+                <span className="flex h-4 w-0 flex-1 flex-wrap justify-end overflow-hidden text-wafuu-sumi-light max-md:hidden">
+                    <span className="h-4 w-0" />
+                    <span className="shrink-0">
+                        {t("viewer.event.organizerLabel", { organizer: meta.organizer })}
+                    </span>
                 </span>
             )}
             {links.map((item) => (
