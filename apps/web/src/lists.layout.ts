@@ -129,7 +129,15 @@ async function routeViewerApi(
             if (path === "/games/events") return route.fulfill({ headers, json: { events: [] } });
             if (path === "/games/live") {
                 await liveHold;
-                return route.fulfill({ headers, json: { live_games: rows("live", liveCount) } });
+                const start = Number(url.searchParams.get("cursor") ?? 0);
+                const end = start + 50;
+                return route.fulfill({
+                    headers,
+                    json: {
+                        live_games: rows("live", liveCount).slice(start, end),
+                        next_cursor: end < liveCount ? String(end) : null,
+                    },
+                });
             }
             if (path === "/players") {
                 await playersHold;
@@ -338,6 +346,29 @@ for (const name of sizeNames) {
             もっと見る: footerButtons(page).last(),
         });
         if (isFill(name)) await expectNoPageScroll(page);
+    });
+
+    test(`続きまで読んだ進行中の対局から戻ると、同じ行が同じ高さにある ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepare(page, name, baseURL);
+        const api = await routeViewerApi(page, { liveCount: 120 });
+        await page.goto("/rshogi-viewer?live=1");
+        await firstRow(page).waitFor();
+        test.skip(!api.used(), NEEDS_VIEWER_API);
+        await footerButtons(page).click();
+        const row = page.locator("[data-list-scroll] li").nth(69).getByRole("button");
+        await row.scrollIntoViewIfNeeded();
+        const top = (await row.boundingBox())?.y ?? Number.NaN;
+        await row.click();
+        await expect(page).toHaveURL(/\/rshogi-viewer\/live\/live-69/);
+        await expect(row).toBeHidden();
+        await page.goBack();
+        await expect(row).toBeFocused();
+        await expect(footerButtons(page)).toHaveText("もっと見る");
+        await expect(page.locator("[data-list-scroll] li")).toHaveCount(100);
+        expect(Math.abs(((await row.boundingBox())?.y ?? Number.NaN) - top)).toBeLessThanOrEqual(1);
     });
 
     test(`棋譜を選ぶ画面でも、詳細条件とページ送りが画面の中にあり、開閉で動かない ${name}`, async ({
