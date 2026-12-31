@@ -224,6 +224,11 @@ interface HandPiecesDisplayProps {
     /** 縦の駒台で、駒を上（start）と下（end）のどちらに寄せるか。`vertical` のときだけ効く */
     verticalAlign?: "start" | "end";
     /**
+     * 縦の駒台の駒の間を、下にラベルの余白が無い盤（マス 9 個と 24px）の高さに 7 種類が収まるまで詰める。
+     * マスが 30px 以上なら詰めない。
+     */
+    fitsBoardHeight?: boolean;
+    /**
      * `reserveHeight` で空の段に取る高さの基準（"muted" は 34px を下限にする）。見た目はどちらも同じで、
      * 駒台は面も枠も持たず、地に直接置く。
      */
@@ -257,6 +262,7 @@ export function HandPiecesDisplay({
     isAI = false,
     vertical = false,
     verticalAlign = "start",
+    fitsBoardHeight = false,
     frame = "muted",
     reserveHeight = false,
     markEmptyRow = false,
@@ -328,7 +334,10 @@ export function HandPiecesDisplay({
                 "border border-transparent",
                 vertical
                     ? cn(
-                          "flex h-full w-full items-center gap-1 px-0.5 py-1",
+                          "flex h-full w-full items-center px-0.5 py-1",
+                          fitsBoardHeight
+                              ? "gap-[clamp(0px,calc((var(--shogi-cell-size,48px)*3.4-74px)/7),4px)]"
+                              : "gap-1",
                           // 先後の印は駒台の端（持ち主の側）に固定し、駒はその隣から積む（駒が増えても
                           // 印が動かないように）。下の駒台は印を一番下に置き、駒は上へ積む。
                           verticalAlign === "end"

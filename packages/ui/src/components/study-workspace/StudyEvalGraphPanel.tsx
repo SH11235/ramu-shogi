@@ -17,6 +17,7 @@ import { ChevronIcon } from "../chevron-icon";
 import { EvalChartIcon } from "../line-icons";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { EvalGraph, type EvalGraphMarker } from "../shogi-match/components/EvalGraph";
+import { useMediaQuery } from "../shogi-match/hooks/useMediaQuery";
 import type { EvalHistory } from "../shogi-match/utils/kifFormat";
 import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
 import {
@@ -402,6 +403,10 @@ function DesktopGraphHeader({
     );
 }
 
+/** スマートフォンのグラフの線の高さ。欄の高さから、見出し・手数の行・余白の分を引く。 */
+const mobilePlotHeight = (slotHeight: number | null, low: boolean): number =>
+    slotHeight === null ? 40 : Math.max(40, Math.floor(slotHeight - (low ? 54 : 62)));
+
 /** 評価値グラフの欄。グラフの手・悪手の印を押すと、その局面へ移る。 */
 export function StudyEvalGraphPanel({
     selected,
@@ -443,6 +448,7 @@ export function StudyEvalGraphPanel({
     onPlySelect: (ply: number) => void;
 }): ReactElement {
     const [graphOpen, setGraphOpen] = useState(false);
+    const lowPhone = useMediaQuery("(max-height: 600px)") && isMobile;
     const selectPly = (ply: number) => {
         if (compactDesktop) setGraphOpen(false);
         onPlySelect(ply);
@@ -499,7 +505,7 @@ export function StudyEvalGraphPanel({
                           : (displayLayerLabel ?? t("study.evalGraph.analysisLabel"))
                 }
                 currentPly={currentPly}
-                height={isMobile ? Math.max(40, Math.floor((mobileSlotHeight ?? 102) - 62)) : 96}
+                height={isMobile ? mobilePlotHeight(mobileSlotHeight, lowPhone) : 96}
                 onPlySelect={selectPly}
                 markers={graph.markers}
                 onMarkerSelect={(marker) => selectPly(marker.ply)}
@@ -544,8 +550,8 @@ export function StudyEvalGraphPanel({
             aria-label={t("study.evalGraph.heading")}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
-                "flex flex-col gap-1",
-                isMobile ? "px-2 py-1" : "px-3 py-2",
+                "flex flex-col",
+                lowPhone ? "px-2 py-0.5" : isMobile ? "gap-1 px-2 py-1" : "gap-1 px-3 py-2",
             )}
         >
             {isMobile && graph ? (

@@ -73,7 +73,7 @@ interface PCBoardContentProps {
      * （上側の持ち駒は盤の左上、下側の持ち駒は盤の右下。実物の駒台と同じ向き）。
      */
     handPlacement?: "rows" | "sides";
-    /** 盤の左右の駒台と間を、駒の枠が入る幅まで詰める（幅の足りないスマートフォンで、マスを大きく残す）。 */
+    /** 盤の左右の駒台と間を、駒の枠が入る大きさまで詰める（幅も高さも足りないスマートフォンで、マスを大きく残す）。 */
     tightSides?: boolean;
     /** 持ち駒の駒台の空の段で取る高さの基準（対局画面・研究ノートは "outline"）。見た目は同じ */
     handFrame?: HandFrame;
@@ -174,6 +174,7 @@ export function PCBoardContent({
                 isAI={topHand.isAI}
                 vertical={sides}
                 verticalAlign="start"
+                fitsBoardHeight={tightSides}
                 frame={handFrame}
                 // outline の画面（対局・研究ノート）では、駒を取ったときに盤や操作が動かないよう、空の段も高さを取る。
                 reserveHeight={handFrame === "outline"}
@@ -274,6 +275,7 @@ export function PCBoardContent({
                 isAI={bottomHand.isAI}
                 vertical={sides}
                 verticalAlign="end"
+                fitsBoardHeight={tightSides}
                 frame={handFrame}
                 reserveHeight={handFrame === "outline"}
                 markEmptyRow={markEmptyHandRows}

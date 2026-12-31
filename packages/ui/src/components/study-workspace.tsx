@@ -3079,7 +3079,7 @@ function StudyWorkspaceContent({
                                     tightSides
                                     handFrame="outline"
                                     markEmptyHandRows
-                                    balanceBottomLabelSpace={handPlacement === "sides"}
+                                    balanceBottomLabelSpace={false}
                                 />
                             )}
                             boardSectionRef={boardSectionRef}

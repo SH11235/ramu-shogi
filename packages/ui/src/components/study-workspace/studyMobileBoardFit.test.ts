@@ -37,14 +37,14 @@ describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
     });
 
     it("小さいマスでは、持ち駒 7 種類の駒台の高さを盤の高さとして確保する", () => {
-        const fit = fitMobileBoard(375, 440);
+        const fit = fitMobileBoard(375, 412);
         expect(fit.handPlacement).toBe("sides");
         expect(fit.scale).toBe(1);
-        // 駒台は 5.6c + 126px、盤は 9c + 44px。マスが 24px 未満では駒台の方が高い。
+        // 駒台は駒の間を詰めて 5.6c + 98px、盤は 9c + 24px。マスが 22px 未満では駒台の方が高い。
         expect(fit.boardHeight).toBe(
-            Math.max(fit.cellSize * 9 + 44, Math.ceil(fit.cellSize * 5.6 + 126)),
+            Math.max(fit.cellSize * 9 + 24, Math.ceil(fit.cellSize * 5.6 + 98)),
         );
-        expect(fit.boardHeight).toBeGreaterThan(fit.cellSize * 9 + 44);
+        expect(fit.boardHeight).toBeGreaterThan(fit.cellSize * 9 + 24);
     });
 
     it("背の低いスマートフォンでも、読める大きさの盤の下に候補手の 1 行を残す", () => {
@@ -58,6 +58,12 @@ describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
             expect(fit.cellSize).toBeGreaterThanOrEqual(cell);
             expect(belowBoard(height, fit.boardHeight)).toBeGreaterThanOrEqual(LOWER_ONE_ROW);
         }
+    });
+
+    it("背の低いスマートフォンの盤の下に、見出しと棋譜の 2 行が入る高さを残す", () => {
+        // 375×553 の画面の表示の場所。帯と読み方の 1 行 48px、欄の余白と見出し 54px、棋譜の行 40px。
+        const fit = fitMobileBoard(351, 489);
+        expect(belowBoard(489, fit.boardHeight)).toBeGreaterThanOrEqual(48 + 54 + 40 + 32);
     });
 
     it("スクロールバーが幅を取って 24px のマスが入らない狭い画面でも、候補手 3 行を残す", () => {
@@ -85,12 +91,12 @@ describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
     });
 
     it("下限のマスで数 px 足りないだけなら、下の欄を削らずに盤を少しだけ縮める", () => {
-        // 候補手 1 行の分を残すと下限のマス（高さ 238px）に 7px 足りない高さ。
-        const fit = fitMobileBoard(375, 425);
+        // 候補手 1 行の分を残すと下限のマス（高さ 210px）に 7px 足りない高さ。
+        const fit = fitMobileBoard(375, 397);
         expect(fit.cellSize).toBe(20);
         expect(fit.scale).toBeGreaterThanOrEqual(0.9);
         expect(fit.scale).toBeLessThan(1);
-        expect(belowBoard(425, fit.boardHeight)).toBeGreaterThanOrEqual(LOWER_ONE_ROW);
+        expect(belowBoard(397, fit.boardHeight)).toBeGreaterThanOrEqual(LOWER_ONE_ROW);
     });
 
     it("下の欄を削っても入らないときは縮めるが、駒が読めないほどには縮めない", () => {
@@ -105,7 +111,7 @@ describe("fitLandscapeBoard（横に倒したスマートフォンの盤の寸�
     it("高さをいっぱいに使い、右に 280px 以上の列を残す", () => {
         // 812×375・740×360・667×375 の画面の表示の場所。
         for (const [width, height, cell] of [
-            [788, 363, 35],
+            [788, 363, 37],
             [716, 348, 33],
             [643, 363, 26],
         ] as const) {

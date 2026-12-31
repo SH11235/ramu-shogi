@@ -413,12 +413,13 @@ export function StudyMobileLayout({
                     {positionBand && <div className="shrink-0">{positionBand}</div>}
                     {tab === "graph" ? (
                         // 低い画面では、グラフの見出し（全体を解析）とグラフまでを見せ、一覧は欄の中を送る。
-                        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain">
+                        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain [@media(max-height:600px)]:gap-1">
                             {/* グラフを優先し、一覧は件数と 1 行目が見える高さを残して中で送る。解析の
                             結果が届いてもグラフの高さが変わらないよう、一覧の高さは中身で変えない。 */}
                             <div
                                 ref={measure.observeGraphSlot}
-                                className="min-h-[min(6.5rem,100%)] shrink-0 grow"
+                                // 低い画面では、下の件数の行が見えて、続きがあると分かる高さまで詰める。
+                                className="min-h-[min(6.5rem,100%)] shrink-0 grow [@media(max-height:600px)]:min-h-[min(5.875rem,100%)]"
                             >
                                 {graphPanel}
                             </div>
