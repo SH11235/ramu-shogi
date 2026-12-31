@@ -84,6 +84,8 @@ export function TsumeBoard({
     const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
     /** 王手でない手を指そうとしたか。次に盤か持ち駒を押すまで理由を出す */
     const [refused, setRefused] = useState(false);
+    /** 盤に出ているのが、「1手戻す」で戻った局面か */
+    const [rewound, setRewound] = useState(false);
     const [solution] = useState(() => solutionStates(problem));
     /** 解き終えるか答えを見るまでは null */
     const [review, setReview] = useState<Review | null>(null);
@@ -96,7 +98,7 @@ export function TsumeBoard({
     const playing = review?.playing ?? false;
     const mated = review?.ply === lastPly;
     const moveNotation = useMoveDisplayNotation();
-    useMoveSlide(boardRef, lastMove, review?.forward ?? true);
+    useMoveSlide(boardRef, lastMove, review?.forward ?? !rewound);
 
     useEffect(() => {
         if (phase === "defend") {
@@ -128,9 +130,9 @@ export function TsumeBoard({
         selection?.kind === "hand"
             ? { owner: "sente" as const, type: selection.piece }
             : selection && position.board[selection.square];
-    // 初めて外れた手は、受け方が応じてから知らせる。その後は、応じるのを待つ間も出したままにして行を動かさない
-    const missed = !review && (phase !== "defend" || play.past.length > 1) && play.missed;
-    const outOfChecks = missed && canMove && !legalMoves.some((move) => givesCheck(position, move));
+    // 外れたことは、王手が尽きるまで知らせない。知らせると、考える前に答えの手がかりになる
+    const outOfChecks =
+        play.missed && canMove && !legalMoves.some((move) => givesCheck(position, move));
 
     const clearSelection = () => {
         setSelection(null);
@@ -148,6 +150,7 @@ export function TsumeBoard({
         onTry("move");
         if (after.missed && !play.missed) onMiss();
         clearSelection();
+        setRewound(false);
         setPlay(after);
         if (after.phase === "solved") {
             setReview({ ply: lastPly, playing: false, forward: true });
@@ -172,8 +175,9 @@ export function TsumeBoard({
     const undo = () => {
         const before = takeBack(play);
         clearSelection();
+        setRewound(true);
         setPlay(before);
-        if (before.missed) return;
+        if (before.past.length > 0) return;
         // 押したボタンが消えるので、隣に残る「答え」へフォーカスを移す
         solutionRef.current?.focus({ preventScroll: true });
         changedAtRef.current = performance.now();
@@ -214,9 +218,7 @@ export function TsumeBoard({
           ? t("tsume.strayMateResult")
           : outOfChecks
             ? t("tsume.noMoreChecksResult")
-            : missed
-              ? t("tsume.noMateResult")
-              : "";
+            : "";
 
     const movedTo = lastMove?.to;
     const moved = movedTo && position.board[movedTo];
@@ -368,7 +370,7 @@ export function TsumeBoard({
                     </>
                 ) : (
                     <>
-                        {missed && (
+                        {!review && play.past.length > 0 && (
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -402,7 +404,7 @@ export function TsumeBoard({
                         {status}
                     </p>
                 )}
-                {!review && !status && !play.missed && phase === "attack" && play.ply === 0 && (
+                {!review && !status && play.past.length === 0 && (
                     <p className="flex h-full items-center text-sm text-wafuu-sumi-light">
                         {t("tsume.hint")}
                     </p>

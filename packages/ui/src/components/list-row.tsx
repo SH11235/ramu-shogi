@@ -1,5 +1,6 @@
 import { cn } from "@shogi/design-system";
 import type { ComponentPropsWithRef, ReactElement, ReactNode } from "react";
+import { Button } from "./button";
 
 /**
  * 罫線で区切った一覧（棋譜・研究ノート・観戦の一覧）。行はカードにせず、`ListRow` を縦に並べる。
@@ -73,5 +74,21 @@ export function ListRowText({
                 </span>
             )}
         </span>
+    );
+}
+
+/** 一覧の続きへ進むボタン（前へ・次へ・もっと見る）。狭い幅では親指で続けて押せる高さにする。 */
+export function ListPageButton({
+    className,
+    ...props
+}: Omit<ComponentPropsWithRef<"button">, "type">): ReactElement {
+    return (
+        <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className={cn("px-4 font-normal text-wafuu-sumi max-sm:h-11", className)}
+            {...props}
+        />
     );
 }

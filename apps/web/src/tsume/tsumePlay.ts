@@ -26,7 +26,7 @@ export interface TsumeProblem {
  */
 type TsumePhase = "attack" | "defend" | "solved" | "strayMate";
 
-type TsumeSnapshot = Pick<TsumePlayState, "position" | "lastMove" | "missed">;
+type TsumeSnapshot = Pick<TsumePlayState, "position" | "lastMove" | "ply" | "missed">;
 
 export interface TsumePlayState {
     phase: TsumePhase;
@@ -36,7 +36,7 @@ export interface TsumePlayState {
     lastMove: LastMove | undefined;
     /** 正解手順を外れたか。外れた後も、王手が続く限り指し続けられる */
     missed: boolean;
-    /** 外れてから攻め方が指した手ごとの、指す前の局面 */
+    /** 攻め方が指した手ごとの、指す前の局面 */
     past: readonly TsumeSnapshot[];
     /** 外れた王手に、問題のデータが決めている応手 */
     reply: string | null;
@@ -108,17 +108,20 @@ export function givesCheck(position: PositionState, move: string): boolean {
 /** 攻め方の王手 `move` を指す。攻め方の番でなければ何もしない */
 export function attack(problem: TsumeProblem, state: TsumePlayState, move: string): TsumePlayState {
     if (state.phase !== "attack") return state;
-    const moved = { ...state, ...advance(state.position, move) };
-    if (!state.missed && move === problem.line[state.ply]) {
-        const ply = state.ply + 1;
+    const { position, lastMove, ply: before, missed } = state;
+    const moved = {
+        ...state,
+        ...advance(position, move),
+        past: [...state.past, { position, lastMove, ply: before, missed }],
+    };
+    if (!missed && move === problem.line[before]) {
+        const ply = before + 1;
         return { ...moved, ply, phase: ply === problem.line.length ? "solved" : "defend" };
     }
-    const { position, lastMove, missed } = state;
     return {
         ...moved,
         missed: true,
-        past: [...state.past, { position, lastMove, missed }],
-        reply: missed ? null : (problem.escapes[state.ply / 2]?.get(move) ?? null),
+        reply: missed ? null : (problem.escapes[before / 2]?.get(move) ?? null),
         phase: isCheckmate(moved.position) ? "strayMate" : "defend",
     };
 }
@@ -139,7 +142,7 @@ export function respond(problem: TsumeProblem, state: TsumePlayState): TsumePlay
     return { ...state, ...advance(state.position, reply), reply: null, phase: "attack" };
 }
 
-/** 正解手順を外れてから指した手を、攻め方の 1 手分だけ戻す */
+/** 指した手を、攻め方の 1 手分だけ戻す */
 export function takeBack(state: TsumePlayState): TsumePlayState {
     const before = state.past[state.past.length - 1];
     if (!before) return state;

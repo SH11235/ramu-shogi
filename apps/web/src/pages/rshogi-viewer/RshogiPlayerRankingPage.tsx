@@ -164,7 +164,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                                 previousLabel={t("viewerPage.ranking.higherRanksLink")}
                                 nextLabel={t("viewerPage.ranking.lowerRanksLink")}
                                 page={ranking?.page ?? null}
-                                totalPages={totalPages}
+                                hasNext={displayedPage < totalPages}
                                 isLoading={isLoading}
                                 loadingPage={loadingPage}
                                 failedPage={failedPage}

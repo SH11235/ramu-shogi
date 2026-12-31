@@ -14,6 +14,7 @@ import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
 import { formatListDateTime } from "./list-date-time";
 import { ListRow, ListRows } from "./list-row";
+import { isSearchableEvent } from "./rshogi-csa-game-search";
 import { RshogiMatchup } from "./rshogi-csa-matchup";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import {
@@ -39,9 +40,11 @@ interface RshogiCsaGameListProps {
     getGameHref?: (gameId: string) => string;
     /**
      * イベントタグ押下時にイベント名を返す。渡すとタグがボタンになり、
-     * 渡さなければ押せないラベルとして表示する。
+     * 渡さないときと、検索の条件にできない名前は、押せないラベルとして表示する。
      */
     onSelectEvent?: (event: string) => void;
+    /** 一覧がこのイベントだけの棋譜のとき。どの行も同じ名前になるので、行には出さない。 */
+    filteredEvent?: string;
 }
 
 const formatStartedAt = (epochMs: number | undefined): string =>
@@ -143,15 +146,16 @@ const EVENT_TAG_CLASS =
 const EVENT_BUTTON_CLASS =
     "relative z-10 min-w-0 rounded-md text-xs text-wafuu-ai underline underline-offset-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
-/** イベントタグ。`onSelect` があれば押して絞り込めるボタンにする。 */
+/** イベントタグ。`onSelect` があり、検索の条件にできる名前なら、押して絞り込めるボタンにする。 */
 function RshogiEventTag({
     game,
-    onSelect,
+    onSelect: onSelectEvent,
 }: {
     game: RshogiGameSummary & { event: string };
     onSelect?: (event: string) => void;
 }): ReactElement | null {
     const { event } = game;
+    const onSelect = isSearchableEvent(event) ? onSelectEvent : undefined;
     // 対局場所と持ち時間がイベント名と同じことを伝えているときは、名前を繰り返さない。
     // 絞り込みだけを、名札のタグと見分けが付くよう文字のリンクの形で出す。
     if (rshogiEventRepeatsVenueAndClock(event, game.source, game.timeControl)) {
@@ -226,6 +230,7 @@ export function RshogiCsaGameList({
     onSelect,
     getGameHref,
     onSelectEvent,
+    filteredEvent,
 }: RshogiCsaGameListProps): ReactElement {
     return (
         <ListRows aria-label={t("viewer.search.recordsLabel")}>
@@ -287,6 +292,7 @@ export function RshogiCsaGameList({
                             <span>{formatClockSummary(game.timeControl)}</span>
                         </span>
                         {game.event &&
+                            game.event !== filteredEvent &&
                             (onSelectEvent ||
                                 !rshogiEventRepeatsVenueAndClock(
                                     game.event,

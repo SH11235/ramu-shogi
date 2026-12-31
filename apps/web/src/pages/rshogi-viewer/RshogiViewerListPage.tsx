@@ -114,10 +114,6 @@ export default function RshogiViewerListPage(): ReactElement {
                     onLiveGamesChange={(snapshot) => {
                         lists.current.live = snapshot;
                     }}
-                    initialDraft={initialLists.draft}
-                    onDraftChange={(draft) => {
-                        lists.current.draft = draft;
-                    }}
                     search={search}
                     onSearchChange={handleSearchChange}
                     onSelectGame={(gameId, element) => openGame(gameId, false, element)}

@@ -279,7 +279,6 @@
     "toolsHome.unseenMessage": "应用关闭期间有 {count} 个任务结束 ({breakdown})。",
     "toolsHome.viewJobsButton": "查看任务",
     "toolsHome.unseenLabel": "尚未查看的结果",
-    "toolsHome.loadMoreButton": "显示更多",
     "toolsHome.loadError": "无法读取工具: {detail}",
     "toolsForm.backButton": "返回工具",
     "toolsForm.basicSectionTitle": "基本",

@@ -903,7 +903,8 @@ for (const locale of LOCALES) {
                 },
                 locale,
             );
-            await expect(match.turn).not.toBeEmpty();
+            // 読みが 2 桁の深さになると、隣の手番の文に残る幅が減る。
+            await expect(match.reading.last()).toHaveText(/\d{2}/, { timeout: 40_000 });
             await expectWholeText({ 手番: match.turn, 投了: match.last });
             await expectNoPageScroll(page);
         });

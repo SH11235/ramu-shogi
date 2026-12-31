@@ -16,7 +16,6 @@
     "solvedTotal": "{count, plural, one {# problem} other {# problems}} solved",
     "triedTotal": "{count, plural, one {# problem} other {# problems}} in progress",
     "chooseDayLabel": "{date}, choose a day",
-    "noMateResult": "This move doesn''t lead to mate",
     "notCheckResult": "Only moves that give check are allowed",
     "noMoreChecksResult": "No checks left, so there is no mate",
     "strayMateResult": "Mate, but not the intended solution",
