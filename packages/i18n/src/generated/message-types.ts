@@ -3585,7 +3585,6 @@ export interface MessageArgs {
     "tsume.loadFailed": undefined;
     "tsume.next": undefined;
     "tsume.nextMonth": undefined;
-    "tsume.noMateResult": undefined;
     "tsume.noMoreChecksResult": undefined;
     "tsume.notCheckResult": undefined;
     "tsume.previousDay": undefined;

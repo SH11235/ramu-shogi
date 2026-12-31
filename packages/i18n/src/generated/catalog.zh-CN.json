@@ -3583,7 +3583,6 @@
     "tsume.loadFailed": "无法加载题目",
     "tsume.next": "下一题",
     "tsume.nextMonth": "下个月",
-    "tsume.noMateResult": "这一手无法将死",
     "tsume.noMoreChecksResult": "已无法继续将军，不能将死",
     "tsume.notCheckResult": "只能走将军的棋步",
     "tsume.previousDay": "前一天",
