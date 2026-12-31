@@ -1483,7 +1483,8 @@ test("片側の日付が途中の間は、もう片側の日付でも検索せ�
     const { この日から: from, この日まで: to } = filterFields(page);
     await from.fill("2026-10-01");
     await to.click({ position: { x: 5, y: 15 } });
-    await page.keyboard.type("10");
+    // 2 桁打つと、月が先に並ぶブラウザでは次の欄へ移り、Backspace 1 回で消えない。
+    await page.keyboard.type("1");
     expect(await to.evaluate((input) => (input as HTMLInputElement).validity.badInput)).toBe(true);
     await page.waitForTimeout(1500);
     await expect(page).toHaveURL(/\/rshogi-viewer$/);

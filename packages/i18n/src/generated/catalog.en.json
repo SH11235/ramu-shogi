@@ -2020,7 +2020,7 @@
     "match.playControls.resignTitle": "Resign game?",
     "match.playControls.resumeButton": "Resume game",
     "match.playControls.resumeLaterNote": "You can quit and resume later",
-    "match.playControls.sideTurnShortLabel": "{side} to move",
+    "match.playControls.sideTurnShortLabel": "{side}'s turn",
     "match.playControls.sideTurnStatus": "{side} to move",
     "match.playControls.unavailableDropReason": "Cannot drop there",
     "match.playControls.undoButton": "Undo",
