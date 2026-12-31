@@ -16,7 +16,12 @@ vi.mock("@shogi/match-client", () => ({
 }));
 
 interface CapturedShogiMatchProps {
-    initialReview?: { sfen: string; moves: string[]; moveData?: unknown[]; openAt?: "start" | number };
+    initialReview?: {
+        sfen: string;
+        moves: string[];
+        moveData?: unknown[];
+        openAt?: "start" | number;
+    };
     spectateMode?: boolean;
     viewerMode?: boolean;
     boardTopContent?: ReactNode;
