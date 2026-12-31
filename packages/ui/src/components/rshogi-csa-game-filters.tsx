@@ -74,6 +74,8 @@ export interface RshogiEventOption {
 /** 日付の欄。値が空でも入力の途中のことがあるので、欄そのものを見て確かめる。 */
 export type RshogiDateInputs = Record<"from" | "to", HTMLInputElement | null>;
 
+export const NO_DATE_INPUTS: RshogiDateInputs = { from: null, to: null };
+
 type FilterLayout = "side" | "sheet";
 
 const resultLabel = (result: RshogiGameResultKind): string => {
@@ -286,6 +288,8 @@ interface RshogiGameFilterFieldsProps {
     onClear: (field: RshogiGameFilterField) => void;
     /** 打ち込む条件の枠からフォーカスが出たとき。 */
     onLeave?: (field: "name" | "dates") => void;
+    /** 日付の欄で打ったとき。途中の文字を足しても消しても、値が空のままなら `onChange` は届かない。 */
+    onDateKeyUp?: () => void;
     /** 選んでいるイベントの公式ページなど。 */
     eventMeta: RshogiGameEventMeta | undefined;
 }
@@ -302,6 +306,7 @@ export function RshogiGameFilterFields({
     onChange,
     onClear,
     onLeave,
+    onDateKeyUp,
     eventMeta,
 }: RshogiGameFilterFieldsProps): ReactElement {
     const id = useId();
@@ -432,6 +437,7 @@ export function RshogiGameFilterFields({
                     <fieldset
                         key={dateInputsKey}
                         aria-labelledby={datesId}
+                        onKeyUp={onDateKeyUp}
                         onBlur={(event) => {
                             if (!event.currentTarget.contains(event.relatedTarget))
                                 onLeave?.("dates");

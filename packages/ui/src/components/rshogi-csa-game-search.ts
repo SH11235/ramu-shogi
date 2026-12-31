@@ -46,14 +46,24 @@ const normalizeText = (value: unknown): string | undefined => {
     return trimmed;
 };
 
+/** そのまま検索の条件にできるイベント名か。できない名前は、選択肢にも行のボタンにもしない。 */
+export const isSearchableEvent = (event: string): boolean => normalizeText(event) === event;
+
 /** 日付の欄は、年を打っている途中も 0002 年のような正しい日付を返す。 */
 const FIRST_YEAR = "1900";
 
 export const normalizeDate = (value: unknown): string | undefined => {
     if (typeof value !== "string" || !DATE_PATTERN.test(value) || value < FIRST_YEAR)
         return undefined;
-    return Number.isNaN(new Date(`${value}T00:00:00`).getTime()) ? undefined : value;
+    // Date は 2 月 31 日のような日付を翌月の日付に繰り上げるので、作った日付と見比べる。
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.toISOString().startsWith(value) ? value : undefined;
 };
+
+// 日付は YYYY-MM-DD なので文字列のまま比べられる。
+export const isReversedRange = ({ from, to }: { from?: string; to?: string }): boolean =>
+    Boolean(from && to && from > to);
 
 /**
  * 外から来た値 (URL のクエリなど) を絞り込み条件に直す。
@@ -72,9 +82,11 @@ export function normalizeRshogiGameBrowserSearch(
     const result = RESULT_OPTIONS.find((option) => option.value === raw.result)?.value;
     if (result) search.result = result;
     const from = normalizeDate(raw.from);
-    if (from) search.from = from;
     const to = normalizeDate(raw.to);
-    if (to) search.to = to;
+    if (!isReversedRange({ from, to })) {
+        if (from) search.from = from;
+        if (to) search.to = to;
+    }
     const hasCondition = Object.keys(search).length > 0;
     const page =
         typeof raw.page === "string" && /^\d+$/.test(raw.page) ? Number(raw.page) : raw.page;

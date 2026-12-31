@@ -1473,6 +1473,65 @@ test("検索に使えない日付も、× か「すべて外す」で消せる l
     }
 });
 
+test("片側の日付が途中の間は、もう片側の日付でも検索せず、打ちかけを消すと検索する laptop", async ({
+    page,
+    baseURL,
+}) => {
+    await prepare(page, "laptop", baseURL);
+    await page.goto("/rshogi-viewer");
+    await firstRow(page).waitFor();
+    const { この日から: from, この日まで: to } = filterFields(page);
+    await from.fill("2026-10-01");
+    await to.click({ position: { x: 5, y: 15 } });
+    await page.keyboard.type("10");
+    expect(await to.evaluate((input) => (input as HTMLInputElement).validity.badInput)).toBe(true);
+    await page.waitForTimeout(1500);
+    await expect(page).toHaveURL(/\/rshogi-viewer$/);
+    await page.keyboard.press("Backspace");
+    await expect(page).toHaveURL(/\?from=2026-10-01$/);
+    await expect(to).toBeFocused();
+});
+
+test("検索に使えない日付の URL で開くと、欄にも URL にも残さない laptop", async ({
+    page,
+    baseURL,
+}) => {
+    await prepare(page, "laptop", baseURL);
+    const { この日から: from, この日まで: to } = filterFields(page);
+    for (const dates of ["from=2026-10-05&to=2026-10-01", "from=2026-02-31"]) {
+        await page.goto(`/rshogi-viewer?result=resignation&${dates}`);
+        await firstRow(page).waitFor();
+        await expect(page).toHaveURL(/\?result=resignation$/);
+        await expect(from).toHaveValue("");
+        await expect(to).toHaveValue("");
+    }
+});
+
+test("条件の面を開いたまま広げて狭く戻しても、入れかけの面を出し直さない", async ({
+    page,
+    baseURL,
+}) => {
+    await prepare(page, "sp", baseURL);
+    const narrow = { width: 768, height: 1024 };
+    await page.setViewportSize(narrow);
+    await page.goto("/rshogi-viewer");
+    await firstRow(page).waitFor();
+    await filterBox(page).click();
+    const { 対局者名: player, 終わり方: result } = filterFields(page);
+    await player.fill("RAMU");
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(player).toHaveValue("");
+    await result.selectOption("resignation");
+    await expect(page).toHaveURL(/\?result=resignation$/);
+    await page.setViewportSize(narrow);
+    await expect(filterBox(page)).toContainText("投了");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await filterBox(page).click();
+    await expect(player).toHaveValue("");
+    await expect(result).toHaveValue("resignation");
+});
+
 test("短い対局者名の後ろに空きを作らず、長い名前は箱の中で縮める se", async ({ page, baseURL }) => {
     await prepare(page, "se", baseURL);
     for (const name of ["A", "Iris", "水匠", "SuperLongEngineName_2026_Tournament_Edition"]) {

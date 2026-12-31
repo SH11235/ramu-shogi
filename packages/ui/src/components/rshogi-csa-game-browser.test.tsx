@@ -78,6 +78,31 @@ const stubNarrowScreen = (): void => {
     }));
 };
 
+/** 条件の欄を一覧の横に置けない画面から始め、置ける画面との間を行き来できるようにする。 */
+const stubResizableScreen = (): ((isWide: boolean) => void) => {
+    let isWide = false;
+    const listeners = new Set<(event: { matches: boolean }) => void>();
+    vi.stubGlobal("matchMedia", () => ({
+        get matches() {
+            return isWide;
+        },
+        addEventListener: (_type: string, listener: (event: { matches: boolean }) => void) =>
+            listeners.add(listener),
+        removeEventListener: (_type: string, listener: (event: { matches: boolean }) => void) =>
+            listeners.delete(listener),
+    }));
+    return (next) =>
+        act(() => {
+            isWide = next;
+            for (const listener of listeners) listener({ matches: next });
+        });
+};
+
+/** 年だけを打った日付の欄など、値が空のまま入力の途中にする（jsdom は途中の文字を持たない）。 */
+const setBadInput = (input: HTMLElement, badInput: boolean): void => {
+    Object.defineProperty(input, "validity", { configurable: true, value: { badInput } });
+};
+
 const gameIds = (): string[] =>
     within(screen.getByRole("list", { name: "棋譜一覧" }))
         .getAllByRole("listitem")
@@ -469,6 +494,37 @@ describe("RshogiCsaGameBrowser", () => {
             expect((screen.getByLabelText("イベント") as HTMLSelectElement).value).toBe("WCSC36");
         });
 
+        it.each([
+            ["200 文字を超える", "E".repeat(201)],
+            ["端に空白のある", " WCSC36"],
+        ])(
+            "条件にできない%s名前は、選択肢に出さず、行のタグも押せない形で出す",
+            async (_label, event) => {
+                fetchRshogiGameEvents.mockResolvedValue([
+                    { event, source: "upload", games: 3 },
+                    { event: "E".repeat(200), source: "upload", games: 1 },
+                ]);
+                fetchRshogiGameList.mockResolvedValue({
+                    games: [
+                        game("tagged-1", { source: "upload", event }),
+                        game("other", { event }),
+                    ],
+                });
+                render(<Harness />);
+                await screen.findByRole("option", { name: `${"E".repeat(200)}（1局）` });
+                await waitFor(() => expect(gameIds()).toEqual(["tagged-1", "other"]));
+                const select = screen.getByLabelText<HTMLSelectElement>("イベント");
+                expect([...select.options].map(({ value }) => value)).toEqual([
+                    "",
+                    "E".repeat(200),
+                ]);
+                expect(screen.queryByRole("button", { name: /で絞り込む/ })).toBeNull();
+                expect(
+                    screen.getByRole("list", { name: "棋譜一覧" }).textContent?.split(event),
+                ).toHaveLength(3);
+            },
+        );
+
         it("イベント一覧の取得に失敗しても一覧と検索は使える", async () => {
             fetchRshogiGameEvents.mockRejectedValue(new Error("events API down"));
 
@@ -681,6 +737,17 @@ describe("RshogiCsaGameBrowser", () => {
             expect(screen.queryByText("もっと見る")).toBeNull();
         });
 
+        it("逆の範囲で開くと、日付を使わず、欄にも出さない", async () => {
+            render(<Harness initial={{ from: "2026-10-05", to: "2026-10-01" }} />);
+            await screen.findByText("もっと見る");
+            expect(fetchRshogiGameSearch).not.toHaveBeenCalled();
+            expect(
+                screen
+                    .getAllByLabelText<HTMLInputElement>(/^終局した日（/)
+                    .map(({ value }) => value),
+            ).toEqual(["", ""]);
+        });
+
         it("日付の条件は終了日の範囲 (ms) に直して渡す", async () => {
             render(<Harness initial={{ from: "2026-10-01", to: "2026-10-02" }} />);
 
@@ -775,6 +842,114 @@ describe("RshogiCsaGameBrowser", () => {
             expect(onSearchChange).not.toHaveBeenCalled();
         });
 
+        it("片側の日付が途中の間は、もう片側の日付も効かせず、両方がそろうと検索する", async () => {
+            render(<Harness />);
+            await wait(0);
+            fill(from(), "2026-10-01");
+            await wait(300);
+            fill(to(), "0002-10-20");
+            await wait(2000);
+            expect(onSearchChange).not.toHaveBeenCalled();
+            fill(screen.getByLabelText("終わり方"), "resignation");
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { result: "resignation" },
+                { keepScroll: true },
+            );
+            fill(to(), "2026-10-20");
+            await wait(700);
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { result: "resignation", from: "2026-10-01", to: "2026-10-20" },
+                { keepScroll: true },
+            );
+            expect(onSearchChange).toHaveBeenCalledTimes(2);
+        });
+
+        it("片側を打ちかけて消すと、手を止めたところで、もう片側の日付で検索する", async () => {
+            render(<Harness />);
+            await wait(0);
+            fill(from(), "2026-10-01");
+            setBadInput(to(), true);
+            fireEvent.keyUp(to(), { key: "2" });
+            await wait(2000);
+            expect(onSearchChange).not.toHaveBeenCalled();
+            setBadInput(to(), false);
+            fireEvent.keyUp(to(), { key: "Backspace" });
+            await wait(700);
+            expect(onSearchChange.mock.calls).toEqual([
+                [{ from: "2026-10-01" }, { keepScroll: true }],
+            ]);
+        });
+
+        it("片側が途中のまま欄を離れると、どちらの日付も効かせずに伝え、× で両方消せる", async () => {
+            render(<Harness />);
+            await wait(0);
+            fill(from(), "2026-10-01");
+            setBadInput(to(), true);
+            fireEvent.blur(to());
+            await wait(2000);
+            expect(screen.getByRole("alert").textContent).toBe("日付の入力が途中です。");
+            expect(onSearchChange).not.toHaveBeenCalled();
+            press(screen.getByRole("button", { name: "終局した日 を外す" }));
+            await wait(2000);
+            expect(from().value + to().value).toBe("");
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(onSearchChange).not.toHaveBeenCalled();
+        });
+
+        it("効いている日付に戻せる側だけが途中なら、欄を離れるとすぐ、直した側で検索する", async () => {
+            render(<Harness initial={{ from: "2026-10-01", to: "2026-10-31" }} />);
+            await wait(0);
+            fill(from(), "2026-10-10");
+            fill(to(), "");
+            setBadInput(to(), true);
+            fireEvent.blur(to());
+            expect(to().value).toBe("2026-10-31");
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(onSearchChange.mock.calls).toEqual([
+                [{ from: "2026-10-10", to: "2026-10-31" }, { keepScroll: true }],
+            ]);
+        });
+
+        it("途中の日付を残して進行中の対局へ切り替えて戻っても、残った側の日付で検索せず、誤りを出す", async () => {
+            render(<Harness />);
+            await wait(0);
+            fill(from(), "2026-10-01");
+            setBadInput(to(), true);
+            fireEvent.blur(to());
+            press(screen.getByRole("button", { name: /^進行中の対局/ }));
+            await wait(2000);
+            press(screen.getByRole("button", { name: "終局済みの棋譜" }));
+            await wait(2000);
+            expect(onSearchChange.mock.calls.map(([search]) => search)).toEqual([{ live: 1 }, {}]);
+            expect(from().value).toBe("2026-10-01");
+            expect(screen.getByRole("alert").textContent).toBe("日付の入力が途中です。");
+        });
+
+        it.each([
+            ["年の途中の日付", { from: "0020-12-20", to: "" }, "日付の入力が途中です。"],
+            ["片側が途中だった日付", { from: "2026-10-01", to: "" }, "日付の入力が途中です。"],
+            ["逆の日付", { from: "2026-10-05", to: "2026-10-01" }, REVERSED],
+        ])(
+            "棋譜から戻ると、%sは誤りと一緒に残し、勝手に検索しない",
+            async (_label, dates, error) => {
+                render(
+                    <RshogiCsaGameBrowser
+                        search={{}}
+                        initialDraft={{
+                            conditionsKey: "{}",
+                            values: { name: "", result: "", venue: "", event: "", ...dates },
+                        }}
+                        onSearchChange={onSearchChange}
+                        onSelectGame={onSelectGame}
+                    />,
+                );
+                expect({ from: from().value, to: to().value }).toEqual(dates);
+                expect(screen.getByRole("alert").textContent).toBe(error);
+                await wait(2000);
+                expect(onSearchChange).not.toHaveBeenCalled();
+            },
+        );
+
         it("逆の日付では検索せずに一覧を残し、直すと検索する", async () => {
             render(<Harness initial={{ from: "2026-10-05" }} />);
             await wait(0);
@@ -841,6 +1016,47 @@ describe("RshogiCsaGameBrowser", () => {
             expect(document.activeElement).toBe(screen.getByRole("region", { name: "検索結果" }));
         });
 
+        it("対局者名が空なら、虫めがねを押しても Enter を押しても、ページも記録も変えない", async () => {
+            const track = vi.fn();
+            fetchRshogiGameSearch.mockResolvedValue({ ...noGames, games: [game("p2")], page: 2 });
+            render(
+                <UsageTrackingProvider track={track}>
+                    <Harness initial={{ result: "resignation", page: 2 }} />
+                </UsageTrackingProvider>,
+            );
+            await wait(0);
+            const status = screen.getByRole("status");
+            fill(name(), "  ");
+            press(screen.getByRole("button", { name: "検索" }));
+            act(() => name().focus());
+            submitForm();
+            act(() => from().focus());
+            submitForm();
+            await wait(0);
+            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1);
+            expect(onSearchChange).not.toHaveBeenCalled();
+            expect(track).not.toHaveBeenCalled();
+            expect(status.textContent).toBe("");
+        });
+
+        it("対局者名が空でも、日付の欄で Enter を押すと、効いている日付で取り直す", async () => {
+            render(<Harness initial={{ from: "2026-10-01" }} />);
+            await wait(0);
+            act(() => from().focus());
+            submitForm();
+            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2);
+        });
+
+        it("空白だけの対局者名は、欄を離れると空に戻す", async () => {
+            render(<Harness />);
+            await wait(0);
+            act(() => name().focus());
+            fill(name(), "  ");
+            act(() => name().blur());
+            expect(name().value).toBe("");
+            expect(onSearchChange).not.toHaveBeenCalled();
+        });
+
         it.each([
             ["年の途中の日付", { この日から: "0020-12-20" }],
             ["逆の日付", { この日から: "2026-12-20", この日まで: "2026-12-10" }],
@@ -880,10 +1096,7 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness />);
             await wait(0);
             const leaveUnfinished = () => {
-                Object.defineProperty(from(), "validity", {
-                    configurable: true,
-                    value: { badInput: true },
-                });
+                setBadInput(from(), true);
                 act(() => from().focus());
                 act(() => from().blur());
                 expect(screen.getByRole("alert").textContent).toBe("日付の入力が途中です。");
@@ -1058,21 +1271,7 @@ describe("RshogiCsaGameBrowser", () => {
         });
 
         it("面で出した日付の誤りを、欄が一覧の横に入る大きさへ持ち越さない", async () => {
-            let isWide = false;
-            const listeners = new Set<(event: { matches: boolean }) => void>();
-            vi.stubGlobal("matchMedia", () => ({
-                get matches() {
-                    return isWide;
-                },
-                addEventListener: (
-                    _type: string,
-                    listener: (event: { matches: boolean }) => void,
-                ) => listeners.add(listener),
-                removeEventListener: (
-                    _type: string,
-                    listener: (event: { matches: boolean }) => void,
-                ) => listeners.delete(listener),
-            }));
+            const setWide = stubResizableScreen();
             render(<Harness />);
             await screen.findByText("もっと見る");
             const { sheet } = await openFilters();
@@ -1085,14 +1284,74 @@ describe("RshogiCsaGameBrowser", () => {
                 });
             submitForm();
             expect(within(sheet).getByRole("alert")).toBeTruthy();
-            act(() => {
-                isWide = true;
-                for (const listener of listeners) listener({ matches: true });
-            });
+            setWide(true);
             expect(screen.getByLabelText<HTMLInputElement>("終局した日（この日から）").value).toBe(
                 "",
             );
             expect(screen.queryByRole("alert")).toBeNull();
+        });
+
+        it("面を開いたまま広げ、条件を変えて狭く戻しても、入れかけの面を出し直さない", async () => {
+            const setWide = stubResizableScreen();
+            render(<Harness />);
+            await screen.findByText("もっと見る");
+            const { sheet } = await openFilters();
+            fireEvent.change(within(sheet).getByLabelText("対局者名"), {
+                target: { value: "RAMU" },
+            });
+            setWide(true);
+            expect(screen.getByLabelText<HTMLInputElement>("対局者名").value).toBe("");
+            fireEvent.change(screen.getByLabelText("終わり方"), {
+                target: { value: "resignation" },
+            });
+            setWide(false);
+            expect(screen.queryByRole("dialog")).toBeNull();
+            const reopened = (await openFilters()).sheet;
+            expect(within(reopened).getByLabelText<HTMLInputElement>("対局者名").value).toBe("");
+            expect(within(reopened).getByLabelText<HTMLSelectElement>("終わり方").value).toBe(
+                "resignation",
+            );
+        });
+
+        it("面を開いたまま履歴で条件が変わったら、前の条件の面を閉じる", async () => {
+            const view = (search: RshogiGameBrowserSearch) => (
+                <RshogiCsaGameBrowser
+                    search={search}
+                    onSearchChange={onSearchChange}
+                    onSelectGame={onSelectGame}
+                />
+            );
+            const { rerender } = render(view({ name: "RAMU" }));
+            await screen.findByText("23件中 1-20件");
+            await openFilters();
+            rerender(view({ name: "RAMU", page: 2 }));
+            expect(screen.getByRole("dialog")).toBeTruthy();
+            rerender(view({ result: "resignation" }));
+            await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        });
+
+        it("面で選んだイベントは、後ろの一覧が入れ替わっても選択肢に残る", async () => {
+            let respond: () => void = () => {};
+            fetchRshogiGameSearch.mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        respond = () => resolve(noGames);
+                    }),
+            );
+            render(
+                <RshogiCsaGameBrowser
+                    initialRecentGames={{ games: [game("recent-1", { event: "DR2" })] }}
+                    search={{ result: "resignation" }}
+                    onSearchChange={onSearchChange}
+                    onSelectGame={onSelectGame}
+                />,
+            );
+            const { sheet } = await openFilters();
+            const event = within(sheet).getByLabelText<HTMLSelectElement>("イベント");
+            fireEvent.change(event, { target: { value: "DR2" } });
+            expect(event.value).toBe("DR2");
+            await act(async () => respond());
+            expect(event.value).toBe("DR2");
         });
 
         it("すべて外すと、面を開かずに新着順の一覧へ戻る", async () => {
@@ -2046,26 +2305,6 @@ describe("RshogiCsaGameBrowser", () => {
             expect(status.textContent).toBe("");
         });
 
-        it("正規化で落ちる長いイベントのタグを押して新着一覧に戻ったら、読み込み中の通知を残さない", async () => {
-            const longEvent = "E".repeat(201);
-            fetchRshogiGameSearch.mockResolvedValue({
-                games: [game("search-1", { source: "upload", event: longEvent })],
-                page: 1,
-                pageSize: 20,
-                hasNext: false,
-                totalCount: 1,
-            });
-            render(<Harness initial={{ name: "RAMU" }} />);
-            const status = screen.getByRole("status");
-            fireEvent.click(
-                await screen.findByRole("button", { name: `イベント「${longEvent}」で絞り込む` }),
-            );
-
-            await screen.findByText("もっと見る");
-            expect(gameIds()).toEqual(["recent-1"]);
-            expect(status.textContent).toBe("新着の棋譜を 1 件表示しました。");
-        });
-
         it("最後の条件を外すと条件の無い一覧に戻る", async () => {
             fetchRshogiGameSearch.mockResolvedValue({
                 games: [],
@@ -2260,6 +2499,24 @@ describe("normalizeRshogiGameBrowserSearch", () => {
         ).toEqual({});
         expect(normalizeRshogiGameBrowserSearch({ event: "x".repeat(201) })).toEqual({});
         expect(normalizeRshogiGameBrowserSearch({})).toEqual({});
+    });
+
+    it.each([
+        ["2 月 31 日", { from: "2026-02-31" }, {}],
+        ["うるう年でない 2 月 29 日", { to: "2026-02-29" }, {}],
+        ["うるう年の 2 月 29 日", { to: "2028-02-29" }, { to: "2028-02-29" }],
+        ["4 月 31 日と正しい日付", { from: "2026-04-31", to: "2026-05-05" }, { to: "2026-05-05" }],
+        ["逆の範囲", { from: "2026-10-05", to: "2026-10-01" }, {}],
+        [
+            "同じ日",
+            { from: "2026-10-05", to: "2026-10-05" },
+            { from: "2026-10-05", to: "2026-10-05" },
+        ],
+    ])("検索に使える日付だけを残す: %s", (_label, dates, expected) => {
+        expect(normalizeRshogiGameBrowserSearch({ name: "RAMU", ...dates })).toEqual({
+            name: "RAMU",
+            ...expected,
+        });
     });
 
     it.each([0, -1, 1, "0", "-2", "abc", "2.5", "2e2", "", 1.5])(
