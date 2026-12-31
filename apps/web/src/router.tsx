@@ -21,6 +21,7 @@ import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
 import { PAGE_TITLE_CLASS } from "./components/PageHeading";
 import { PageLoading } from "./components/PageLoading";
+import { PUBLIC_LIST_FRAMES } from "./components/pageFrame";
 import { useIsOnline } from "./hooks/useIsOnline";
 import { clearPlayHandoff } from "./lib/playHandoff";
 import { lazyRouteComponent } from "./platform/lazy-route-component";
@@ -82,18 +83,37 @@ interface GamesRouteLoaderData {
     needsAuth: boolean;
     games: GameRecordSummary[];
     nextCursor: string | null;
-    /** アカウントの棋譜を取得できず、端末の対局だけを出すか */
+    /** アカウントの棋譜を取得できなかったか。画面は出し、端末の対局はそのまま見られるようにする */
     accountFailed?: boolean;
 }
 
-/** アカウントの棋譜を取得できなくても、端末に対局があれば一覧を出す。 */
 async function loadGamesPage(): Promise<GamesRouteLoaderData> {
     try {
         return await fetchGamesLoaderData();
     } catch (error) {
-        const { listLocalGames } = await import("./lib/localGames");
-        if (listLocalGames().length === 0) throw error;
+        console.error("マイ棋譜の取得に失敗", error);
         return { needsAuth: false, games: [], nextCursor: null, accountFailed: true };
+    }
+}
+
+interface PublicGamesRouteLoaderData {
+    games: GameRecordSummary[];
+    nextCursor: string | null;
+    /** 取得できなかったか。画面は出し、一覧の欄の中から取り直せるようにする */
+    failed?: boolean;
+}
+
+async function loadPublicGamesPage(): Promise<PublicGamesRouteLoaderData> {
+    try {
+        const response = await fetch("/api/public/games");
+        handleLoaderResponse(response, {
+            errorMessage: t("app.router.loadPublicGamesError"),
+        });
+        const { games, nextCursor } = (await response.json()) as ListPublicGamesResponse;
+        return { games, nextCursor };
+    } catch (error) {
+        console.error("公開棋譜の取得に失敗", error);
+        return { games: [], nextCursor: null, failed: true };
     }
 }
 
@@ -126,12 +146,19 @@ async function fetchGamesLoaderData(): Promise<GamesRouteLoaderData> {
 const gamesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/games",
+    // 「アカウントの棋譜 / この端末の対局」の選択。省くと、ログインの状態と端末の対局の有無で決まる。
+    validateSearch: (raw: Record<string, unknown>): { from?: "account" | "local" } =>
+        raw.from === "account" || raw.from === "local" ? { from: raw.from } : {},
     component: lazyRouteComponent(() => import("./pages/games/GamesPage")),
     loader: loadGamesPage,
+    // 一覧の切り替えではアカウントの棋譜を取り直さない。
+    shouldReload: ({ cause }) => cause !== "stay",
     pendingComponent: () => (
         <PageLoading
             items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.record.games.label") }]}
             heading={t("seo.record.games.label")}
+            headingClassName="max-sm:sr-only"
+            fill
         />
     ),
 });
@@ -208,21 +235,10 @@ const publicGamesRoute = createRoute({
         <PageLoading
             items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.publicGames.label") }]}
             heading={t("seo.publicGames.label")}
+            {...PUBLIC_LIST_FRAMES.publicGames}
         />
     ),
-    loader: async () => {
-        const response = await fetch("/api/public/games");
-
-        handleLoaderResponse(response, {
-            errorMessage: t("app.router.loadPublicGamesError"),
-        });
-
-        const payload = (await response.json()) as ListPublicGamesResponse;
-        return {
-            games: payload.games,
-            nextCursor: payload.nextCursor,
-        };
-    },
+    loader: loadPublicGamesPage,
 });
 
 const publicGameRoute = createRoute({
@@ -316,7 +332,7 @@ const rshogiPlayerDetailRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiPlayerDetailPage")),
 });
 
-// 進行中対局一覧は `/rshogi-viewer` に統合した。以前の URL は一覧へ送る。
+// 進行中対局一覧は `/rshogi-viewer` に統合した。以前の URL は進行中の対局を選んだ一覧へ送る。
 // 単局 `/rshogi-viewer/live/$gameId` とはセグメント数が異なるため衝突しない。
 // 単局 `/rshogi-viewer/$gameId` より前に登録して、`live` を gameId として
 // 誤解決しないようにする。
@@ -324,7 +340,7 @@ const rshogiViewerLiveListRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/rshogi-viewer/live",
     beforeLoad: () => {
-        throw redirect({ to: "/rshogi-viewer", replace: true });
+        throw redirect({ to: "/rshogi-viewer", search: { live: 1 }, replace: true });
     },
 });
 
@@ -355,6 +371,8 @@ const studiesRoute = createRoute({
                 { label: t("seo.feature.studies.label") },
             ]}
             heading={t("seo.feature.studies.label")}
+            headingClassName="min-h-10 justify-center"
+            fill
         />
     ),
 });

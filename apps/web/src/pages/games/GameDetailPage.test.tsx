@@ -24,14 +24,6 @@ vi.mock("../../components/OpenStudyButton", () => ({ OpenStudyButton: () => null
 vi.mock("../../components/PageContainer", () => ({
     PageContainer: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
-vi.mock("../../components/Section", () => ({
-    Section: ({ title, children }: { title?: ReactNode; children: ReactNode }) => (
-        <section>
-            {title && <h2>{title}</h2>}
-            {children}
-        </section>
-    ),
-}));
 
 const { default: GameDetailPage } = await import("./GameDetailPage");
 
@@ -81,13 +73,29 @@ describe("GameDetailPage の公開設定", () => {
         fireEvent.click(makePrivate);
         expect((await screen.findByRole("alert")).textContent).toContain("もう一度");
         expect(makePrivate).toHaveProperty("disabled", false);
-        expect(screen.getByRole("heading", { name: "共有リンク" })).toBeTruthy();
+        const copyLink = { name: "共有リンクをコピー" };
+        expect(screen.getByRole("button", copyLink)).toBeTruthy();
 
         fireEvent.click(makePrivate);
         expect((await screen.findByRole("status")).textContent).toContain("公開設定を更新");
-        expect(screen.queryByRole("heading", { name: "共有リンク" })).toBeNull();
+        expect(screen.queryByRole("button", copyLink)).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
         expect(request).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("GameDetailPage の棋譜の本文", () => {
+    it("公開設定に重ねて開いている間は、下に隠れた公開設定を操作させない", () => {
+        useLoaderData.mockReturnValue(game({ source: "import" }));
+        render(<GameDetailPage />);
+        const setting = screen.getByRole("button", { name: "限定公開" });
+        expect(setting.closest("[inert]")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を表示" }));
+        expect(setting.closest("[inert]")).not.toBeNull();
+        const close = screen.getByRole("button", { name: "閉じる" });
+        expect(close.closest("[inert]")).toBeNull();
+        fireEvent.click(close);
+        expect(setting.closest("[inert]")).toBeNull();
     });
 });
 

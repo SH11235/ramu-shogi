@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 /**
  * イベント (大会など) のメタデータの表示。
@@ -7,7 +8,6 @@ import { t } from "@shogi/i18n";
  * 対応していない古いサーバーでは何も出さず、呼び出し側はイベントのタグだけを表示する。
  */
 
-import { cn } from "@shogi/design-system";
 import type { RshogiGameEventMeta, RshogiGameEventSummary } from "@shogi/match-client";
 import type { ReactElement } from "react";
 
@@ -63,7 +63,12 @@ const eventLinkItems = (meta: RshogiGameEventMeta): RshogiEventLinkItem[] => {
 
 function RshogiEventLink({ item }: { item: RshogiEventLinkItem }): ReactElement {
     return (
-        <a href={item.href} target="_blank" rel="noopener noreferrer" className={LINK_CLASS}>
+        <a
+            href={item.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(LINK_CLASS, "shrink-0")}
+        >
             {item.label}
             {/* 外部サイトを新しいタブで開くことを、見た目（矢印）と読み上げ（文）の両方で伝える */}
             <span aria-hidden="true"> ↗</span>
@@ -98,39 +103,44 @@ export function RshogiEventMetaDetail({ meta }: { meta: RshogiGameEventMeta }): 
 }
 
 /**
- * 一覧の上に出す、絞り込んでいるイベントの 1 行: 「正式名称（主催）・公式ページ・棋譜の出典」。
- *
- * 一覧の見出しなので背景と枠は付けない（背景付きのカードは、脇に置く補足情報のかたまりだけに使う）。
+ * 絞り込んでいるイベントの主催と、公式ページ・棋譜の出典へのリンク。正式名称は絞り込みの欄と適用中の条件の印に
+ * 出るので繰り返さない。
  */
-export function RshogiEventMetaLine({
-    meta,
-    className,
-}: {
-    meta: RshogiGameEventMeta;
-    className?: string;
-}): ReactElement {
+export function RshogiEventLinks({ meta }: { meta: RshogiGameEventMeta }): ReactElement {
+    return (
+        <>
+            {meta.organizer && (
+                <span className="text-wafuu-sumi-light">
+                    {t("viewer.event.organizerLabel", { organizer: meta.organizer })}
+                </span>
+            )}
+            {eventLinkItems(meta).map((item) => (
+                <RshogiEventLink key={item.key} item={item} />
+            ))}
+        </>
+    );
+}
+
+/** 適用中の条件と同じ行の右に寄せて出す形。幅 1024px 未満では印だけで埋まるので出さない。 */
+export function RshogiEventLinksRow({ meta }: { meta: RshogiGameEventMeta }): ReactElement | null {
     const links = eventLinkItems(meta);
+    if (links.length === 0 && !meta.organizer) return null;
     return (
         <p
-            data-testid="rshogi-event-meta-line"
-            className={cn(
-                "flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-wafuu-sumi",
-                className,
-            )}
+            data-testid="rshogi-event-links"
+            className="flex min-w-max flex-1 items-center justify-end gap-3 text-xs max-lg:hidden"
         >
-            <span className="font-semibold [overflow-wrap:anywhere]">
-                {meta.title}
-                {meta.organizer && (
-                    <span className="font-normal text-wafuu-sumi-light">（{meta.organizer}）</span>
-                )}
-            </span>
-            {links.map((item) => (
-                <span key={item.key} className="flex items-baseline gap-x-2 text-xs">
-                    <span aria-hidden="true" className="text-wafuu-sumi-light">
-                        ・
+            {meta.organizer && (
+                // 入りきらない主催は、途中で切らずに次の行へ折り返させ、高さで隠す。
+                <span className="flex h-4 w-0 flex-1 flex-wrap justify-end overflow-hidden text-wafuu-sumi-light">
+                    <span className="h-4 w-0" />
+                    <span className="shrink-0">
+                        {t("viewer.event.organizerLabel", { organizer: meta.organizer })}
                     </span>
-                    <RshogiEventLink item={item} />
                 </span>
+            )}
+            {links.map((item) => (
+                <RshogiEventLink key={item.key} item={item} />
             ))}
         </p>
     );

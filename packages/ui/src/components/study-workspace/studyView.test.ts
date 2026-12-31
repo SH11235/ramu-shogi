@@ -29,6 +29,7 @@ import {
     studyComparisonLayers,
     studyDeletableBranchHead,
     studyDisplayResults,
+    studyFirstMovesLabel,
     studyLineEvalHistory,
     studyMainLineIds,
     studyMetaEntries,
@@ -665,14 +666,36 @@ describe("一覧の行の手掛かり", () => {
         expect(studyTitleRepeatsPlayers("RAMU 対 Panda", { blackName: "RAMU" })).toBe(false);
     });
 
+    it("手数と最初の手を棋譜の書き方で出し、手が無ければ null", () => {
+        const preview = {
+            finalSfen: "startpos",
+            plies: 12,
+            startSfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
+            firstMoves: ["7g7f", "3c3d", "8h2b+"],
+            openings: [],
+        };
+        expect(studyFirstMovesLabel(preview, "japanese")).toBe("12 手 ☗7六歩 ☖3四歩 ☗2二角成");
+        expect(studyFirstMovesLabel({ ...preview, firstMoves: [] }, "japanese")).toBeNull();
+    });
+
     it("縮図の盤は最後の局面から作り、局面が無い・読めなければ null", () => {
         const board = studyPreviewBoard({
             finalSfen: "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1",
             plies: 0,
+            startSfen: "startpos",
+            firstMoves: [],
             openings: [],
         });
         expect(board?.["5i"]).toEqual({ owner: "sente", type: "K" });
         expect(studyPreviewBoard(null)).toBeNull();
-        expect(studyPreviewBoard({ finalSfen: "x", plies: 0, openings: [] })).toBeNull();
+        expect(
+            studyPreviewBoard({
+                finalSfen: "x",
+                plies: 0,
+                startSfen: "x",
+                firstMoves: [],
+                openings: [],
+            }),
+        ).toBeNull();
     });
 });

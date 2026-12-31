@@ -5,6 +5,7 @@
     "loadingMessage": "Loading...",
     "copyButton": "Copy",
     "loadMoreButton": "Load more",
+    "loadMoreError": "Could not load more",
     "senteLabel": "Sente",
     "goteLabel": "Gote",
     "loadingEllipsisMessage": "Loading…",

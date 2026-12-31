@@ -1,3 +1,4 @@
+import { returnToListRow } from "@shogi/ui/components/list-scroll";
 import { useLocation } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
@@ -5,7 +6,11 @@ type SelectedRow = { entryKey: string; id: string; viewportTop: number };
 
 const selections = new Map<number, SelectedRow>();
 
-export function usePlayerListReturn() {
+/**
+ * 一覧の行を開いて履歴で戻ったとき、押した行を同じ高さに戻してフォーカスを移す。
+ * 行を開くときに `remember` を呼び、`selectedId` の行の ref に `restore` を渡す。
+ */
+export function useListReturn() {
     const { __TSR_key: entryKey, __TSR_index: index } = useLocation().state;
     function readEntry() {
         const saved = selections.get(index);
@@ -30,13 +35,7 @@ export function usePlayerListReturn() {
         const previous = restored.current?.element;
         restored.current = { entry, element };
         if (document.activeElement !== document.body && document.activeElement !== previous) return;
-        const rect = element.getBoundingClientRect();
-        const maxTop = Math.max(0, window.innerHeight - rect.height);
-        const delta = rect.top - Math.max(0, Math.min(selection.viewportTop, maxTop));
-        if (delta !== 0) {
-            window.scrollBy({ top: delta, behavior: "instant" });
-        }
-        element.focus({ preventScroll: true });
+        returnToListRow(element, selection.viewportTop);
     }
 
     return { selectedId: selection?.id, remember, restore };

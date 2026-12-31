@@ -177,6 +177,10 @@ interface FilledPreview {
     serverRevision: number | null;
 }
 
+/** 一覧の手掛かりが無い行か、最初の手を持たない頃に書いた行。 */
+const lacksPreview = (preview: StudyRow["summary"]["preview"]): boolean =>
+    preview === undefined || (preview !== null && !("firstMoves" in preview));
+
 /**
  * 要約に `preview` の無い行へ、一覧を読んだときに求めた値を書き足す。次からの一覧で文書を読まずに済む。
  * 書き足しは省いてよい処理なので、失敗しても次の一覧で求め直すだけにする。
@@ -199,7 +203,7 @@ async function fillPreviews(
                 // （サーバーの文書に合わせ直す書き込みは、更新時刻を進めずにリビジョンを変える）。
                 if (
                     !row ||
-                    row.summary.preview !== undefined ||
+                    !lacksPreview(row.summary.preview) ||
                     row.updatedAt !== seen.updatedAt ||
                     row.serverRevision !== seen.serverRevision
                 ) {
@@ -454,7 +458,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                     ),
                     Promise.all(
                         rows.map((row) =>
-                            row.summary.preview === undefined
+                            lacksPreview(row.summary.preview)
                                 ? requestToPromise<DocRow | undefined>(docStore.get(row.id))
                                 : undefined,
                         ),
@@ -474,7 +478,7 @@ export function createIndexedDbStudyStore(options: IndexedDbStudyStoreOptions = 
                         } = row;
                         const doc = docs[i];
                         let preview = summary.preview ?? null;
-                        if (summary.preview === undefined && doc) {
+                        if (lacksPreview(summary.preview) && doc) {
                             preview = summarizeStoredStudy(fromRow(row, doc), 0).preview;
                             filled.set(row.id, {
                                 preview,

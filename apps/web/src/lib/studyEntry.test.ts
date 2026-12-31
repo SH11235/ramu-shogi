@@ -10,6 +10,8 @@ import {
     STUDY_HIRATE_SFEN,
     setPositionServiceFactory,
 } from "@shogi/app-core";
+import { createTranslator, loadCatalog, setActiveTranslator } from "@shogi/i18n";
+import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import {
     createMemoryStudyStore,
     createStudySync,
@@ -529,6 +531,30 @@ describe("貼り付けた棋譜の検証", () => {
         expect(Object.keys((await sync.load(studyId))?.doc.tree.nodes ?? {})).toHaveLength(3);
     });
 
+    it.each([
+        ["ja", /^平手からの研究（\d+\/\d+ \d+:\d{2}）$/, /^取り込んだ棋譜（/],
+        ["en", /^Study from the start \(\d+\/\d+ \d+:\d{2}\)$/, /^Imported record \(/],
+    ] as const)(
+        "手掛かりの無い棋譜の既定の表題は、画面の言語で付ける（%s）",
+        async (locale, start, record) => {
+            const api = createApi();
+            const sync = createSync(api);
+            const deps = { sync, api, replayMovesStrict: replayStoppingAt("none") };
+            setActiveTranslator(createTranslator(locale, await loadCatalog(locale)));
+            try {
+                const create = async (moves: string[]) => {
+                    const source = { kind: "moves", startSfen: HIRATE, moves } as const;
+                    const { studyId } = await createStudyFromKifuSource(source, deps);
+                    return (await sync.load(studyId))?.doc.title;
+                };
+                expect(await create([])).toMatch(start);
+                expect(await create(["7g7f"])).toMatch(record);
+            } finally {
+                installSourceTranslatorForTests();
+            }
+        },
+    );
+
     it("指し手の無い局面は、その局面から始めるノートになる（表題は「局面の研究」）", async () => {
         const api = createApi();
         const sync = createSync(api);
@@ -635,7 +661,7 @@ describe("/play に読み込んだ棋譜からの入口", () => {
         expect(stored?.doc.origin).toEqual({ kind: "paste", ref: null });
     });
 
-    it("指し手の無い棋譜（編集した局面だけ）は、局面を確かめてから「局面の研究」として作る", async () => {
+    it("指し手の無い棋譜（盤だけ）は、局面を確かめてから作る", async () => {
         const api = createApi();
         const sync = createSync(api);
         const replay = vi.fn(async (_sfen: string, moves: string[]) => ({ applied: moves }));
@@ -645,7 +671,9 @@ describe("/play に読み込んだ棋譜からの入口", () => {
             { sync, api, replayMovesStrict: replay },
         );
         expect(replay).toHaveBeenCalledTimes(1);
-        expect((await sync.load(studyId))?.doc.title).toMatch(/^局面の研究（\d+\/\d+ \d+:\d{2}）$/);
+        expect((await sync.load(studyId))?.doc.title).toMatch(
+            /^平手からの研究（\d+\/\d+ \d+:\d{2}）$/,
+        );
 
         // 攻め方の玉が無い詰将棋の局面も作れる。同じ側に玉が 2 枚ある局面は断る。
         const tsume = "4k4/9/4P4/9/9/9/9/9/9 b G 1";

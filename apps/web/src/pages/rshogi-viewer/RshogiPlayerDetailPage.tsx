@@ -1,7 +1,9 @@
 import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
-import type { RshogiPlayerDetail } from "@shogi/match-client";
 import { fetchRshogiPlayerDetail, RshogiPlayerNotFoundError } from "@shogi/match-client";
+import { ListFooterText, ListNotice, ListPageButtons } from "@shogi/ui/components/list-footer";
+import { ListFrame } from "@shogi/ui/components/list-frame";
+import { useListTopOnChange } from "@shogi/ui/components/list-scroll";
 import { RshogiCsaGameList } from "@shogi/ui/components/rshogi-csa-game-list";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -11,9 +13,11 @@ import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "../../components/PageHeading";
 import { StatusBanner } from "../../components/StatusBanner";
+import { ValuePlaceholder } from "../../components/ValuePlaceholder";
+import { useListReturn } from "../../hooks/useListReturn";
+import { usePagedList } from "../../hooks/usePagedList";
 import { resolveNnueLabBaseUrl } from "../../lib/nnueLabBaseUrl";
 import { resolveRshogiApiBaseUrl } from "../../lib/rshogiApiBaseUrl";
-import { usePlayerListReturn } from "./usePlayerListReturn";
 
 const PAGE_SIZE = 20;
 const routeApi = getRouteApi("/rshogi-viewer/players/$playerId");
@@ -31,73 +35,46 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const rankingSearch = rankingPage ? { page: rankingPage } : undefined;
     const navigate = useNavigate();
     const router = useRouter();
-    const archiveReturn = usePlayerListReturn();
+    const archiveReturn = useListReturn();
     const apiBaseUrl = resolveRshogiApiBaseUrl();
     const nnueLabBaseUrl = resolveNnueLabBaseUrl();
     const archiveRef = useRef<HTMLHeadingElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
     const pendingPageFocusRef = useRef<{ playerId: string; page: number } | null>(null);
-    const [detail, setDetail] = useState<RshogiPlayerDetail | null>(null);
     const [nnueLabExperiment, setNnueLabExperiment] = useState<NnueLabExperiment | null>(null);
-    const [attempt, setAttempt] = useState(0);
-    const [isLoading, setIsLoading] = useState(true);
-    const [loadError, setLoadError] = useState<Error | null>(null);
 
-    // route の playerId が変わったら旧 player の詳細と nnue-lab カードを即座に
-    // 破棄する (新詳細の取得が失敗しても旧 player の情報が残らないように)。
-    const [renderedPlayerId, setRenderedPlayerId] = useState(playerId);
-    if (renderedPlayerId !== playerId) {
-        setRenderedPlayerId(playerId);
-        setDetail(null);
-        setNnueLabExperiment(null);
-    }
+    const {
+        list,
+        isLoading,
+        loadingPage,
+        failure,
+        requestPage: loadPage,
+    } = usePagedList({
+        listId: playerId,
+        page,
+        load: (nextPage, signal) =>
+            fetchRshogiPlayerDetail(playerId, {
+                baseUrl: apiBaseUrl,
+                page: nextPage,
+                pageSize: PAGE_SIZE,
+                signal,
+            }),
+        openPage: (nextPage, replace) =>
+            void navigatePage({
+                search: { rankingPage, page: nextPage > 1 ? nextPage : undefined },
+                replace,
+                resetScroll: false,
+            }),
+    });
+    const isNotFound = failure?.error instanceof RshogiPlayerNotFoundError;
+    const detail = isNotFound ? null : list;
 
     useEffect(() => {
         pendingPageFocusRef.current = null;
     }, [playerId]);
-
     useEffect(() => {
-        const controller = new AbortController();
-        setIsLoading(true);
-        setLoadError(null);
-        void fetchRshogiPlayerDetail(playerId, {
-            baseUrl: apiBaseUrl,
-            page,
-            pageSize: PAGE_SIZE,
-            signal: controller.signal,
-        })
-            .then((response) => {
-                if (controller.signal.aborted) return;
-                const lastPage = Math.max(1, Math.ceil(response.totalCount / response.pageSize));
-                if (page > lastPage) {
-                    void navigatePage({
-                        search: { rankingPage, page: lastPage > 1 ? lastPage : undefined },
-                        replace: true,
-                        resetScroll: false,
-                    });
-                    return;
-                }
-                setDetail(response);
-            })
-            .catch((error: unknown) => {
-                if (!controller.signal.aborted) {
-                    pendingPageFocusRef.current = null;
-                    if (error instanceof RshogiPlayerNotFoundError) setDetail(null);
-                    setLoadError(
-                        error instanceof Error
-                            ? error
-                            : new Error(
-                                  t("viewerPage.playerDetail.ratingError", {
-                                      detail: String(error),
-                                  }),
-                              ),
-                    );
-                }
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setIsLoading(false);
-            });
-        return () => controller.abort();
-    }, [apiBaseUrl, page, attempt, playerId, navigatePage, rankingPage]);
+        if (failure) pendingPageFocusRef.current = null;
+    }, [failure]);
 
     const player = detail?.player;
     const canonicalPlayerId = player?.playerId;
@@ -133,6 +110,8 @@ export default function RshogiPlayerDetailPage(): ReactElement {
 
     const totalPages = detail ? Math.max(1, Math.ceil(detail.totalCount / detail.pageSize)) : 1;
     const displayedPage = detail?.page ?? page;
+    const failedPage = failure && !isNotFound ? failure.page : null;
+    const games = detail?.games ?? [];
     useEffect(() => {
         if (
             !detail ||
@@ -142,22 +121,12 @@ export default function RshogiPlayerDetailPage(): ReactElement {
             return;
         pendingPageFocusRef.current = null;
         archiveRef.current?.focus({ preventScroll: true });
-        archiveRef.current?.scrollIntoView({
-            behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-                ? "instant"
-                : "smooth",
-            block: "start",
-        });
     }, [detail, playerId]);
+    useListTopOnChange(listRef, detail && `${detail.player.playerId}/${detail.page}`);
 
     const requestPage = (nextPage: number): void => {
         pendingPageFocusRef.current = { playerId, page: nextPage };
-        if (nextPage === page) setAttempt((current) => current + 1);
-        else
-            void navigatePage({
-                search: { rankingPage, page: nextPage > 1 ? nextPage : undefined },
-                resetScroll: false,
-            });
+        loadPage(nextPage);
     };
 
     return (
@@ -175,8 +144,8 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer width="wide" className="gap-5">
-                {loadError instanceof RshogiPlayerNotFoundError ? (
+            <PageContainer width="wide" fill>
+                {isNotFound ? (
                     <StatusBanner variant="error" className="flex flex-col items-start gap-2">
                         <span className="break-all">
                             {t("viewerPage.playerDetail.notFoundMessage", { playerId })}
@@ -190,154 +159,180 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                         </Link>
                     </StatusBanner>
                 ) : (
-                    loadError && (
-                        <StatusBanner variant="error" onRetry={() => requestPage(page)}>
-                            {loadError.message}
-                        </StatusBanner>
-                    )
-                )}
-                {isLoading && !detail && (
-                    <p className="text-sm text-wafuu-sumi-light" aria-live="polite">
-                        {t("viewerPage.playerDetail.loadingGamesMessage")}
-                    </p>
-                )}
-                {player && (
                     <>
-                        <section className="flex flex-col gap-4">
-                            <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+                        <section
+                            className={cn(
+                                "flex flex-col gap-1",
+                                failedPage !== null && !player && "invisible",
+                            )}
+                        >
+                            <div className="flex items-end justify-between gap-6">
                                 <div className="flex min-w-0 flex-col gap-1">
-                                    <h1 className={cn(PAGE_TITLE_CLASS, "truncate")}>
-                                        {player.displayName}
-                                    </h1>
-                                    <p className="flex min-w-0 flex-wrap gap-x-3 text-xs text-wafuu-sumi-light">
-                                        {player.legacy && (
-                                            <span>{t("viewerPage.ranking.legacyLabel")}</span>
+                                    <h1
+                                        className={cn(PAGE_TITLE_CLASS, "truncate")}
+                                        title={player?.displayName}
+                                    >
+                                        {player?.displayName ?? (
+                                            <>
+                                                <span className="sr-only">
+                                                    {t("viewerPage.playerDetail.breadcrumbLabel")}
+                                                </span>
+                                                <ValuePlaceholder className="w-40" />
+                                            </>
                                         )}
-                                        <code className="truncate">{player.playerId}</code>
+                                    </h1>
+                                    <p className="flex min-w-0 gap-x-3 text-xs text-wafuu-sumi-light">
+                                        {player?.legacy && (
+                                            <span className="shrink-0">
+                                                {t("viewerPage.ranking.legacyLabel")}
+                                            </span>
+                                        )}
+                                        <code className="truncate">
+                                            {player?.playerId ?? playerId}
+                                        </code>
                                     </p>
                                 </div>
-                                <div className="flex flex-col items-end">
+                                <div className="flex shrink-0 flex-col items-end">
                                     <span className="text-xs text-wafuu-sumi-light">
                                         {t("seo.players.label")}
                                     </span>
-                                    <strong className="font-mono text-3xl font-semibold tabular-nums text-wafuu-sumi">
-                                        {formatNumber(Math.round(player.rating))}
+                                    <strong className="text-3xl font-semibold tabular-nums text-wafuu-sumi">
+                                        {player ? (
+                                            formatNumber(Math.round(player.rating))
+                                        ) : (
+                                            <ValuePlaceholder className="w-[4ch]" />
+                                        )}
                                     </strong>
                                 </div>
                             </div>
-                            <dl className="grid grid-cols-4 divide-x divide-border rounded-md bg-wafuu-washi-warm">
-                                {[
-                                    [t("viewerPage.playerDetail.gamesLabel"), player.games],
-                                    [t("viewerPage.playerDetail.winsLabel"), player.wins],
-                                    [t("viewerPage.playerDetail.lossesLabel"), player.losses],
-                                    [t("viewerPage.playerDetail.drawsLabel"), player.draws],
-                                ].map(([label, value]) => (
-                                    <div
-                                        key={label}
-                                        className="flex flex-col items-center gap-1 px-2 py-3"
-                                    >
+                            <dl className="flex gap-4 text-sm">
+                                {(
+                                    [
+                                        [t("viewerPage.playerDetail.gamesLabel"), player?.games],
+                                        [t("viewerPage.playerDetail.winsLabel"), player?.wins],
+                                        [t("viewerPage.playerDetail.lossesLabel"), player?.losses],
+                                        [t("viewerPage.playerDetail.drawsLabel"), player?.draws],
+                                    ] as const
+                                ).map(([label, value]) => (
+                                    <div key={label} className="flex items-baseline gap-1">
                                         <dt className="text-xs text-wafuu-sumi-light">{label}</dt>
-                                        <dd className="font-mono text-xl tabular-nums text-wafuu-sumi">
-                                            {value}
+                                        <dd className="tabular-nums text-wafuu-sumi">
+                                            {value ?? <ValuePlaceholder className="w-[3ch]" />}
                                         </dd>
                                     </div>
                                 ))}
                             </dl>
-                            <Link
-                                to="/rshogi-viewer/players"
-                                search={rankingSearch}
-                                className="w-fit text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
-                            >
-                                {t("viewerPage.playerDetail.rankingsLink")}
-                            </Link>
                         </section>
 
-                        {nnueLabExperiment && (
-                            <a
-                                href={`${nnueLabBaseUrl}/t/${encodeURIComponent(nnueLabExperiment.tenant_slug)}/experiments/${encodeURIComponent(nnueLabExperiment.experiment_id)}`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="flex items-center justify-between gap-4 border-y border-border px-2 py-3 text-wafuu-sumi transition-colors hover:bg-wafuu-washi-warm/60"
-                            >
-                                <span className="min-w-0 truncate text-base font-medium">
-                                    {nnueLabExperiment.experiment_name}
-                                </span>
-                                <span className="shrink-0 text-sm text-wafuu-ai">
-                                    {t("viewerPage.playerDetail.experimentsLink")}
-                                    <span aria-hidden="true">↗</span>
-                                </span>
-                            </a>
-                        )}
-
-                        <section className="flex flex-col gap-3">
-                            <div className="flex items-end justify-between gap-4">
+                        <section className="flex flex-1 flex-col gap-2 page-fill:min-h-0">
+                            <div className="flex items-baseline gap-3">
                                 <h2
                                     ref={archiveRef}
                                     tabIndex={-1}
-                                    className={cn(SECTION_TITLE_CLASS, "outline-none")}
+                                    className={cn(SECTION_TITLE_CLASS, "shrink-0 outline-none")}
                                 >
                                     {t("viewerPage.playerDetail.gamesHeading")}
                                 </h2>
-                                <span className="text-xs text-wafuu-sumi-light">
-                                    {t("viewerPage.playerDetail.gameCount", {
-                                        count: detail.totalCount,
-                                    })}
+                                <span className="shrink-0 text-xs text-wafuu-sumi-light">
+                                    {detail &&
+                                        t("viewerPage.playerDetail.gameCount", {
+                                            count: detail.totalCount,
+                                        })}
                                 </span>
+                                {player && nnueLabExperiment && (
+                                    <a
+                                        href={`${nnueLabBaseUrl}/t/${encodeURIComponent(nnueLabExperiment.tenant_slug)}/experiments/${encodeURIComponent(nnueLabExperiment.experiment_id)}`}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        title={nnueLabExperiment.experiment_name}
+                                        className="ml-auto flex min-w-0 items-baseline gap-3 text-xs text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
+                                    >
+                                        <span className="truncate max-sm:sr-only">
+                                            {nnueLabExperiment.experiment_name}
+                                        </span>
+                                        <span className="flex min-w-0 sm:shrink-0">
+                                            <span className="truncate">
+                                                {t("viewerPage.playerDetail.experimentsLink")}
+                                            </span>
+                                            <span aria-hidden="true">↗</span>
+                                        </span>
+                                    </a>
+                                )}
                             </div>
-                            <RshogiCsaGameList
-                                games={detail.games}
-                                returnFocus={
-                                    displayedPage === page && archiveReturn.selectedId
-                                        ? {
-                                              gameId: archiveReturn.selectedId,
-                                              ref: archiveReturn.restore,
-                                          }
-                                        : undefined
-                                }
-                                onSelect={(gameId, element) => {
-                                    archiveReturn.remember(gameId, element);
-                                    void navigate({
-                                        to: "/rshogi-viewer/$gameId",
-                                        params: { gameId },
-                                    });
-                                }}
-                                getGameHref={(gameId) =>
-                                    router.buildLocation({
-                                        to: "/rshogi-viewer/$gameId",
-                                        params: { gameId },
-                                    }).href
-                                }
-                                isLoading={isLoading}
-                                emptyMessage={t("viewerPage.playerDetail.emptyGamesMessage")}
-                            />
-                            {totalPages > 1 && (
-                                <nav
-                                    className="flex items-center justify-between border-t border-border pt-3"
-                                    aria-label={t("viewerPage.playerDetail.paginationLabel")}
-                                >
-                                    <button
-                                        type="button"
-                                        onClick={() => requestPage(Math.max(1, displayedPage - 1))}
-                                        disabled={displayedPage <= 1 || isLoading}
-                                        className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:opacity-40"
+                            <ListFrame
+                                scrollRef={listRef}
+                                footer={
+                                    <nav
+                                        className="flex min-w-0 flex-1 items-center justify-between gap-2"
+                                        aria-label={t("viewerPage.playerDetail.paginationLabel")}
                                     >
-                                        {t("viewerPage.playerDetail.newerGamesLink")}
-                                    </button>
-                                    <span className="font-mono text-xs text-wafuu-sumi-light">
-                                        {displayedPage} / {totalPages}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            requestPage(Math.min(totalPages, displayedPage + 1))
-                                        }
-                                        disabled={displayedPage >= totalPages || isLoading}
-                                        className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:opacity-40"
+                                        <ListFooterText
+                                            isError={failedPage !== null && detail !== null}
+                                        >
+                                            {detail &&
+                                                (failedPage !== null
+                                                    ? t("viewerPage.playerDetail.playerError")
+                                                    : `${displayedPage} / ${totalPages}`)}
+                                        </ListFooterText>
+                                        <ListPageButtons
+                                            previousLabel={t(
+                                                "viewerPage.playerDetail.newerGamesLink",
+                                            )}
+                                            nextLabel={t("viewerPage.playerDetail.olderGamesLink")}
+                                            page={detail?.page ?? null}
+                                            totalPages={totalPages}
+                                            isLoading={isLoading}
+                                            loadingPage={loadingPage}
+                                            failedPage={failedPage}
+                                            onRequestPage={requestPage}
+                                        />
+                                    </nav>
+                                }
+                            >
+                                {games.length > 0 ? (
+                                    <div
+                                        aria-busy={isLoading || undefined}
+                                        className={cn(isLoading && "opacity-60")}
                                     >
-                                        {t("viewerPage.playerDetail.olderGamesLink")}
-                                    </button>
-                                </nav>
-                            )}
+                                        <RshogiCsaGameList
+                                            games={games}
+                                            returnFocus={
+                                                displayedPage === page && archiveReturn.selectedId
+                                                    ? {
+                                                          gameId: archiveReturn.selectedId,
+                                                          ref: archiveReturn.restore,
+                                                      }
+                                                    : undefined
+                                            }
+                                            onSelect={(gameId, element) => {
+                                                archiveReturn.remember(gameId, element);
+                                                void navigate({
+                                                    to: "/rshogi-viewer/$gameId",
+                                                    params: { gameId },
+                                                });
+                                            }}
+                                            getGameHref={(gameId) =>
+                                                router.buildLocation({
+                                                    to: "/rshogi-viewer/$gameId",
+                                                    params: { gameId },
+                                                }).href
+                                            }
+                                        />
+                                    </div>
+                                ) : isLoading ? (
+                                    <ListNotice>
+                                        {t("viewerPage.playerDetail.loadingGamesMessage")}
+                                    </ListNotice>
+                                ) : failure ? (
+                                    <ListNotice isError onRetry={() => requestPage(page)}>
+                                        {t("viewerPage.playerDetail.playerError")}
+                                    </ListNotice>
+                                ) : (
+                                    <ListNotice>
+                                        {t("viewerPage.playerDetail.emptyGamesMessage")}
+                                    </ListNotice>
+                                )}
+                            </ListFrame>
                         </section>
                     </>
                 )}

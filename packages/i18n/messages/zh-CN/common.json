@@ -5,6 +5,7 @@
     "loadingMessage": "加载中...",
     "copyButton": "复制",
     "loadMoreButton": "加载更多",
+    "loadMoreError": "无法加载更多",
     "senteLabel": "先手",
     "goteLabel": "后手",
     "loadingEllipsisMessage": "加载中…",

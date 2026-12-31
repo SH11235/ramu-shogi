@@ -8,27 +8,10 @@ import { SECTION_TITLE_CLASS } from "./PageHeading";
 
 const ACTION_CLASS =
     "inline-flex h-10 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors";
-const SECONDARY_CLASS = "border border-input text-wafuu-sumi hover:bg-muted/50";
 
-interface AuthRequiredCardProps {
-    nextPath: string;
-    /** 画面にほかの主役（端末の対局など）があるとき、ログインを控えめに出す。 */
-    subdued?: boolean;
-}
-
-export function AuthRequiredCard({
-    nextPath,
-    subdued = false,
-}: AuthRequiredCardProps): ReactElement {
-    const authHref = buildLoginHref(nextPath);
-
+export function AuthRequiredCard({ nextPath }: { nextPath: string }): ReactElement {
     return (
-        <section
-            className={cn(
-                cardVariants({ elevation: subdued ? "none" : "raised" }),
-                "flex flex-col gap-4 p-5",
-            )}
-        >
+        <section className={cn(cardVariants({ elevation: "raised" }), "flex flex-col gap-4 p-5")}>
             <div>
                 <h2 className={cn(SECTION_TITLE_CLASS, "mb-1")}>{t("games.list.loginHeading")}</h2>
                 <p className="text-sm text-wafuu-sumi-light">{t("games.list.loginDescription")}</p>
@@ -36,21 +19,23 @@ export function AuthRequiredCard({
 
             <div className="flex flex-col gap-2 sm:flex-row">
                 <a
-                    href={authHref}
+                    href={buildLoginHref(nextPath)}
                     className={cn(
                         ACTION_CLASS,
-                        subdued
-                            ? SECONDARY_CLASS
-                            : "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
+                        "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
                     )}
                 >
                     {t("app.authRequired.loginButton")}
                 </a>
-                {!subdued && (
-                    <Link to="/" className={cn(ACTION_CLASS, SECONDARY_CLASS)}>
-                        {t("app.authRequired.homeLink")}
-                    </Link>
-                )}
+                <Link
+                    to="/"
+                    className={cn(
+                        ACTION_CLASS,
+                        "border border-input text-wafuu-sumi hover:bg-muted/50",
+                    )}
+                >
+                    {t("app.authRequired.homeLink")}
+                </Link>
             </div>
         </section>
     );
