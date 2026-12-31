@@ -1,6 +1,11 @@
 import type { GameRecordSummary } from "@shogi/api-contract";
 import { t } from "@shogi/i18n";
-import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
+import {
+    ListPageButton,
+    ListRow,
+    ListRows,
+    listRowTargetClassName,
+} from "@shogi/ui/primitives/list-row";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { AuthRequiredCard } from "../../components/AuthRequiredCard";
@@ -88,16 +93,14 @@ export default function GamesPage(): ReactElement {
 
                 {!needsAuth && nextCursor && (
                     <div className="flex justify-center">
-                        <button
-                            type="button"
+                        <ListPageButton
                             onClick={() => void handleLoadMore()}
                             disabled={isLoadingMore}
-                            className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                         >
                             {isLoadingMore
                                 ? t("common.loadingMessage")
                                 : t("common.loadMoreButton")}
-                        </button>
+                        </ListPageButton>
                     </div>
                 )}
             </PageContainer>

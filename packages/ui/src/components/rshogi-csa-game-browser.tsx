@@ -32,6 +32,7 @@ import {
 } from "react";
 import { SECTION_TITLE_CLASS } from "./heading-styles";
 import { Input } from "./input";
+import { ListPageButton } from "./list-row";
 import { NativeSelect } from "./native-select";
 import { findRshogiEventMeta, RshogiEventMetaLine } from "./rshogi-csa-event-meta";
 import { RshogiCsaGameList, type RshogiGameRowFocus } from "./rshogi-csa-game-list";
@@ -1018,22 +1019,18 @@ export function RshogiCsaGameBrowser({
                             })}
                         </span>
                         <div className="flex gap-2">
-                            <button
-                                type="button"
+                            <ListPageButton
                                 onClick={() => handleSearchPage(searchPage.page - 1)}
                                 disabled={searchPage.page <= 1 || isSearchLoading}
-                                className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {t("viewer.search.previousPageButton")}
-                            </button>
-                            <button
-                                type="button"
+                            </ListPageButton>
+                            <ListPageButton
                                 onClick={() => handleSearchPage(searchPage.page + 1)}
                                 disabled={!searchPage.hasNext || isSearchLoading}
-                                className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi disabled:cursor-not-allowed disabled:opacity-50"
                             >
                                 {t("viewer.search.nextPageButton")}
-                            </button>
+                            </ListPageButton>
                         </div>
                     </nav>
                 )}

@@ -1,6 +1,7 @@
 import { formatDateTime, formatNumber, t } from "@shogi/i18n";
 import type { RshogiPlayerList, RshogiPlayerSummary } from "@shogi/match-client";
 import { fetchRshogiPlayerList } from "@shogi/match-client";
+import { ListPageButton } from "@shogi/ui/primitives/list-row";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
@@ -271,28 +272,24 @@ export default function RshogiPlayerRankingPage(): ReactElement {
 
                 {totalPages > 1 && (
                     <nav
-                        className="flex items-center justify-between border-t border-border pt-3"
+                        className="flex items-center justify-between"
                         aria-label={t("viewerPage.ranking.paginationLabel")}
                     >
-                        <button
-                            type="button"
+                        <ListPageButton
                             onClick={() => requestPage(Math.max(1, displayedPage - 1))}
                             disabled={displayedPage <= 1 || isLoading}
-                            className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:opacity-40"
                         >
                             {t("viewerPage.ranking.higherRanksLink")}
-                        </button>
+                        </ListPageButton>
                         <span className="font-mono text-xs text-wafuu-sumi-light">
                             {displayedPage} / {totalPages}
                         </span>
-                        <button
-                            type="button"
+                        <ListPageButton
                             onClick={() => requestPage(Math.min(totalPages, displayedPage + 1))}
                             disabled={displayedPage >= totalPages || isLoading}
-                            className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:opacity-40"
                         >
                             {t("viewerPage.ranking.lowerRanksLink")}
-                        </button>
+                        </ListPageButton>
                     </nav>
                 )}
 
