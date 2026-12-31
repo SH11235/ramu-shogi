@@ -28,6 +28,7 @@ function StatusLine({ text, shortText }: StatusText): ReactElement {
 export function LibraryStatus({
     errors,
     notice,
+    reason,
     onDismiss,
     settled,
     className,
@@ -35,6 +36,8 @@ export function LibraryStatus({
 }: {
     errors: StatusText[];
     notice: (StatusText & { tone: "success" | "info" }) | null;
+    /** 今は押せない操作の理由。知らせと失敗が無いときに、ふだんの文の代わりに出す */
+    reason?: { id: string; text: string };
     /** ✕ で消せる知らせのときだけ渡す */
     onDismiss?: () => void;
     /** 保存量などの文を出してよいか（一覧が決まるまでは場所だけ取る） */
@@ -54,11 +57,22 @@ export function LibraryStatus({
             <p
                 className={cn(
                     "col-start-1 row-start-1 self-center text-wafuu-sumi-light",
-                    (hasMessage || !settled) && "invisible",
+                    (hasMessage || reason || !settled) && "invisible",
                 )}
             >
                 {children}
             </p>
+            {reason && (
+                <p
+                    id={reason.id}
+                    className={cn(
+                        "col-start-1 row-start-1 self-center text-wafuu-sumi",
+                        hasMessage && "invisible",
+                    )}
+                >
+                    {reason.text}
+                </p>
+            )}
             <div
                 className={cn(
                     "col-start-1 row-start-1 flex min-h-0 min-w-0 items-center gap-1",

@@ -63,6 +63,7 @@
     "library.deviceLabel": "此裝置",
     "library.browserLabel": "此瀏覽器",
     "library.busyMessage": "其他處理正在進行中",
+    "library.downloadBusyMessage": "下載完成前無法新增 AI 或測速",
     "library.addedMessage": "已新增「{name}」。",
     "library.filePickerError": "無法開啟檔案選擇視窗。請再試一次。",
     "library.readError": "無法讀取「{name}」。",

@@ -73,7 +73,7 @@ function Harness({
             support={benchmarkSupport}
             downloadNote={downloadNote}
             benchmark={benchmark}
-            disabledReason={reason}
+            blockedReason={reason}
         />
     );
 }

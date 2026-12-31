@@ -2366,6 +2366,7 @@ export interface MessageArgs {
     "nnue.library.deletePresetMessage": { "deviceLabel": string | number };
     "nnue.library.deletingMessage": undefined;
     "nnue.library.deviceLabel": undefined;
+    "nnue.library.downloadBusyMessage": undefined;
     "nnue.library.downloadButton": undefined;
     "nnue.library.downloadFailureLabel": undefined;
     "nnue.library.downloadProgressMessage": { "percent": string | number };

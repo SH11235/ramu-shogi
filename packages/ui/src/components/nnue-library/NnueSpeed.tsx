@@ -199,7 +199,7 @@ export function NnueSpeedTable({
     downloadNote,
     support,
     benchmark,
-    disabledReason,
+    blockedReason,
     blockedReasonId,
 }: {
     /** 表の領域名に使う AI の名前 */
@@ -210,7 +210,7 @@ export function NnueSpeedTable({
     support: NnueSpeedSupport;
     benchmark: Benchmark;
     /** 測れない理由（対局中・ほかの処理中など） */
-    disabledReason?: string;
+    blockedReason?: string;
     /** 測れない理由を画面に出している要素 */
     blockedReasonId?: string;
 }): ReactElement | null {
@@ -242,13 +242,6 @@ export function NnueSpeedTable({
     const [noteDuringRun, setNoteDuringRun] = useState(false);
     if (!running && noteDuringRun) setNoteDuringRun(false);
     const noteVisible = Boolean(downloadNote) || (running !== null && noteDuringRun);
-    const blockedReason =
-        disabledReason ??
-        (benchmark.isRunning
-            ? t("nnue.speed.benchmarkBusyHint")
-            : benchmark.isEngineBusy
-              ? t("nnue.speed.engineBusyHint")
-              : undefined);
     // 局面ごとに決まった時間だけ読むので、残りの局面の数と、いまの局面を読み始めてからの時間で
     // 残り時間が分かる。局面が替わるのを待たず 1 秒ごとに数え直す（止まって見えないように）。
     const runningIndex = running?.index ?? null;
@@ -314,7 +307,7 @@ export function NnueSpeedTable({
                             data-row-action="measure"
                             className="shrink-0 px-2 tabular-nums [@media(pointer:coarse)]:h-10"
                             disabled={running !== null || blockedReason !== undefined}
-                            aria-describedby={blockedReasonId}
+                            aria-describedby={running ? undefined : blockedReasonId}
                             title={
                                 blockedReason ??
                                 t("nnue.speed.startHint", { seconds: totalSeconds })

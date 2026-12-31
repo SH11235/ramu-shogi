@@ -2364,6 +2364,7 @@
     "nnue.library.deletePresetMessage": "This deletes it from {deviceLabel}. You can download it again when you use it.",
     "nnue.library.deletingMessage": "Deleting...",
     "nnue.library.deviceLabel": "this device",
+    "nnue.library.downloadBusyMessage": "Finish the download before adding or testing AIs",
     "nnue.library.downloadButton": "Download",
     "nnue.library.downloadFailureLabel": "Failed",
     "nnue.library.downloadProgressMessage": "Downloading... {percent}%",

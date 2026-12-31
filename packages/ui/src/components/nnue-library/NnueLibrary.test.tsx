@@ -1081,6 +1081,71 @@ describe("NnueLibrary", () => {
         expect(screen.queryByText("対局・解析中は測れません")).toBeNull();
     });
 
+    it("見出しの無い画面では、測れない理由を下の固定の行に出し、終わればふだんの文に戻す", () => {
+        const saved = meta({ source: "preset", presetKey: "coco", contentHashSha256: "ccc" });
+        presetState.presets = [preset({ localMetas: [saved] })];
+        const element = () => (
+            <NnueLibrary
+                speed={{
+                    environment: { engineVersion: "wasm:test", threaded: true },
+                    createBenchmarkClient: vi.fn(),
+                    maxThreads: 1,
+                }}
+            />
+        );
+        const { rerender } = render(element());
+        const usual = screen.getByText(/に保存している AI:/).closest("p");
+        const measure = () => screen.getByRole("button", { name: "測る" }) as HTMLButtonElement;
+        expect(usual?.classList).not.toContain("invisible");
+        expect(measure().hasAttribute("aria-describedby")).toBe(false);
+
+        presetState.downloadingKey = "ramu";
+        rerender(element());
+        expect(measure().disabled).toBe(true);
+        const reason = screen.getByText("ダウンロードが終わるまで、AI の追加や計測はできません");
+        expect(measure().getAttribute("aria-describedby")).toBe(reason.id);
+        expect(reason.classList).not.toContain("invisible");
+        // 場所は取ったままにし、行の高さを変えない。
+        expect(usual?.isConnected).toBe(true);
+        expect(usual?.classList).toContain("invisible");
+
+        presetState.downloadingKey = null;
+        rerender(element());
+        expect(measure().disabled).toBe(false);
+        expect(
+            screen.queryByText("ダウンロードが終わるまで、AI の追加や計測はできません"),
+        ).toBeNull();
+        expect(usual?.classList).not.toContain("invisible");
+    });
+
+    it("測っている間は、ほかの AI の「測る」に理由を結び付ける", async () => {
+        storage.nnueList = [
+            meta({ id: "a", displayName: "first", contentHashSha256: "a" }),
+            meta({ id: "b", displayName: "second", contentHashSha256: "b" }),
+        ];
+        render(
+            <NnueLibrary
+                speed={{
+                    environment: { engineVersion: "wasm:test", threaded: true },
+                    createBenchmarkClient: () =>
+                        ({
+                            init: () => new Promise(() => {}),
+                            subscribe: () => () => {},
+                            stop: async () => {},
+                            dispose: async () => {},
+                        }) as unknown as EngineClient,
+                    maxThreads: 1,
+                }}
+            />,
+        );
+        const [first, second] = screen.getAllByRole("button", { name: /測る/ });
+        fireEvent.click(first);
+        const reason = await screen.findByText("ほかの計測が終わってから測れます");
+        expect(second).toHaveProperty("disabled", true);
+        expect(second.getAttribute("aria-describedby")).toBe(reason.id);
+        expect(first.hasAttribute("aria-describedby")).toBe(false);
+    });
+
     it("アカウントへの保存は読み出し中から二重に押せず、読み出せなければ知らせる", async () => {
         storage.nnueList = [meta({})];
         let finishRead: (value: Blob) => void = () => {};

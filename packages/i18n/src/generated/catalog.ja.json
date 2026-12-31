@@ -2364,6 +2364,7 @@
     "nnue.library.deletePresetMessage": "{deviceLabel}から削除します。使うときにまたダウンロードできます。",
     "nnue.library.deletingMessage": "削除中...",
     "nnue.library.deviceLabel": "この端末",
+    "nnue.library.downloadBusyMessage": "ダウンロードが終わるまで、AI の追加や計測はできません",
     "nnue.library.downloadButton": "ダウンロード",
     "nnue.library.downloadFailureLabel": "失敗しました",
     "nnue.library.downloadProgressMessage": "ダウンロード中... {percent}%",

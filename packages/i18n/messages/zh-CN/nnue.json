@@ -63,6 +63,7 @@
     "library.deviceLabel": "此设备",
     "library.browserLabel": "此浏览器",
     "library.busyMessage": "正在执行其他处理",
+    "library.downloadBusyMessage": "下载完成前无法添加 AI 或测速",
     "library.addedMessage": "已添加“{name}”。",
     "library.filePickerError": "无法打开文件选择窗口。请重试。",
     "library.readError": "无法读取“{name}”。",

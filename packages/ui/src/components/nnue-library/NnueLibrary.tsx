@@ -199,12 +199,16 @@ export function NnueLibrary({
     // 測っている AI を消したり設定を変えたりしないよう、測っている間はほかの操作を止める。
     const controlsDisabled = isBusy || speedBenchmark.isRunning;
     const blockedReasonId = useId();
-    const blockedReason =
-        lockedReason ??
-        (speed?.createBenchmarkClient && speedBenchmark.isEngineBusy && !speedBenchmark.isRunning
-            ? t("nnue.speed.engineBusyHint")
-            : undefined);
-    const blockedBy = blockedReason && heading ? blockedReasonId : undefined;
+    /** 測れない理由。ボタンの title はタッチ操作では読めないので、画面にも出す。 */
+    const measureBlockedReason = (() => {
+        if (!speed?.createBenchmarkClient) return undefined;
+        if (downloadingKey !== null) return t("nnue.library.downloadBusyMessage");
+        if (isProcessing) return t("nnue.library.busyMessage");
+        if (speedBenchmark.isRunning) return t("nnue.speed.benchmarkBusyHint");
+        return speedBenchmark.isEngineBusy ? t("nnue.speed.engineBusyHint") : undefined;
+    })();
+    const blockedReason = lockedReason ?? measureBlockedReason;
+    const blockedBy = blockedReason && blockedReasonId;
     const lockedBy = lockedReason && blockedBy;
     // 測るにはダウンロードが要る配布 AI。確かめてから落とし、終われば測る。
     const [pendingMeasure, setPendingMeasure] = useState<{
@@ -237,10 +241,8 @@ export function NnueLibrary({
                 prepare={prepare}
                 support={speed}
                 benchmark={speedBenchmark}
+                blockedReason={blockedReason}
                 blockedReasonId={blockedBy}
-                disabledReason={
-                    lockedReason ?? (isBusy ? t("nnue.library.busyMessage") : undefined)
-                }
             />
         ) : null;
     // 端末に無い配布 AI は、測るときにダウンロードする（測りたい人にダウンロードを促す）。
@@ -822,12 +824,16 @@ export function NnueLibrary({
             .filter(Boolean)
             .join(sentenceSeparator()) || null;
     const showsOpenNotice = !notice && !progressNotice && errors.length === 0;
+    // 見出しの無い画面では、押せない理由を下の固定の行に出す（場所が決まっているので、出ても何も動かない）。
+    const footerReason = heading ? undefined : blockedReason;
     const statusNotice = progressNotice
         ? { text: progressNotice, tone: "info" as const }
-        : (notice ??
-          (showsOpenNotice && openNotice
-              ? { text: openNotice.text, tone: "info" as const }
-              : null));
+        : footerReason
+          ? null
+          : (notice ??
+            (showsOpenNotice && openNotice
+                ? { text: openNotice.text, tone: "info" as const }
+                : null));
     const showPresets =
         isPresetConfigured && (presets.length > 0 || !presetsSettled || presetListFailed);
     const activeView = showPresets ? view : "added";
@@ -1081,6 +1087,7 @@ export function NnueLibrary({
                     className={footerAction ? "h-16 landscape-phone:h-12" : undefined}
                     errors={errors}
                     notice={statusNotice}
+                    reason={footerReason ? { id: blockedReasonId, text: footerReason } : undefined}
                     settled={presetsSettled}
                     onDismiss={
                         errors.length > 0 || (notice && !progressNotice)

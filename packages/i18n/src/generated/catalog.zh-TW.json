@@ -2364,6 +2364,7 @@
     "nnue.library.deletePresetMessage": "將從{deviceLabel}刪除。需要使用時可再次下載。",
     "nnue.library.deletingMessage": "刪除中...",
     "nnue.library.deviceLabel": "此裝置",
+    "nnue.library.downloadBusyMessage": "下載完成前無法新增 AI 或測速",
     "nnue.library.downloadButton": "下載",
     "nnue.library.downloadFailureLabel": "下載失敗",
     "nnue.library.downloadProgressMessage": "下載中... {percent}%",

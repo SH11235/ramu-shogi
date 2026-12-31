@@ -63,6 +63,7 @@
     "library.deviceLabel": "この端末",
     "library.browserLabel": "このブラウザ",
     "library.busyMessage": "ほかの処理の途中です",
+    "library.downloadBusyMessage": "ダウンロードが終わるまで、AI の追加や計測はできません",
     "library.addedMessage": "「{name}」を追加しました。",
     "library.filePickerError": "ファイルの選択画面を開けませんでした。もう一度お試しください。",
     "library.readError": "「{name}」を読み出せませんでした。",

@@ -219,12 +219,16 @@ for (const [size, viewport] of ALL_SIZES) {
                 await expect(coco).toHaveAccessibleName("「COCO」のダウンロードをやめる");
             });
             await check();
+            await expect(rowButton(page, "ramu", "measure")).toBeDisabled();
+            const reason = page.getByText("ダウンロードが終わるまで、AI の追加や計測はできません");
+            await expectReachable({ 測れない理由: reason });
 
             const remove = rowButton(page, "coco", "delete");
             await expectStill(targets, async () => {
                 await (await files.next()).fulfill({ body: fileOf("coco") });
                 await expect(remove).toBeEnabled();
             });
+            await expect(reason).toBeHidden();
             await check();
 
             const measure = rowButton(page, "coco", "measure");
