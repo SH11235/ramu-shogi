@@ -63,6 +63,7 @@
     "record.missingMessage": "Game record for game ID \"{gameId}\" was not found. Please check that the URL is correct.",
     "record.retryHint": "Please wait a moment and try again.",
     "record.downloadCsaButton": "Download game record (CSA)",
+    "record.downloadCsaShortButton": "Download CSA",
     "search.combinedAbortFilterLabel": "Illegal/Abort",
     "search.playerOptionLabel": "{name} ({count, plural, one {# game} other {# games}})",
     "search.venueFilterLabel": "Venue: {venue}",

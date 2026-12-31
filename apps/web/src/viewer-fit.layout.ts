@@ -1,6 +1,12 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { type Locale, localizePath } from "@shogi/i18n";
-import { expectNoPageScroll, expectReachable, expectStill, SIZES } from "./layout-fit";
+import {
+    expectNoPageScroll,
+    expectReachable,
+    expectStill,
+    LANDSCAPE_SIZES,
+    SIZES,
+} from "./layout-fit";
 import { installLayoutHooks, routeApi } from "./layout-setup";
 
 installLayoutHooks();
@@ -26,7 +32,7 @@ const entriesOf = <T extends Record<string, Size>>(sizes: T) =>
 const RECORD_ID = "wdoor-20261009000001-0a1b2c3d4e";
 const LONG_NAMES = ["きのあ将棋2号(読み優先+やね定跡)", "十六式いろは幽（ほのか）と長い名前"];
 
-// 飛車の往復。手数だけを伸ばす。
+// 飛車の往復。手数だけを伸ばす。読み筋の長さは手ごとに変える。
 const SHUTTLE = ["+2838HI", "-8272HI", "+3828HI", "-7282HI"];
 const csaOf = (count: number) =>
     [
@@ -37,7 +43,7 @@ const csaOf = (count: number) =>
         "+",
         ...Array.from({ length: count }, (_, index) => [
             SHUTTLE[index % 4],
-            `'** ${(index % 7) * 60 - 120} ${Array.from({ length: 12 }, (_, step) => SHUTTLE[(index + 1 + step) % 4]).join(" ")}`,
+            `'** ${(index % 7) * 60 - 120} ${Array.from({ length: 4 + ((index * 7) % 20) }, (_, step) => SHUTTLE[(index + 1 + step) % 4]).join(" ")}`,
         ]).flat(),
     ].join("\n");
 
@@ -455,3 +461,295 @@ test("「キーボード操作」は、指で操作する端末では出さず�
         project.name === "touch" ? 0 : 1,
     );
 });
+
+const PHONE_SIZES = {
+    sp: SIZES.sp,
+    short: SIZES.short,
+    se: SIZES.se,
+    android: SIZES.android,
+    small: SIZES.small,
+} as const;
+
+/** 言語によらず同じ操作を指す名前 */
+const NAMES = {
+    グラフ: /^(グラフ|Graph)$/,
+    対局情報: /^(対局情報|Game info)$/,
+    設定: /^((対局)?設定を開く|(Open|Game) settings)$/,
+    "1手進む": /^(1手進む|Next move)$/,
+    閉じる: /^(閉じる|Close)$/,
+} as const;
+
+/** シートを開き、開く動きが終わるまで待つ */
+async function openSheet(page: Page, name: keyof typeof NAMES): Promise<Locator> {
+    await visibleButton(page, NAMES[name]).click();
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("button", { name: NAMES.閉じる })).toBeInViewport({ ratio: 1 });
+    return sheet;
+}
+
+async function expectAllControlsReachable(sheet: Locator, atLeast: number): Promise<void> {
+    const controls = await sheet.locator("button:enabled, select, input").all();
+    expect(controls.length).toBeGreaterThanOrEqual(atLeast);
+    await expectReachable(
+        Object.fromEntries(controls.map((control, index) => [`操作 ${index}`, control])),
+    );
+}
+
+const SHEET_SIZES = {
+    ...PHONE_SIZES,
+    "landscape-812": LANDSCAPE_SIZES["landscape-812"],
+    "landscape-667": LANDSCAPE_SIZES["landscape-667"],
+} as const;
+
+for (const [size, viewport] of entriesOf(SHEET_SIZES)) {
+    for (const locale of ["ja", "en"] as const) {
+        test(`再生の対局情報・グラフ・設定のシートは、どの操作も送らずに届く ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(viewport);
+            await openViewer(page, baseURL, SCREENS.再生.path, locale);
+            await expect(page.getByRole("button", { name: NAMES["1手進む"] })).toBeVisible({
+                timeout: 40_000,
+            });
+
+            const info = await openSheet(page, "対局情報");
+            // 大会の情報や長い名前で欄が伸びても、操作は押し出されない。
+            await info
+                .locator("section")
+                .first()
+                .evaluate((section) => {
+                    section.style.minHeight = "600px";
+                });
+            await expectAllControlsReachable(info, 4);
+            await page.keyboard.press("Escape");
+            await expect(info).toHaveCount(0);
+
+            await expectAllControlsReachable(await openSheet(page, "グラフ"), 5);
+            await page.keyboard.press("Escape");
+            await expect(page.getByRole("dialog")).toHaveCount(0);
+
+            await expectAllControlsReachable(await openSheet(page, "設定"), 6);
+        });
+    }
+
+    test(`グラフのシートで手を送っても、手送りとシートが動かず「盤面で確認」が見えている ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(viewport);
+        await openViewer(page, baseURL, SCREENS.公開棋譜.path);
+        const { first } = await waitForRecord(page);
+        await first.click();
+        const sheet = await openSheet(page, "グラフ");
+        const next = sheet.getByRole("button", { name: NAMES["1手進む"] });
+        const still = {
+            シート: sheet,
+            "1手進む": next,
+            閉じる: sheet.getByRole("button", { name: NAMES.閉じる }),
+        };
+        for (let ply = 1; ply <= 10; ply++) {
+            await expectStill(still, async () => {
+                await next.click();
+                await expect(sheet.getByText(`${ply}/300`)).toBeVisible();
+            });
+            await expectReachable({
+                盤面で確認: sheet.getByRole("button", { name: "盤面で確認" }),
+            });
+        }
+    });
+}
+
+for (const [size, viewport] of entriesOf(LANDSCAPE_SIZES)) {
+    for (const [name, { path }] of Object.entries(SCREENS)) {
+        test(`${name}は、横に倒しても盤と操作がページを送らずに全部見える ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(viewport);
+            await openViewer(page, baseURL, path);
+            const { topLeft, bottomRight, bottomHand, first, next, last, info } =
+                await waitForRecord(page);
+            await expectNoPageScroll(page);
+            await expectReachable({
+                盤の左上: topLeft,
+                盤の右下: bottomRight,
+                下の持ち駒: bottomHand,
+                最初へ戻る: first,
+                "1手進む": next,
+                最後へ進む: last,
+                グラフ: visibleButton(page, NAMES.グラフ),
+                対局情報: info,
+                設定: visibleButton(page, NAMES.設定),
+                ...(name === "観戦" ? {} : { 研究ノート: visibleButton(page, "研究ノートで開く") }),
+            });
+            const atStart = await next.isEnabled();
+            await expectStill({ topLeft, bottomRight, bottomHand, first, next }, async () => {
+                await (atStart ? next : first).click();
+                await expect(first).toBeEnabled({ enabled: atStart });
+            });
+        });
+    }
+}
+
+const both = <T>(value: T) => ({ sente: value, gote: value });
+const CLOCK = { mainMs: 0, byoyomiMs: 10_000 };
+const LOCAL_SHUTTLE = ["2h3h", "8b7b", "3h2h", "7b8b"];
+
+/** 端末に残した 1 局。`withEval` は、AI の読みと分かれ目のある対局 */
+const localGame = (id: string, count: number, finished: boolean, withEval: boolean) => ({
+    id,
+    startedAt: 1_765_000_000_000,
+    startSfen: "startpos",
+    moves: Array.from({ length: count }, (_, index) => ({
+        usi: LOCAL_SHUTTLE[index % 4],
+        elapsedMs: 3000,
+        ...(withEval && index % 2 === 1
+            ? {
+                  search: {
+                      depth: 12,
+                      seldepth: 18,
+                      nodes: 120_000,
+                      nps: 350_000,
+                      scoreCp: index < count * 0.7 ? 140 : 2500,
+                      pv: Array.from(
+                          { length: 1 + (index % 9) },
+                          (_, step) => LOCAL_SHUTTLE[(index + step) % 4],
+                      ),
+                  },
+              }
+            : {}),
+    })),
+    startPly: 0,
+    sides: { sente: { role: "human" }, gote: { role: "engine", engineId: "wasm" } },
+    players: { sente: "とても長い名前の対局者さん二〇二六年大会出場者", gote: "RAMU" },
+    nnue: both({ presetKey: null, nnueId: null }),
+    timeSettings: both({ ...CLOCK, incrementMs: 0, enabled: true }),
+    searchLimits: both({ kind: "clock" }),
+    engineThreads: both(0),
+    clocks: both(CLOCK),
+    hintCount: 0,
+    result: finished
+        ? {
+              winner: "gote",
+              reason: { kind: "resignation", loser: "sente" },
+              totalMoves: count,
+          }
+        : null,
+});
+
+const LOCAL_GAMES = {
+    分かれ目のある対局: localGame("layout-eval", 120, true, true),
+    評価値の無い対局: localGame("layout-plain", 120, true, false),
+    指しかけの対局: localGame("layout-open", 9, false, true),
+} as const;
+
+async function openLocalGame(
+    page: Page,
+    baseURL: string | undefined,
+    record: ReturnType<typeof localGame>,
+) {
+    const url = baseURL ?? "";
+    await page.context().addCookies([{ name: "ramu_locale", value: "ja", url }]);
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await routeApi(page, url);
+    await page.addInitScript((record) => {
+        window.localStorage.setItem(
+            `ramu-local-game:${record.id}`,
+            JSON.stringify({ v: 1, record, updatedAt: record.startedAt }),
+        );
+    }, record);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(localizePath(`/games/local/${record.id}`, "ja"));
+    await expect(page.locator("[data-square]").last()).toBeVisible({ timeout: 40_000 });
+    return {
+        copy: page.getByRole("button", { name: "KIF形式でコピー" }),
+        remove: page.getByRole("button", { name: "削除" }),
+        parts: {
+            盤の左上: page.locator("[data-square]").first(),
+            盤の右下: page.locator("[data-square]").last(),
+            主な操作: visibleButton(page, record.result ? "研究ノートで開く" : "続きから指す"),
+        },
+    };
+}
+
+/** 押しても、押したボタンと盤が動かないこと。成功はボタンの文字で知らせる */
+async function expectCopyStill(
+    page: Page,
+    copy: Locator,
+    remove: Locator,
+    message: string,
+): Promise<void> {
+    await expectStill({ コピー: copy, 削除: remove }, async () => {
+        await copy.click();
+        await expect(copy).toHaveText(message);
+    });
+    await expectNoPageScroll(page);
+}
+
+for (const [name, record] of Object.entries(LOCAL_GAMES)) {
+    for (const [size, viewport] of entriesOf({ ...PHONE_SIZES, ...LANDSCAPE_SIZES })) {
+        test(`端末の${name}は、主な操作・グラフ・対局情報がページを送らずに見え、コピーと削除に届く ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(viewport);
+            const { parts, copy, remove } = await openLocalGame(page, baseURL, record);
+            const graph = visibleButton(page, NAMES.グラフ);
+            await expect(graph).toHaveCount(record === LOCAL_GAMES.分かれ目のある対局 ? 1 : 0);
+            await expectNoPageScroll(page);
+            await expectReachable({
+                ...parts,
+                "1手戻る": visibleButton(page, "1手戻る"),
+                最後へ進む: visibleButton(page, /^最後へ(進む)?$/),
+                盤面を反転: visibleButton(page, /反転/),
+                対局情報: visibleButton(page, NAMES.対局情報),
+                ...((await graph.count()) ? { グラフ: graph } : {}),
+            });
+
+            const info = await openSheet(page, "対局情報");
+            await expectReachable({ コピー: copy, 削除: remove });
+            await expectCopyStill(page, copy, remove, "コピーしました");
+            await page.keyboard.press("Escape");
+            await expect(info).toHaveCount(0);
+
+            if (await graph.count()) {
+                const sheet = await openSheet(page, "グラフ");
+                await expectAllControlsReachable(sheet, 5);
+                const back = sheet.getByRole("button", { name: "1手戻る" });
+                for (let ply = 119; ply >= 115; ply--) {
+                    await expectStill({ シート: sheet, "1手戻る": back }, async () => {
+                        await back.click();
+                        await expect(sheet.getByText(`${ply}/120`)).toBeVisible();
+                    });
+                }
+            }
+        });
+    }
+
+    for (const size of ["pc", "hd", "laptop"] as const) {
+        test(`端末の${name}は、コピー・削除がページを送らずに見え、棋譜も 3 行以上見える ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(SIZES[size]);
+            const { parts, copy, remove } = await openLocalGame(page, baseURL, record);
+            await expectNoPageScroll(page);
+            await expectReachable({ ...parts, コピー: copy, 削除: remove });
+            const rows = await page
+                .getByRole("list", { name: "棋譜" })
+                .getByRole("listitem")
+                .evaluateAll(
+                    (items) =>
+                        items.filter((item) => {
+                            const box = item.closest(".overflow-y-auto")?.getBoundingClientRect();
+                            const { top, bottom } = item.getBoundingClientRect();
+                            // 一覧の上には、列の名前の行が重なる。
+                            return box && top >= box.top + 24 && bottom <= box.bottom + 1;
+                        }).length,
+                );
+            expect(rows).toBeGreaterThanOrEqual(3);
+            await expectCopyStill(page, copy, remove, "コピーしました");
+        });
+    }
+}

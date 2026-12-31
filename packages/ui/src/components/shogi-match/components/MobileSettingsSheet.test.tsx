@@ -111,6 +111,26 @@ describe("MobileSettingsSheet", () => {
         ).toBeTruthy();
     });
 
+    it("棋譜ビューアでは、そこで働かない表示の設定を出さない", () => {
+        const { unmount } = renderSheet({ viewerMode: true });
+        const matchOnly = ["矢印の表示数", "駒の行き先を表示", "探索情報（NPS・深さ）を表示"];
+        for (const label of matchOnly) expect(screen.queryByLabelText(label), label).toBeNull();
+        unmount();
+        renderSheet();
+        for (const label of matchOnly) expect(screen.getByLabelText(label), label).toBeTruthy();
+    });
+
+    it("パスの前に確認する残り時間は、秒で入れてミリ秒で残す", () => {
+        const onPassRightsSettingsChange = vi.fn();
+        renderSheet({ onPassRightsSettingsChange });
+        fireEvent.change(screen.getByLabelText("パスの前に確認する残り時間"), {
+            target: { value: "10" },
+        });
+        expect(onPassRightsSettingsChange).toHaveBeenLastCalledWith(
+            expect.objectContaining({ confirmDialogThresholdMs: 10_000 }),
+        );
+    });
+
     it("棋譜ビューアで表示設定だけが残るとき、先頭に空の枠や区切りだけの要素を残さない", () => {
         const { container } = renderSheet({
             viewerMode: true,

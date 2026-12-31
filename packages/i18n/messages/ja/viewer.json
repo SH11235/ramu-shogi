@@ -63,6 +63,7 @@
     "record.missingMessage": "対局 ID「{gameId}」の棋譜が見つかりませんでした。URL が正しいか確かめてください。",
     "record.retryHint": "時間をおいて、もう一度お試しください。",
     "record.downloadCsaButton": "棋譜をダウンロード（CSA 形式）",
+    "record.downloadCsaShortButton": "CSA をダウンロード",
     "search.combinedAbortFilterLabel": "反則・中断",
     "search.playerOptionLabel": "{name}（{count, plural, other {#局}}）",
     "search.venueFilterLabel": "対局場所: {venue}",

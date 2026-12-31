@@ -1857,7 +1857,6 @@ export interface MessageArgs {
     "match.matchSettings.markedSenteHeading": undefined;
     "match.matchSettings.modelHeading": undefined;
     "match.matchSettings.openVariantRulesButton": undefined;
-    "match.matchSettings.passConfirmationThresholdLabel": undefined;
     "match.matchSettings.passRightsDescription": undefined;
     "match.matchSettings.passRightsSummary": { "gote": number; "sente": number };
     "match.matchSettings.playerLabel": undefined;
@@ -1962,8 +1961,6 @@ export interface MessageArgs {
     "match.pass.remainingRightsLabel": { "count": number };
     "match.pass.unavailableMessage": undefined;
     "match.passRights.compactLabel": undefined;
-    "match.passRights.confirmationThresholdHelp": undefined;
-    "match.passRights.confirmationThresholdLabel": undefined;
     "match.passRights.confirmationTimeHelp": undefined;
     "match.passRights.confirmationTimeLabel": undefined;
     "match.passRights.decreaseGoteButton": undefined;
@@ -3720,6 +3717,7 @@ export interface MessageArgs {
     "viewer.playFromPosition.playButton": undefined;
     "viewer.playFromPosition.playHint": undefined;
     "viewer.record.downloadCsaButton": undefined;
+    "viewer.record.downloadCsaShortButton": undefined;
     "viewer.record.drawLabel": undefined;
     "viewer.record.endedAtLabel": { "date": string | number };
     "viewer.record.eventLabel": undefined;

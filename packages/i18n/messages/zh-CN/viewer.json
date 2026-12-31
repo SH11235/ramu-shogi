@@ -63,6 +63,7 @@
     "record.missingMessage": "未找到对局 ID“{gameId}”的棋谱。请确认 URL 是否正确。",
     "record.retryHint": "请稍后再试。",
     "record.downloadCsaButton": "下载棋谱（CSA 格式）",
+    "record.downloadCsaShortButton": "下载 CSA",
     "search.combinedAbortFilterLabel": "犯规/中断",
     "search.playerOptionLabel": "{name}（{count, plural, other {# 局}}）",
     "search.venueFilterLabel": "对局场所: {venue}",

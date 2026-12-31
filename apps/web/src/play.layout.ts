@@ -289,6 +289,30 @@ for (const locale of LOCALES) {
     }
 }
 
+for (const locale of LOCALES) {
+    test(`変則ルールのダイアログは、全部の操作が送らずに見え、下端のボタンで閉じられる ${locale} se`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(SIZES.se);
+        const setup = await openSetup(page, baseURL, { locale });
+        await setup.advanced.click();
+        await page.getByRole("dialog").getByRole("tab").nth(2).click();
+        await page.locator("[data-usage-action='play.pass_rights']").click();
+        const dialog = page.getByRole("dialog").last();
+        await dialog.getByRole("switch").click();
+        const controls = await dialog.locator("button, input").all();
+        expect(controls).toHaveLength(7);
+        await expectReachable({
+            見出し: dialog.getByRole("heading"),
+            説明: dialog.locator("p").last(),
+            ...Object.fromEntries(controls.map((control, i) => [`操作 ${i}`, control])),
+        });
+        await dialog.locator("button").last().click();
+        await expect(page.getByRole("dialog")).toHaveCount(1);
+    });
+}
+
 test("英語のスマホで、始めた直後の札の「Start position」が切れない small", async ({
     page,
     baseURL,
