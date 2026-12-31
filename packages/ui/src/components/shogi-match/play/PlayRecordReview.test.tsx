@@ -33,6 +33,13 @@ beforeEach(() => {
     }));
 });
 
+const SLOTS = {
+    heading: null,
+    actions: null,
+    details: null,
+    mobileActions: { primary: null, info: null },
+};
+
 const time = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: false };
 const noFile = { presetKey: null, nnueId: null };
 
@@ -69,7 +76,7 @@ const MOVES: [string, MoveSearchStats?][] = [
 ];
 
 async function renderReview(record: PlayRecord) {
-    render(<PlayRecordReview record={record} heading={null} actions={null} details={null} />);
+    render(<PlayRecordReview record={record} {...SLOTS} />);
     await screen.findByText(/^3\/3/);
 }
 
@@ -112,14 +119,7 @@ describe("PlayRecordReview", () => {
             ...MOVES,
             ["8c8d", { depth: 10, nodes: 40_000, scoreCp: 30, pv: ["8c8d"] }],
         ];
-        render(
-            <PlayRecordReview
-                record={{ ...recordOf(moves), startPly: 2 }}
-                heading={null}
-                actions={null}
-                details={null}
-            />,
-        );
+        render(<PlayRecordReview record={{ ...recordOf(moves), startPly: 2 }} {...SLOTS} />);
         await screen.findByText(/^4\/4/);
         expect(screen.getAllByText("-30")).toHaveLength(2);
         fireEvent.click(screen.getByRole("button", { name: /3四歩/ }));
@@ -142,12 +142,11 @@ describe("PlayRecordReview", () => {
     });
 
     it("見ている間に手順が短くなったら、残っている最後の局面を出す", async () => {
-        const slots = { heading: null, actions: null, details: null };
-        const { rerender } = render(<PlayRecordReview record={recordOf(MOVES, null)} {...slots} />);
+        const { rerender } = render(<PlayRecordReview record={recordOf(MOVES, null)} {...SLOTS} />);
         await screen.findByText(/^3\/3/);
         fireEvent.click(screen.getByRole("button", { name: /2六歩/ }));
 
-        rerender(<PlayRecordReview record={recordOf(MOVES.slice(0, 1), null)} {...slots} />);
+        rerender(<PlayRecordReview record={recordOf(MOVES.slice(0, 1), null)} {...SLOTS} />);
         expect(await screen.findByText(/^1\/1/)).toBeTruthy();
         expect(currentMove()).toContain("7六歩");
     });
@@ -155,14 +154,7 @@ describe("PlayRecordReview", () => {
     it("並べ直せない棋譜は、読み込めないことを知らせる", async () => {
         validateMovesStrict.mockResolvedValue({ appliedCount: 0, error: "illegal" });
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
-        render(
-            <PlayRecordReview
-                record={recordOf([["7g7c"]])}
-                heading={null}
-                actions={null}
-                details={null}
-            />,
-        );
+        render(<PlayRecordReview record={recordOf([["7g7c"]])} {...SLOTS} />);
         expect((await screen.findByRole("alert")).textContent).toContain("読み込めませんでした");
         expect(error).toHaveBeenCalled();
     });
