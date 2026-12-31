@@ -44,6 +44,8 @@ interface PassButtonProps {
     showConfirmDialog?: boolean;
     /** 残りパス権数（確認ダイアログで表示） */
     remainingPassRights?: number;
+    /** ボタンの文字に残りの回数を添えるか（残りを別に書く場所が無いスマホの対局画面） */
+    showRemaining?: boolean;
     /** コンパクト表示（モバイル用） */
     compact?: boolean;
     /** 追加のクラス名 */
@@ -81,6 +83,7 @@ export function PassButton({
     onPass,
     showConfirmDialog = false,
     remainingPassRights,
+    showRemaining = false,
     compact = false,
     className,
 }: PassButtonProps): ReactElement {
@@ -111,7 +114,9 @@ export function PassButton({
                 canPass ? t("match.pass.confirmButton") : getDisabledReasonMessage(disabledReason)
             }
         >
-            {t("match.pass.button")}
+            {showRemaining && remainingPassRights !== undefined
+                ? t("match.playerBar.passRightsShortLabel", { remaining: remainingPassRights })
+                : t("match.pass.button")}
         </Button>
     );
 

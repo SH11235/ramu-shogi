@@ -7,32 +7,24 @@ import { useMatchState } from "../contexts/MatchStateContext";
 import type { PlayPhase } from "../ShogiMatchContext";
 import { PlayKifuReading } from "./PlayEngineReading";
 import { PlayMoveList } from "./PlayMoveList";
-import { useTurningPoint } from "./PlayTurningPoint";
 
 interface PlayPCRecordProps {
     phase: Extract<PlayPhase, "playing" | "paused" | "finished">;
     hasEngine: boolean;
+    className?: string;
 }
 
-export function PlayPCRecord({ phase, hasEngine }: PlayPCRecordProps): ReactElement {
+export function PlayPCRecord({ phase, hasEngine, className }: PlayPCRecordProps): ReactElement {
     const { displaySettings, onDisplaySettingsChange } = useMatchState();
-    const turningPoint = useTurningPoint();
     return (
         <section
             aria-label={t("match.playLayout.recordLabel")}
-            // 欄の下端を盤の列の下端に揃える。338px は、この欄より上に積む欄（手番・ヒントなど）と
-            // 下の余白の分。終局後は、ヒントの代わりに出す結果の欄が約 45px（分かれ目の行があればさらに 48px）高いので引く
-            // （それらの欄の高さを変えたら、この値も見直す）。AI の読みの欄を足しても、
-            // 縮むのは棋譜の一覧だけにする。
+            // 高さは置き場所で決める。その中で縮むのは棋譜の一覧だけにする。
             className={cn(
-                "flex min-h-0 flex-col gap-2",
+                "flex flex-col gap-2",
                 cardVariants({ variant: "washi" }),
                 "p-4",
-                phase === "finished"
-                    ? turningPoint
-                        ? "max-h-[max(182px,calc(100dvh-431px))]"
-                        : "max-h-[max(182px,calc(100dvh-383px))]"
-                    : "max-h-[max(182px,calc(100dvh-338px))]",
+                className,
             )}
         >
             <div className="flex shrink-0 items-center justify-between gap-2">
@@ -63,7 +55,7 @@ export function PlayPCRecord({ phase, hasEngine }: PlayPCRecordProps): ReactElem
                 selectable={phase === "finished"}
                 upToCurrent={phase !== "finished"}
                 showSearch={hasEngine && displaySettings.showKifuSearch}
-                className="min-h-[5.5rem] flex-1"
+                className="min-h-[5.5rem] flex-1 basis-0 [@media(max-height:700px)]:min-h-[3.75rem]"
             />
         </section>
     );

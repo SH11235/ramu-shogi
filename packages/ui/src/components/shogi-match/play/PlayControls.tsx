@@ -3,6 +3,7 @@
  * PC・スマホのレイアウトで共用する。
  */
 
+import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode, RefObject } from "react";
@@ -25,7 +26,6 @@ import { FlipBoardButton } from "../components/FlipBoardButton";
 import { PassButton } from "../components/PassButton";
 import { PlayerIcon } from "../components/PlayerIcon";
 import { SoundToggle } from "../components/SoundToggle";
-import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { Message } from "../types";
@@ -72,10 +72,29 @@ export function PlayMessage({ className }: { className?: string }): ReactElement
                 className,
             )}
         >
-            {message.code === "illegalMove"
-                ? t("match.playControls.illegalDestination")
-                : message.text}
+            {message.text}
         </p>
+    );
+}
+
+/** 一時停止中、対局をやめても続きから指せることの案内。残せていないときは何も出さない。 */
+export function PlayResumeLaterNote({ className }: { className?: string }): ReactElement | null {
+    const { play } = useShogiMatchConfig();
+    if (play?.phase !== "paused" || !play.saved) return null;
+    return (
+        <span className={cn("text-xs font-normal text-wafuu-sumi-light", className)}>
+            {t("match.playControls.resumeLaterNote")}
+        </span>
+    );
+}
+
+/** 短い形を見せ、読み上げには全文を渡す。 */
+function ShortText({ short, full }: { short: ReactNode; full: string }): ReactElement {
+    return (
+        <>
+            <span aria-hidden>{short}</span>
+            <span className="sr-only">{full}</span>
+        </>
     );
 }
 
@@ -86,7 +105,8 @@ export function PlayTurnStatus({
 }: {
     /**
      * 手数の出し方。`lastMove` は対局中、手数の代わりに直前の手（「2 ☖3四歩」）を出す（PC）。
-     * `none` は出さない（スマホ。直前の手と開始局面の印は手番の行の札に出す）。
+     * `none` は出さない（スマホ。直前の手と開始局面の印は手番の行の札に出す）。幅が 100px ほどしか残らないので、
+     * 手番・王手・振り駒の結果も短い形で書く。
      */
     plies?: "count" | "lastMove" | "none";
     className?: string;
@@ -95,13 +115,14 @@ export function PlayTurnStatus({
     const { position, sides, moves } = useMatchState();
     const lastMove = useShownLastMove();
     const phase = play?.phase;
+    const narrow = plies === "none";
     const turnIsHuman = sides[position.turn].role === "human";
     const isVsAi = (sides.sente.role === "human") !== (sides.gote.role === "human");
-    const sideName = position.turn === "sente" ? t("common.senteLabel") : t("common.goteLabel");
+    const nameOf = (side: Player) => t(side === "sente" ? "common.senteLabel" : "common.goteLabel");
 
     let text: string;
+    let shortText: ReactNode = null;
     let tone: "mine" | "theirs" | "plain" = "plain";
-    const checkText = play?.inCheck ? t("match.playControls.checkStatus") : null;
     if (phase === "paused") {
         text = t("match.playControls.pausedStatus");
     } else if (phase === "finished") {
@@ -109,43 +130,114 @@ export function PlayTurnStatus({
     } else if (phase !== "playing" || play?.preparingRematch) {
         text = "";
     } else if (isVsAi) {
-        text = turnIsHuman
-            ? t("match.playControls.yourTurnStatus")
-            : t("match.playControls.opponentThinkingStatus");
         tone = turnIsHuman ? "mine" : "theirs";
+        text = t(
+            turnIsHuman
+                ? "match.playControls.yourTurnStatus"
+                : "match.playControls.opponentThinkingStatus",
+        );
+        shortText = t(
+            turnIsHuman
+                ? "match.playControls.yourTurnShortLabel"
+                : "match.playControls.opponentTurnShortLabel",
+        );
+        if (play?.startNotice) {
+            // 振り駒の結果は、先後が切れないよう先頭に置いて手番と 1 つの文にする。
+            const mySide = nameOf(sides.sente.role === "human" ? "sente" : "gote");
+            shortText = turnIsHuman
+                ? t("match.setup.furigomaYourTurnResult", { side: mySide })
+                : t("match.setup.furigomaOpponentTurnResult", { side: mySide });
+        }
     } else {
-        text = t("match.playControls.sideTurnStatus", { side: sideName });
+        text = t("match.playControls.sideTurnStatus", { side: nameOf(position.turn) });
+        // 王手の札が付けば、名前だけで誰の番かが分かる。
+        shortText = play?.inCheck
+            ? nameOf(position.turn)
+            : t("match.playControls.sideTurnShortLabel", { side: nameOf(position.turn) });
     }
+
+    const toneClass =
+        tone === "mine"
+            ? "text-wafuu-shu"
+            : tone === "theirs"
+              ? "text-wafuu-sumi-light"
+              : "text-wafuu-sumi";
+
+    if (narrow && phase === "paused") {
+        return (
+            // 札と時計の間に残る幅で出し分ける。広ければ 2 段、狭ければ案内だけを 2 行に折り返し、それも入らない幅では
+            // 「一時停止中」だけにする。
+            <output className={cn("@container/paused block min-w-0 flex-1", toneClass, className)}>
+                <span className="flex flex-col text-xs leading-4">
+                    <span
+                        className={cn(
+                            "truncate font-semibold",
+                            play?.saved && "@max-[12.5rem]/paused:@[7rem]/paused:sr-only",
+                        )}
+                    >
+                        {text}
+                    </span>
+                    <PlayResumeLaterNote className="leading-4 @max-[7rem]/paused:hidden" />
+                </span>
+            </output>
+        );
+    }
+
+    const checkBadge = play?.inCheck && (
+        <span className="flex h-7 shrink-0 items-center">
+            <span className="whitespace-nowrap rounded bg-wafuu-shu px-1.5 py-0.5 text-xs font-semibold text-wafuu-shu-fg">
+                {narrow ? (
+                    <ShortText
+                        short={t("match.playControls.checkShortLabel")}
+                        full={t("match.playControls.checkStatus")}
+                    />
+                ) : (
+                    t("match.playControls.checkStatus")
+                )}
+            </span>
+        </span>
+    );
 
     return (
         // 1 行に保つ。幅が足りないときは、手番の文と知らせの後ろを切り、隣の時計に重ねない。
         <output
             className={cn(
                 "flex min-h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-sm font-semibold",
-                tone === "mine"
-                    ? "text-wafuu-shu"
-                    : tone === "theirs"
-                      ? "text-wafuu-sumi-light"
-                      : "text-wafuu-sumi",
+                // 王手の札を先に並べ、並んで入らない手番の文は次の段へ落として隠す（王手を受けるのは手番の側）。
+                narrow &&
+                    play?.inCheck &&
+                    "h-7 flex-row-reverse flex-wrap content-start justify-end *:leading-7",
+                toneClass,
                 className,
             )}
         >
+            {narrow && checkBadge}
             {/* 切るときも頭の 1 文字と「…」は残し、誰の番かを行から読めるようにする。 */}
-            {text && <span className="min-w-6 truncate">{text}</span>}
+            {text && (
+                <span className="min-w-6 truncate">
+                    {narrow && shortText !== null ? (
+                        <ShortText short={shortText} full={text} />
+                    ) : (
+                        text
+                    )}
+                </span>
+            )}
             {play?.startNotice && (
-                <span className="min-w-0 truncate text-xs font-normal text-wafuu-sumi-light">
+                <span
+                    className={
+                        narrow
+                            ? "sr-only"
+                            : "min-w-0 truncate text-xs font-normal text-wafuu-sumi-light"
+                    }
+                >
                     {play.startNotice}
                 </span>
             )}
-            {checkText && (
-                <span className="shrink-0 whitespace-nowrap rounded bg-wafuu-shu px-1.5 py-0.5 text-xs font-semibold text-wafuu-shu-fg">
-                    {checkText}
-                </span>
-            )}
+            {!narrow && checkBadge}
             {phase === "playing" || phase === "paused" || phase === "finished" ? (
                 plies === "lastMove" && phase !== "finished" && lastMove ? (
                     <PlayLastMoveText move={lastMove} className="shrink-0" />
-                ) : plies === "none" ? null : (
+                ) : narrow ? null : (
                     <span className="shrink-0 whitespace-nowrap text-xs font-normal tabular-nums text-wafuu-sumi-light">
                         {moves.length === 0
                             ? t("match.playControls.initialPositionLabel")
@@ -241,34 +333,39 @@ export function PlayMatchActions({
         handlePassMove,
         shouldShowPassConfirm,
     } = useMatchState();
-    const { timeSettings } = useMatchSettings();
     if (!play) return null;
     const bothEngines = sides.sente.role === "engine" && sides.gote.role === "engine";
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-    // 一時停止が役に立つのは、人の時計が動いている対局（離れても時間切れにしない）と、AI 同士の対局
-    // （止めて局面を見る）だけ。人の時間が無制限なら止めても得るものが無く、ヒントの「止める」と紛れる。
-    const canPause =
-        bothEngines ||
-        (["sente", "gote"] as const).some(
-            (side) => sides[side].role === "human" && timeSettings[side].enabled,
-        );
     // 待ったは「自分の指した手」を取り消す操作。自分がまだ指していない（相手の初手だけ）なら使えない。
-    // 数えるのは、この対局で指した手だけ（引き継いだ棋譜の手は戻さない）。
+    // 数えるのは、この対局で指した手だけ（引き継いだ棋譜の手は戻さない）。相手が考えている間は、直前の手が
+    // 自分の手なので 1 手あればよい。
     const playedMoves = moves.length - play.startPly;
-    const hasOwnMove = bothHumans ? playedMoves >= 1 : playedMoves >= 2;
+    const isAiTurn = sides[position.turn].role === "engine";
     const canUndo =
-        hasOwnMove &&
-        !bothEngines &&
-        sides[position.turn].role === "human" &&
-        !play.preparingRematch;
+        playedMoves >= (bothHumans || isAiTurn ? 1 : 2) && !bothEngines && !play.preparingRematch;
     // スマホでは等幅で 1 段に収める（狭い幅で投了だけ 2 段目に落ちないように）。
-    const itemClass = compact ? "flex-1 px-2" : "";
+    const itemClass = compact ? "min-w-0 flex-1 px-2" : "";
     // 文字を大きくする設定で 1 行に入らなければ折り返し、画面を横に広げない。
     const rowClass = cn("flex w-full flex-wrap items-center gap-2", className);
+
+    const undoButton = bothEngines ? null : (
+        <Button
+            data-usage-action="play.undo"
+            type="button"
+            variant="outline"
+            className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
+            onClick={handleUndo}
+            disabled={!canUndo || play.phase === "paused"}
+        >
+            {t("match.playControls.undoButton")}
+        </Button>
+    );
 
     if (play.phase === "paused") {
         return (
             <div className={rowClass}>
+                {/* PC では「待った」を押せないまま残し、押した「一時停止」の場所で再開できるようにする。 */}
+                {!compact && undoButton}
                 <Button
                     data-usage-action="play.resume"
                     type="button"
@@ -296,55 +393,49 @@ export function PlayMatchActions({
     }
     if (play.phase !== "playing") return null;
 
-    // ヒントの「読みを止める」も 1 段に収める。パスと一時停止が両方あるときだけ、さらに詰める。
+    // ヒントの「読みを止める」も 1 段に収める。パスもあるときは、さらに詰める。
     const hasPass = shouldRenderPassButton && position.passRights != null;
-    const crowded = compact && Boolean(extra) && (canPause || hasPass);
+    // 人 対 AI では、AI の番の間もあなたの残りを出しておく（番が替わるたびに数が入れ替わらないように）。
+    const passOwner = bothHumans ? position.turn : sides.sente.role === "human" ? "sente" : "gote";
+    const crowded = compact && Boolean(extra);
     return (
         <div
             className={cn(
                 rowClass,
                 crowded &&
-                    (canPause && hasPass
-                        ? "max-[419px]:gap-1 max-[419px]:[&_button]:px-0.5 max-[419px]:[&_button]:text-xs"
+                    (hasPass
+                        ? "max-[419px]:gap-1 max-[419px]:[&_button]:px-0.5 max-[419px]:[&_button]:text-xs landscape-phone:max-[720px]:gap-1 landscape-phone:max-[720px]:[&_button]:px-0 landscape-phone:max-[720px]:[&_button]:text-xs"
                         : "max-[359px]:[&_button]:px-1 max-[359px]:[&_button]:text-xs"),
             )}
         >
-            {!bothEngines && (
-                <Button
-                    data-usage-action="play.undo"
-                    type="button"
-                    variant="outline"
-                    className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
-                    onClick={handleUndo}
-                    disabled={!canUndo}
-                >
-                    {t("match.playControls.undoButton")}
-                </Button>
-            )}
+            {undoButton}
             {extra}
             {shouldRenderPassButton && position.passRights && (
                 <PassButton
                     canPass={canMakePassMove}
                     disabledReason={passButtonDisabledReason}
                     onPass={handlePassMove}
-                    remainingPassRights={position.passRights[position.turn]}
+                    remainingPassRights={position.passRights[passOwner]}
+                    showRemaining={compact}
                     showConfirmDialog={shouldShowPassConfirm}
                     compact={compact}
-                    className={crowded ? "max-[419px]:h-10 max-[419px]:min-w-10" : undefined}
+                    className={
+                        crowded
+                            ? "max-[419px]:h-10 max-[419px]:min-w-10 landscape-phone:max-[720px]:h-10 landscape-phone:max-[720px]:min-w-10"
+                            : undefined
+                    }
                 />
             )}
-            {canPause && (
-                <Button
-                    data-usage-action="play.pause"
-                    type="button"
-                    variant="outline"
-                    className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
-                    onClick={pauseAutoPlay}
-                    disabled={play.preparingRematch}
-                >
-                    {t("match.playControls.pauseButton")}
-                </Button>
-            )}
+            <Button
+                data-usage-action="play.pause"
+                type="button"
+                variant="outline"
+                className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
+                onClick={pauseAutoPlay}
+                disabled={play.preparingRematch}
+            >
+                {t("match.playControls.pauseButton")}
+            </Button>
             {play.preparingRematch ? (
                 <Button
                     data-usage-action="play.rematch_cancel"

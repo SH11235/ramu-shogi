@@ -1716,7 +1716,6 @@ export interface MessageArgs {
     "match.hint.showButton": undefined;
     "match.hint.slightlyBetterLabel": undefined;
     "match.hint.slightlyWorseLabel": undefined;
-    "match.hint.stopButton": undefined;
     "match.hint.stopReadingButton": undefined;
     "match.hint.unavailableWhilePausedMessage": undefined;
     "match.hint.winningLabel": undefined;
@@ -2015,7 +2014,6 @@ export interface MessageArgs {
     "match.playControls.flipBoardButton": undefined;
     "match.playControls.ignoresCheckReason": undefined;
     "match.playControls.illegalDestination": undefined;
-    "match.playControls.illegalMoveError": undefined;
     "match.playControls.initialPositionLabel": undefined;
     "match.playControls.lastMoveButton": { "move": string | number; "ply": string | number };
     "match.playControls.movesPlayedLabel": { "count": number };
@@ -2066,6 +2064,7 @@ export interface MessageArgs {
     "match.playMoveList.tableLabel": undefined;
     "match.playerBar.lightweightAiLabel": undefined;
     "match.playerBar.passRightsLabel": { "remaining": number };
+    "match.playerBar.passRightsShortLabel": { "remaining": string | number };
     "match.playerBar.perMoveTime": { "seconds": number };
     "match.playerBar.preparingStatus": undefined;
     "match.playerBar.remainingSeconds": { "seconds": number };
@@ -2218,7 +2217,6 @@ export interface MessageArgs {
     "match.setup.skillLevelValue": { "level": number };
     "match.setup.startButton": undefined;
     "match.setup.startPositionLabel": undefined;
-    "match.setup.startPositionTabLabel": undefined;
     "match.setup.strengthLabel": undefined;
     "match.setup.strongLabel": undefined;
     "match.setup.thinkTimeShortLabel": undefined;
