@@ -286,7 +286,7 @@ function NewNoteBody({
                                         variant="outline"
                                         disabled={busy}
                                         onClick={onSetUpPosition}
-                                        className="shrink-0 max-sm:px-3"
+                                        className="shrink-0 max-sm:px-3 landscape-phone:px-3"
                                     >
                                         {t("study.create.setUpPositionButton")}
                                     </Button>

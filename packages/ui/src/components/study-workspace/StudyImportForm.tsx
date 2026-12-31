@@ -330,7 +330,11 @@ export function StudyImportMessage({
             <p
                 id={hintId}
                 className={cn(
-                    error ? (needsText ? "sr-only" : "hidden") : !needsText && "invisible",
+                    error
+                        ? needsText
+                            ? "sr-only"
+                            : "hidden"
+                        : cn("line-clamp-2", !needsText && "invisible"),
                 )}
             >
                 {t("study.importForm.pasteToEnableHint")}

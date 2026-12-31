@@ -80,7 +80,10 @@ export function StudyImportDialogForm({
             <StudyDialogActions
                 lead={
                     <>
-                        <StudyImportFileButton control={control} className="shrink-0 max-sm:px-3" />
+                        <StudyImportFileButton
+                            control={control}
+                            className="shrink-0 max-sm:px-3 landscape-phone:px-3"
+                        />
                         {children}
                     </>
                 }
