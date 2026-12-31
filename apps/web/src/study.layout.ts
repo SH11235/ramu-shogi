@@ -34,6 +34,7 @@ interface NotePosition {
     candidates?: readonly Candidate[];
     source?: { score: object; pv?: readonly string[] };
     comment?: string;
+    depth?: number;
 }
 
 /** 棋譜から研究ノートを作り、`positions`（手数ごとの結果・棋譜の値・コメント）を書き足して開く。 */
@@ -98,14 +99,14 @@ async function openNote(
                             results[nodeId] = {
                                 runId: `layout-${ply}`,
                                 completion: "completed",
-                                depth: 17,
+                                depth: position.depth ?? 17,
                                 nodes: 1_500_000,
                                 timeMs: 3000,
                                 execution: { threads: 1, hashMb: null, parallelWorkers: null },
                                 candidates: position.candidates.map((candidate, index) => ({
                                     rank: index + 1,
-                                    depth: 17,
-                                    seldepth: 20,
+                                    depth: position.depth ?? 17,
+                                    seldepth: position.depth ?? 20,
                                     ...candidate,
                                 })),
                             };
@@ -217,6 +218,22 @@ for (const [name, size] of Object.entries({ ...DESKTOPS, ...PHONES })) {
     });
 }
 
+for (const [name, size] of Object.entries({ laptop: SIZES.laptop, sp: SIZES.sp })) {
+    test(`「詰み」を選んでも、保存した候補手が見えたままになる ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, {
+            kifu: BISHOP_KIFU,
+            positions: [{ candidates: [cp(50, ["7g7f"]), cp(20, ["2g2f"])] }],
+        });
+        await readOption(page, "mate").click();
+        await expect(readOption(page, "mate")).toHaveAttribute("aria-pressed", "true");
+        await expectReachable({ ...candidateButtons(page, 1), ...candidateButtons(page, 2) });
+    });
+}
+
 for (const [name, size] of Object.entries(PHONES)) {
     for (const locale of LOCALES) {
         test(`まだ解析していない局面で、文と「全体を解析」が見える ${locale} ${name}`, async ({
@@ -250,6 +267,7 @@ for (const [name, size] of Object.entries({ ...DESKTOPS, sp: SIZES.sp, short: SI
                     {
                         candidates: [cp(60, ["3c3d"])],
                         source: { score: { kind: "cp", value: 90 } },
+                        comment: "コメント",
                     },
                     { candidates: [cp(40, ["2g2f"])] },
                     {
@@ -273,7 +291,7 @@ for (const [name, size] of Object.entries({ ...DESKTOPS, sp: SIZES.sp, short: SI
             await header.waitFor();
             const rows = page.locator("ol > li > button:visible");
             await expect(
-                page.locator('[data-move-list-header] ~ ol [role="img"]').first(),
+                page.locator('[data-move-list-header] ~ ol [role="img"]:visible').first(),
             ).toBeVisible();
             const clipped = await header.evaluate((element) => {
                 const list = element.parentElement;
@@ -302,6 +320,25 @@ for (const [name, size] of Object.entries({ ...DESKTOPS, sp: SIZES.sp, short: SI
                     .map((move) => Math.round(move.getBoundingClientRect().left)),
             );
             expect(new Set(lefts).size, "印のある手と無い手で、指し手の左端が揃う").toBe(1);
+            // 移動元を 1 行だけ省くと、その手だけ違う種類の手に見える。同じ字数の手どうしで比べる。
+            const origins = await rows.evaluateAll((buttons) => {
+                const shown: Record<number, boolean[]> = {};
+                for (const button of buttons) {
+                    const parts = button.children[2]?.querySelectorAll("[title] > span");
+                    if (parts?.length !== 2) continue;
+                    const [move, origin] = [parts[0], parts[1]];
+                    const length = move.textContent?.length ?? 0;
+                    const top = origin.getBoundingClientRect().top;
+                    shown[length] ??= [];
+                    shown[length].push(
+                        origin.checkVisibility() && top < move.getBoundingClientRect().bottom,
+                    );
+                }
+                return Object.values(shown).map((row) => new Set(row).size);
+            });
+            expect(Math.max(0, ...origins), "移動元を出すか省くかが、行で揃う").toBeLessThanOrEqual(
+                1,
+            );
             if (isPhone) await page.locator("#study-tab-candidates").click();
             await expectReachable({
                 ...candidateButtons(page, 1),
@@ -318,6 +355,7 @@ for (const [name, size] of Object.entries({
     short: SIZES.short,
     se: SIZES.se,
     android: SIZES.android,
+    ...LANDSCAPE_SIZES,
 })) {
     test(`長い読み筋でも、足す確認と読み筋の画面の操作が見える ${name}`, async ({
         page,
@@ -350,7 +388,16 @@ for (const [name, size] of Object.entries({
         await preview.evaluate((element) =>
             Promise.all(element.getAnimations().map((animation) => animation.finished)),
         );
-        await expectReachable({ 次の手: next, 手数: count });
+        await expectReachable({
+            最初へ: preview.getByRole("button", { name: "読み筋の最初へ" }),
+            前の手: preview.getByRole("button", { name: "読み筋を1手戻る" }),
+            次の手: next,
+            最後へ: preview.getByRole("button", { name: "読み筋の最後へ" }),
+            手数: count,
+            ...(name in LANDSCAPE_SIZES
+                ? { "1 手目": preview.locator(".font-mono > button").first() }
+                : {}),
+        });
         await expectStill({ 次の手: next, 盤: preview.locator("[data-square='5i']") }, async () => {
             await next.click();
             await expect(count).toHaveText(/^1\//);
@@ -358,7 +405,7 @@ for (const [name, size] of Object.entries({
     });
 }
 
-for (const [name, size] of Object.entries({ pc: SIZES.pc, sp: SIZES.sp })) {
+for (const [name, size] of Object.entries({ pc: SIZES.pc, hd: SIZES.hd })) {
     test(`いちばん上の段へ向かう「最善」の札が、盤の端で切れない ${name}`, async ({
         page,
         baseURL,
@@ -380,6 +427,29 @@ for (const [name, size] of Object.entries({ pc: SIZES.pc, sp: SIZES.sp })) {
         const [labelBox, squareBox] = [await label.boundingBox(), await board.boundingBox()];
         expect(labelBox?.y ?? 0).toBeGreaterThanOrEqual((squareBox?.y ?? 0) - 1);
         expect(labelBox?.height ?? 0).toBeGreaterThanOrEqual(11);
+    });
+}
+
+for (const [name, size] of Object.entries({ ...DESKTOPS, ...PHONES, se: SIZES.se })) {
+    test(`矢印の札は、読める大きさの文字で出すか、出さずに矢印だけにする ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, {
+            kifu: SILVER_KIFU,
+            positions: [{ candidates: [cp(50, ["7g7f"]), cp(20, ["2g2f"]), cp(10, ["9g9f"])] }],
+        });
+        await expect(
+            page.locator("[data-testid=shogi-board-arrows]:visible").first(),
+        ).toBeVisible();
+        const sizes = await page
+            .locator("[data-arrow-label]:visible")
+            .evaluateAll((labels) =>
+                labels.map((label) => Number.parseFloat(getComputedStyle(label).fontSize)),
+            );
+        expect(Math.min(11, ...sizes)).toBe(11);
+        if (name === "pc") expect(sizes.length).toBeGreaterThan(0);
     });
 }
 
@@ -431,6 +501,27 @@ for (const [name, size] of Object.entries(DESKTOPS)) {
             if (name === "laptop") expect(await boardWidth(page)).toBeGreaterThanOrEqual(33);
         });
     }
+}
+
+for (const [name, size] of Object.entries(DESKTOPS)) {
+    test(`定跡用の記録を使うかどうかで、盤の下の操作が動かない ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, { kifu: BISHOP_KIFU });
+        const bar = page.locator("[data-study-action-bar]");
+        const parts = {
+            画像: bar.getByRole("button", { name: /画像/ }),
+            保存: bar.getByRole("button", { name: /保存/ }),
+            ここから対局: action(page, "play_from_position"),
+        };
+        await expectStill(parts, async () => {
+            await page.evaluate(() => localStorage.setItem("shogi:studyBookRecording", "true"));
+            await page.reload();
+            await expect(parts.保存).toHaveAttribute("aria-expanded", "false");
+        });
+    });
 }
 
 test("窓を低くしても開き直しても、盤の大きさが高さだけで決まる", async ({ page, baseURL }) => {
@@ -515,6 +606,50 @@ for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se, small: SIZE
             いまの手: current,
         });
         await expectNoPageScroll(page);
+    });
+}
+
+for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se })) {
+    test(`棋譜の 2 行目と、グラフの下の件数が、送らずに見える ${name}`, async ({
+        page,
+        baseURL,
+        hasTouch,
+    }) => {
+        // 背の低い端末に、高さを取るスクロールバーは出ない。
+        test.skip(name === "se" && !hasTouch);
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, {
+            kifu: ROOK_KIFU,
+            positions: Array.from({ length: 20 }, (_, ply) => ({
+                candidates: [cp(ply % 2 ? -600 : 600, longPv(ply, 4)), cp(0, ["9g9f"])],
+            })),
+        });
+        await page.locator("#study-tab-moves").click();
+        const rows = page.locator("section ol > li > button:visible");
+        await expectReachable({ "1 行目": rows.nth(0), "2 行目": rows.nth(1) });
+        await page.locator("#study-tab-graph").click();
+        await action(page, "full_analysis_open").waitFor();
+        await expectReachable({
+            疑問手の数: page.getByRole("region", { name: "見直す手" }).getByText(/^\d+$/).first(),
+        });
+    });
+}
+
+for (const [name, size] of Object.entries(DESKTOPS)) {
+    test(`解析の最初の結果が届いても、「全体を解析」が動かない ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, { kifu: BISHOP_KIFU, ply: 1 });
+        const analyze = page.getByRole("switch").first();
+        const full = action(page, "full_analysis_open").first();
+        await expectStill({ 全体を解析: full }, async () => {
+            await analyze.click();
+            await candidate(page, 1).waitFor({ timeout: 30_000 });
+            await analyze.click();
+            await expect(analyze).toHaveAttribute("aria-checked", "false");
+        });
     });
 }
 
@@ -623,6 +758,38 @@ for (const [name, size] of Object.entries({ hd: SIZES.hd, laptop: SIZES.laptop }
     });
 }
 
+for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se, ...LANDSCAPE_SIZES })) {
+    test(`スマートフォンの「木で見る」で、選んだ手と操作が送らずに見える ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, { kifu: VARIATION_KIFU });
+        await page.locator("#study-tab-moves").click();
+        await page.locator("section ol ul button:visible").first().dispatchEvent("click");
+        await action(page, "tree_view").click();
+        const dialog = page.getByRole("dialog");
+        const selected = dialog.locator("button[data-node].bg-wafuu-kin");
+        await selected.waitFor();
+        // 開く動きと、選んだ手まで送る動きが終わるのを待つ
+        await expect
+            .poll(async () => {
+                const box = await selected.boundingBox();
+                await page.waitForTimeout(200);
+                return JSON.stringify(box) === JSON.stringify(await selected.boundingBox());
+            })
+            .toBe(true);
+        await expectReachable({
+            選んだ手: selected,
+            盤: dialog.locator("[data-square='5i']"),
+            読む: dialog.locator('[data-study-read-option="read"]'),
+            解析: dialog.getByRole("switch").first(),
+            局面を盤で開く: dialog.getByRole("button", { name: "この局面を盤で開く" }),
+            盤に戻る: dialog.getByRole("button", { name: "盤に戻る" }),
+        });
+    });
+}
+
 const COMMENT_10_LINES = Array.from({ length: 10 }, (_, index) => `${index + 1} 行目`).join("\n");
 const ACTIONS_MENU = { ja: "研究ノートの操作", en: "Note actions" };
 const openActions = async (page: Page, locale: keyof typeof ACTIONS_MENU = "ja") => {
@@ -668,6 +835,14 @@ for (const [name, size] of Object.entries({
         const input = page.locator("#study-comment textarea");
         const done = page.locator("#study-comment").getByRole("button", { name: "完了" });
         await expectReachable({ コメントの入力欄: input, 完了: done });
+        if (!isPhone) {
+            const edges = await page.locator("#study-comment").evaluate((element) => ({
+                comment: element.firstElementChild?.getBoundingClientRect().bottom ?? 0,
+                graph: element.previousElementSibling?.getBoundingClientRect().bottom ?? 0,
+            }));
+            // 下の欄の見出しに途中まで重ねない。
+            expect(edges.comment).toBeLessThanOrEqual(edges.graph + 1);
+        }
         if (!isPhone || name in LANDSCAPE_SIZES || name === "sp") {
             const lines = await input.evaluate((element) => {
                 const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(element);
@@ -837,6 +1012,82 @@ for (const [name, size] of Object.entries(DESKTOPS)) {
                 新しいノート: page.getByRole("button", { name: labels.newNote }),
                 共有: page.getByRole("button", { name: labels.share, exact: true }),
             });
+        });
+    }
+}
+
+for (const [name, size] of Object.entries({
+    sp: SIZES.sp,
+    short: SIZES.short,
+    android: SIZES.android,
+    laptop: SIZES.laptop,
+    "landscape-812": LANDSCAPE_SIZES["landscape-812"],
+})) {
+    test(`定跡用の書き出しを開いた直後に、局面の 1 行目と書き出すボタンが見える ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        await page.addInitScript(() => {
+            localStorage.setItem("shogi:studyBookRecording", "true");
+        });
+        await openNote(page, baseURL, { kifu: BISHOP_KIFU });
+        const analyze = page.getByRole("switch").first();
+        await analyze.click();
+        await candidate(page, 1).waitFor({ timeout: 30_000 });
+        await analyze.click();
+        await expect(analyze).toHaveAttribute("aria-checked", "false");
+        if (name === "laptop") {
+            await page
+                .locator("[data-study-action-bar]")
+                .getByRole("button", { name: /保存/ })
+                .click();
+            await action(page, "book_export").click();
+        } else {
+            await page.getByRole("button", { name: /^コピー/ }).click();
+            await page.getByRole("button", { name: "定跡用に書き出す" }).click();
+        }
+        const dialog = page.getByRole("dialog");
+        const row = dialog.locator("tbody tr").first();
+        await row.waitFor();
+        await dialog.evaluate((element) =>
+            Promise.all(element.getAnimations().map((animation) => animation.finished)),
+        );
+        await expectReachable({
+            局面: row.getByRole("button").first(),
+            もっと読む: row.getByRole("button").last(),
+            書き出す: dialog.locator("button").filter({ hasText: /^書き出す/ }),
+        });
+    });
+}
+
+for (const [name, size] of Object.entries({
+    pc: SIZES.pc,
+    laptop: SIZES.laptop,
+    sp: SIZES.sp,
+    short: SIZES.short,
+})) {
+    for (const locale of LOCALES) {
+        test(`記録と今の読みが並ぶとき、どちらが記録か分かる ${locale} ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(size);
+            await openNote(page, baseURL, {
+                kifu: BISHOP_KIFU,
+                locale,
+                // 今の読みが追いつかない深さの記録にして、二つを並べたままにする。
+                positions: [{ depth: 60, candidates: [cp(50, ["7g7f"]), cp(20, ["2g2f"])] }],
+            });
+            await page.getByRole("switch").first().click();
+            const rows = page.locator("[data-study-band-row]:visible");
+            await expect(rows).toHaveCount(2, { timeout: 30_000 });
+            const labels = await rows.evaluateAll((bands) =>
+                bands.map(
+                    (band) => band.querySelector("span > span")?.getBoundingClientRect().width,
+                ),
+            );
+            for (const width of labels) expect(width).toBeGreaterThan(8);
         });
     }
 }
