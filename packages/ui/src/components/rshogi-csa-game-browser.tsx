@@ -548,9 +548,7 @@ export function RshogiCsaGameBrowser({
             settleStatusOperation(
                 statusOperationRef,
                 operation,
-                result.hasNext
-                    ? t("viewer.search.resultPartialMessage", { count: result.games.length })
-                    : t("viewer.search.resultCountMessage", { count: result.totalCount }),
+                t("viewer.search.resultCountMessage", { count: result.totalCount }),
                 setStatus,
                 setResultsMinHeight,
             );
@@ -1014,6 +1012,7 @@ export function RshogiCsaGameBrowser({
                     >
                         <span className="text-sm text-wafuu-sumi-light" aria-live="polite">
                             {t("viewer.search.pageRangeLabel", {
+                                total: searchPage.totalCount,
                                 from: rangeStart,
                                 to: rangeEnd,
                             })}
