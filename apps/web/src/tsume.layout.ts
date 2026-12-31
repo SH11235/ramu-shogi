@@ -189,8 +189,7 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                     await square(page, "1i").click();
                     await expect(takeBack).toBeVisible();
                 });
-                const reason = page.locator("main p", { hasText: t("tsume.noMateResult") });
-                await expectReachable({ 答え: answer(page), "1手戻す": takeBack, 理由: reason });
+                await expectReachable({ 答え: answer(page), "1手戻す": takeBack });
                 await expectNoPageScroll(page);
                 expect(await clipped(page)).toEqual([]);
 
@@ -282,12 +281,7 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                     await square(page, "2b").click();
                     await expect(takeBack).toBeVisible();
                 });
-                await expectReachable({
-                    ...always,
-                    "1手戻す": takeBack,
-                    答え: answer(page),
-                    理由: page.locator("main p", { hasText: t("tsume.noMateResult") }),
-                });
+                await expectReachable({ ...always, "1手戻す": takeBack, 答え: answer(page) });
 
                 // 手を戻さなくても、そのまま答えを見られる
                 await expectStill({ 盤: board(page) }, () => playAnswer(page));

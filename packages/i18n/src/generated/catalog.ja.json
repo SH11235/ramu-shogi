@@ -3584,7 +3584,6 @@
     "tsume.loadFailed": "問題を読み込めませんでした",
     "tsume.next": "次の問題",
     "tsume.nextMonth": "次の月",
-    "tsume.noMateResult": "この手では詰みません",
     "tsume.noMoreChecksResult": "もう王手が続かず、詰みません",
     "tsume.notCheckResult": "王手になる手だけ指せます",
     "tsume.previousDay": "前の日の問題",

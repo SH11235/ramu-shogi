@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TsumeBoard } from "./TsumeBoard";
 import { parseTsumeProblem } from "./tsumePlay";
@@ -65,13 +65,55 @@ it("正解を指すと受け方が応じ、詰ませると次へ進める", () =
     expect(button("次")).toBeTruthy();
 });
 
+/** 盤の下に見える、操作のボタンと文字 */
+const controls = () => ({
+    buttons: screen
+        .getAllByRole("button")
+        .map((found) => found.textContent)
+        .filter((text) => text === "1手戻す" || text === "答え"),
+    notes: [...document.querySelectorAll("p")].map((note) => note.textContent),
+});
+
+it("正解の王手でも詰まない王手でも、指した直後と応手の後に見えるものが変わらない", () => {
+    const [right, wrong] = ["2a", "1b"].map((to) => {
+        renderBoard();
+        click(rook());
+        click(square(to));
+        const moved = controls();
+        wait();
+        const replied = controls();
+        cleanup();
+        return { moved, replied };
+    });
+    expect(wrong).toEqual(right);
+    expect(wrong.replied).toEqual({ buttons: ["1手戻す", "答え"], notes: [] });
+});
+
+it("正解の手も「1手戻す」で戻し、別の手を試してから解ける", () => {
+    const onSolved = renderBoard();
+    click(rook());
+    click(square("2a"));
+    wait();
+    click(button("1手戻す"));
+    click(rook());
+    click(square("1b"));
+    wait();
+    click(button("1手戻す"));
+    click(rook());
+    click(square("2a"));
+    wait();
+    click(square("2a"));
+    click(square("2b"));
+    click(button("成る"));
+    expect(onSolved).toHaveBeenCalledOnce();
+});
+
 it("詰まない王手は受け方が逃れ、盤を止めずにそのまま指し続けられる", () => {
     const onSolved = renderBoard();
     click(rook());
     click(square("1b"));
     wait();
     expect(status()).toMatch(/後手/);
-    expect(status()).toContain("この手では詰みません");
     // 駒を選んでも手は戻らず、次の手を指せる
     click(square("2c"));
     expect(square("1b").querySelector("img")?.getAttribute("alt")).toBe("後手の玉");

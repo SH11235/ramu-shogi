@@ -128,9 +128,9 @@ export function TsumeBoard({
         selection?.kind === "hand"
             ? { owner: "sente" as const, type: selection.piece }
             : selection && position.board[selection.square];
-    // 初めて外れた手は、受け方が応じてから知らせる。その後は、応じるのを待つ間も出したままにして行を動かさない
-    const missed = !review && (phase !== "defend" || play.past.length > 1) && play.missed;
-    const outOfChecks = missed && canMove && !legalMoves.some((move) => givesCheck(position, move));
+    // 外れたことは、王手が尽きるまで知らせない。知らせると、考える前に答えの手がかりになる
+    const outOfChecks =
+        play.missed && canMove && !legalMoves.some((move) => givesCheck(position, move));
 
     const clearSelection = () => {
         setSelection(null);
@@ -173,7 +173,7 @@ export function TsumeBoard({
         const before = takeBack(play);
         clearSelection();
         setPlay(before);
-        if (before.missed) return;
+        if (before.past.length > 0) return;
         // 押したボタンが消えるので、隣に残る「答え」へフォーカスを移す
         solutionRef.current?.focus({ preventScroll: true });
         changedAtRef.current = performance.now();
@@ -214,9 +214,7 @@ export function TsumeBoard({
           ? t("tsume.strayMateResult")
           : outOfChecks
             ? t("tsume.noMoreChecksResult")
-            : missed
-              ? t("tsume.noMateResult")
-              : "";
+            : "";
 
     const movedTo = lastMove?.to;
     const moved = movedTo && position.board[movedTo];
@@ -368,7 +366,7 @@ export function TsumeBoard({
                     </>
                 ) : (
                     <>
-                        {missed && (
+                        {!review && play.past.length > 0 && (
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -402,7 +400,7 @@ export function TsumeBoard({
                         {status}
                     </p>
                 )}
-                {!review && !status && !play.missed && phase === "attack" && play.ply === 0 && (
+                {!review && !status && play.past.length === 0 && (
                     <p className="flex h-full items-center text-sm text-wafuu-sumi-light">
                         {t("tsume.hint")}
                     </p>
