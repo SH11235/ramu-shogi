@@ -161,7 +161,10 @@ export function LayerStacksFields({
                                     );
                                     onChange({ ...progress, progressCoeffBase64 });
                                 } catch (error) {
+                                    // 選び直したものを使っていると思い違えないよう、前の係数も外す（係数の要る設定では、
+                                    // 読めるファイルを選び直すまで決定できない）。
                                     input.value = "";
+                                    onChange({ ...progress, progressCoeffBase64: undefined });
                                     onError(getLayerStacksErrorMessage(error));
                                 } finally {
                                     setLoading(false);

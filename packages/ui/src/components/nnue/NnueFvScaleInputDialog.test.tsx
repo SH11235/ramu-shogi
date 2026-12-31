@@ -174,6 +174,45 @@ describe("LayerStacks model settings", () => {
         fireEvent.change(mode, { target: { value: "kingrank9" } });
         expect(screen.queryByRole("alert")).toBeNull();
     });
+    it("選び直した係数ファイルが読めなければ、前の係数では保存できない", async () => {
+        const onConfirm = vi.fn();
+        render(
+            <NnueFvScaleInputDialog
+                editing
+                fileName="model"
+                initialFvScale={16}
+                initialLayerStacks={{
+                    bucketMode: "progresskpabsq16",
+                    progressBuckets: 8,
+                    progressCoeffBase64: "previous",
+                }}
+                onConfirm={onConfirm}
+                onCancel={() => {}}
+            />,
+        );
+        const save = screen.getByRole("button", { name: "保存" }) as HTMLButtonElement;
+        expect(save.disabled).toBe(false);
+        const input = screen.getByLabelText(/^進行度係数ファイル/);
+        const nonFinite = new Uint8Array(PROGRESS_COEFFICIENTS_SIZE);
+        new DataView(nonFinite.buffer).setFloat64(0, Number.POSITIVE_INFINITY, true);
+        for (const bad of [new Uint8Array(1), nonFinite]) {
+            fireEvent.change(input, { target: { files: [new File([bad], "bad.bin")] } });
+            await screen.findByRole("alert");
+            expect(screen.getByText("係数ファイル未設定")).toBeDefined();
+            expect(save.disabled).toBe(true);
+            // 失敗の文を消す操作をしても、保存できるようにはならない。
+            fireEvent.change(screen.getByLabelText(/^進行度バケット数/), {
+                target: { value: "4" },
+            });
+            expect(save.disabled).toBe(true);
+        }
+        const good = new File([new Uint8Array(PROGRESS_COEFFICIENTS_SIZE)], "good.bin");
+        fireEvent.change(input, { target: { files: [good] } });
+        await screen.findByText("係数ファイル設定済み");
+        fireEvent.click(save);
+        await waitFor(() => expect(onConfirm).toHaveBeenCalledOnce());
+        expect(onConfirm.mock.calls[0][2].progressCoeffBase64).not.toBe("previous");
+    });
     it.each(["", "progresskpabs"])(
         "方式を Q16 から「%s」に変えて戻すと、係数ファイルの欄も空に戻り、同じファイルを選び直せる",
         async (other) => {
