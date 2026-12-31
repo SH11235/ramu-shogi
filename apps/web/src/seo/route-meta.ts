@@ -117,7 +117,7 @@ function linksExcept(path: string): readonly RouteLinkDef[] {
 const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     {
         path: "/",
-        frame: { width: "wide", className: "py-4 sm:px-8 sm:pt-10" },
+        frame: { width: "wide", className: "py-2 sm:px-8 sm:py-4 lg:pt-10" },
         label: "seo.siteName",
         heading: "seo.siteName",
         description: "seo.home.description",
@@ -171,7 +171,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/tsume",
-        frame: { width: "wide", className: "py-4 sm:pt-10" },
+        frame: { width: "wide", className: "py-2 sm:py-4 lg:pt-10" },
         label: "seo.tsume.label",
         heading: "seo.tsume.label",
         description: "seo.tsume.description",
