@@ -42,8 +42,8 @@ export default function TsumePage(): ReactElement {
     const length = search.moves ?? initialLength;
 
     const [choosing, setChoosing] = useState(false);
-    // 暦が盤の横に出る幅。開いたまま幅を広げると、見えない暦がダイアログとして残り、答えの手順のキー操作を止める
-    const calendarBeside = useMediaQuery("(min-width: 1024px)");
+    // 暦が盤の横に出る幅 (lg)。開いたまま幅を広げると、見えない暦がダイアログとして残り、答えの手順のキー操作を止める
+    const calendarBeside = useMediaQuery("(min-width: 64rem)");
     if (choosing && calendarBeside) setChoosing(false);
     const isLandscapePhone = useIsLandscapePhone();
     // 上の階層と並べると、英語の画面の名前が切れる幅
