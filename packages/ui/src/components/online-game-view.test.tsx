@@ -978,6 +978,59 @@ describe("OnlineGameView", () => {
         expect(headerOf("Bob").className).not.toContain("border-primary");
     });
 
+    it("秒読み中に投了したら、棋譜を保存した知らせが届いても、投了した時刻の秒読みのまま止まる", async () => {
+        vi.useFakeTimers();
+        const start = Date.now();
+        const { client, emit } = makeSubscribableClient();
+        await act(async () => {
+            render(
+                <OnlineGameView
+                    client={client}
+                    snapshot={makeSnapshot({
+                        eventId: 5,
+                        clock: {
+                            b: { remainMs: 0 },
+                            w: { remainMs: 600_000 },
+                            running: "b",
+                            lastTickTs: start,
+                        },
+                        settings: {
+                            ...makeSnapshot().settings,
+                            timeControl: {
+                                type: "byoyomi",
+                                initialMs: 600_000,
+                                byoyomiMs: 30_000,
+                            },
+                        },
+                    })}
+                    seat="b"
+                    roomId="test-room"
+                />,
+            );
+        });
+        const result = { winner: "w", reason: "resign" } as const;
+        await emit(
+            eventMessage({
+                kind: "resign",
+                eventId: 6,
+                serverTs: start + 23_000,
+                seat: "b",
+                result,
+            }),
+        );
+        await emit(
+            eventMessage({
+                kind: "game_end",
+                eventId: 8,
+                serverTs: start + 28_000,
+                result,
+                kifu: "",
+                gameRecordId: "record-1",
+            }),
+        );
+        expect(headerOf("Alice").textContent).toContain("残り 7秒");
+    });
+
     it("後手番の mate は候補手と読み筋プレビューで同じ符号になる", async () => {
         const client = makeMockClient();
         const snapshot = makeSnapshot({

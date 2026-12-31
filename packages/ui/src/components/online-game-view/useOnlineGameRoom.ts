@@ -340,7 +340,12 @@ export function useOnlineGameRoom({
             if (e.gameRecordId) {
                 gameRecordIdRef.current = e.gameRecordId;
             }
-            dispatch({ type: "result", result: e.result, serverTs: e.serverTs });
+            // 棋譜 ID 付きの知らせの時刻は、終局ではなく棋譜を保存した時刻
+            dispatch({
+                type: "result",
+                result: e.result,
+                serverTs: e.gameRecordId ? undefined : e.serverTs,
+            });
         } else if (
             e.kind === "resign" ||
             e.kind === "timeout" ||

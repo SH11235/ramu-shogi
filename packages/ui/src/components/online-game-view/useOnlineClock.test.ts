@@ -1,6 +1,7 @@
 import type { ClockState } from "@shogi/match-client";
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ClockStop } from "../online-game-state";
 import { describeRemaining } from "../shogi-match/components/ClockText";
 import { clockFaceAt, useOnlineClock } from "./useOnlineClock";
 
@@ -62,7 +63,7 @@ describe("useOnlineClock", () => {
 
     it("持ち時間が尽きたら秒読みを満額から 1 秒ずつ減らし、0 秒で止まる", async () => {
         const state = clock();
-        const { result } = renderHook(() => useOnlineClock(state, 12_000));
+        const { result } = renderHook(() => useOnlineClock(state, 12_000, null));
         expect(textOf(result.current.b)).toBe("残り 5秒");
 
         await act(() => vi.advanceTimersByTimeAsync(5_000));
@@ -76,14 +77,28 @@ describe("useOnlineClock", () => {
         expect(vi.getTimerCount()).toBe(0);
     });
 
-    it("時計が止まったら、時刻が進んでも変わらない", async () => {
-        const { result, rerender } = renderHook(
-            ({ state }: { state: ClockState }) => useOnlineClock(state, 12_000),
-            { initialProps: { state: clock() } },
-        );
-        await act(() => vi.advanceTimersByTimeAsync(2_000));
-        rerender({ state: clock({ b: { remainMs: 3_000 }, running: null }) });
-        await act(() => vi.advanceTimersByTimeAsync(5_000));
-        expect(textOf(result.current.b)).toBe("残り 3秒");
-    });
+    it.each([
+        ["持ち時間の中", 2_000, "残り 3秒"],
+        ["秒読みの中", 10_000, "残り 7秒"],
+        ["時刻の分からない時間切れ", Number.POSITIVE_INFINITY, "残り 0秒"],
+    ])(
+        "終局したら止まった時刻の残りを出し、時刻が進んでも変わらない: %s",
+        async (_name, elapsedMs, expected) => {
+            const stop = { seat: "b" as const, at: START + elapsedMs };
+            const { result, rerender } = renderHook(
+                (props: { state: ClockState; stop: ClockStop | null }) =>
+                    useOnlineClock(props.state, 12_000, props.stop),
+                { initialProps: { state: clock(), stop: null as ClockStop | null } },
+            );
+            await act(() => vi.advanceTimersByTimeAsync(2_000));
+            rerender({ state: clock(), stop });
+            expect(textOf(result.current.b)).toBe(expected);
+            expect(vi.getTimerCount()).toBe(0);
+
+            rerender({ state: clock({ running: null }), stop });
+            await act(() => vi.advanceTimersByTimeAsync(5_000));
+            expect(textOf(result.current.b)).toBe(expected);
+            expect(textOf(result.current.w)).toBe("残り 01:00");
+        },
+    );
 });

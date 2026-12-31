@@ -1,5 +1,6 @@
 import type { ClockState } from "@shogi/match-client";
 import { useEffect, useState } from "react";
+import type { ClockStop } from "../online-game-state";
 import { clockSeconds } from "../shogi-match/components/ClockText";
 
 /** 1 人分の時計。持ち時間を使い切ったら、秒読みの残りだけが減る */
@@ -27,16 +28,17 @@ export function clockFaceAt(
         : { mainMs: 0, byoyomiMs: Math.max(0, remainMs + byoyomiMs - elapsedMs) };
 }
 
-/** サーバーの時計を、最後に受け取った時刻からの経過で減らしながら表示する時計 */
+/** サーバーの時計を、最後に受け取った時刻からの経過で減らしながら表示する時計。stop があればそこで止める */
 export function useOnlineClock(
     clockState: ClockState,
     byoyomiMs: number,
+    stop: ClockStop | null,
 ): { b: OnlineClockFace; w: OnlineClockFace } {
     const [now, setNow] = useState(() => Date.now());
+    const running = stop ? null : clockState.running;
 
     // 表示の秒が変わる瞬間にだけ描き直す。決まった間隔で描くと、秒の変わり目がずれて見える
     useEffect(() => {
-        const { running } = clockState;
         if (!running) return;
         let timerId: ReturnType<typeof setTimeout> | undefined;
         const tick = (): void => {
@@ -49,10 +51,12 @@ export function useOnlineClock(
         };
         tick();
         return () => clearTimeout(timerId);
-    }, [clockState, byoyomiMs]);
+    }, [clockState, running, byoyomiMs]);
 
+    const shown = stop ? { ...clockState, running: stop.seat } : clockState;
+    const shownAt = stop ? stop.at : now;
     return {
-        b: clockFaceAt(clockState, "b", byoyomiMs, now),
-        w: clockFaceAt(clockState, "w", byoyomiMs, now),
+        b: clockFaceAt(shown, "b", byoyomiMs, shownAt),
+        w: clockFaceAt(shown, "w", byoyomiMs, shownAt),
     };
 }

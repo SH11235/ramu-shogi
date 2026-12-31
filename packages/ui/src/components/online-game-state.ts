@@ -13,12 +13,20 @@ import type {
 import { formatKifEnding, type KifGameResult } from "./shogi-match/utils/kifEnding";
 import { exportToKifString } from "./shogi-match/utils/kifFormat";
 
+/** 時計が止まった側と時刻 */
+export interface ClockStop {
+    seat: "b" | "w";
+    at: number;
+}
+
 export interface GameState {
     position: PositionState | null;
     /** 開始局面から現局面まで。常に usiMoveLog より 1 件多い */
     positionHistory: PositionState[];
     turn: "b" | "w";
     clockState: ClockState;
+    /** 終局した時刻。終局の知らせを受け取っていなければ null */
+    clockStoppedAt: number | null;
     gameResult: GameResult | null;
     offlineSeats: Set<string>;
     /** 今つながっている観戦者の人数 */
@@ -56,7 +64,7 @@ type GameAction =
           /** サーバーが測ったこの手の消費時間。旧サーバーは送らない */
           elapsedMs?: number;
       }
-    /** serverTs は終局した時刻。終局後の時計を運ぶ snapshot から復元するときは省く */
+    /** serverTs は終局した時刻。時刻を持たない snapshot から復元するときは省く */
     | { type: "result"; result: GameResult; serverTs?: number }
     | { type: "spectators"; count: number }
     | { type: "player_offline"; seat: string }
@@ -111,6 +119,7 @@ export function makeInitialGameState(
         positionHistory: [],
         turn: snapshot.turn,
         clockState: snapshot.clock,
+        clockStoppedAt: null,
         gameResult: snapshot.result ?? null,
         offlineSeats: snapshotOfflineSeats(snapshot),
         spectators: snapshot.spectators,
@@ -137,19 +146,17 @@ function snapshotOfflineSeats({ status, players }: Pick<SnapshotPayload, "status
     return seats;
 }
 
-/** 終局した時刻で時計を止める。終局のイベントは止めた後の時計を運ばない */
-function stopClock(clock: ClockState, serverTs: number | undefined): ClockState {
-    const { running } = clock;
-    if (!running) return clock;
-    const elapsedMs = serverTs === undefined ? 0 : Math.max(0, serverTs - clock.lastTickTs);
-    return {
-        ...clock,
-        [running]: {
-            ...clock[running],
-            remainMs: Math.max(0, clock[running].remainMs - elapsedMs),
-        },
-        running: null,
-    };
+/**
+ * 終局で時計が止まった側と時刻。サーバーは終局した手番の消費を時計に残さないので、知らせに付く時刻から求める。
+ * 時刻を受け取れなかったら、時間切れは使い切った時計、ほかは手番が始まったときの時計にする
+ */
+export function clockStop(state: GameState): ClockStop | null {
+    if (!state.gameResult) return null;
+    const unknownAt =
+        state.gameResult.reason === "timeout"
+            ? Number.POSITIVE_INFINITY
+            : state.clockState.lastTickTs;
+    return { seat: state.clockState.running ?? state.turn, at: state.clockStoppedAt ?? unknownAt };
 }
 
 // パス手は局面変化なし（手番のみ交代）。
@@ -215,17 +222,23 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                     state.takebackOutcome?.kind === "declined" ? state.takebackOutcome : null,
             };
         }
-        case "result":
+        case "result": {
             // 終局は終局イベント・game_end・棋譜 ID 付きの game_end・snapshot と複数回届く。
-            // 最初の結果を保ち、gameResult に依存する処理が終局後に再実行されないようにする
-            return state.gameResult
-                ? state
-                : {
-                      ...state,
-                      gameResult: action.result,
-                      clockState: stopClock(state.clockState, action.serverTs),
-                      takebackOutcome: null,
-                  };
+            // 最初の結果を保ち、gameResult に依存する処理が終局後に再実行されないようにする。
+            // 時刻だけは、snapshot の後に届いた知らせからも受け取る
+            const clockStoppedAt = state.clockStoppedAt ?? action.serverTs ?? null;
+            if (state.gameResult) {
+                return clockStoppedAt === state.clockStoppedAt
+                    ? state
+                    : { ...state, clockStoppedAt };
+            }
+            return {
+                ...state,
+                gameResult: action.result,
+                clockStoppedAt,
+                takebackOutcome: null,
+            };
+        }
         case "spectators":
             return { ...state, spectators: action.count };
         case "player_offline":

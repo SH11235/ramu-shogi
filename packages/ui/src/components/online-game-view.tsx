@@ -24,7 +24,12 @@ import { useShogiSound } from "../hooks/useShogiSound";
 import { Button } from "./button";
 import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
 import type { NnueAccountStore } from "./nnue-library/types";
-import { exportGameKif, isUnlimitedTimeControl, matchingMoveElapsedMs } from "./online-game-state";
+import {
+    clockStop,
+    exportGameKif,
+    isUnlimitedTimeControl,
+    matchingMoveElapsedMs,
+} from "./online-game-state";
 import { AnalysisSummaryBar } from "./online-game-view/AnalysisSummaryBar";
 import { GameEndDialog } from "./online-game-view/GameEndDialog";
 import { OnlineAiPanel } from "./online-game-view/OnlineAiPanel";
@@ -657,7 +662,7 @@ export function OnlineGameView({
         mainMs: timeControl.initialMs,
         byoyomiMs: timeControl.type === "byoyomi" ? (timeControl.byoyomiMs ?? 0) : 0,
     };
-    const clocks = useOnlineClock(clockState, timeLimit.byoyomiMs);
+    const clocks = useOnlineClock(clockState, timeLimit.byoyomiMs, clockStop(gameState));
 
     // 最後の指し手（ハイライト用）
     const lastMoveUsi = isRewound
