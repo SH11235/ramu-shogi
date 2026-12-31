@@ -2944,7 +2944,7 @@
     "studiesPage.share.startAtPosition": "Open at this position",
     "studiesPage.share.visibilityHeading": "Visibility",
     "study.actionBar.copiedLabel": "Copied",
-    "study.actionBar.copyKifuButton": "Copy game record",
+    "study.actionBar.copyKifuButton": "Copy record",
     "study.actionBar.copyKifuButtonLabel": "Copy game record ({format})",
     "study.actionBar.copySfenButton": "Copy position",
     "study.actionBar.copySfenButtonLabel": "Copy position (SFEN)",

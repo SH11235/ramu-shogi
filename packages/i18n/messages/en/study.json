@@ -1,6 +1,6 @@
 {
     "actionBar.copiedLabel": "Copied",
-    "actionBar.copyKifuButton": "Copy game record",
+    "actionBar.copyKifuButton": "Copy record",
     "actionBar.copyKifuButtonLabel": "Copy game record ({format})",
     "actionBar.copySfenButton": "Copy position",
     "actionBar.copySfenButtonLabel": "Copy position (SFEN)",

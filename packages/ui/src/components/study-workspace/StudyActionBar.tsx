@@ -15,7 +15,7 @@ import { Button } from "../button";
 import { ChevronIcon } from "../chevron-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../popover";
 import { useLocalStorage } from "../shogi-match/hooks/useLocalStorage";
-import { CheckIcon, CopyIcon, ImageIcon, PlayIcon } from "./StudyIcons";
+import { CheckIcon, CopyIcon, DownloadIcon, ImageIcon, PlayIcon } from "./StudyIcons";
 import { StudyModeReason } from "./StudyModeReason";
 import type { StudyKifuFormat } from "./studyFile";
 
@@ -134,12 +134,12 @@ function SaveButton({
     const saveLabel = t("study.actionBar.saveKifuButtonLabel", { format: formatLabel });
     const content = (
         <>
+            <DownloadIcon />
             <BarText
                 text={t("study.actionBar.saveKifuButton")}
                 short={t("study.actionBar.saveShortButton")}
             />
-            {/* 一覧の有無で幅を変えない（隣のボタンが動く）。 */}
-            <ChevronIcon expanded={open} className={cn("size-3", !onBookExport && "invisible")} />
+            {onBookExport && <ChevronIcon expanded={open} className="size-3" />}
         </>
     );
     if (!onBookExport) {
@@ -149,7 +149,8 @@ function SaveButton({
                 variant="outline"
                 aria-label={saveLabel}
                 title={saveLabel}
-                className={BUTTON_CLASS}
+                // 一覧を開く印（12px と間 4px）の分を左右に足し、印の有無で幅を変えない（隣のボタンが動く）。
+                className={cn(BUTTON_CLASS, "px-3.5 @max-xl:px-3")}
                 onClick={onSaveKifu}
             >
                 {content}
@@ -250,10 +251,10 @@ export function StudyActionBar({
             data-study-action-bar=""
             className="@container w-full border-t border-border pt-1.5 [&_button]:whitespace-nowrap"
         >
-            <div className="flex h-8 items-center justify-center gap-x-1.5 @max-[40rem]:gap-x-1">
+            <div className="flex h-8 items-center justify-center gap-x-1.5 @max-[40rem]:gap-x-1 @max-[28.5rem]:gap-x-0.5">
                 <fieldset
                     aria-label={t("study.actionBar.exportRegionLabel")}
-                    className="m-0 flex items-center gap-x-1.5 border-0 p-0 @max-[40rem]:gap-x-1"
+                    className="m-0 flex items-center gap-x-1.5 border-0 p-0 @max-[40rem]:gap-x-1 @max-[28.5rem]:gap-x-0.5"
                 >
                     {/* 形式は押すボタンでなく選ぶものなので、枠を付けず文字と下線で選んだ方を示す。 */}
                     <fieldset
@@ -331,7 +332,7 @@ export function StudyActionBar({
                             onClick={onOpenDiagram}
                         >
                             <ImageIcon />
-                            <span className="@max-[40rem]:hidden">
+                            <span className="@max-[37.5rem]:hidden">
                                 {t("study.diagram.openShortButton")}
                             </span>
                         </Button>
