@@ -352,19 +352,22 @@ export function StudyStatusDetails({
 export function StudySaveProblemBlock({
     problem,
     onAction,
+    className,
 }: {
     problem: StudySaveProblem;
     /** 操作の前に一覧を閉じる。 */
     onAction: (run: () => void) => void;
+    className?: string;
 }): ReactElement {
     const { action } = problem;
     return (
         <div
             className={cn(
-                "mb-1 flex items-center gap-2 rounded-lg border px-3 py-2 text-xs",
+                "flex items-center gap-2 rounded-lg border px-3 py-2 text-xs",
                 problem.tone === "error"
                     ? "border-destructive/30 bg-destructive/10 text-destructive"
                     : "border-status-warning-border bg-status-warning-bg text-status-warning",
+                className,
             )}
         >
             <AlertIcon />

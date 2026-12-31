@@ -600,8 +600,8 @@ fn score_fields(value: Value) -> (Option<i32>, Option<i32>) {
     // Match the logic in SearchInfo::to_usi_string:
     // Only treat as mate score if it's a true mate score AND within valid range
     if value.raw().abs() >= Value::INFINITE.raw() {
-        // The search returns this initial value when it stops before finishing the first depth.
-        // The best move is still valid, but there is no score to report.
+        // 最初の深さを読み終える前に止まった探索は、この初期値のまま返る。
+        // 最善手は使えるが、伝えられる評価値は無い。
         (None, None)
     } else if value.is_mate_score() {
         let mate_ply = value.mate_ply();
