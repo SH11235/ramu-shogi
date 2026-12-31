@@ -112,6 +112,13 @@ it("答えを見ても、解いたことにはしない", () => {
     expect(rook().hasAttribute("disabled")).toBe(false);
 });
 
+it("行き先の印は、王手になるマスだけに出す", () => {
+    renderBoard();
+    click(rook());
+    expect(square("2a").hasAttribute("data-move-shadow")).toBe(true);
+    expect(square("5e").hasAttribute("data-move-shadow")).toBe(false);
+});
+
 it("王手でない手は指さずに理由を出し、駒を選んだまま次のマスを押せる", () => {
     renderBoard();
     click(rook());

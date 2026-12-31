@@ -3,6 +3,8 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { createTranslator, LOCALES, type Locale, localizePath } from "@shogi/i18n";
 import en from "../../../packages/i18n/src/generated/catalog.en.json" with { type: "json" };
 import ja from "../../../packages/i18n/src/generated/catalog.ja.json" with { type: "json" };
+import zhCN from "../../../packages/i18n/src/generated/catalog.zh-CN.json" with { type: "json" };
+import zhTW from "../../../packages/i18n/src/generated/catalog.zh-TW.json" with { type: "json" };
 import {
     expectNoPageScroll,
     expectReachable,
@@ -36,7 +38,12 @@ const POPOVER_SIZES = {
 };
 const PC_SIZES = { pc: SIZES.pc, hd: SIZES.hd, laptop: SIZES.laptop };
 
-const translators = { ja: createTranslator("ja", ja), en: createTranslator("en", en) };
+const translators = {
+    ja: createTranslator("ja", ja),
+    en: createTranslator("en", en),
+    "zh-CN": createTranslator("zh-CN", zhCN),
+    "zh-TW": createTranslator("zh-TW", zhTW),
+};
 
 /** 持ち駒が 4 種類ある 7 手詰 */
 const FOUR_PIECES = "/tsume?date=2026-12-16&moves=7";
@@ -390,29 +397,29 @@ for (const locale of LOCALES) {
                     }),
                 );
                 await open(page, "/tsume", locale);
-                await expectStill({ 盤: board(page), 答え: answer(page) }, async () => {
-                    const note = page.locator("main p");
-                    const expectFits = async () => {
-                        await expectReachable({ 知らせ: note });
-                        expect(
-                            await note.evaluate((p) => [
-                                p.scrollWidth - p.clientWidth,
-                                p.scrollHeight - p.clientHeight,
-                            ]),
-                        ).toEqual([0, 0]);
-                    };
-                    const hint = await note.textContent();
+                const parts = { 盤: board(page), 答え: answer(page) };
+                const { t } = translators[locale];
+                const expectFits = async (text: string) => {
+                    const note = page.locator("main p", { hasText: text });
+                    await expectReachable({ 知らせ: note });
+                    expect(
+                        await note.evaluate((p) => [
+                            p.scrollWidth - p.clientWidth,
+                            p.scrollHeight - p.clientHeight,
+                        ]),
+                    ).toEqual([0, 0]);
+                };
+                await expectStill(parts, async () => {
                     await hand(page).first().click();
                     await square(page, "9i").click();
-                    await expect(note).not.toHaveText(hint ?? "");
-                    await expectFits();
-                    const refused = await note.textContent();
+                    await expectFits(t("tsume.notCheckResult"));
+                });
+                await expectStill(parts, async () => {
                     await square(page, "1b").click();
                     await expect(square(page, "1a").locator("img")).toHaveCount(0);
-                    await expect(note).not.toHaveText(refused ?? "");
-                    await expectFits();
-                    await expect(hand(page)).toHaveCount(0);
+                    await expectFits(t("tsume.noMoreChecksResult"));
                 });
+                await expect(hand(page)).toHaveCount(0);
             });
         });
     }
