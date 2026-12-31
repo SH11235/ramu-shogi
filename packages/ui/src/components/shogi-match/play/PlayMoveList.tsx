@@ -7,7 +7,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { useNavigation } from "../contexts/NavigationContext";
 import { formatEval, type KifMove } from "../utils/kifFormat";
 import { evalTextColor } from "../utils/kifuEvalClassName";
@@ -75,7 +75,7 @@ export function MoveList({
     const visibleMoveCount = kifMoves.length;
 
     // 見ている手が見える位置へ送る。開始局面には指し手の行がないので、先頭に戻す。
-    useEffect(() => {
+    const showCurrent = () => {
         const list = listRef.current;
         if (!list || visibleMoveCount === 0) return;
         const current =
@@ -91,7 +91,18 @@ export function MoveList({
         } else {
             list.scrollTop = 0;
         }
-    }, [currentPly, visibleMoveCount]);
+    };
+    useEffect(showCurrent, [currentPly, visibleMoveCount]);
+    // 終局で上の欄が替わると一覧の高さも変わる。手が進まなくても、見ている手を外に出したままにしない。
+    const onResize = useEffectEvent(showCurrent);
+    const isEmpty = visibleMoveCount === 0;
+    useEffect(() => {
+        const list = listRef.current;
+        if (!list || isEmpty || typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(() => onResize());
+        observer.observe(list);
+        return () => observer.disconnect();
+    }, [isEmpty]);
 
     if (visibleMoveCount === 0) {
         return (
