@@ -328,7 +328,6 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
 
         document.addEventListener("pointermove", handlePointerMove);
         document.addEventListener("pointerup", handlePointerUp);
-        document.addEventListener("click", handleClickCapture, { capture: true });
         document.addEventListener("pointercancel", handlePointerCancel);
         document.addEventListener("lostpointercapture", handlePointerCancel);
         document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -337,13 +336,20 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         return () => {
             document.removeEventListener("pointermove", handlePointerMove);
             document.removeEventListener("pointerup", handlePointerUp);
-            document.removeEventListener("click", handleClickCapture, { capture: true });
             document.removeEventListener("pointercancel", handlePointerCancel);
             document.removeEventListener("lostpointercapture", handlePointerCancel);
             document.removeEventListener("visibilitychange", handleVisibilityChange);
             window.removeEventListener("resize", handleResize);
         };
     }, [disabled]);
+
+    // ドロップした結果で無効になる（成るかどうかを選ぶ・相手の番になる）ことがあり、click はその後に届く。
+    useEffect(() => {
+        document.addEventListener("click", handleClickCapture, { capture: true });
+        return () => {
+            document.removeEventListener("click", handleClickCapture, { capture: true });
+        };
+    }, []);
 
     // アンマウント時のクリーンアップ
     useEffect(() => {

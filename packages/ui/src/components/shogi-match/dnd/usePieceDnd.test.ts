@@ -1,11 +1,13 @@
 import { act, renderHook } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DragOrigin, DragPayload } from "./types";
+import type { DragOrigin, DragPayload, DropTarget } from "./types";
 import { usePieceDnd } from "./usePieceDnd";
 
-// 当たり判定は elementFromPoint を使う（jsdom に無い）。ここではドロップ先を見ないので外す。
+// 当たり判定は elementFromPoint を使う（jsdom に無い）ので、離した先を試験の側で決める。
+let target: DropTarget | null = null;
 vi.mock("./hitDetection", () => ({
-    getDropTarget: () => null,
+    getDropTarget: () => target,
     dropTargetEquals: (a: unknown, b: unknown) => a === b,
 }));
 
@@ -41,6 +43,7 @@ const addButton = () => {
 
 beforeEach(() => {
     now = 1_000;
+    target = null;
 });
 
 afterEach(() => {
@@ -156,6 +159,38 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         click(t.source.button);
 
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("usePieceDnd: ドロップの結果で無効になったとき", () => {
+    it("その直後にドラッグ元へ届く click も捨てる", () => {
+        const source = addButton();
+        const hook = renderHook(() => {
+            const [disabled, setDisabled] = useState(false);
+            return usePieceDnd({
+                disabled,
+                config: { outsideAreaBehavior: "delete" },
+                onDrop: () => setDisabled(true),
+            });
+        });
+        target = { type: "delete" };
+        act(() => {
+            hook.result.current.startDrag(ORIGIN, PAYLOAD, {
+                pointerId: POINTER_ID,
+                pointerType: "mouse",
+                clientX: 0,
+                clientY: 0,
+                target: source.piece,
+            } as unknown as PointerEvent);
+            document.dispatchEvent(pointerEvent("pointermove", 40, 40));
+        });
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointerup", 40, 40));
+        });
+        click(source.button);
+        expect(source.onClick).not.toHaveBeenCalled();
+        click(source.button);
+        expect(source.onClick).toHaveBeenCalledTimes(1);
     });
 });
 
