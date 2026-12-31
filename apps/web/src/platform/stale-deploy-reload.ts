@@ -102,8 +102,15 @@ export function reloadForStaleDeploy(canWait = false, evenOffline = false): bool
     }
 }
 
-/** 予約した reload をやめる。利用者がアプリの中で別の画面へ移り始めたときに使う。予約があれば true。 */
+/** 利用者がアプリの中で別の画面へ移り始めた回数 */
+let screenChanges = 0;
+
+/**
+ * 予約した reload と、サーバーの答えを待っている reload をやめる。利用者がアプリの中で別の画面へ移り始めた
+ * ときに使う。予約があれば true。答えを待っていただけなら、元の画面は使えているので false を返す。
+ */
 export const cancelStaleReload = (): boolean => {
+    screenChanges += 1;
     const { dataset } = document.documentElement;
     if (!dataset.staleReload) return false;
     window.clearTimeout(Number(dataset.staleReload));
@@ -195,7 +202,11 @@ const serverAnswers = async (): Promise<boolean> => {
  * 使っている画面が消えてブラウザのエラー画面になるので、サーバーが答えるのを確かめてからにする。
  */
 const reloadIfServerAnswers = async (error: unknown): Promise<void> => {
+    const startedAt = screenChanges;
     if (!(await serverAnswers())) console.error("通信が切れて読み込めませんでした", error);
+    // 移った先を読み直すと、書きかけの入力が消える
+    else if (startedAt !== screenChanges)
+        console.error("別の画面へ移ったので、読み直しません", error);
     else if (!reloadForStaleDeploy()) console.error("読み直しても読み込めませんでした", error);
 };
 

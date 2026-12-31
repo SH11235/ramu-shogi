@@ -351,6 +351,37 @@ describe("installStaleDeployReloadHandlers", () => {
         },
     );
 
+    it.each(["vite:preloadError", "unhandledrejection", "error"])(
+        "%s の後、サーバーの答えを待つ間に別の画面へ移ったら、移った先を読み直さない",
+        async (type) => {
+            let answer: (response: Response) => void = () => {};
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+            );
+            const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+            const failure = new Error("Unable to preload CSS for /assets/x.css");
+            const fail = () => {
+                const event = new Event(type, { cancelable: true });
+                Object.assign(event, { payload: failure, reason: failure, error: failure });
+                window.dispatchEvent(event);
+            };
+            fail();
+            // 予約した読み直しではないので、元の画面へ戻っても予約し直さない
+            expect(cancelStaleReload()).toBe(false);
+            answer(new Response(null, { status: 404 }));
+            await vi.waitFor(() =>
+                expect(logged).toHaveBeenCalledWith(expect.any(String), failure),
+            );
+            expect(reloadSpy).not.toHaveBeenCalled();
+
+            // 移った先で起きた失敗からは回復する
+            fail();
+            answer(new Response(null, { status: 404 }));
+            await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalledOnce());
+        },
+    );
+
     it("stale でない unhandledrejection では reload せず preventDefault もしない", () => {
         const event = new Event("unhandledrejection", { cancelable: true });
         Object.assign(event, { reason: new Error("Failed to fetch") });
