@@ -403,7 +403,6 @@
     "pass.applyError": "パスに失敗しました: {error}",
     "pass.button": "パス",
     "pass.checkingLegalMovesMessage": "合法手を確認しています",
-    "pass.confirmButton": "パスする",
     "pass.disabledMessage": "パス権機能が無効です",
     "pass.inCheckMessage": "王手されているためパスできません",
     "pass.noRightsMessage": "パス権がありません",

@@ -42,7 +42,6 @@ function renderPausedMatch() {
         const [isMatchRunning, setIsMatchRunning] = useState(false);
         const playPhase = isMatchRunning ? "playing" : isPaused ? "paused" : "setup";
         const controls = useGameControls({
-            position,
             positionRef,
             navigation,
             isMatchRunning,

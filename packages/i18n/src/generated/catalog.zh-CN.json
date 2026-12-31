@@ -1941,7 +1941,6 @@
     "match.pass.applyError": "跳过失败：{error}",
     "match.pass.button": "跳过",
     "match.pass.checkingLegalMovesMessage": "正在检查合法着法",
-    "match.pass.confirmButton": "确认跳过",
     "match.pass.disabledMessage": "跳过权功能未启用",
     "match.pass.inCheckMessage": "被将军时无法跳过",
     "match.pass.noRightsMessage": "没有跳过权",

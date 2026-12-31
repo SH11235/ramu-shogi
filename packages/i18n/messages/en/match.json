@@ -403,7 +403,6 @@
     "pass.applyError": "Failed to pass: {error}",
     "pass.button": "Pass",
     "pass.checkingLegalMovesMessage": "Checking legal moves",
-    "pass.confirmButton": "Pass",
     "pass.disabledMessage": "Passing is disabled",
     "pass.inCheckMessage": "Cannot pass while in check",
     "pass.noRightsMessage": "No passes left",

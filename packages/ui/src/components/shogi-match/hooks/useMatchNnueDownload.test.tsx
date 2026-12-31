@@ -225,7 +225,6 @@ describe("match download consent", () => {
 /** 対局の操作に要る最小限の props（局面の更新や時計は記録するだけ）。 */
 function gameControlsProps(position: PositionState): Parameters<typeof useGameControls>[0] {
     return {
-        position,
         positionRef: { current: position },
         navigation: {
             state: { currentPly: 0 },

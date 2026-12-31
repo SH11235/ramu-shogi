@@ -1941,7 +1941,6 @@
     "match.pass.applyError": "パスに失敗しました: {error}",
     "match.pass.button": "パス",
     "match.pass.checkingLegalMovesMessage": "合法手を確認しています",
-    "match.pass.confirmButton": "パスする",
     "match.pass.disabledMessage": "パス権機能が無効です",
     "match.pass.inCheckMessage": "王手されているためパスできません",
     "match.pass.noRightsMessage": "パス権がありません",

@@ -602,6 +602,7 @@ export function ShogiMatch({
     const settingsLocked = isMatchRunning;
     // 現在のターン開始時刻（消費時間計算用）
     const turnStartTimeRef = useRef<number>(Date.now());
+    const lastPassAtRef = useRef(0);
 
     // endMatch のための ref（循環依存を回避）
     const endMatchRef = useRef<((result: GameResult) => Promise<void>) | null>(null);
@@ -823,6 +824,7 @@ export function ShogiMatch({
         matchEndedRef,
         positionRef,
         turnStartTimeRef,
+        lastPassAtRef,
         stopAllEnginesRef,
         prepareEnginesRef,
         isPausedRef,
@@ -949,7 +951,6 @@ export function ShogiMatch({
         handleEnterEditMode,
         handleResetToStartpos,
     } = useGameControls({
-        position,
         positionRef,
         navigation,
         isMatchRunning,
@@ -1174,6 +1175,7 @@ export function ShogiMatch({
         setLastAddedBranchInfo,
         setIsEditMode,
         setIsMatchRunning,
+        setIsPaused,
     });
 
     // 棋譜読込で読んだ棋譜の対局者名を覚えておく（研究ノートにするときの表題に使う）。

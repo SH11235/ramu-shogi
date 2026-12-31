@@ -26,6 +26,7 @@ export function useMatchMoves({
     matchEndedRef,
     positionRef,
     turnStartTimeRef,
+    lastPassAtRef,
     stopAllEnginesRef,
     prepareEnginesRef,
     isPausedRef,
@@ -61,6 +62,8 @@ export function useMatchMoves({
     positionRef: { current: PositionState };
     /** いまの手番が始まった時刻（消費時間の計算に使う）。 */
     turnStartTimeRef: { current: number };
+    /** 最後にパスした時刻（二度押しの見分けに使う）。待ったをしたら 0 に戻す。 */
+    lastPassAtRef: { current: number };
     stopAllEnginesRef: { current: () => Promise<void> };
     prepareEnginesRef: { current: () => Promise<boolean> };
     /** いま一時停止中か。準備を待つ間に押された一時停止を見分ける */
@@ -119,13 +122,11 @@ export function useMatchMoves({
             const enginesReady = await prepareEnginesRef.current();
             if (matchEndedRef.current) return;
 
-            // 2手戻す（自分の前の手まで戻る）
-            // ただし、1手しかない場合は1手だけ戻す
-            // 対局画面の人 対 人と、AI が考えている間は、直前の手が取り消したい手なので 1 手だけ戻す。
+            // 自分の前の手まで 2 手戻す。
+            // 人 対 人と、AI が考えている間は、直前の手が取り消したい手なので 1 手だけ戻す。
             const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
             const isAiTurn = sides[positionRef.current.turn].role === "engine";
-            const wantedUndoCount =
-                isPlayScreen && (bothHumans || isAiTurn) ? 1 : moveCount >= 2 ? 2 : 1;
+            const wantedUndoCount = bothHumans || isAiTurn || moveCount < 2 ? 1 : 2;
             // 対局画面では、この対局で指した手だけを戻す（引き継いだ棋譜の手は戻さない）。
             const undoCount = isPlayScreen
                 ? Math.min(wantedUndoCount, moveCount - playStartPly)
@@ -154,6 +155,7 @@ export function useMatchMoves({
             }
             // 対局画面では、取り消した手を棋譜から消す（終局後の棋譜や研究ノートに残さない）。
             if (isPlayScreen) navigation.truncate();
+            lastPassAtRef.current = 0;
 
             // 準備の途中で一時停止を押すとエンジンも止まるので、準備の失敗として扱わない。
             if (!enginesReady && !isPausedRef.current) {
@@ -247,7 +249,7 @@ export function useMatchMoves({
             moves.at(-1) === "pass" &&
             sides.sente.role === "human" &&
             sides.gote.role === "human" &&
-            Date.now() - turnStartTimeRef.current < REPEATED_PASS_GUARD_MS
+            Date.now() - lastPassAtRef.current < REPEATED_PASS_GUARD_MS
         ) {
             return;
         }
@@ -255,7 +257,7 @@ export function useMatchMoves({
             setMessage({
                 text: getDisabledReasonMessage(reason),
                 type: "error",
-                code: "illegalMove",
+                code: "passRefused",
             });
         if (passRights.passButtonDisabledReason) {
             refuse(passRights.passButtonDisabledReason);
@@ -307,6 +309,7 @@ export function useMatchMoves({
             }
 
             applyMoveAndUpdateState("pass", result.next, result.lastMove);
+            lastPassAtRef.current = Date.now();
         } finally {
             moveProcessingRef.current = false;
         }

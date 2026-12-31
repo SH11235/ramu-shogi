@@ -1941,7 +1941,6 @@
     "match.pass.applyError": "跳過失敗：{error}",
     "match.pass.button": "跳過",
     "match.pass.checkingLegalMovesMessage": "正在確認合法棋步",
-    "match.pass.confirmButton": "確認跳過",
     "match.pass.disabledMessage": "跳過權功能已停用",
     "match.pass.inCheckMessage": "被將軍時無法跳過",
     "match.pass.noRightsMessage": "沒有跳過權",

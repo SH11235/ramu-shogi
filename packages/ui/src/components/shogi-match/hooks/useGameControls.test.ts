@@ -107,7 +107,6 @@ function renderControls({
     const setIsMatchRunning = vi.fn();
     const setIsPaused = vi.fn();
     const props = {
-        position,
         positionRef: { current: position },
         navigation: {
             state: { currentPly },
@@ -248,6 +247,19 @@ describe("pass rights of a match", () => {
         expect(c.props.positionRef.current.passRights).toEqual({ sente: 5, gote: 1 });
     });
 
+    it("starts anew with the chosen counts when another record replaces the paused match", async () => {
+        const c = renderControls({ passRightsSettings: settings, isPaused: true });
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
+        c.props.isPaused = false;
+        c.hook.rerender();
+        await c.settle(() => c.engines.resolve(true));
+        await started();
+        expect(c.props.positionRef.current.passRights).toEqual(chosen);
+        expect(c.props.navigation.reset).toHaveBeenCalledOnce();
+        expect(c.setIsMatchRunning).toHaveBeenCalledWith(true);
+    });
+
     it("leaves the position untouched when the engine cannot be prepared", async () => {
         const c = renderControls({ passRightsSettings: settings });
         const started = await c.start();
@@ -268,7 +280,7 @@ describe("starting a match", () => {
         ["a paused match", true],
     ])("refuses %s from a position with doubled pawns", async (_, isPaused) => {
         const c = renderControls({ isPaused });
-        const { board } = c.props.position;
+        const { board } = c.props.positionRef.current;
         board["5e"] = board["1g"];
         board["1g"] = null;
         const started = await c.start();
@@ -310,6 +322,19 @@ describe("starting a match", () => {
         });
         expect(c.setIsMatchRunning).toHaveBeenCalledWith(true);
         expect(c.startTicking).toHaveBeenCalledWith("sente");
+    });
+
+    it.each([
+        ["a new match", false],
+        ["a paused match", true],
+    ])("runs the clock of the side to move when %s begins", async (_, isPaused) => {
+        const c = renderControls({ isPaused });
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
+        c.props.positionRef.current = { ...c.props.positionRef.current, turn: "gote" };
+        await c.settle(() => c.engines.resolve(true));
+        await started();
+        expect(c.startTicking.mock.calls).toEqual([["gote"]]);
     });
 
     it("gives up while the tab stays hidden when the screen is left", async () => {
@@ -390,7 +415,6 @@ describe("対局開始と自動の AI の選択", () => {
                 }),
         );
         const params = {
-            position,
             positionRef: { current: position },
             positionReady: true,
             isPaused: false,
@@ -423,7 +447,6 @@ describe("対局開始と自動の AI の選択", () => {
         const position = createInitialPositionState();
         const ensureMatchNnue = vi.fn(async () => true);
         const params = {
-            position,
             positionRef: { current: position },
             positionReady: true,
             isPaused: true,
@@ -457,7 +480,6 @@ describe("対局開始と自動の AI の選択", () => {
         const ensureMatchNnue = vi.fn(async () => false);
         const waitForNnueSelection = vi.fn(() => new Promise<never>(() => {}));
         const params = {
-            position,
             positionRef: { current: position },
             positionReady: true,
             isPaused: false,

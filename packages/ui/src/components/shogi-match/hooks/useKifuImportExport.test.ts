@@ -52,6 +52,7 @@ const makeHarness = (
 ) => {
     const loadedMoves: LoadedMove[] = [];
     const mutate = vi.fn();
+    const setIsPaused = vi.fn();
     const loadTree = vi.fn((tree: KifuTree) => {
         for (const { usiMove, elapsedMs, eval: evaluation } of tree.nodes.values()) {
             if (usiMove !== null)
@@ -63,7 +64,7 @@ const makeHarness = (
         state: { currentPly: 0, totalPly: 0 },
     } as unknown as UseKifuNavigationResult;
 
-    const { handleCopyKif, importSfen, importKif } = useKifuImportExport({
+    const { handleCopyKif, importSfen, importKif, importTree } = useKifuImportExport({
         record,
         localResult,
         navigation,
@@ -84,9 +85,19 @@ const makeHarness = (
         setLastAddedBranchInfo: mutate,
         setIsEditMode: mutate,
         setIsMatchRunning: mutate,
+        setIsPaused,
     });
 
-    return { handleCopyKif, importSfen, importKif, loadedMoves, mutate, loadTree };
+    return {
+        handleCopyKif,
+        importSfen,
+        importKif,
+        importTree,
+        loadedMoves,
+        mutate,
+        setIsPaused,
+        loadTree,
+    };
 };
 
 describe("観戦のKIF出力", () => {
@@ -376,4 +387,14 @@ describe("変化つき KIF の棋譜読込", () => {
         expect(harness.loadTree).not.toHaveBeenCalled();
         expect(harness.mutate).not.toHaveBeenCalled();
     });
+});
+
+it("棋譜を読み込むと、指しかけの対局の一時停止を終える", async () => {
+    const sfen = makeHarness();
+    await sfen.importSfen("startpos", ["7g7f"]);
+    expect(sfen.setIsPaused.mock.calls).toEqual([[false]]);
+
+    const tree = makeHarness();
+    tree.importTree(sfen.loadTree.mock.calls[0][0]);
+    expect(tree.setIsPaused.mock.calls).toEqual([[false]]);
 });

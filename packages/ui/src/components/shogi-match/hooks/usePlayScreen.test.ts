@@ -138,6 +138,24 @@ describe("usePlayScreen phase transitions", () => {
     );
 });
 
+it("パスできない知らせは、選んでいる駒をそのままにして、しばらくしたら消す", () => {
+    vi.useFakeTimers();
+    try {
+        const { hook, options } = renderPlayScreen({ playPhase: "playing" });
+        vi.mocked(options.setSelection).mockClear();
+        vi.mocked(options.setMessage).mockClear();
+        hook.rerender({
+            ...options,
+            message: { type: "error", code: "passRefused", text: "パス権がありません" },
+        });
+        vi.advanceTimersByTime(10_000);
+        expect(options.setMessage).toHaveBeenCalledExactlyOnceWith(null);
+        expect(options.setSelection).not.toHaveBeenCalled();
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
 it("盤の準備と引き継いだ局面の取り込みが済んだら、1 度だけ知らせる", () => {
     const onPlayReady = vi.fn();
     const { hook, options } = renderPlayScreen({ onPlayReady, positionReady: false });

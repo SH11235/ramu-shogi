@@ -719,7 +719,7 @@ for (const size of ["pc", "se", "landscape-812"] as const) {
         await setup.start.click();
         const match = matchParts(page);
         await expect(match.pause).toBeEnabled({ timeout: 40_000 });
-        const pass = page.getByRole("button", { name: "パスする" });
+        const pass = page.getByRole("button", { name: /^パス\d*$/ });
         const still = {
             盤の左上: match.square("9a"),
             待った: match.undo,
@@ -765,9 +765,9 @@ for (const [size, viewport] of Object.entries({
         await waitForMyTurn(match);
         const name = page.getByText("簡易AI", { exact: true }).locator("visible=true");
         await expectWholeText({ 名前: name });
-        await page.getByRole("button", { name: "パスする" }).click();
+        await page.getByRole("button", { name: /^パス\d*$/ }).click();
         await waitForMyTurn(match);
-        await expect(page.getByRole("button", { name: "パスする" })).toHaveText(/^パス1?$/);
+        await expect(page.getByRole("button", { name: /^パス\d*$/ })).toHaveText(/^パス1?$/);
         await expectWholeText({ 名前: name });
     });
 }
@@ -782,7 +782,7 @@ for (const size of ["pc", "se"] as const) {
         await setup.kinds.humans.click();
         await enablePassRights(page, setup, { sente: -2, gote: 1 });
         const match = matchParts(page);
-        const pass = page.getByRole("button", { name: "パスする" });
+        const pass = page.getByRole("button", { name: /^パス\d*$/ });
         const noRights = page.getByRole("button", { name: "パス権がありません" });
         const reason = page.getByRole("alert").filter({ hasText: "パス権がありません" });
         const bars = page.locator("span[aria-hidden]:visible", { hasText: /^パス残り\d/ });

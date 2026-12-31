@@ -227,8 +227,7 @@ describe("PlayMatchActions", () => {
             },
         };
         render(<PlayMatchActions compact={compact} />);
-        const pass = screen.getByRole("button", { name: "パスする" });
-        expect(pass.textContent).toBe(text);
+        const pass = screen.getByRole("button", { name: text });
         fireEvent.click(pass);
         expect(handlePassMove).toHaveBeenCalledOnce();
         expect(screen.queryByRole("alertdialog")).toBeNull();

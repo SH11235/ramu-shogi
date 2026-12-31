@@ -232,7 +232,8 @@ type MessageType = "error" | "warning" | "success";
 export interface Message {
     text: string;
     type: MessageType;
-    code?: "illegalMove";
+    /** しばらくしたら消す知らせ。`illegalMove` は選んでいた駒の選択も外す。 */
+    code?: "illegalMove" | "passRefused";
 }
 
 /**

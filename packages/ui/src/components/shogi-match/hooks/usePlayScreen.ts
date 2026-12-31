@@ -222,8 +222,8 @@ export function usePlayScreen({
     const clearPreviousPlaySelection = useEffectEvent(() => {
         setSelection(null);
         setPromotionSelection(null);
-        // 消すのは「指せない手」の知らせだけ（進み具合の変化と同じ更新で出たエラーは残す）。
-        if (message?.code === "illegalMove") setMessage(null);
+        // 消すのは「指せない」の知らせだけ（進み具合の変化と同じ更新で出たエラーは残す）。
+        if (message?.code) setMessage(null);
     });
     // 進み具合が変わったら、前の段階の選択とメッセージを持ち越さない
     // （「合法手ではありません」や駒の選択の枠が、一時停止中・終局後まで残らないようにする）。
@@ -232,12 +232,12 @@ export function usePlayScreen({
         if (!isPlayScreen) return;
         clearPreviousPlaySelection();
     }, [isPlayScreen, playPhase]);
-    // 指せない手を選んだ知らせは、しばらくしたら消す（次の手を考える邪魔にしない）。
+    // 指せない手を選んだ・パスできない知らせは、しばらくしたら消す（次の手を考える邪魔にしない）。
     // 選んでいた駒の枠は、すぐ外す（知らせだけが先に消えて、枠が残るのを避ける）。
     // 依存は知らせそのもの（続けてもう一度指せない手を選んだときも、枠を外して数え直す）。
     useEffect(() => {
-        if (!isPlayScreen || message?.code !== "illegalMove") return;
-        setSelection(null);
+        if (!isPlayScreen || !message?.code) return;
+        if (message.code === "illegalMove") setSelection(null);
         const timer = setTimeout(() => setMessage(null), 2500);
         return () => clearTimeout(timer);
     }, [isPlayScreen, message, setMessage, setSelection]);

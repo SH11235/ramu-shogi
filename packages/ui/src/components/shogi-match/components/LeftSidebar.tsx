@@ -423,11 +423,13 @@ export function LeftSidebar({
                             });
                             onSenteNnueSelectionChange(goteNnueSelection);
                             onGoteNnueSelectionChange(senteNnueSelection);
-                            onPassRightsSettingsChange({
-                                ...passRightsSettings,
-                                senteInitialCount: passRightsSettings.goteInitialCount,
-                                goteInitialCount: passRightsSettings.senteInitialCount,
-                            });
+                            if (!passRightsLocked) {
+                                onPassRightsSettingsChange({
+                                    ...passRightsSettings,
+                                    senteInitialCount: passRightsSettings.goteInitialCount,
+                                    goteInitialCount: passRightsSettings.senteInitialCount,
+                                });
+                            }
                         }}
                         disabled={settingsLocked}
                         title={

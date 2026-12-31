@@ -26,6 +26,7 @@ describe("対局中の待った", () => {
                 matchEndedRef,
                 positionRef: { current: { turn: "gote" } },
                 turnStartTimeRef: { current: 0 },
+                lastPassAtRef: { current: 0 },
                 stopAllEnginesRef: { current: async () => {} },
                 prepareEnginesRef: { current: prepare },
                 isPausedRef: { current: false },
@@ -78,6 +79,7 @@ describe("対局中の待った", () => {
             matchEndedRef: { current: false },
             positionRef: { current: { turn } },
             turnStartTimeRef: { current: 0 },
+            lastPassAtRef: { current: 0 },
             stopAllEnginesRef: { current: async () => {} },
             prepareEnginesRef: { current: async () => ready },
             isPausedRef: { current: paused },
@@ -114,6 +116,21 @@ describe("対局中の待った", () => {
         ["人 対 人では 1 手", "sente", human, ["7g7f", "3c3d"], 1],
     ] as const)("%s戻す", async (_, turn, gote, moves, count) => {
         const t = undoSetup({ turn, sides: { sente: human, gote }, moves: [...moves] });
+        await useMatchMoves(t.options).handleUndo();
+        expect(t.goBack).toHaveBeenCalledTimes(count);
+    });
+
+    it.each([
+        ["人 対 人", "sente", human, 1],
+        ["AI が考えている間", "gote", engine, 1],
+        ["AI が指した後", "sente", engine, 2],
+    ] as const)("対局画面でなくても、%sの待ったで戻す手数は同じ", async (_, turn, gote, count) => {
+        const t = undoSetup({
+            turn,
+            sides: { sente: human, gote },
+            moves: ["7g7f", "3c3d", "2g2f"],
+        });
+        t.options.isPlayScreen = false;
         await useMatchMoves(t.options).handleUndo();
         expect(t.goBack).toHaveBeenCalledTimes(count);
     });
@@ -189,6 +206,7 @@ describe("パスの待った", () => {
                 matchEndedRef: { current: false },
                 positionRef,
                 turnStartTimeRef: { current: 0 },
+                lastPassAtRef: { current: 0 },
                 stopAllEnginesRef: settled,
                 prepareEnginesRef: { current: async () => true },
                 isPausedRef: { current: false },
@@ -251,6 +269,7 @@ describe("パスを受け付けないとき", () => {
         const noop = vi.fn();
         const setMessage = vi.fn();
         const addMove = vi.fn();
+        const lastPassAtRef = { current: Date.now() - elapsedMs };
         const { handlePassMove } = useMatchMoves({
             moveProcessingRef: { current: false },
             matchEndedRef: { current: false },
@@ -263,7 +282,9 @@ describe("パスを受け付けないとき", () => {
                     passRights: { sente: 1, gote: 1 },
                 },
             },
-            turnStartTimeRef: { current: Date.now() - elapsedMs },
+            // 再開や待ったの直後でも、手番の始まりの時刻では二度押しとみなさない。
+            turnStartTimeRef: { current: Date.now() },
+            lastPassAtRef,
             handleMoveFromEngineRef: { current: noop },
             sides: { sente: human, gote },
             startSfen: "startpos",
@@ -290,7 +311,11 @@ describe("パスを受け付けないとき", () => {
     ])("押せない理由を知らせて、指さない（%s）", async (reason, text) => {
         const t = setup({ reason });
         await t.handlePassMove();
-        expect(t.setMessage).toHaveBeenCalledWith(expect.objectContaining({ text }));
+        expect(t.setMessage).toHaveBeenCalledWith({
+            text,
+            type: "error",
+            code: "passRefused",
+        });
         expect(t.addMove).not.toHaveBeenCalled();
     });
 

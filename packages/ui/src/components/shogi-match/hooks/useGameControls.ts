@@ -60,8 +60,6 @@ export function getMatchNnueSelections(
  * useGameControls の props
  */
 interface UseGameControlsProps {
-    /** 局面状態 */
-    position: PositionState;
     /** 局面状態の ref */
     positionRef: MutableRefObject<PositionState>;
     /** 棋譜ナビゲーション */
@@ -180,7 +178,6 @@ type QuitConfirmationWait = (signal: AbortSignal) => Promise<void> | undefined;
  * 対局状態遷移（editing → playing → paused → reviewing）を制御する
  */
 export function useGameControls({
-    position,
     positionRef,
     navigation,
     isMatchRunning,
@@ -233,10 +230,10 @@ export function useGameControls({
     );
     useEffect(() => () => startAttemptRef.current?.controller.abort(), []);
     // 準備を待つ間にも棋譜の読み込みやパス権の設定の変更ができるので、対局を動かす時点の値を見る。
-    const latestRef = useRef({ navigation, startSfen, passRightsSettings });
+    const latestRef = useRef({ navigation, startSfen, passRightsSettings, isPaused });
     useEffect(() => {
-        latestRef.current = { navigation, startSfen, passRightsSettings };
-    }, [navigation, startSfen, passRightsSettings]);
+        latestRef.current = { navigation, startSfen, passRightsSettings, isPaused };
+    }, [navigation, startSfen, passRightsSettings, isPaused]);
 
     /**
      * 編集済み局面を確定する
@@ -338,43 +335,15 @@ export function useGameControls({
             if (!(await ensureMatchNnue(selections, signal)) || signal.aborted) return;
             matchEndedRef.current = false;
 
-            // 一時停止からの再開：棋譜を保持したまま再開
-            if (isPaused) {
-                // 一時停止時にエンジンは破棄されているため、時計を動かす前に再初期化する
-                // （初期化時間が秒読みから差し引かれるのを防ぐ）
-                const prepared = await prepareEngines();
-                if (signal.aborted) return;
-                if (!prepared) {
-                    setMessage({ text: t("match.matchControls.engineInitError"), type: "error" });
-                    return;
-                }
-                // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
-                while (await whenDocumentVisible(signal)) {
-                    if (signal.aborted) return;
-                    const confirmation = waitForQuitConfirmation?.(signal);
-                    if (confirmation) {
-                        await confirmation;
-                        continue;
-                    }
-                    if (refuseUnplayable()) return;
-                    setIsPaused(false);
-                    setIsMatchRunning(true);
-                    turnStartTimeRef.current = Date.now();
-                    startTicking(position.turn);
-                    return;
-                }
-                return;
-            }
-
             // 編集モードからの再開：棋譜をリセットして新しい対局を開始
-            if (isEditMode) {
+            if (isEditMode && !isPaused) {
                 await finalizeEditedPosition();
                 if (signal.aborted) return;
                 setIsEditMode(false);
             }
 
-            // 時計を動かす前にエンジンを初期化しておく
-            // （WASM init / NNUE ロードの時間が初手番の秒読みから差し引かれるのを防ぐ）
+            // 時計を動かす前にエンジンを初期化しておく（一時停止したときにエンジンは破棄されている）。
+            // WASM init / NNUE ロードの時間を、手番の側の秒読みから差し引かせない。
             const prepared = await prepareEngines();
             if (signal.aborted) return;
             if (!prepared) {
@@ -382,38 +351,48 @@ export function useGameControls({
                 return;
             }
             // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
-            if (!(await whenDocumentVisible(signal))) return;
-            if (signal.aborted || refuseUnplayable()) return;
+            let confirmation: ReturnType<QuitConfirmationWait>;
+            do {
+                if (!(await whenDocumentVisible(signal)) || signal.aborted) return;
+                confirmation = waitForQuitConfirmation?.(signal);
+                if (confirmation) await confirmation;
+            } while (confirmation);
+            if (refuseUnplayable()) return;
 
-            // パス権は、この対局の設定の回数で始める。局面に残った前の対局や前の設定の回数は使わない。
-            // 始められなかったときに残さないよう、対局を動かす直前に入れる。
+            // 準備を待つ間に別の棋譜を読み込むと、指しかけの対局は終わっている。
             const latest = latestRef.current;
-            const passRights = {
-                sente: latest.passRightsSettings.senteInitialCount,
-                gote: latest.passRightsSettings.goteInitialCount,
-            };
-            // 棋譜の途中から指し継ぐとき、その棋譜が同じ回数で始まっていれば、残りの回数ごと引き継ぐ。
-            const continuesRecord =
-                !isEditMode && isSamePassRights(rootPassRights(latest.navigation), passRights);
-            if (latest.passRightsSettings.enabled && !continuesRecord) {
-                const updatedPosition = { ...positionRef.current, passRights };
-                // ナビゲーションのルートノードをパス権付きの局面で更新する。
-                // 棋譜の途中の局面から始めるとき（読み込んだ・引き継いだ棋譜）は、いまの局面を
-                // 新しい開始局面にする。開始局面を元のままにすると、棋譜の手順を捨てたあとの
-                // ルート（いまの局面）と食い違い、合法手の判定が元の開始局面から行われてしまう。
-                const rootSfen =
-                    latest.navigation.state.currentPly > 0
-                        ? await refreshStartSfen(updatedPosition)
-                        : latest.startSfen;
-                if (signal.aborted) return;
-                setPosition(updatedPosition);
-                positionRef.current = updatedPosition;
-                latest.navigation.reset(updatedPosition, rootSfen);
+            if (latest.isPaused) {
+                setIsPaused(false);
+            } else {
+                // パス権は、この対局の設定の回数で始める。局面に残った前の対局や前の設定の回数は使わない。
+                // 始められなかったときに残さないよう、対局を動かす直前に入れる。
+                const passRights = {
+                    sente: latest.passRightsSettings.senteInitialCount,
+                    gote: latest.passRightsSettings.goteInitialCount,
+                };
+                // 棋譜の途中から指し継ぐとき、その棋譜が同じ回数で始まっていれば、残りの回数ごと引き継ぐ。
+                const continuesRecord =
+                    !isEditMode && isSamePassRights(rootPassRights(latest.navigation), passRights);
+                if (latest.passRightsSettings.enabled && !continuesRecord) {
+                    const updatedPosition = { ...positionRef.current, passRights };
+                    // ナビゲーションのルートノードをパス権付きの局面で更新する。
+                    // 棋譜の途中の局面から始めるとき（読み込んだ・引き継いだ棋譜）は、いまの局面を
+                    // 新しい開始局面にする。開始局面を元のままにすると、棋譜の手順を捨てたあとの
+                    // ルート（いまの局面）と食い違い、合法手の判定が元の開始局面から行われてしまう。
+                    const rootSfen =
+                        latest.navigation.state.currentPly > 0
+                            ? await refreshStartSfen(updatedPosition)
+                            : latest.startSfen;
+                    if (signal.aborted) return;
+                    setPosition(updatedPosition);
+                    positionRef.current = updatedPosition;
+                    latest.navigation.reset(updatedPosition, rootSfen);
+                }
             }
 
             setIsMatchRunning(true);
             turnStartTimeRef.current = Date.now();
-            startTicking(position.turn);
+            startTicking(positionRef.current.turn);
         } finally {
             if (startAttemptRef.current === attempt) startAttemptRef.current = null;
             isTransitioningRef.current = false;

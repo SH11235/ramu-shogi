@@ -403,7 +403,6 @@
     "pass.applyError": "跳过失败：{error}",
     "pass.button": "跳过",
     "pass.checkingLegalMovesMessage": "正在检查合法着法",
-    "pass.confirmButton": "确认跳过",
     "pass.disabledMessage": "跳过权功能未启用",
     "pass.inCheckMessage": "被将军时无法跳过",
     "pass.noRightsMessage": "没有跳过权",

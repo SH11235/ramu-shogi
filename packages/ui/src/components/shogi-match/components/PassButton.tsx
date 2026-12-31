@@ -82,9 +82,7 @@ export function PassButton({
                 !canPass && "cursor-default opacity-50 hover:bg-transparent",
                 className,
             )}
-            aria-label={
-                canPass ? t("match.pass.confirmButton") : getDisabledReasonMessage(disabledReason)
-            }
+            aria-label={canPass ? undefined : getDisabledReasonMessage(disabledReason)}
         >
             {shownRemaining === undefined
                 ? t("match.pass.button")

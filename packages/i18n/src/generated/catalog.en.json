@@ -1941,7 +1941,6 @@
     "match.pass.applyError": "Failed to pass: {error}",
     "match.pass.button": "Pass",
     "match.pass.checkingLegalMovesMessage": "Checking legal moves",
-    "match.pass.confirmButton": "Pass",
     "match.pass.disabledMessage": "Passing is disabled",
     "match.pass.inCheckMessage": "Cannot pass while in check",
     "match.pass.noRightsMessage": "No passes left",

@@ -1943,7 +1943,6 @@ export interface MessageArgs {
     "match.pass.applyError": { "error": string | number };
     "match.pass.button": undefined;
     "match.pass.checkingLegalMovesMessage": undefined;
-    "match.pass.confirmButton": undefined;
     "match.pass.disabledMessage": undefined;
     "match.pass.inCheckMessage": undefined;
     "match.pass.noRightsMessage": undefined;

@@ -54,6 +54,7 @@ function Harness(): ReactElement {
         setLastAddedBranchInfo: noop,
         setIsEditMode: noop,
         setIsMatchRunning: noop,
+        setIsPaused: noop,
     });
     importFn = importSfen;
 

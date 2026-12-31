@@ -110,6 +110,8 @@ interface UseKifuImportExportProps {
     setIsEditMode: (value: boolean) => void;
     /** 対局中フラグを設定する */
     setIsMatchRunning: (value: boolean) => void;
+    /** 一時停止中フラグを設定する */
+    setIsPaused: (value: boolean) => void;
 }
 
 /**
@@ -165,6 +167,7 @@ export function useKifuImportExport({
     setLastAddedBranchInfo,
     setIsEditMode,
     setIsMatchRunning,
+    setIsPaused,
 }: UseKifuImportExportProps): UseKifuImportExportReturn {
     const assertLegalMoves = async (start: PositionState, sfen: string, moves: string[]) => {
         if (moves.length === 0) return;
@@ -335,6 +338,8 @@ export function useKifuImportExport({
             // インポート後は自動的に検討モードに入る
             setIsEditMode(false);
             setIsMatchRunning(false);
+            // 読み込んだ棋譜は、指しかけだった対局の続きではない。
+            setIsPaused(false);
         } catch (error) {
             throw new Error(t("match.kifuImport.applySfenError", { error: String(error) }));
         }
@@ -407,6 +412,8 @@ export function useKifuImportExport({
         // KIFインポート後は自動的に検討モードに入る
         setIsEditMode(false);
         setIsMatchRunning(false);
+        // 読み込んだ棋譜は、指しかけだった対局の続きではない。
+        setIsPaused(false);
     };
 
     return {
