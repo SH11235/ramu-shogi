@@ -9,7 +9,7 @@ import {
     type Square,
 } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
-import type { MutableRefObject } from "react";
+import { type MutableRefObject, useLayoutEffect, useRef } from "react";
 import type { Message, PromotionSelection, Selection } from "../types";
 import { buildLegalCacheKey, type LegalMoveCache } from "../utils/legalMoveCache";
 import { determinePromotion } from "../utils/promotionLogic";
@@ -115,7 +115,7 @@ export interface UseMoveExecutionReturn {
     handleHandSelect: (piece: PieceType) => void;
     /** USI形式の指し手を現在局面に適用する */
     applyUsiMove: (usiMove: string) => Promise<boolean>;
-    /** 現局面の合法手（キャッシュ優先）。局面が未確定なら null */
+    /** 現局面の合法手（キャッシュ優先）。局面が未確定か、調べている間に局面が替わったら null */
     getLegalSet: () => Promise<Set<string> | null>;
 }
 
@@ -162,29 +162,39 @@ export function useMoveExecution({
     moveProcessingRef,
     onHumanMoveApplied,
 }: UseMoveExecutionProps): UseMoveExecutionReturn {
-    // 合法手セットを取得
+    const positionKey = buildLegalCacheKey(startSfen, moves, getPassRightsOption());
+    const latestPositionKeyRef = useRef(positionKey);
+    useLayoutEffect(() => {
+        latestPositionKeyRef.current = positionKey;
+    }, [positionKey]);
+    // 成り・不成を選び始めた局面。選んでいる間に局面が替わったら、その手は別の局面の手になる
+    const promotionPositionKeyRef = useRef(positionKey);
+
     const reportIllegalMove = (usiMove: string) =>
         setMessage(
             { text: t(ILLEGAL_MOVE_TEXT[illegalMoveReason(position, usiMove)]), type: "error" },
             "illegalMove",
         );
 
+    // 合法手セットを取得
     const getLegalSet = async (): Promise<Set<string> | null> => {
         if (!positionReady) return null;
-        const ply = moves.length;
         const passRightsOption = getPassRightsOption();
-        const movesKey = buildLegalCacheKey(startSfen, moves, passRightsOption);
         const resolver = async () => {
             if (fetchLegalMoves) {
                 return fetchLegalMoves(startSfen, moves, passRightsOption);
             }
             return getPositionService().getLegalMoves(startSfen, moves, passRightsOption);
         };
-        const result = await legalCache.getOrResolve(movesKey, resolver);
-        if (moves.length === ply) {
-            setCanPassLegal(result.has("pass"));
-        }
+        const result = await legalCache.getOrResolve(positionKey, resolver);
+        if (latestPositionKeyRef.current !== positionKey) return null;
+        setCanPassLegal(result.has("pass"));
         return result;
+    };
+
+    const openPromotionSelection = (from: Square, to: Square) => {
+        promotionPositionKeyRef.current = positionKey;
+        setPromotionSelection({ from, to });
     };
 
     // 対局モードで手を適用する
@@ -338,7 +348,8 @@ export function useMoveExecution({
         if (selection.kind === "hand") {
             const moveStr = `${selection.piece}*${square}`;
             const legal = await getLegalSet();
-            if (legal && !legal.has(moveStr)) {
+            if (!legal) return true;
+            if (!legal.has(moveStr)) {
                 reportIllegalMove(moveStr);
                 return true;
             }
@@ -427,7 +438,7 @@ export function useMoveExecution({
                 setMessage({ text: t("match.playControls.pieceMissingError"), type: "error" });
                 return true;
             }
-            setPromotionSelection({ from: from as Square, to: to as Square });
+            openPromotionSelection(from as Square, to as Square);
             return true;
         }
         return true;
@@ -482,7 +493,7 @@ export function useMoveExecution({
             }
 
             const legal = await getLegalSet();
-            if (!legal) return true;
+            if (!legal || moveProcessingRef.current) return true;
 
             const from = selection.square;
             const to = square;
@@ -546,14 +557,15 @@ export function useMoveExecution({
                 setMessage({ text: t("match.playControls.pieceMissingError"), type: "error" });
                 return true;
             }
-            setPromotionSelection({ from: from as Square, to: to as Square });
+            openPromotionSelection(from as Square, to as Square);
             return true;
         }
 
         // 持ち駒を打つ
         const moveStr = `${selection.piece}*${square}`;
         const legal = await getLegalSet();
-        if (legal && !legal.has(moveStr)) {
+        if (!legal || moveProcessingRef.current) return true;
+        if (!legal.has(moveStr)) {
             reportIllegalMove(moveStr);
             return true;
         }
@@ -592,6 +604,11 @@ export function useMoveExecution({
     // 成り選択ハンドラ
     const handlePromotionChoice = (promote: boolean) => {
         if (!promotionSelection) return;
+        if (moveProcessingRef.current || promotionPositionKeyRef.current !== positionKey) {
+            setPromotionSelection(null);
+            setSelection(null);
+            return;
+        }
         const { from, to } = promotionSelection;
         const moveStr = `${from}${to}${promote ? "+" : ""}`;
         // 検討モードでは手番チェックをスキップ

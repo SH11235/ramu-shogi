@@ -97,6 +97,7 @@ import {
 } from "./shogi-match/utils/matchView";
 import { isSameNnueSelection } from "./shogi-match/utils/nnueSelectionUtils";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
+import { matchTimeProblemText } from "./shogi-match/utils/searchLimits";
 import { TooltipProvider } from "./tooltip";
 
 const EMPTY_ANALYSIS_MARKERS: Array<{ seat: "b" | "w"; ply: number }> = [];
@@ -176,6 +177,11 @@ interface ShogiMatchProps {
      * null。編集した局面を控えて、画面を開き直したときに `initialReview` で戻すのに使う。
      */
     onPlayStartEdited?: (start: EditedStart | null) => void;
+    /**
+     * 利用者がこの画面で開始局面を選び直すか編集するまで、`onPlayStartEdited` で知らせない。別の画面から
+     * 引き継いだ局面を出しただけで、控えてある局面を失わないようにする。
+     */
+    reportStartAfterChoice?: boolean;
     /** 対局画面の対局を残し、続きから指せるようにする口。省略時は残さない。 */
     playSaves?: PlaySaves;
     /** 対局画面（`screen="play"`）の設定の欄の下に出す、ほかのページへの案内（研究ノートなど）。 */
@@ -258,6 +264,7 @@ export function ShogiMatch({
     onPlayReady,
     openEditorOnReady,
     onPlayStartEdited,
+    reportStartAfterChoice,
     playSaves,
     boardTopContent,
     mobileHeaderContent,
@@ -484,6 +491,9 @@ export function ShogiMatch({
     ) => {
         setPosition(newPosition);
         positionRef.current = newPosition;
+        // 選びかけの駒と成り・不成は、替わる前の局面のもの
+        setSelection(null);
+        setPromotionSelection(null);
         // ナビゲーションからのlastMove情報を反映
         if (lastMoveInfo) {
             setLastMove({
@@ -833,6 +843,7 @@ export function ShogiMatch({
         setIsPaused,
         setLastMove,
         setSelection,
+        setPromotionSelection,
         setMessage,
         playMoveSound,
         getPendingSearchStats,
@@ -943,6 +954,11 @@ export function ShogiMatch({
         isPaused,
         isEditMode,
         positionReady,
+        // 対局画面の一時停止中は時間を直せないので、続きは止めない。
+        startTimeProblem:
+            isPlayScreen && isPaused
+                ? null
+                : matchTimeProblemText(timeSettings, sides, engineSearchLimits),
         startSfen,
         passRightsSettings,
         sides,
@@ -1542,6 +1558,7 @@ export function ShogiMatch({
         onPlayReady,
         openEditorOnReady,
         onPlayStartEdited,
+        reportStartAfterChoice,
         playSetupFooter,
         liveSearch: visibleLiveSearch,
         message,

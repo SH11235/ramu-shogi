@@ -328,6 +328,65 @@ test.describe("並べた局面の控え", () => {
         await expect(square(page, "7g")).toHaveAccessibleName(/先手.*歩/);
     });
 
+    /** 別の画面から、2 手進んだ棋譜を引き継いで開く。URL を直接開くと引き継ぎは使われないので、読み直して開く */
+    const openHandedOver = async (page: Page, baseURL: string | undefined, edited?: string) => {
+        await openPlay(page, baseURL);
+        await waitForSetup(page);
+        await page.evaluate(
+            ([handoffKey, editedKey, startSfen]) => {
+                const handoff = { sfen: "startpos", moves: ["7g7f", "3c3d"] };
+                window.sessionStorage.setItem(handoffKey, JSON.stringify(handoff));
+                if (startSfen) {
+                    const start = { startSfen, editing: false };
+                    window.sessionStorage.setItem(editedKey, JSON.stringify(start));
+                }
+            },
+            [HANDOFF_KEY, EDITED_START_KEY, edited] as const,
+        );
+        await page.reload();
+        await waitForSetup(page);
+        await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/, { timeout: 40_000 });
+    };
+
+    test("別の画面の局面を開いただけでは、前に編集した局面を失わない", async ({
+        page,
+        baseURL,
+    }) => {
+        await openHandedOver(page, baseURL, TWO_KINGS);
+        await expect(button(page, TEXTS.ja.start)).toBeEnabled();
+        await page.goto("/studies");
+        await page.locator("main").first().waitFor();
+        await page.goto("/play");
+        await waitForSetup(page);
+        await expectTwoKings(page);
+    });
+
+    for (const close of ["cancel", "confirm", "arrangeAndCancel"] as const) {
+        test(`引き継いだ局面を変えずに編集を終えると、そこまでの手順ごと始められる ${close}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await openHandedOver(page, baseURL);
+            await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+            await button(page, TEXTS.ja.confirm).waitFor();
+            if (close === "arrangeAndCancel") await arrange(page, TEXTS.ja.twoKings);
+            await button(page, close === "confirm" ? TEXTS.ja.confirm : TEXTS.ja.cancel).click();
+            if (close === "arrangeAndCancel") {
+                await page
+                    .getByRole("alertdialog")
+                    .getByRole("button", { name: TEXTS.ja.cancel, exact: true })
+                    .click();
+            }
+            await waitForSetup(page);
+            await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/);
+            await page.getByRole("button", { name: "人 対 人", exact: true }).click();
+            await button(page, TEXTS.ja.start).click();
+            await expect(page.locator("ol > li").filter({ hasText: "3四歩" }).first()).toBeVisible({
+                timeout: 40_000,
+            });
+        });
+    }
+
     test("駒が 1 枚も無い局面でも、編集に戻れる", async ({ page, baseURL }) => {
         await openPlay(page, baseURL, {
             stored: { [EDITED_START_KEY]: { startSfen: NO_PIECES, editing: true } },

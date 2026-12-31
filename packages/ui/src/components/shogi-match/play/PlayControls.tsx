@@ -227,7 +227,9 @@ export function PlayTurnStatus({
                 </span>
             )}
             {!narrow && checkBadge}
-            {phase === "playing" || phase === "paused" || phase === "finished" ? (
+            {/* 広い欄では、知らせと並べると手番の文まで切れるので、手数と直前の手は知らせが消えてから出す。 */}
+            {(narrow || !play?.startNotice) &&
+            (phase === "playing" || phase === "paused" || phase === "finished") ? (
                 plies === "lastMove" && phase !== "finished" && lastMove ? (
                     <PlayLastMoveText move={lastMove} className="shrink-0" />
                 ) : narrow ? null : (

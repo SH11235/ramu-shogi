@@ -44,6 +44,7 @@ export function useMatchMoves({
     setIsPaused,
     setLastMove,
     setSelection,
+    setPromotionSelection,
     setMessage,
     playMoveSound,
     getPendingSearchStats,
@@ -80,6 +81,7 @@ export function useMatchMoves({
     setIsPaused: (paused: boolean) => void;
     setLastMove: (lastMove: LastMove | undefined) => void;
     setSelection: (selection: null) => void;
+    setPromotionSelection: (selection: null) => void;
     setMessage: (message: Message | null) => void;
     playMoveSound: ReturnType<typeof useMatchSounds>["playMoveSound"];
     getPendingSearchStats: LiveSearch["getPendingSearchStats"];
@@ -98,6 +100,8 @@ export function useMatchMoves({
         if (isPlayScreen && moveCount - playStartPly <= 0) return;
 
         moveProcessingRef.current = true;
+        setSelection(null);
+        setPromotionSelection(null);
 
         try {
             // まず時計を停止（待った処理中に時間が進むのを防ぐ）

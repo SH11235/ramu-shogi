@@ -33,6 +33,8 @@ describe("対局中の待った", () => {
                 navigation: { goBack, truncate },
                 stopTicking: vi.fn(),
                 updateClocksForNextTurn,
+                setSelection: vi.fn(),
+                setPromotionSelection: vi.fn(),
             } as unknown as Parameters<typeof useMatchMoves>[0]);
 
             const undo = handleUndo();
@@ -65,6 +67,8 @@ describe("対局中の待った", () => {
         const goBack = vi.fn();
         const setMessage = vi.fn();
         const setIsPaused = vi.fn();
+        const setSelection = vi.fn();
+        const setPromotionSelection = vi.fn();
         const options = {
             moveProcessingRef: { current: false },
             matchEndedRef: { current: false },
@@ -84,8 +88,17 @@ describe("対局中の待った", () => {
             setMessage,
             setIsPaused,
             setIsMatchRunning: vi.fn(),
+            setSelection,
+            setPromotionSelection,
         } as unknown as Parameters<typeof useMatchMoves>[0];
-        return { options, goBack, setMessage, setIsPaused };
+        return {
+            options,
+            goBack,
+            setMessage,
+            setIsPaused,
+            setSelection,
+            setPromotionSelection,
+        };
     }
     const human = { role: "human" as const };
     const engine = { role: "engine" as const };
@@ -118,4 +131,22 @@ describe("対局中の待った", () => {
             );
         },
     );
+
+    it("エンジンが止まるのを待たずに、駒の選択と成りの選択をやめる", async () => {
+        const t = undoSetup({
+            turn: "sente",
+            sides: { sente: human, gote: engine },
+            moves: ["7g7f", "3c3d"],
+        });
+        let stopEngines!: () => void;
+        t.options.stopAllEnginesRef.current = () =>
+            new Promise((resolve) => {
+                stopEngines = resolve;
+            });
+        const undo = useMatchMoves(t.options).handleUndo();
+        expect(t.setSelection).toHaveBeenCalledWith(null);
+        expect(t.setPromotionSelection).toHaveBeenCalledWith(null);
+        stopEngines();
+        await undo;
+    });
 });

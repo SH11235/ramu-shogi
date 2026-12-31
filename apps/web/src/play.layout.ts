@@ -163,6 +163,47 @@ async function expectNoClippedText(setup: Setup) {
     expect.soft(clipped, "切れている文字").toEqual([]);
 }
 
+for (const locale of LOCALES) {
+    for (const size of ["pc", "laptop", "short", "se", "small", "landscape-667"] as const) {
+        test(`加算だけの時計では始められず、理由が開始ボタンの中に収まって何も動かない ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+            const setup = await openSetup(page, baseURL, { locale });
+            await chooseTime(page, setup, "7", "45");
+            const setAdvanced = async (minutes: string, increment: string) => {
+                await setup.advanced.click();
+                const inputs = page.getByRole("tabpanel").getByRole("spinbutton");
+                await inputs.nth(0).fill(minutes);
+                await inputs.nth(3).fill(increment);
+                await closeDialogs(page);
+            };
+            const targets = {
+                対局開始: setup.start,
+                詳細設定: setup.advanced,
+                相手: setup.opponent,
+                時間の指定: setup.times.last(),
+            };
+            await expectStill(targets, async () => {
+                await setAdvanced("0", "5");
+                await expect(setup.start).toBeDisabled();
+            });
+            const reason = setup.start.locator("[id]");
+            await expect(setup.start).toHaveAccessibleDescription(
+                (await reason.textContent()) ?? "",
+            );
+            const [button, text] = [await setup.start.boundingBox(), await reason.boundingBox()];
+            expect(text?.height ?? 99).toBeLessThanOrEqual((button?.height ?? 0) - 12);
+            await expectReachable(targets);
+            await expectStill(targets, async () => {
+                await setAdvanced("5", "5");
+                await expect(setup.start).toBeEnabled();
+            });
+        });
+    }
+}
+
 /** 盤を隣に置けない幅の低い窓と、右下の部品が欄に重なりやすい幅の窓 */
 const WINDOWS = {
     "window-960": { width: 960, height: 650 },
@@ -626,6 +667,38 @@ for (const locale of LOCALES) {
 }
 
 for (const locale of LOCALES) {
+    for (const size of ["pc", "laptop", "window-1024"] as const) {
+        test(`棋譜の途中から振り駒で後手になっても、相手の手番と結果の文が切れない ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize({ ...SIZES, ...WINDOWS }[size]);
+            await openSetup(page, baseURL, { locale });
+            await page.evaluate(() =>
+                window.sessionStorage.setItem(
+                    "ramu_review_kifu",
+                    JSON.stringify({ sfen: "startpos", moves: ["7g7f", "3c3d"] }),
+                ),
+            );
+            await page.reload();
+            const setup = setupParts(page);
+            const match = matchParts(page);
+            await expect(setup.start).toHaveAttribute("aria-busy", "false", { timeout: 40_000 });
+            await expect(match.square("7g")).toHaveAccessibleName(/空|[Ee]mpty/);
+            await setup.opponent.selectOption(SIMPLE_AI);
+            await setup.section.locator("fieldset").nth(1).getByRole("button").nth(2).click();
+            await page.evaluate(() => {
+                Math.random = () => 0.9;
+            });
+            await setup.start.click();
+            await expect(match.turn).toHaveClass(/text-wafuu-sumi-light/, { timeout: 40_000 });
+            await expect(match.turn).toContainText(/振り駒|[Tt]oss|振驹|振駒/);
+            await expectWholeText({ 手番: match.turn });
+        });
+    }
+}
+
+for (const locale of LOCALES) {
     for (const size of ["short", "se", "android", "small"] as const) {
         test(`ヒントの手と評価値、読み足すボタンの文字が、盤の向きによらず切れない ${locale} ${size}`, async ({
             page,
@@ -849,6 +922,61 @@ test.describe("駒のドラッグ", () => {
         await expect(match.square("2b")).toHaveAccessibleName(/先手の角成/);
         await expect(match.square("8h")).toHaveAccessibleName(empty);
     });
+
+    test("描画を待たない速さで引いても、離したマスへ指す pc", async ({ page, baseURL }) => {
+        await page.setViewportSize(SIZES.pc);
+        const match = await resumeMatch(page, baseURL, {
+            moves: UNFINISHED_GAME.moves,
+            timeSettings: { sente: clock(10_000, false), gote: clock(600_000) },
+        });
+        await waitForMyTurn(match);
+        const path = await Promise.all(
+            ["2h", "3h", "4h"].map((name) => center(match.square(name))),
+        );
+        await page.evaluate(([from, via, to]) => {
+            const send = (type: string, { x, y }: { x: number; y: number }) =>
+                document.elementFromPoint(x, y)?.dispatchEvent(
+                    new PointerEvent(type, {
+                        bubbles: true,
+                        cancelable: true,
+                        pointerId: 1,
+                        pointerType: "mouse",
+                        isPrimary: true,
+                        clientX: x,
+                        clientY: y,
+                    }),
+                );
+            send("pointerdown", from);
+            send("pointermove", via);
+            send("pointermove", to);
+            send("pointerup", to);
+        }, path);
+        await expect(match.square("4h")).toHaveAccessibleName(/先手の飛/);
+        await expect(match.square("3h")).toHaveAccessibleName(empty);
+    });
+
+    for (const size of ["pc", "se"] as const) {
+        test(`成るかどうかを選ぶ間に「待った」を押すと、選択をやめて盤だけが戻る ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(SIZES[size]);
+            const match = await resumeMatch(page, baseURL, {
+                moves: UNFINISHED_GAME.moves,
+                timeSettings: { sente: clock(10_000, false), gote: clock(1_000) },
+            });
+            await waitForMyTurn(match);
+            await match.square("8h").click();
+            await match.square("2b").click();
+            const promote = page.getByRole("button", { name: "成る", exact: true });
+            await promote.waitFor();
+            await match.undo.click();
+            await expect(promote).toHaveCount(0);
+            await expect(match.square("7g")).toHaveAccessibleName(/先手の歩/);
+            await expect(match.square("8h")).toHaveAccessibleName(/先手の角/);
+            await expect(match.square("2b")).toHaveAccessibleName(/後手の角/);
+        });
+    }
 
     for (const size of ["short", "landscape-812"] as const) {
         test(`指で長押ししてから引くと指せて、画面は送られない ${size}`, async ({

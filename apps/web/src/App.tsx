@@ -85,6 +85,7 @@ function App() {
                     initialReview={opening.review}
                     openEditorOnReady={opening.editing}
                     onPlayStartEdited={keepEditedStart}
+                    reportStartAfterChoice={!opening.restored}
                     // 対局専用の画面。棋譜を調べる・検討するのは研究ノートで行う。
                     screen="play"
                     onPlayPhaseChange={(phase) => {
