@@ -2,6 +2,7 @@ import {
     formatFileSize,
     inspectNnueHeader,
     type LayerStacksConfig,
+    latestPresetMeta,
     NNUE_HEADER_SIZE,
     NnueError,
     type NnueMeta,
@@ -246,9 +247,10 @@ export function NnueLibrary({
     const presetSpeedTable = (preset: PresetWithStatus) => {
         // 旧版のファイルしか無いときは、旧版の値を最新版の値と見間違えないよう、端末に無いものとして扱う
         // （測るときに最新版をダウンロードする）。
-        const localMeta = preset.localMetas.find(
-            (meta) => meta.contentHashSha256 === preset.config.sha256,
-        );
+        const localMeta =
+            preset.status === "latest"
+                ? latestPresetMeta(preset.localMetas, preset.config.presetKey)
+                : null;
         const name = preset.config.displayName;
         if (localMeta) return speedTable(name, localMeta.contentHashSha256, async () => localMeta);
         return speedTable(
@@ -569,7 +571,12 @@ export function NnueLibrary({
         try {
             if (target.kind === "preset") {
                 setBusyId(target.preset.config.presetKey);
-                for (const meta of target.preset.localMetas) await deleteNnue(meta.id);
+                // 使う版を最後に消す。途中で失敗しても、残るのは古い版だけにならない。
+                const { config, localMetas } = target.preset;
+                const inUse = latestPresetMeta(localMetas, config.presetKey);
+                const others = localMetas.filter((meta) => meta !== inUse);
+                for (const meta of others) await deleteNnue(meta.id);
+                if (inUse) await deleteNnue(inUse.id);
             } else if (target.kind === "account") {
                 await account?.remove(target.file.id);
             } else {

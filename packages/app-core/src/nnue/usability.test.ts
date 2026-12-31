@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NnueMeta } from "./types";
-import { findNnueMetaProblem, latestPresetMeta } from "./usability";
+import { comparePresetVersions, findNnueMetaProblem, latestPresetMeta } from "./usability";
 
 const meta = (overrides: Partial<NnueMeta>): NnueMeta => ({
     id: "id",
@@ -49,5 +49,44 @@ describe("latestPresetMeta", () => {
         const other = meta({ id: "x", source: "preset", presetKey: "ramu", createdAt: 3 });
         expect(latestPresetMeta([older, newer, other], "coco")?.id).toBe("new");
         expect(latestPresetMeta([older], "ramu")).toBeNull();
+    });
+
+    it("古い版を後から保存していても、新しい版を選ぶ", () => {
+        const newer = meta({
+            id: "new",
+            source: "preset",
+            presetKey: "coco",
+            createdAt: 1,
+            listedAt: "2026-02-01T00:00:00Z",
+        });
+        const older = meta({ ...newer, id: "old", createdAt: 2, listedAt: "2026-01-01T00:00:00Z" });
+        expect(latestPresetMeta([older, newer], "coco")?.id).toBe("new");
+        expect(latestPresetMeta([newer, older], "coco")?.id).toBe("new");
+    });
+
+    it("新旧も保存の時刻も決められない 2 つでも、並び順に関わらず同じ版を選ぶ", () => {
+        const a = meta({ id: "a", source: "preset", presetKey: "coco", createdAt: 1 });
+        const b = meta({ id: "b", source: "preset", presetKey: "coco", createdAt: 1 });
+        expect(latestPresetMeta([a, b], "coco")).toBe(latestPresetMeta([b, a], "coco"));
+    });
+});
+
+describe("comparePresetVersions", () => {
+    it("載っていた一覧の更新日時を先に比べ、無ければリリース日で比べる", () => {
+        const january = { listedAt: "2026-01-01T00:00:00Z", releasedAt: "2026-03-01" };
+        const february = { listedAt: "2026-02-01T00:00:00Z", releasedAt: "2026-01-01" };
+        expect(comparePresetVersions(january, february)).toBeLessThan(0);
+        expect(comparePresetVersions(february, january)).toBeGreaterThan(0);
+        expect(comparePresetVersions({ releasedAt: january.releasedAt }, february)).toBeGreaterThan(
+            0,
+        );
+    });
+
+    it.each([
+        [{}, { releasedAt: "2026-01-01" }],
+        [{ releasedAt: "2026-01-01" }, { releasedAt: "2026-01-01" }],
+        [{ releasedAt: "unknown" }, { releasedAt: "2026-01-01" }],
+    ])("決められないときは、どちらとも言わない: %j %j", (a, b) => {
+        expect(comparePresetVersions(a, b)).toBeNull();
     });
 });

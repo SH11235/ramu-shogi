@@ -1,5 +1,6 @@
 import { engineActivity } from "@shogi/app-controller";
 import { NnueError, type NnueMeta, type NnueStorage, type PresetWithStatus } from "@shogi/app-core";
+import type { EngineClient } from "@shogi/engine-client";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NnueProvider, type ValidateNnueHeader } from "../../providers/NnueContext";
@@ -703,6 +704,19 @@ describe("NnueLibrary: ダイアログを閉じた後のフォーカス", () => 
         await focused("ダウンロード");
     });
 
+    it("配布 AI の版が 2 つあれば、使っている新しい版を最後に消す", async () => {
+        const base = { source: "preset", presetKey: "coco" } as const;
+        const newer = meta({ ...base, id: "newer", releasedAt: "2026-01-01", createdAt: 1 });
+        const older = meta({ ...base, id: "older", releasedAt: "2025-01-01", createdAt: 2 });
+        storage.nnueList = [newer, older];
+        presetState.presets = [preset({ localMetas: [newer, older] })];
+        render(<NnueLibrary />);
+        fireEvent.click(screen.getByRole("button", { name: "「COCO」を削除" }));
+        await confirmDelete();
+        await waitFor(() => expect(storage.deleteNnue).toHaveBeenCalledTimes(2));
+        expect(storage.deleteNnue.mock.calls).toEqual([["older"], ["newer"]]);
+    });
+
     it("追加した AI を消すと次の行の「設定」へ、最後の 1 つを消すと「ファイルから追加」へ移す", async () => {
         const first = meta({ id: "a", displayName: "first", contentHashSha256: "a" });
         const second = meta({ id: "b", displayName: "second", contentHashSha256: "b" });
@@ -818,6 +832,26 @@ describe("NnueLibrary", () => {
         expect(presetState.download).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "ダウンロードして測る" }));
         await waitFor(() => expect(presetState.download).toHaveBeenCalledWith("coco"));
+    });
+
+    it("端末の版が配布一覧より新しければ、ダウンロードを求めず、その版を測る", async () => {
+        const base = { source: "preset", presetKey: "coco", contentHashSha256: "newer" } as const;
+        presetState.presets = [preset({ status: "latest", localMetas: [meta(base)] })];
+        const createBenchmarkClient = vi.fn((): EngineClient => {
+            throw new Error("no engine");
+        });
+        render(
+            <NnueLibrary
+                speed={{
+                    environment: { engineVersion: "wasm:test", threaded: true },
+                    createBenchmarkClient,
+                    maxThreads: 4,
+                }}
+            />,
+        );
+        fireEvent.click(screen.getByRole("button", { name: "測る" }));
+        await waitFor(() => expect(createBenchmarkClient).toHaveBeenCalled());
+        expect(screen.queryByText("COCOをダウンロードしますか？")).toBeNull();
     });
 
     it("配布 AI の行は、ダウンロード前・中・後で同じ高さを確保する", () => {

@@ -1,4 +1,5 @@
 import {
+    latestPresetMeta,
     NNUE_HEADER_SIZE,
     type NnueDownloadProgress,
     NnueError,
@@ -125,6 +126,15 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
         setManager(createPresetManager({ manifestUrl, storage }));
     }, [manifestUrl, storage]);
 
+    /** 残っている古い版の整理。できなくても AI は使えるので、画面の処理を待たせず、失敗も知らせない。 */
+    const tidy = async (target: PresetManager) => {
+        try {
+            if (await target.tidy()) await context?.refreshList({ quiet: true });
+        } catch (error) {
+            console.warn("[nnue] 古い版を整理できませんでした", error);
+        }
+    };
+
     // プリセット一覧を取得
     const refresh = async () => {
         if (!manager) return;
@@ -135,6 +145,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
         try {
             const next = await manager.getManifest();
             setManifest(next);
+            void tidy(manager);
             if (next.presets.length === 0) {
                 console.warn("[nnue] preset list empty", { manifestUrl });
             }
@@ -207,7 +218,7 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
             if (saved) return saved;
             if (preset?.recommendedFvScale !== undefined) {
                 const oldVersions = await storage.listByPresetKey(presetKey);
-                const [newest] = [...oldVersions].sort((a, b) => b.createdAt - a.createdAt);
+                const newest = latestPresetMeta(oldVersions, presetKey);
                 if (newest?.fvScale !== undefined && newest.fvScale !== preset.recommendedFvScale) {
                     console.info(
                         `プリセット「${preset.displayName}」の推奨 FV_SCALE が更新されました: ${newest.fvScale} → ${preset.recommendedFvScale}`,
@@ -262,26 +273,4 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
         hasFetchedPresets: hasFetchedManifest && hasSettledList,
         hasLoadedPresets: manifest !== null && hasSettledList,
     };
-}
-
-/**
- * プリセット設定からダウンロード済みの NnueMeta を取得するヘルパー
- */
-export function getDownloadedMeta(preset: PresetWithStatus): {
-    meta: import("@shogi/app-core").NnueMeta | null;
-    isLatest: boolean;
-} {
-    if (preset.localMetas.length === 0) {
-        return { meta: null, isLatest: false };
-    }
-
-    // 最新のハッシュと一致するものを優先
-    const latestMeta = preset.localMetas.find((m) => m.contentHashSha256 === preset.config.sha256);
-    if (latestMeta) {
-        return { meta: latestMeta, isLatest: true };
-    }
-
-    // なければ最新の作成日時のものを返す
-    const sorted = [...preset.localMetas].sort((a, b) => b.createdAt - a.createdAt);
-    return { meta: sorted[0], isLatest: false };
 }

@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NnueProvider, type ValidateNnueHeader } from "../providers/NnueContext";
 import { UsageTrackingProvider } from "../providers/UsageContext";
-import { getDownloadedMeta, usePresetManager } from "./usePresetManager";
+import { usePresetManager } from "./usePresetManager";
 
 // モック fetch（各テスト後に復元）
 const mockFetch = vi.fn();
@@ -151,6 +151,34 @@ describe("usePresetManager", () => {
 
             expect(result.current.presets).toHaveLength(1);
             expect(result.current.presets[0].config.presetKey).toBe("test-nnue");
+        });
+
+        it("一覧を読んだら、前の更新で残った古い版を消し、端末の一覧も取り直す", async () => {
+            const { sha256 } = createTestManifest().presets[0];
+            let metas = [
+                createTestMeta({ id: "new", contentHashSha256: sha256, releasedAt: "2024-01-01" }),
+                createTestMeta({
+                    id: "old",
+                    contentHashSha256: "old",
+                    releasedAt: "2023-01-01",
+                }),
+            ];
+            const storage = createMockStorage({
+                listMeta: vi.fn(async () => [...metas]),
+                listByPresetKey: vi.fn(async () => [...metas]),
+                delete: vi.fn(async (id) => {
+                    metas = metas.filter((meta) => meta.id !== id);
+                }),
+            });
+            mockFetch.mockResolvedValue({ ok: true, json: async () => createTestManifest() });
+            const { result } = renderHook(
+                () => usePresetManager({ manifestUrl: "https://example.com/manifest.json" }),
+                { wrapper: createWrapper(storage) },
+            );
+            await waitFor(() =>
+                expect(result.current.presets[0]?.localMetas.map(({ id }) => id)).toEqual(["new"]),
+            );
+            expect(storage.delete).toHaveBeenCalledExactlyOnceWith("old");
         });
 
         it("autoFetch=false の場合、マウント時にフェッチしない", async () => {
@@ -669,88 +697,5 @@ describe("usePresetManager", () => {
 
             expect(result.current.error).toBeNull();
         });
-    });
-});
-
-describe("getDownloadedMeta", () => {
-    it("localMetas が空の場合は null を返す", () => {
-        const result = getDownloadedMeta({
-            config: {
-                presetKey: "test",
-                displayName: "Test",
-                description: "Test",
-                url: "https://example.com/test.nnue",
-                size: 1024,
-                sha256: "hash123",
-                license: "MIT",
-                releasedAt: "2024-01-01",
-                recommendedFvScale: 16,
-            },
-            status: "not-downloaded",
-            localMetas: [],
-        });
-
-        expect(result.meta).toBeNull();
-        expect(result.isLatest).toBe(false);
-    });
-
-    it("最新のハッシュと一致するメタがある場合はそれを返す", () => {
-        const latestMeta = createTestMeta({ contentHashSha256: "hash123", createdAt: 1000 });
-        const oldMeta = createTestMeta({
-            id: "old",
-            contentHashSha256: "old-hash",
-            createdAt: 2000,
-        });
-
-        const result = getDownloadedMeta({
-            config: {
-                presetKey: "test",
-                displayName: "Test",
-                description: "Test",
-                url: "https://example.com/test.nnue",
-                size: 1024,
-                sha256: "hash123",
-                license: "MIT",
-                releasedAt: "2024-01-01",
-                recommendedFvScale: 16,
-            },
-            status: "latest",
-            localMetas: [oldMeta, latestMeta],
-        });
-
-        expect(result.meta).toEqual(latestMeta);
-        expect(result.isLatest).toBe(true);
-    });
-
-    it("最新のハッシュと一致しない場合は最新の作成日時のものを返す", () => {
-        const oldMeta = createTestMeta({
-            id: "old",
-            contentHashSha256: "old-hash",
-            createdAt: 1000,
-        });
-        const newerMeta = createTestMeta({
-            id: "newer",
-            contentHashSha256: "newer-hash",
-            createdAt: 2000,
-        });
-
-        const result = getDownloadedMeta({
-            config: {
-                presetKey: "test",
-                displayName: "Test",
-                description: "Test",
-                url: "https://example.com/test.nnue",
-                size: 1024,
-                sha256: "different-hash", // どちらとも一致しない
-                license: "MIT",
-                releasedAt: "2024-01-01",
-                recommendedFvScale: 16,
-            },
-            status: "update-available",
-            localMetas: [oldMeta, newerMeta],
-        });
-
-        expect(result.meta).toEqual(newerMeta);
-        expect(result.isLatest).toBe(false);
     });
 });

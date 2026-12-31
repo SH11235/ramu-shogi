@@ -85,6 +85,11 @@ function createMemoryStorage(initial: NnueMeta[]): NnueStorage {
         listMeta: async () => [...metas.values()],
         listByPresetKey: async (key) =>
             [...metas.values()].filter((meta) => meta.presetKey === key),
+        updateMeta: async (id, partial) => {
+            const meta = metas.get(id);
+            if (!meta) throw new Error("not found");
+            metas.set(id, { ...meta, ...partial });
+        },
     });
 }
 
@@ -131,7 +136,10 @@ describe("fetchPresetManifest", () => {
 
         const result = await fetchPresetManifest("https://example.com/manifest.json");
 
-        expect(result).toEqual(manifest);
+        expect(result).toEqual({
+            ...manifest,
+            presets: [{ ...manifest.presets[0], listedAt: manifest.updatedAt }],
+        });
         expect(mockFetch).toHaveBeenCalledWith("https://example.com/manifest.json", {
             signal: expect.any(AbortSignal),
         });
@@ -488,7 +496,11 @@ describe("複数のタブでの保存", () => {
             headers: new Headers(),
             body: createMockReadableStream(data),
         }));
-        const old = createTestMeta({ id: "old", contentHashSha256: "old" });
+        const old = createTestMeta({
+            id: "old",
+            contentHashSha256: "old",
+            releasedAt: "2023-12-01",
+        });
         const mine = createTestMeta({
             id: "mine",
             source: "user-uploaded",
@@ -530,13 +542,18 @@ describe("複数のタブでの保存", () => {
 
     it("Web Locks があれば 1 つずつ保存し、後のタブは先に保存されたものを使う", async () => {
         const names: string[] = [];
-        let last: Promise<unknown> = Promise.resolve();
+        const last = new Map<string, Promise<unknown>>();
         vi.stubGlobal("navigator", {
             locks: {
-                request: (name: string, _options: unknown, work: () => Promise<unknown>) => {
+                request: (
+                    name: string,
+                    _options: unknown,
+                    work: (lock: unknown) => Promise<unknown>,
+                ) => {
                     names.push(name);
-                    last = last.then(work);
-                    return last;
+                    const turn = (last.get(name) ?? Promise.resolve()).then(() => work({ name }));
+                    last.set(name, turn);
+                    return turn;
                 },
             },
         });
@@ -549,31 +566,187 @@ describe("複数のタブでの保存", () => {
 
         expect(second).toEqual(first);
         expect(await idsOf(storage)).toEqual(["mine", first.id]);
-        expect(names).toHaveLength(2);
-        expect(new Set(names).size).toBe(1);
+        expect(names.filter((name) => name === "shogi-nnue-preset:test-nnue")).toHaveLength(2);
     });
 
     it("ほかのタブの保存を待つ間に取り消すと、保存せずに終わる", async () => {
-        vi.stubGlobal("navigator", {
-            locks: {
-                request: (_name: string, { signal }: { signal: AbortSignal }) =>
-                    new Promise((_, reject) => {
-                        signal.addEventListener("abort", () => reject(signal.reason));
-                    }),
-            },
-        });
+        const request = vi.fn(
+            (_name: string, { signal }: { signal: AbortSignal }) =>
+                new Promise((_, reject) => {
+                    signal.addEventListener("abort", () => reject(signal.reason));
+                }),
+        );
+        vi.stubGlobal("navigator", { locks: { request } });
         const { preset, storage } = await setup();
         const controller = new AbortController();
         const phases: string[] = [];
         const pending = downloadPreset(preset, storage, ({ phase }) => phases.push(phase), {
             signal: controller.signal,
         });
-        await vi.waitFor(() => expect(phases).toContain("validating"));
+        await vi.waitFor(() => expect(request).toHaveBeenCalledOnce());
+        expect(request.mock.calls[0][1].signal.aborted).toBe(false);
         controller.abort();
 
         await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+        expect(request).toHaveBeenCalledOnce();
         expect(phases).not.toContain("saving");
         expect(await idsOf(storage)).toEqual(["old", "mine"]);
+    });
+});
+
+describe("配布 AI の版の整理", () => {
+    const data = new Uint8Array([1, 2, 3, 4]);
+    const january = "2026-01-01T00:00:00Z";
+    const february = "2026-02-01T00:00:00Z";
+    let sha256 = "";
+    /** 使っている評価関数の ID（ほかのロックはそのまま渡す） */
+    const inUse = new Set<string>();
+
+    beforeEach(async () => {
+        inUse.clear();
+        vi.stubGlobal("navigator", {
+            locks: {
+                request: (
+                    name: string,
+                    options: { ifAvailable?: boolean },
+                    work: (lock: unknown) => Promise<unknown>,
+                ) => {
+                    const used = [...inUse].some((id) => name === `shogi-nnue-in-use:${id}`);
+                    return work(options.ifAvailable && used ? null : { name });
+                },
+            },
+        });
+        const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+        sha256 = [...digest].map((b) => b.toString(16).padStart(2, "0")).join("");
+        mockFetch.mockReset();
+        mockFetch.mockImplementation(async () => ({
+            ok: true,
+            headers: new Headers(),
+            body: createMockReadableStream(data),
+        }));
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    const idsOf = async (storage: NnueStorage) => (await storage.listMeta()).map(({ id }) => id);
+    const createPreset = (overrides: Partial<PresetConfig> = {}) =>
+        createTestPreset({ size: data.length, sha256, listedAt: january, ...overrides });
+    /** 配布中のものと違う版 */
+    const createVersion = (overrides: Partial<NnueMeta>) =>
+        createTestMeta({
+            id: "saved",
+            contentHashSha256: "other",
+            releasedAt: "2024-01-01",
+            fvScale: 16,
+            ...overrides,
+        });
+    /** 配布一覧が 1 つの版だけの manager */
+    const createManager = (preset: PresetConfig, storage: NnueStorage) => {
+        const { listedAt = january, ...config } = preset;
+        mockFetch.mockImplementation(async (url: string) =>
+            url === "https://example.com/manifest.json"
+                ? {
+                      ok: true,
+                      json: async () => ({ version: 1, updatedAt: listedAt, presets: [config] }),
+                  }
+                : { ok: true, headers: new Headers(), body: createMockReadableStream(data) },
+        );
+        return createPresetManager({ manifestUrl: "https://example.com/manifest.json", storage });
+    };
+
+    it("古い一覧のタブで更新しても、新しい版を消さず、古い版を足さない", async () => {
+        const newer = createVersion({ id: "newer", listedAt: february });
+        const storage = createMemoryStorage([newer]);
+
+        expect(await downloadPreset(createPreset(), storage)).toEqual(newer);
+        expect(await idsOf(storage)).toEqual(["newer"]);
+        expect(getPresetStatus(createPreset(), [newer]).status).toBe("latest");
+        expect(await createManager(createPreset(), storage).findSaved("test-nnue")).toEqual(newer);
+    });
+
+    it("端末の版が新しくても、そのままでは使えないなら、配布中の版も保存する", async () => {
+        const broken = createVersion({ id: "broken", listedAt: february, fvScale: undefined });
+        const storage = createMemoryStorage([broken]);
+
+        const meta = await downloadPreset(createPreset(), storage);
+
+        expect(meta).toMatchObject({ contentHashSha256: sha256, listedAt: january });
+        expect(await idsOf(storage)).toEqual(["broken", meta.id]);
+    });
+
+    it.each([
+        ["載っていた一覧が古い版", { listedAt: "2025-12-01T00:00:00Z" }, true],
+        ["リリース日が古い版", { releasedAt: "2023-12-01" }, true],
+        ["新旧を決める情報の無い版", { releasedAt: undefined }, false],
+        ["リリース日が同じで、載っていた一覧が分からない版", {}, false],
+    ])("%s を、保存の後で消すか: %j → %s", async (_name, version, removed) => {
+        const storage = createMemoryStorage([createVersion(version)]);
+        const meta = await downloadPreset(createPreset(), storage);
+        expect(await idsOf(storage)).toEqual(removed ? [meta.id] : ["saved", meta.id]);
+    });
+
+    it("係数が読めなくなった同じ版は、保存し直したら消す", async () => {
+        const layerStacks = { bucketMode: "progresskpabs", progressBuckets: 9 } as const;
+        const storage = createMemoryStorage([
+            createVersion({ contentHashSha256: sha256, layerStacks }),
+        ]);
+        const preset = createPreset({
+            layerStacks: {
+                ...layerStacks,
+                progressCoeffBase64: btoa("\0".repeat(PROGRESS_COEFFICIENTS_SIZE)),
+            },
+        });
+        const meta = await downloadPreset(preset, storage);
+        expect(await idsOf(storage)).toEqual([meta.id]);
+    });
+
+    it("古い版を消せなくても、保存した AI のダウンロードは成功にする", async () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const storage = createMemoryStorage([createVersion({ releasedAt: "2023-12-01" })]);
+        storage.delete = () => Promise.reject(new Error("busy"));
+
+        const meta = await downloadPreset(createPreset(), storage);
+
+        expect(await idsOf(storage)).toEqual(["saved", meta.id]);
+        warn.mockRestore();
+    });
+
+    it("エンジンが使っている古い版は残し、使い終わった後の整理で消す", async () => {
+        const storage = createMemoryStorage([createVersion({ releasedAt: "2023-12-01" })]);
+        inUse.add("saved");
+        const manager = createManager(createPreset(), storage);
+        const meta = await manager.download("test-nnue");
+        await manager.tidy();
+        expect(await idsOf(storage)).toEqual(["saved", meta.id]);
+
+        inUse.clear();
+        expect(await manager.tidy()).toBe(true);
+        expect(await idsOf(storage)).toEqual([meta.id]);
+        expect(await manager.tidy()).toBe(false);
+    });
+
+    it("整理では、配布中の版が端末に無ければ何も消さず、新しい版や新旧の分からない版も消さない", async () => {
+        const old = createVersion({ id: "old", releasedAt: "2023-12-01" });
+        const alone = createMemoryStorage([old]);
+        expect(await createManager(createPreset(), alone).tidy()).toBe(false);
+        expect(await idsOf(alone)).toEqual(["old"]);
+
+        const storage = createMemoryStorage([
+            createVersion({ id: "listed", contentHashSha256: sha256, listedAt: january }),
+            createVersion({ id: "newer", listedAt: february }),
+            createVersion({ id: "unknown" }),
+        ]);
+        expect(await createManager(createPreset(), storage).tidy()).toBe(false);
+        expect(await idsOf(storage)).toEqual(["listed", "newer", "unknown"]);
+    });
+
+    it("整理で、配布中と同じ版に今の一覧の日時を付け、古い一覧の日時には戻さない", async () => {
+        const storage = createMemoryStorage([createVersion({ contentHashSha256: sha256 })]);
+        const listedAt = async () => (await storage.listMeta())[0].listedAt;
+
+        await createManager(createPreset({ listedAt: february }), storage).tidy();
+        expect(await listedAt()).toBe(february);
+        await createManager(createPreset({ listedAt: january }), storage).tidy();
+        expect(await listedAt()).toBe(february);
     });
 });
 

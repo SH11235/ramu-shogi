@@ -214,6 +214,7 @@ export {
 } from "./nnue/types";
 // nnue/usability
 export {
+    comparePresetVersions,
     findNnueMetaProblem,
     latestPresetMeta,
     NnueMetaProblem,
