@@ -410,7 +410,7 @@ export function StudyMobileLayout({
                             {commentBox}
                         </div>
                     </div>
-                    <div className="shrink-0">{positionBand}</div>
+                    {positionBand && <div className="shrink-0">{positionBand}</div>}
                     {tab === "graph" ? (
                         // 低い画面では、グラフの見出し（全体を解析）とグラフまでを見せ、一覧は欄の中を送る。
                         <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain">
