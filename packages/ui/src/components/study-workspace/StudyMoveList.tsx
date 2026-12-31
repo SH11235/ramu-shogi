@@ -86,7 +86,8 @@ interface StudyMoveListProps {
  */
 const ROW_GRIDS = {
     marks: "grid grid-cols-[1.5rem_1.125rem_minmax(0,1fr)_3rem] items-baseline gap-x-1",
-    marksSource: "grid grid-cols-[1.5rem_1.125rem_minmax(0,1fr)_3rem_3rem] items-baseline gap-x-1",
+    marksSource:
+        "grid grid-cols-[1.5rem_1.125rem_minmax(0,1fr)_2.75rem_3.25rem] items-baseline gap-x-1",
 } as const;
 
 const actionClass =
@@ -213,7 +214,7 @@ export function StudyMoveList({
     }, [comparing, setLimit]);
     const style = comparing
         ? {
-              gridTemplateColumns: `1.25rem 1rem minmax(0,1fr) repeat(${comparison.selected.length}, 3rem) ${hasSource ? "3rem" : ""}`,
+              gridTemplateColumns: `1.25rem 1rem minmax(0,1fr) repeat(${comparison.selected.length}, 3rem) ${hasSource ? "3.25rem" : ""}`,
           }
         : undefined;
     const onMainLine = line.every((nodeId) => mainLineIds.has(nodeId));
@@ -479,7 +480,10 @@ export function StudyMoveList({
                             </span>
                         ))
                     ) : (
-                        <span className="text-right">{t("study.moveList.analysisColumn")}</span>
+                        // 列より長い言語の名前は左へはみ出させ、右の「棋譜の値」との間を保つ。
+                        <span className="flex justify-end whitespace-nowrap">
+                            {t("study.moveList.analysisColumn")}
+                        </span>
                     )}
                     {hasSource && (
                         <span
@@ -766,7 +770,11 @@ function StudyMoveName({
                     className="flex h-5 min-w-min flex-wrap overflow-hidden whitespace-nowrap text-wafuu-sumi"
                 >
                     <span>{origin ? label.slice(0, -origin.length) : label}</span>
-                    {origin && <span>{origin}</span>}
+                    {/* 値の列が 2 つある狭い一覧では、コメントの印の有無で移動元が出たり消えたりしないよう、
+                        どの行も出さない。 */}
+                    {origin && (
+                        <span className={cn(tight && "@max-[19.5rem]/list:hidden")}>{origin}</span>
+                    )}
                 </span>
                 {requested && <TreeMark />}
                 {unsaved && (
