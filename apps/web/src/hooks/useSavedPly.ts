@@ -1,4 +1,4 @@
-import { useLocation } from "@tanstack/react-router";
+import { useLocation, useMatch } from "@tanstack/react-router";
 import { useState } from "react";
 
 /**
@@ -6,8 +6,22 @@ import { useState } from "react";
  * 同じ名前になり、リンクから開き直したときは別の名前になる。画面の `key` にも使う。
  */
 export function useSavedPlyKey(screen: "public-game" | "rshogi-game", id: string): string {
-    const entryKey = useLocation({ select: (location) => location.state.__TSR_key });
+    const pagePath = useMatch({ strict: false, select: (match) => match.pathname });
+    const location = useLocation({
+        select: ({ pathname, state }) => ({ pathname, entryKey: state.__TSR_key }),
+        structuralSharing: true,
+    });
+    const [entryKey, setEntryKey] = useState(location.entryKey);
+    // ルーターの location は、移る先の読み込みが終わる前に移る先へ替わる。この画面を指している間だけ追い、
+    // 出ていく途中で名前（`key`）が変わって画面が作り直されないようにする。
+    if (entryKey !== location.entryKey && samePath(location.pathname, pagePath)) {
+        setEntryKey(location.entryKey);
+    }
     return `ramu-${screen}-ply:${id}:${entryKey}`;
+}
+
+function samePath(a: string, b: string): boolean {
+    return a.replace(/\/$/, "") === b.replace(/\/$/, "");
 }
 
 /** 前に見ていた手数（無ければ undefined）と、いまの手数を残す操作。 */

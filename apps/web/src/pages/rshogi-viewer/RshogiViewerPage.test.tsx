@@ -23,7 +23,8 @@ vi.mock("@shogi/ui", () => ({
 vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useParams: () => ({ gameId }) }),
     useLocation: ({ select }: { select: (location: unknown) => unknown }) =>
-        select({ state: { __TSR_key: entryKey } }),
+        select({ pathname: "/", state: { __TSR_key: entryKey } }),
+    useMatch: ({ select }: { select: (match: unknown) => unknown }) => select({ pathname: "/" }),
     Link: ({ children, to }: { children: ReactNode; to?: string }) => (
         <a href={to ?? "/"}>{children}</a>
     ),
