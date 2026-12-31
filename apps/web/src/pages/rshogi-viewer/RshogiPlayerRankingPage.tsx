@@ -1,6 +1,7 @@
 import { formatDateTime, formatNumber, t } from "@shogi/i18n";
 import type { RshogiPlayerList, RshogiPlayerSummary } from "@shogi/match-client";
 import { fetchRshogiPlayerList } from "@shogi/match-client";
+import { ListPageButton } from "@shogi/ui/primitives/list-row";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
@@ -160,141 +161,145 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                     </div>
                 </section>
 
-                <section className="border-b border-border">
-                    <div className="grid grid-cols-[3rem_minmax(0,1fr)_5rem] items-center border-b border-border px-3 py-2 text-xs text-wafuu-sumi-light sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5">
-                        <span>{t("viewerPage.ranking.rankColumn")}</span>
-                        <span>{t("viewerPage.ranking.playerColumn")}</span>
-                        <span className="text-right">{t("viewerPage.ranking.ratingColumn")}</span>
-                        <span className="hidden text-right sm:block">
-                            {t("viewerPage.ranking.resultsColumn")}
-                        </span>
-                        <span className="hidden text-right sm:block">
-                            {t("viewerPage.ranking.winRateColumn")}
-                        </span>
-                    </div>
-                    {isLoading && (
-                        <div
-                            className="px-5 py-12 text-center text-sm text-wafuu-sumi-light"
-                            aria-live="polite"
-                        >
-                            {t("viewerPage.ranking.loadingMessage")}
+                <div className="flex flex-col gap-3">
+                    <section className="border-b border-border">
+                        <div className="grid grid-cols-[3rem_minmax(0,1fr)_5rem] items-center border-b border-border px-3 py-2 text-xs text-wafuu-sumi-light sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5">
+                            <span>{t("viewerPage.ranking.rankColumn")}</span>
+                            <span>{t("viewerPage.ranking.playerColumn")}</span>
+                            <span className="text-right">
+                                {t("viewerPage.ranking.ratingColumn")}
+                            </span>
+                            <span className="hidden text-right sm:block">
+                                {t("viewerPage.ranking.resultsColumn")}
+                            </span>
+                            <span className="hidden text-right sm:block">
+                                {t("viewerPage.ranking.winRateColumn")}
+                            </span>
                         </div>
-                    )}
-                    {!isLoading && players.length === 0 && !errorMessage && (
-                        <div className="px-5 py-12 text-center text-sm text-wafuu-sumi-light">
-                            {t("viewerPage.ranking.emptyMessage")}
-                        </div>
-                    )}
-                    {!isLoading && players.length > 0 && (
-                        <ol
-                            start={firstRank}
-                            aria-label={t("viewerPage.ranking.rankingsLabel")}
-                            className="divide-y divide-border"
-                        >
-                            {players.map((player, index) => {
-                                const rank = firstRank + index;
-                                return (
-                                    <li key={player.playerId}>
-                                        <Link
-                                            to="/rshogi-viewer/players/$playerId"
-                                            search={
-                                                displayedPage > 1
-                                                    ? { rankingPage: displayedPage }
-                                                    : {}
-                                            }
-                                            params={{ playerId: player.playerId }}
-                                            ref={
-                                                displayedPage === page &&
-                                                rankingReturn.selectedId === player.playerId
-                                                    ? rankingReturn.restore
-                                                    : undefined
-                                            }
-                                            onClick={(event) => {
-                                                if (
-                                                    event.button === 0 &&
-                                                    !event.metaKey &&
-                                                    !event.ctrlKey &&
-                                                    !event.altKey &&
-                                                    !event.shiftKey
-                                                ) {
-                                                    rankingReturn.remember(
-                                                        player.playerId,
-                                                        event.currentTarget,
-                                                    );
+                        {isLoading && (
+                            <div
+                                className="px-5 py-12 text-center text-sm text-wafuu-sumi-light"
+                                aria-live="polite"
+                            >
+                                {t("viewerPage.ranking.loadingMessage")}
+                            </div>
+                        )}
+                        {!isLoading && players.length === 0 && !errorMessage && (
+                            <div className="px-5 py-12 text-center text-sm text-wafuu-sumi-light">
+                                {t("viewerPage.ranking.emptyMessage")}
+                            </div>
+                        )}
+                        {!isLoading && players.length > 0 && (
+                            <ol
+                                start={firstRank}
+                                aria-label={t("viewerPage.ranking.rankingsLabel")}
+                                className="divide-y divide-border"
+                            >
+                                {players.map((player, index) => {
+                                    const rank = firstRank + index;
+                                    return (
+                                        <li key={player.playerId}>
+                                            <Link
+                                                to="/rshogi-viewer/players/$playerId"
+                                                search={
+                                                    displayedPage > 1
+                                                        ? { rankingPage: displayedPage }
+                                                        : {}
                                                 }
-                                            }}
-                                            className="grid min-h-14 grid-cols-[3rem_minmax(0,1fr)_5rem] items-center px-3 py-2 transition-colors hover:bg-wafuu-washi-warm/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5"
-                                        >
-                                            <span
-                                                className={
-                                                    rank <= 3
-                                                        ? "font-mono text-sm font-semibold text-wafuu-sumi"
-                                                        : "font-mono text-sm text-wafuu-sumi-light"
+                                                params={{ playerId: player.playerId }}
+                                                ref={
+                                                    displayedPage === page &&
+                                                    rankingReturn.selectedId === player.playerId
+                                                        ? rankingReturn.restore
+                                                        : undefined
                                                 }
+                                                onClick={(event) => {
+                                                    if (
+                                                        event.button === 0 &&
+                                                        !event.metaKey &&
+                                                        !event.ctrlKey &&
+                                                        !event.altKey &&
+                                                        !event.shiftKey
+                                                    ) {
+                                                        rankingReturn.remember(
+                                                            player.playerId,
+                                                            event.currentTarget,
+                                                        );
+                                                    }
+                                                }}
+                                                className="grid min-h-14 grid-cols-[3rem_minmax(0,1fr)_5rem] items-center px-3 py-2 transition-colors hover:bg-wafuu-washi-warm/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[4rem_minmax(0,1fr)_7rem_9rem_8rem] sm:px-5"
                                             >
-                                                {String(rank).padStart(2, "0")}
-                                            </span>
-                                            <span className="min-w-0">
-                                                <span className="flex items-center gap-2">
-                                                    <strong className="truncate text-base font-medium text-wafuu-sumi">
-                                                        {player.displayName}
-                                                    </strong>
-                                                    {player.legacy && (
-                                                        <span className="shrink-0 text-xs text-wafuu-sumi-light">
-                                                            {t("viewerPage.ranking.legacyLabel")}
-                                                        </span>
-                                                    )}
+                                                <span
+                                                    className={
+                                                        rank <= 3
+                                                            ? "font-mono text-sm font-semibold text-wafuu-sumi"
+                                                            : "font-mono text-sm text-wafuu-sumi-light"
+                                                    }
+                                                >
+                                                    {String(rank).padStart(2, "0")}
                                                 </span>
-                                                <span className="mt-0.5 block text-xs text-wafuu-sumi-light">
-                                                    {t("viewerPage.ranking.playerActivity", {
-                                                        count: player.games,
-                                                        date: lastPlayed(player.lastPlayedAtMs),
-                                                    })}
+                                                <span className="min-w-0">
+                                                    <span className="flex items-center gap-2">
+                                                        <strong className="truncate text-base font-medium text-wafuu-sumi">
+                                                            {player.displayName}
+                                                        </strong>
+                                                        {player.legacy && (
+                                                            <span className="shrink-0 text-xs text-wafuu-sumi-light">
+                                                                {t(
+                                                                    "viewerPage.ranking.legacyLabel",
+                                                                )}
+                                                            </span>
+                                                        )}
+                                                    </span>
+                                                    <span className="mt-0.5 block text-xs text-wafuu-sumi-light">
+                                                        {t("viewerPage.ranking.playerActivity", {
+                                                            count: player.games,
+                                                            date: lastPlayed(player.lastPlayedAtMs),
+                                                        })}
+                                                    </span>
                                                 </span>
-                                            </span>
-                                            <strong className="text-right font-mono text-sm font-semibold tabular-nums text-wafuu-sumi">
-                                                {formatRate(player.rating)}
-                                            </strong>
-                                            <span className="hidden text-right font-mono text-sm tabular-nums text-wafuu-sumi-light sm:block">
-                                                {player.wins}–{player.losses}–{player.draws}
-                                            </span>
-                                            <span className="hidden text-right font-mono text-sm tabular-nums text-wafuu-sumi-light sm:block">
-                                                {winRate(player)}
-                                            </span>
-                                        </Link>
-                                    </li>
-                                );
-                            })}
-                        </ol>
-                    )}
-                </section>
+                                                <strong className="text-right font-mono text-sm font-semibold tabular-nums text-wafuu-sumi">
+                                                    {formatRate(player.rating)}
+                                                </strong>
+                                                <span className="hidden text-right font-mono text-sm tabular-nums text-wafuu-sumi-light sm:block">
+                                                    {player.wins}–{player.losses}–{player.draws}
+                                                </span>
+                                                <span className="hidden text-right font-mono text-sm tabular-nums text-wafuu-sumi-light sm:block">
+                                                    {winRate(player)}
+                                                </span>
+                                            </Link>
+                                        </li>
+                                    );
+                                })}
+                            </ol>
+                        )}
+                    </section>
 
-                {totalPages > 1 && (
-                    <nav
-                        className="flex items-center justify-between border-t border-border pt-3"
-                        aria-label={t("viewerPage.ranking.paginationLabel")}
-                    >
-                        <button
-                            type="button"
-                            onClick={() => requestPage(Math.max(1, displayedPage - 1))}
-                            disabled={displayedPage <= 1 || isLoading}
-                            className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:opacity-40"
+                    {totalPages > 1 && (
+                        <nav
+                            className="grid grid-cols-[1fr_auto_1fr] items-center"
+                            aria-label={t("viewerPage.ranking.paginationLabel")}
                         >
-                            {t("viewerPage.ranking.higherRanksLink")}
-                        </button>
-                        <span className="font-mono text-xs text-wafuu-sumi-light">
-                            {displayedPage} / {totalPages}
-                        </span>
-                        <button
-                            type="button"
-                            onClick={() => requestPage(Math.min(totalPages, displayedPage + 1))}
-                            disabled={displayedPage >= totalPages || isLoading}
-                            className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:opacity-40"
-                        >
-                            {t("viewerPage.ranking.lowerRanksLink")}
-                        </button>
-                    </nav>
-                )}
+                            <ListPageButton
+                                className="justify-self-start"
+                                onClick={() => requestPage(Math.max(1, displayedPage - 1))}
+                                disabled={displayedPage <= 1 || isLoading}
+                            >
+                                {t("viewerPage.ranking.higherRanksLink")}
+                            </ListPageButton>
+                            <span className="font-mono text-xs text-wafuu-sumi-light">
+                                {displayedPage} / {totalPages}
+                            </span>
+                            <ListPageButton
+                                className="justify-self-end"
+                                onClick={() => requestPage(Math.min(totalPages, displayedPage + 1))}
+                                disabled={displayedPage >= totalPages || isLoading}
+                            >
+                                {t("viewerPage.ranking.lowerRanksLink")}
+                            </ListPageButton>
+                        </nav>
+                    )}
+                </div>
 
                 <p className="text-xs leading-6 text-wafuu-sumi-light">
                     {t("viewerPage.ranking.calculationNote", {

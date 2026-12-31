@@ -27,6 +27,7 @@ import {
 } from "@shogi/ui/primitives/alert-dialog";
 import { Button } from "@shogi/ui/primitives/button";
 import {
+    ListPageButton,
     ListRow,
     ListRows,
     ListRowText,
@@ -322,6 +323,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
         if (listed.ok) {
             setRemote((items) => [...items, ...listed.data.studies.map(fromRemote)]);
             setNextCursor(listed.data.nextCursor);
+            setRemoteError(null);
         } else {
             // セッション切れなら、ログイン状態を取り直す（利用者の操作 1 回につき 1 回）。
             if (listed.status === 401) dispatchAuthSessionSyncEvent();
@@ -619,16 +621,14 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                         </ListRows>
                         {nextCursor !== null && (
                             <div className="flex justify-center">
-                                <button
-                                    type="button"
+                                <ListPageButton
                                     onClick={() => void handleLoadMore()}
                                     disabled={isLoadingMore}
-                                    className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
                                 >
                                     {isLoadingMore
                                         ? t("common.loadingMessage")
                                         : t("common.loadMoreButton")}
-                                </button>
+                                </ListPageButton>
                             </div>
                         )}
                     </>

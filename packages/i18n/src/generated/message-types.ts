@@ -872,7 +872,6 @@ export interface MessageArgs {
     "desktop.toolsHome.interruptedCountValue": { "count": string | number };
     "desktop.toolsHome.jobsTitle": undefined;
     "desktop.toolsHome.loadError": { "detail": string | number };
-    "desktop.toolsHome.loadMoreButton": undefined;
     "desktop.toolsHome.makeGroupLabel": undefined;
     "desktop.toolsHome.navActiveButton": { "count": string | number };
     "desktop.toolsHome.navButton": undefined;
@@ -3622,7 +3621,6 @@ export interface MessageArgs {
     "viewer.liveSection.staleMessage": undefined;
     "viewer.metadata.unknownLabel": undefined;
     "viewer.metadata.unknownTimeControlLabel": undefined;
-    "viewer.navigation.loadMoreButton": undefined;
     "viewer.playFromPosition.playButton": undefined;
     "viewer.playFromPosition.playHint": undefined;
     "viewer.record.downloadCsaButton": undefined;

@@ -1,6 +1,6 @@
 import { act, render } from "@testing-library/react";
 import { type ReactElement, StrictMode } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ToolsRuntimeProvider } from "./client";
 import { createTestRuntime, testDescription, testJob } from "./testSupport";
 import {
@@ -159,5 +159,51 @@ describe("開いている間に終わったジョブの知らせ", () => {
         });
         await act(async () => {});
         expect(state()).toBe("finished");
+    });
+});
+
+describe("ジョブの一覧の続き", () => {
+    it("読み込み中の連打で二重に頼まず、読み直せたら失敗の表示を消す", async () => {
+        const test = createTestRuntime({ descriptions: {}, jobs: [] });
+        const page = (jobId: string, hasMore: boolean) => ({
+            jobs: [testJob({ job_id: jobId, state: "finished", outcome: "completed" })],
+            has_more: hasMore,
+        });
+        const more = vi.fn<() => Promise<ReturnType<typeof page>>>();
+        test.runtime.client.listJobs = (_limit, before) =>
+            before === null ? Promise.resolve(page("a", true)) : more();
+        let overview: ToolsOverview | undefined;
+        render(
+            <ToolsRuntimeProvider value={test.runtime}>
+                <Probe
+                    onOverview={(value) => {
+                        overview = value;
+                    }}
+                />
+            </ToolsRuntimeProvider>,
+        );
+        await act(async () => {});
+
+        let fail = (_error: Error) => {};
+        more.mockReturnValueOnce(
+            new Promise((_, reject) => {
+                fail = reject;
+            }),
+        );
+        act(() => {
+            overview?.loadMore();
+            overview?.loadMore();
+        });
+        expect(more).toHaveBeenCalledTimes(1);
+        expect(overview?.isLoadingMore).toBe(true);
+        await act(async () => fail(new Error("offline")));
+        expect(overview?.error).not.toBeNull();
+        expect(overview?.isLoadingMore).toBe(false);
+
+        more.mockResolvedValueOnce(page("b", false));
+        await act(async () => overview?.loadMore());
+        expect(overview?.jobs.map((job) => job.job_id)).toEqual(["a", "b"]);
+        expect(overview?.error).toBeNull();
+        expect(overview?.hasMore).toBe(false);
     });
 });

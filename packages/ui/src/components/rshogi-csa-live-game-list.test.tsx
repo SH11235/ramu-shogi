@@ -87,7 +87,7 @@ describe("RshogiCsaLiveGameList", () => {
                 hasMore={true}
             />,
         );
-        const button = screen.getByText("もっと読み込む");
+        const button = screen.getByText("もっと見る");
         fireEvent.click(button);
         expect(onLoadMore).toHaveBeenCalledTimes(1);
 
@@ -99,6 +99,6 @@ describe("RshogiCsaLiveGameList", () => {
                 hasMore={false}
             />,
         );
-        expect(screen.queryByText("もっと読み込む")).toBeNull();
+        expect(screen.queryByText("もっと見る")).toBeNull();
     });
 });

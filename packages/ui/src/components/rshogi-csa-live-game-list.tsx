@@ -12,7 +12,7 @@ import { t } from "@shogi/i18n";
 
 import type { RshogiLiveGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
-import { ListRow, ListRows, ListRowText, listRowTargetClassName } from "./list-row";
+import { ListPageButton, ListRow, ListRows, ListRowText, listRowTargetClassName } from "./list-row";
 import type { RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import { RshogiMatchup } from "./rshogi-csa-matchup";
 import { formatRshogiTimeControl } from "./rshogi-csa-time-control";
@@ -23,7 +23,7 @@ interface RshogiCsaLiveGameListProps {
     games: RshogiLiveGameSummary[];
     /** 行クリック時に gameId を返す。 */
     onSelectGame: (gameId: string) => void;
-    /** 「もっと読み込む」押下時に呼ばれる。`hasMore=true` のときのみ表示。 */
+    /** 「もっと見る」押下時に呼ばれる。`hasMore=true` のときのみ表示。 */
     onLoadMore?: () => void;
     /** 初回 / ページ追加読み込み中フラグ。 */
     isLoading?: boolean;
@@ -109,16 +109,9 @@ export function RshogiCsaLiveGameList({
 
             {hasMore && onLoadMore && (
                 <div className="flex justify-center">
-                    <button
-                        type="button"
-                        onClick={onLoadMore}
-                        disabled={isLoading}
-                        className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        {isLoading
-                            ? t("common.loadingMessage")
-                            : t("viewer.navigation.loadMoreButton")}
-                    </button>
+                    <ListPageButton onClick={onLoadMore} disabled={isLoading}>
+                        {isLoading ? t("common.loadingMessage") : t("common.loadMoreButton")}
+                    </ListPageButton>
                 </div>
             )}
         </div>

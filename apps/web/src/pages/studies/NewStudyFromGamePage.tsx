@@ -3,7 +3,12 @@ import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { fetchRshogiGame } from "@shogi/match-client";
 import { RshogiCsaGameBrowser, type RshogiGameBrowserSearch } from "@shogi/ui/game-viewer/browser";
-import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
+import {
+    ListPageButton,
+    ListRow,
+    ListRows,
+    listRowTargetClassName,
+} from "@shogi/ui/primitives/list-row";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import type { KeyboardEvent, ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -321,9 +326,7 @@ function OwnGamesPicker({
     };
 
     if (state.status === "loading") {
-        return (
-            <p className="text-sm text-wafuu-sumi-light">{t("common.loadingEllipsisMessage")}</p>
-        );
+        return <p className="text-sm text-wafuu-sumi-light">{t("common.loadingMessage")}</p>;
     }
     if (state.status === "needsAuth") {
         return <AuthRequiredCard nextPath="/studies/new?from=games" subdued={belowLocalGames} />;
@@ -364,16 +367,11 @@ function OwnGamesPicker({
                                 {t("studiesPage.fromGame.loadMoreError")}
                             </p>
                         )}
-                        <button
-                            type="button"
-                            onClick={() => void loadMore()}
-                            disabled={isLoadingMore}
-                            className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
-                        >
+                        <ListPageButton onClick={() => void loadMore()} disabled={isLoadingMore}>
                             {isLoadingMore
-                                ? t("common.loadingEllipsisMessage")
+                                ? t("common.loadingMessage")
                                 : t("common.loadMoreButton")}
-                        </button>
+                        </ListPageButton>
                     </div>
                 )}
             </div>
