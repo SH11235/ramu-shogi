@@ -131,6 +131,50 @@ describe("FloatingWindow", () => {
         covered.remove();
     });
 
+    it("列いっぱいに出すとき、覆った側にあったフォーカスを受け取り、閉じると戻す", () => {
+        const ui = (
+            open: boolean,
+            findReturnFocus?: (covered: HTMLElement) => HTMLElement | null,
+        ) => {
+            const [element, covered] = [byId("place"), byId("covered")];
+            return element && covered ? (
+                <FloatingWindow
+                    title="詳細"
+                    onClose={() => {}}
+                    open={open}
+                    host={{ element, mode: "sheet", covered }}
+                    findReturnFocus={findReturnFocus}
+                    {...GEOMETRY}
+                >
+                    本文
+                </FloatingWindow>
+            ) : null;
+        };
+        const byId = (id: string) => document.getElementById(id);
+        const outside = document.createElement("div");
+        outside.innerHTML =
+            '<div id="covered"><button id="first"></button><button id="current"></button></div><div><div id="place"></div></div><button id="other"></button>';
+        document.body.append(outside);
+        const { rerender } = render(ui(false));
+
+        byId("first")?.focus();
+        rerender(ui(true));
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "閉じる" }));
+        rerender(ui(false));
+        expect(document.activeElement).toBe(byId("first"));
+
+        const current = (covered: HTMLElement) => covered.querySelector<HTMLElement>("#current");
+        rerender(ui(true, current));
+        rerender(ui(false, current));
+        expect(document.activeElement).toBe(byId("current"));
+
+        rerender(ui(true));
+        byId("other")?.focus();
+        rerender(ui(false));
+        expect(document.activeElement).toBe(byId("other"));
+        outside.remove();
+    });
+
     it("見出しの帯をつかんで動かせる", () => {
         render(
             <FloatingWindow title="詳細" onClose={() => {}} {...GEOMETRY}>

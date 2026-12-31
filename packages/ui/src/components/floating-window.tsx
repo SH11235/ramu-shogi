@@ -1,7 +1,7 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cardVariants } from "./card";
 import { CloseIconButton } from "./close-icon-button";
@@ -36,6 +36,11 @@ interface FloatingWindowProps {
     open?: boolean;
     /** 窓を出す列。渡すと位置と幅はこの列に合わせ、`initialSize` は高さの上限だけに使う。 */
     host?: FloatingWindowHost | null;
+    /**
+     * "sheet" を閉じたときにフォーカスを戻す先。開いた後に手を進めて、開いたボタンが今の手のものでなくなる
+     * ときに渡す。省くか null なら、開いたときにフォーカスのあった所へ戻す。
+     */
+    findReturnFocus?: (covered: HTMLElement) => HTMLElement | null;
     /** 見出しの帯の高さ。省くと中身に合わせる（見出しが折り返せば伸びる）。 */
     headerClassName?: string;
     bodyClassName?: string;
@@ -103,6 +108,7 @@ function WindowTitle({ title }: { title: ReactNode }): ReactNode {
 export function FloatingWindow({
     host,
     open = true,
+    findReturnFocus,
     ...props
 }: FloatingWindowProps): ReactElement | null {
     // 列の位置は開くときに測る。一度開いた後は、閉じている間も位置を覚えておく。
@@ -110,7 +116,9 @@ export function FloatingWindow({
     if (open && !opened) setOpened(true);
     if (!open && !opened) return null;
     if (host?.mode === "sheet") {
-        return open ? <SheetWindow {...props} host={host} /> : null;
+        return open ? (
+            <SheetWindow {...props} host={host} findReturnFocus={findReturnFocus} />
+        ) : null;
     }
     return <DraggableWindow {...props} open={open} host={host} />;
 }
@@ -122,10 +130,11 @@ function SheetWindow({
     headerClassName,
     bodyClassName,
     children,
+    findReturnFocus,
     host: { element, covered },
 }: Pick<
     FloatingWindowProps,
-    "title" | "onClose" | "headerClassName" | "bodyClassName" | "children"
+    "title" | "onClose" | "headerClassName" | "bodyClassName" | "children" | "findReturnFocus"
 > & { host: FloatingWindowHost }): ReactElement {
     useCloseOnEscape(true, onClose);
     const [size, setSize] = useState<WindowSize>({ width: 0, height: 0 });
@@ -136,13 +145,26 @@ function SheetWindow({
         observer.observe(element);
         return () => observer.disconnect();
     }, [element]);
-    useEffect(() => {
+    const closeButtonRef = useRef<HTMLButtonElement>(null);
+    const returnFocus = useEffectEvent((covered: HTMLElement, opener: HTMLElement | null) => {
+        (findReturnFocus?.(covered) ?? opener)?.focus({ preventScroll: true });
+    });
+    // inert にした欄の中にフォーカスが残ると、ページの先頭へ飛ぶ。後片付けは、まだこの面があり、
+    // フォーカスの場所が分かるうちに行う。
+    useLayoutEffect(() => {
         if (!covered) return;
+        const active = document.activeElement;
+        const opener = active instanceof HTMLElement && covered.contains(active) ? active : null;
         covered.inert = true;
+        if (opener) closeButtonRef.current?.focus({ preventScroll: true });
+        // 面と一緒に出て一緒に消えるもの（手送りなど）も含む。
+        const place = element.parentElement ?? element;
         return () => {
+            const focusInside = place.contains(document.activeElement);
             covered.inert = false;
+            if (focusInside) returnFocus(covered, opener);
         };
-    }, [covered]);
+    }, [covered, element]);
     return createPortal(
         <section
             data-docked-window
@@ -158,7 +180,11 @@ function SheetWindow({
                 )}
             >
                 <WindowTitle title={title} />
-                <CloseIconButton className={FLOATING_CLOSE_BUTTON_CLASS} onClick={onClose} />
+                <CloseIconButton
+                    ref={closeButtonRef}
+                    className={FLOATING_CLOSE_BUTTON_CLASS}
+                    onClick={onClose}
+                />
             </div>
             <div className={cn("min-h-0 flex-1", bodyClassName)}>
                 {typeof children === "function" ? children(size) : children}
@@ -180,7 +206,7 @@ function DraggableWindow({
     headerClassName,
     bodyClassName,
     children,
-}: Omit<FloatingWindowProps, "open"> & { open: boolean }): ReactElement | null {
+}: Omit<FloatingWindowProps, "open" | "findReturnFocus"> & { open: boolean }): ReactElement | null {
     const [initial] = useState(() =>
         host
             ? geometryOverHost(host.element.getBoundingClientRect(), initialSize.height)

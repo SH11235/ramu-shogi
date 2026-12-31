@@ -397,6 +397,11 @@ export function MoveDetailWindow({
     return (
         <FloatingWindow
             host={host}
+            findReturnFocus={(covered) =>
+                covered.querySelector<HTMLElement>(
+                    '[role="option"][aria-selected="true"] button[aria-expanded]',
+                )
+            }
             title={
                 // 手ごとに見出しが 2 行になると中身が上下に動くので、狭い窓では「詳細」を省いて 1 行に保つ。
                 <div className="@container min-w-0 flex-1">
