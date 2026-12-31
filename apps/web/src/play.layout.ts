@@ -374,6 +374,29 @@ for (const locale of LOCALES) {
     });
 }
 
+for (const [size, viewport] of Object.entries(LANDSCAPE_SIZES)) {
+    test(`変則ルールのダイアログは、横に倒した低い画面でも見出しと「閉じる」が見えたまま中身だけを送れる ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(viewport);
+        const setup = await openSetup(page, baseURL);
+        await setup.advanced.click();
+        await page.getByRole("dialog").getByRole("tab").nth(2).click();
+        await page.locator("[data-usage-action='play.pass_rights']").click();
+        const dialog = page.getByRole("dialog").last();
+        await dialog.getByRole("switch").click();
+        const fixed = {
+            見出し: dialog.getByRole("heading"),
+            閉じる: dialog.getByRole("button", { name: "閉じる" }),
+        };
+        await expectReachable(fixed);
+        const lastField = dialog.locator("input").last();
+        await expectStill(fixed, () => lastField.scrollIntoViewIfNeeded());
+        await expectReachable({ ...fixed, 最後の欄: lastField });
+    });
+}
+
 test("英語のスマホで、始めた直後の札の「Start position」が切れない small", async ({
     page,
     baseURL,

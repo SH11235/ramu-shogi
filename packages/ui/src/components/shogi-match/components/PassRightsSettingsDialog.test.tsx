@@ -78,6 +78,12 @@ describe("PassRightsSettingsDialog", () => {
         expect(onOpenChange).toHaveBeenCalledWith(false);
     });
 
+    it("送るのは設定の欄だけで、「閉じる」はその外に置く", () => {
+        renderDialog();
+        expect(timeField().closest(".overflow-y-auto")).toBeTruthy();
+        expect(button("閉じる").closest(".overflow-y-auto")).toBeNull();
+    });
+
     it("対局中は、値を変えられない", () => {
         renderDialog({}, true);
         expect(timeField().disabled).toBe(true);

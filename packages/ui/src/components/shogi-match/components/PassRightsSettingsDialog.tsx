@@ -2,7 +2,14 @@ import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Button } from "../../button";
-import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "../../dialog";
+import {
+    Dialog,
+    DialogBody,
+    DialogClose,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from "../../dialog";
 import { Switch } from "../../switch";
 import { PLAY_OUTLINE_BUTTON } from "../play/playStyles";
 import type { PassRightsSettings } from "../types";
@@ -31,7 +38,7 @@ export function PassRightsSettingsDialog({
                 <DialogHeader>
                     <DialogTitle>{t("match.passRights.settingsTitle")}</DialogTitle>
                 </DialogHeader>
-                <div className="flex flex-col gap-4 pt-2">
+                <DialogBody>
                     {/* パス権セクション */}
                     <div className="flex flex-col gap-3 p-3 rounded-lg border border-border bg-wafuu-washi/50">
                         <div className="flex items-center justify-between">
@@ -67,16 +74,16 @@ export function PassRightsSettingsDialog({
                             />
                         </div>
                     </div>
-                    <DialogClose asChild>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            className={cn(PLAY_OUTLINE_BUTTON, "self-end")}
-                        >
-                            {t("common.closeButton")}
-                        </Button>
-                    </DialogClose>
-                </div>
+                </DialogBody>
+                <DialogClose asChild>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        className={cn(PLAY_OUTLINE_BUTTON, "self-end")}
+                    >
+                        {t("common.closeButton")}
+                    </Button>
+                </DialogClose>
             </DialogContent>
         </Dialog>
     );
