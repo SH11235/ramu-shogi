@@ -2442,7 +2442,6 @@ export interface MessageArgs {
     "online.create.byoyomiInputLabel": undefined;
     "online.create.byoyomiSecondsLabel": undefined;
     "online.create.clockLabel": undefined;
-    "online.create.clockRequiredHint": undefined;
     "online.create.confirmationError": undefined;
     "online.create.confirmationHint": undefined;
     "online.create.confirmingMessage": undefined;
@@ -2475,8 +2474,8 @@ export interface MessageArgs {
     "online.create.passRightsError": { "maximum": string | number };
     "online.create.passRightsHint": { "maximum": string | number };
     "online.create.passRightsLabel": undefined;
-    "online.create.passRightsRequiredHint": undefined;
     "online.create.playerNameLabel": undefined;
+    "online.create.resetAndCreateButton": undefined;
     "online.create.saveNameError": undefined;
     "online.create.secondUnit": undefined;
     "online.create.senteSupportLabel": undefined;
@@ -2490,7 +2489,6 @@ export interface MessageArgs {
     "online.create.supportDescription": undefined;
     "online.create.supportHint": { "maximum": string | number };
     "online.create.supportLabel": undefined;
-    "online.create.supportRequiredHint": undefined;
     "online.create.supportSettingsLabel": undefined;
     "online.create.supportTimeLabel": undefined;
     "online.create.supportTimePrecisionError": undefined;
@@ -2500,8 +2498,6 @@ export interface MessageArgs {
     "online.create.unlimitedClockHint": undefined;
     "online.create.unlimitedClockLabel": undefined;
     "online.create.unlimitedSupportLabel": undefined;
-    "online.create.zeroByoyomiError": undefined;
-    "online.create.zeroFischerError": undefined;
     "online.join.nameHint": undefined;
     "online.lobby.createRoomLink": undefined;
     "online.lobby.description": undefined;

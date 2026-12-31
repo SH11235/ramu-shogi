@@ -10,11 +10,9 @@
     "create.durationPrecision": "{field}的小數最多只能輸入至 0.001 {unit}",
     "create.mainTimeLabel": "基本時間",
     "create.minuteUnit": "分",
-    "create.zeroFischerError": "費雪加秒制無法將基本時間設為 0。若要不限時對局，請選擇「無限制」。",
     "create.byoyomiInputLabel": "讀秒",
     "create.incrementInputLabel": "每手加秒",
     "create.secondUnit": "秒",
-    "create.zeroByoyomiError": "基本時間與讀秒不能同時為 0。若要不限時對局，請選擇「無限制」。",
     "create.passRightsError": "跳過權次數請輸入 1～{maximum} 次的整數。",
     "create.invalidSupportCount": "{side}的次數請輸入 0 以上的整數",
     "create.supportCountTooLarge": "{side}的次數過大。請輸入較小的數值。",
@@ -33,11 +31,8 @@
     "create.saveNameError": "無法儲存名稱。請檢查名稱後再試一次。",
     "create.networkError": "無法建立房間。請確認網路連線狀況後再試一次。",
     "create.nameRequiredHint": "輸入名稱即可建立",
-    "create.sfenRequiredHint": "輸入正確的 SFEN 即可建立",
-    "create.startPositionRequiredHint": "修正起始局面即可建立",
-    "create.clockRequiredHint": "修正基本時間後即可建立",
-    "create.passRightsRequiredHint": "修正跳過權次數即可建立",
-    "create.supportRequiredHint": "修正 AI 輔助設定即可建立",
+    "create.sfenRequiredHint": "輸入正確的 SFEN 後即可用該局面建立",
+    "create.startPositionRequiredHint": "修正起始局面後即可用該局面建立",
     "create.heading": "建立房間",
     "create.description": "建立後會產生邀請連結。將連結傳送給對手，即可在同一房間內對局。",
     "create.nameLabel": "您的名稱",
@@ -131,5 +126,6 @@
     "room.supportOffLabel": "無 AI 輔助",
     "room.currentStartPosition": "目前局面：{position}",
     "create.customClockButton": "自訂時間",
-    "create.aiOnShortLabel": "有 AI"
+    "create.aiOnShortLabel": "有 AI",
+    "create.resetAndCreateButton": "改為平手並建立"
 }
