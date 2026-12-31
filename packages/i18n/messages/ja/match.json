@@ -770,5 +770,7 @@
     "advancedSettings.mainTimeMinutesLabel": "持ち時間（分）",
     "advancedSettings.mainTimeSecondsLabel": "持ち時間（秒）",
     "passRights.confirmationTimeLabel": "パスの前に確認する残り時間",
-    "passRights.confirmationTimeHelp": "残り時間がこの秒数より短いとき、パスの前に確認します。0 なら確認しません。"
+    "passRights.confirmationTimeHelp": "残り時間がこの秒数より短いとき、パスの前に確認します。0 なら確認しません。",
+    "setup.incrementOnlyError": "{target}が加算だけです。持ち時間も入れてください",
+    "setup.zeroTimeError": "{target}が 0 秒です。時間を入れてください"
 }

@@ -60,6 +60,7 @@ describe("createTauriEngineClient", () => {
 
     afterEach(() => {
         vi.clearAllMocks();
+        vi.unstubAllGlobals();
     });
 
     describe("検索の通知の届け先", () => {
@@ -309,6 +310,29 @@ describe("createTauriEngineClient", () => {
                 evaluator: null,
                 events,
             });
+        });
+        it("使っている評価関数を、使い終わるまで整理で消させない", async () => {
+            const held = new Set<string>();
+            vi.stubGlobal("navigator", {
+                locks: {
+                    request: (name: string, _options: unknown, work: () => Promise<void>) => {
+                        held.add(name);
+                        return work().finally(() => held.delete(name));
+                    },
+                },
+            });
+            const client = createTauriEngineClient({ ipc: mockIpc, useMockOnError: false });
+            await client.loadNnue?.("a");
+            await client.loadNnue?.("b");
+            await client.stop();
+            await vi.waitFor(() => expect([...held]).toEqual(["shogi-nnue-in-use:b"]));
+            await client.reset?.();
+            await vi.waitFor(() => expect([...held]).toEqual([]));
+
+            await client.loadNnue?.("b");
+            expect([...held]).toEqual(["shogi-nnue-in-use:b"]);
+            await client.dispose();
+            await vi.waitFor(() => expect([...held]).toEqual([]));
         });
         it("評価関数を指定しない対局とリセット後の対局は駒得で読む", async () => {
             const client = createTauriEngineClient({

@@ -20,7 +20,7 @@ import { StudyExitTable, useExitTableState } from "./StudyExitTable";
 import { type StudyBandLine, studyBandScoreColor } from "./StudyPositionBand";
 import { studyExits } from "./studyExits";
 import { studyGraphFromKifuTree } from "./studyTreeGraph";
-import { formatStudyScore, studyScoreSide } from "./studyView";
+import { formatStudyScore, isStudySolved, studyScoreSide } from "./studyView";
 
 /**
  * 研究ノートの本譜と変化を、定跡の木と同じ図で画面いっぱいに描く。木で選んだ手は、そのまま研究ノートの
@@ -223,10 +223,12 @@ function StudyGraph({
                                 <span className={studyBandScoreColor(options.readingLine)}>
                                     {formatStudyScore(options.readingLine?.score ?? null)}
                                 </span>{" "}
-                                {options.readingLine?.depth != null &&
-                                    t("study.treeDialog.depthLabel", {
-                                        depth: options.readingLine.depth,
-                                    })}
+                                {isStudySolved(options.readingLine)
+                                    ? t("study.candidates.solvedLabel")
+                                    : options.readingLine?.depth != null &&
+                                      t("study.treeDialog.depthLabel", {
+                                          depth: options.readingLine.depth,
+                                      })}
                             </span>
                         </span>
                     </output>

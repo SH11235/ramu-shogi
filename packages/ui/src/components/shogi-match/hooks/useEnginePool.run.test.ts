@@ -28,7 +28,7 @@ interface ControlledEngine {
 }
 
 /** 局面読込・初期化を途中で止められるエンジン。探索は評価値と最善手を通知する。 */
-function controlledEngine({ emitBestmove = true } = {}): ControlledEngine {
+function controlledEngine({ emitBestmove = true, scored = true } = {}): ControlledEngine {
     const engine: ControlledEngine = {
         clients: [],
         searches: [],
@@ -64,7 +64,12 @@ function controlledEngine({ emitBestmove = true } = {}): ControlledEngine {
                     queueMicrotask(() => {
                         if (cancelled) return;
                         for (const listener of [...listeners]) {
-                            listener({ type: "info", depth: 10, scoreCp: 30, multipv: 1 });
+                            listener({
+                                type: "info",
+                                depth: 10,
+                                scoreCp: scored ? 30 : undefined,
+                                multipv: 1,
+                            });
                         }
                         if (emitBestmove) {
                             for (const listener of [...listeners]) {
@@ -602,6 +607,34 @@ describe("native batch worker lifetime", () => {
         expect(engine.clients).toHaveLength(1);
         expect(engine.searches).toEqual([]);
     });
+
+    it.each([true, false])(
+        "評価値の届かなかった局面を調べている間は、完了を知らせない（その間に中止 %s）",
+        async (cancels) => {
+            const engine = controlledEngine({ scored: false });
+            const gate = createGate();
+            const onPositionUnscored = vi.fn(() => gate.wait);
+            const onComplete = vi.fn();
+            const { result } = renderHook(() =>
+                useEnginePool({
+                    createClient: engine.createClient,
+                    workerCount: 2,
+                    onPositionUnscored,
+                    onComplete,
+                }),
+            );
+            act(() => result.current.start([job("a", ["7g7f"]), job("b", ["2g2f"])]));
+            await waitFor(() => expect(result.current.progress?.completed).toBe(2));
+            expect(onPositionUnscored).toHaveBeenCalledTimes(2);
+            expect(result.current.isRunning).toBe(true);
+            expect(onComplete).not.toHaveBeenCalled();
+
+            if (cancels) await act(() => result.current.cancel());
+            await act(async () => gate.open());
+            await waitFor(() => expect(result.current.isRunning).toBe(false));
+            expect(onComplete).toHaveBeenCalledTimes(cancels ? 0 : 1);
+        },
+    );
 
     it("keeps the original engine's pass support for queued jobs", async () => {
         const engine = controlledEngine();

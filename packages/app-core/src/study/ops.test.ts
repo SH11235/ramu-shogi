@@ -570,6 +570,28 @@ it("読みの優先順位と独立に解析済みの範囲を合成し、順序�
     expect(mergeStudyAnalysisResults(merged, b)).toBe(merged);
 });
 
+it("読み終えた深さの無い結果の範囲は、読み直した結果に引き継がない", () => {
+    const request = { kind: "wasm", build: "a", timeMs: 5000, mode: "full" } as const;
+    const [best] = result().candidates;
+    const unset = normalizeAnalysisResult(
+        result({
+            depth: 30,
+            candidates: [{ ...best, score: { kind: "cp", value: -32_001 } }],
+            request,
+        }),
+    );
+    expect(unset.coverage).toEqual({ fullTimeMs: 5000, read: false });
+    const reread = normalizeAnalysisResult(
+        result({
+            depth: 12,
+            completion: "aborted",
+            request: { ...request, mode: "read", timeMs: null },
+        }),
+    );
+    expect(mergeStudyAnalysisResults(unset, reread)).toBe(reread);
+    expect(mergeStudyAnalysisResults(reread, unset)).toBe(reread);
+});
+
 it("同順位では request で決まり、負けた読みも範囲に加わる", () => {
     const base = { kind: "native", build: "a", timeMs: 0, mode: "full" } as const;
     const a = normalizeAnalysisResult(result({ request: base }));

@@ -3,8 +3,8 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
     findRshogiEventMeta,
+    RshogiEventLinks,
     RshogiEventMetaDetail,
-    RshogiEventMetaLine,
 } from "./rshogi-csa-event-meta";
 
 /** 実際のクライアント（検証つきの読み取り）を通して、API の応答からイベント一覧を作る。 */
@@ -67,10 +67,8 @@ describe("イベントのメタデータの表示（API の応答から）", () 
         expect(container.textContent).not.toContain("運用メモ");
         unmount();
 
-        const line = render(<RshogiEventMetaLine meta={meta} />);
-        expect(line.container.textContent).toBe(
-            "第36回世界コンピュータ将棋選手権（コンピュータ将棋協会）",
-        );
+        const line = render(<RshogiEventLinks meta={meta} />);
+        expect(line.container.textContent).toBe("主催: コンピュータ将棋協会");
         expect(line.container.querySelector("a")).toBeNull();
     });
 
@@ -90,8 +88,8 @@ describe("イベントのメタデータの表示（API の応答から）", () 
         const meta = findRshogiEventMeta(events, "DR5");
         if (!meta) throw new Error("meta should be decoded");
 
-        const { container } = render(<RshogiEventMetaLine meta={meta} />);
-        expect(container.textContent).toBe("第5回電竜戦・大会の公式ページ ↗（新しいタブで開く）");
+        const { container } = render(<RshogiEventLinks meta={meta} />);
+        expect(container.textContent).toBe("大会の公式ページ ↗（新しいタブで開く）");
         const links = screen.getAllByRole("link");
         expect(links).toHaveLength(1);
         // 新しいタブで開くことは、矢印（読み上げない）と、画面には出さない文（読み上げる）で伝える。

@@ -13,9 +13,7 @@ const mockRemoveStoredResumeToken = vi.fn();
 const mockRemoveStoredSeat = vi.fn();
 
 vi.mock("@shogi/match-client", async () => ({
-    isResumeTokenRejected: (
-        await vi.importActual<typeof import("@shogi/match-client")>("@shogi/match-client")
-    ).isResumeTokenRejected,
+    ...(await vi.importActual<typeof import("@shogi/match-client")>("@shogi/match-client")),
     createRoomClient: (...args: Parameters<typeof mockCreateRoomClient>) =>
         mockCreateRoomClient(...args),
     getStoredResumeToken: (...args: Parameters<typeof mockGetStoredResumeToken>) =>
@@ -30,10 +28,13 @@ vi.mock("@shogi/match-client", async () => ({
 
 function createMockClient() {
     let handler: ((message: unknown) => void) | null = null;
+    let statusHandler: ((status: string) => void) | null = null;
+    let lastPingTs = 0;
 
     return {
         client: {
             join: vi.fn(),
+            leave: vi.fn(),
             resume: vi.fn(),
             move: vi.fn(),
             resign: vi.fn(),
@@ -41,7 +42,8 @@ function createMockClient() {
             updateSettings: vi.fn(),
             ack: vi.fn(),
             sync: vi.fn(),
-            ping: vi.fn(),
+            ping: vi.fn(() => ++lastPingTs),
+            wake: vi.fn(),
             disconnect: vi.fn(),
             getStatus: vi.fn().mockReturnValue("connecting"),
             subscribe: vi.fn((nextHandler: (message: unknown) => void) => {
@@ -50,9 +52,22 @@ function createMockClient() {
                     handler = null;
                 };
             }),
+            subscribeStatus: vi.fn((nextHandler: (status: string) => void) => {
+                statusHandler = nextHandler;
+                return () => {
+                    statusHandler = null;
+                };
+            }),
         },
         emit(message: unknown) {
             handler?.(message);
+        },
+        emitStatus(status: string) {
+            statusHandler?.(status);
+        },
+        /** 最後に送った ping まで、サーバーが処理し終えた */
+        emitPong() {
+            handler?.({ v: 1, t: "pong", payload: { ts: lastPingTs } });
         },
     };
 }
@@ -126,6 +141,7 @@ describe("useRoomConnection", () => {
         mockStoreSeat.mockReset();
         mockRemoveStoredResumeToken.mockReset();
         mockRemoveStoredSeat.mockReset();
+        sessionStorage.clear();
         mockGetStoredResumeToken.mockReturnValue(null);
         mockGetStoredSeat.mockReturnValue(null);
         mockRemoveStoredResumeToken.mockImplementation(() =>
@@ -167,6 +183,7 @@ describe("useRoomConnection", () => {
         expect(connection.client.join).toHaveBeenCalledWith({
             seat: "b",
             name: "Alice",
+            joinId: expect.stringMatching(/^.{1,128}$/),
         });
     });
 
@@ -247,6 +264,7 @@ describe("useRoomConnection", () => {
             expect(connection.client.join).toHaveBeenCalledExactlyOnceWith({
                 seat: "w",
                 name: "A",
+                joinId: expect.any(String),
             });
             expect(connection.client.disconnect).not.toHaveBeenCalled();
             expect(track).not.toHaveBeenCalled();
@@ -556,7 +574,10 @@ describe("useRoomConnection", () => {
 
     describe("待機中の参加者が対局開始を迎える", () => {
         /** 平手のルームに参加し、相手を待っている状態にする */
-        function joinAndWait(seat: "b" | "w" | "s") {
+        function joinAndWait(
+            seat: "b" | "w" | "s",
+            { resumeToken = "token-1" as string | null } = {},
+        ) {
             const connection = createMockClient();
             let onOpen: ((event: { reconnect: boolean }) => void) | undefined;
             let onReconnect: (() => void) | undefined;
@@ -566,12 +587,18 @@ describe("useRoomConnection", () => {
                 return connection.client;
             });
             mockGetStoredResumeToken.mockReturnValue(null);
+            const onSeatsChanged = vi.fn();
             const { result } = renderHook(() =>
-                useRoomConnection({ roomId: "room-1", initialName: "Alice" }),
+                useRoomConnection({ roomId: "room-1", initialName: "Alice", onSeatsChanged }),
             );
             act(() => {
                 result.current.handleJoin(seat);
             });
+            if (seat !== "s" && resumeToken) {
+                // 席は RoomClient と useRoomConnection が joined で保存する
+                mockGetStoredResumeToken.mockReturnValue(resumeToken);
+                mockGetStoredSeat.mockReturnValue(seat);
+            }
             act(() => {
                 onOpen?.({ reconnect: false });
                 connection.emit({
@@ -580,7 +607,12 @@ describe("useRoomConnection", () => {
                     payload:
                         seat === "s"
                             ? { roomId: "room-1", seat, youAre: "spectator" }
-                            : { roomId: "room-1", seat, resumeToken: "token-1", youAre: "player" },
+                            : {
+                                  roomId: "room-1",
+                                  seat,
+                                  youAre: "player",
+                                  ...(resumeToken && { resumeToken }),
+                              },
                 });
                 connection.emit(waitingSnapshot(seat));
             });
@@ -588,6 +620,8 @@ describe("useRoomConnection", () => {
             return {
                 connection,
                 result,
+                onSeatsChanged,
+                options: () => mockCreateRoomClient.mock.lastCall?.[0],
                 /** RoomClient が接続し直した。resumed は RoomClient が resume を送ったかどうか */
                 reopen: (resumed: boolean) => act(() => onOpen?.({ reconnect: resumed })),
                 /** RoomClient が再接続を諦めた（状態を disconnected にして onReconnect を呼ぶ） */
@@ -830,6 +864,7 @@ describe("useRoomConnection", () => {
 
         it("観戦者がエラーを受けたら、参加フォームへ戻す", () => {
             const { connection, result } = joinAndWait("s");
+            expect(mockStoreSeat).not.toHaveBeenCalled();
             // 同じブラウザで以前に対局者として得たトークンが残っていても、観戦者の席には戻れない
             mockGetStoredResumeToken.mockReturnValue("token-1");
             mockGetStoredSeat.mockReturnValue("s");
@@ -858,11 +893,123 @@ describe("useRoomConnection", () => {
             expect(connection.client.updateSettings).not.toHaveBeenCalled();
         });
 
-        it("空の開始局面に切り替えても、サーバーへ送った開始局面は前のまま持つ", () => {
-            const { result } = joinAndWait("b");
+        it("選んだ開始局面は、サーバーが受理するまで適用済みにしない", () => {
+            const { connection, result } = joinAndWait("b");
+
+            act(() => result.current.handleUpdateStartSfen("handicap:bishop"));
+            expect(result.current).toMatchObject({
+                localStartSfen: "handicap:bishop",
+                appliedStartSfen: "startpos",
+            });
+
+            act(() => connection.emit(settingsUpdated(1, "handicap:bishop")));
+            expect(result.current.appliedStartSfen).toBe("handicap:bishop");
+            act(() => connection.emitPong());
+            expect(result.current).toMatchObject({
+                localStartSfen: "handicap:bishop",
+                appliedStartSfen: "handicap:bishop",
+                rejectedStartSfen: null,
+            });
+            expect(connection.client.updateSettings).toHaveBeenCalledOnce();
+            expect(connection.client.resume).not.toHaveBeenCalled();
+        });
+
+        it("操作権が別のタブにあって変更が捨てられたら、操作権を移して 1 度だけ送り直す", () => {
+            const { connection, result } = joinAndWait("b");
+
+            act(() => result.current.handleUpdateStartSfen("handicap:bishop"));
+            act(() => connection.emitPong());
+
+            expect(connection.client.resume).toHaveBeenCalledExactlyOnceWith({
+                resumeToken: "token-1",
+                lastEventId: 0,
+            });
+            expect(connection.client.updateSettings).toHaveBeenCalledTimes(2);
+            expect(connection.client.updateSettings).toHaveBeenLastCalledWith({
+                startSfen: "handicap:bishop",
+            });
+            expect(connection.client.resume.mock.invocationCallOrder[0]).toBeLessThan(
+                connection.client.updateSettings.mock.invocationCallOrder[1],
+            );
+
+            act(() => {
+                connection.emit(waitingSnapshot("b"));
+                connection.emit(settingsUpdated(1, "handicap:bishop"));
+                connection.emitPong();
+            });
+            expect(result.current).toMatchObject({
+                localStartSfen: "handicap:bishop",
+                appliedStartSfen: "handicap:bishop",
+                rejectedStartSfen: null,
+            });
+        });
+
+        it("送り直しても受理されなければ、適用済みにせず、受理されなかった局面として知らせる", () => {
+            const { connection, result } = joinAndWait("b");
+
+            act(() => result.current.handleUpdateStartSfen("handicap:bishop"));
+            act(() => connection.emitPong());
+            act(() => connection.emit(waitingSnapshot("b")));
+            act(() => connection.emitPong());
+
+            expect(result.current).toMatchObject({
+                localStartSfen: "startpos",
+                appliedStartSfen: "startpos",
+                rejectedStartSfen: "handicap:bishop",
+            });
+            expect(connection.client.updateSettings).toHaveBeenCalledTimes(2);
+
+            act(() => result.current.handleUpdateStartSfen("handicap:rook"));
+            expect(result.current.rejectedStartSfen).toBeNull();
+        });
+
+        it("打ち込んだ SFEN が受理されなかったら、直せるように入力を残す", () => {
+            const { connection, result } = joinAndWait("b");
+            act(() => result.current.handleUpdateStartSfen(WHITE_TO_MOVE_SFEN));
+            act(() => connection.emitPong());
+            act(() => connection.emitPong());
+            expect(result.current).toMatchObject({
+                localStartSfen: WHITE_TO_MOVE_SFEN,
+                appliedStartSfen: "startpos",
+                rejectedStartSfen: WHITE_TO_MOVE_SFEN,
+            });
+
+            act(() => connection.emit(settingsUpdated(1, "handicap:rook")));
+            expect(result.current).toMatchObject({
+                localStartSfen: "handicap:rook",
+                rejectedStartSfen: null,
+            });
+        });
+
+        it("続けて選んだら、先に選んだ局面の受理が届いても、最後に選んだ局面を保つ", () => {
+            const { connection, result } = joinAndWait("b");
+            act(() => {
+                result.current.handleUpdateStartSfen("handicap:bishop");
+                result.current.handleUpdateStartSfen("handicap:rook");
+            });
+
+            act(() => connection.emit(settingsUpdated(1, "handicap:bishop")));
+            expect(result.current).toMatchObject({
+                localStartSfen: "handicap:rook",
+                appliedStartSfen: "handicap:bishop",
+            });
+            act(() => {
+                connection.emit(settingsUpdated(2, "handicap:rook"));
+                connection.emitPong();
+            });
+            expect(result.current).toMatchObject({
+                localStartSfen: "handicap:rook",
+                appliedStartSfen: "handicap:rook",
+            });
+        });
+
+        it("空の開始局面に切り替えても、サーバーが受理した開始局面は前のまま持つ", () => {
+            const { connection, result } = joinAndWait("b");
 
             act(() => {
                 result.current.handleUpdateStartSfen("handicap:bishop");
+                connection.emit(settingsUpdated(1, "handicap:bishop"));
+                connection.emitPong();
                 result.current.handleUpdateStartSfen("");
             });
 
@@ -883,36 +1030,610 @@ describe("useRoomConnection", () => {
 
             expect(result.current).toMatchObject({
                 localStartSfen: "9/9/9/9/9/9/9/9/4K4 b G 1",
-                appliedStartSfen: "4k4/9/9/9/9/9/9/9/4K4 b - 1",
+                appliedStartSfen: "startpos",
             });
-            expect(connection.client.updateSettings).toHaveBeenCalledTimes(1);
-            expect(connection.client.updateSettings).toHaveBeenCalledWith({
+            expect(connection.client.updateSettings).toHaveBeenCalledExactlyOnceWith({
                 startSfen: "4k4/9/9/9/9/9/9/9/4K4 b - 1",
             });
         });
 
-        it("待機中の snapshot が届いたら、その開始局面を送った局面と選択中の局面の両方にする", () => {
-            const { connection, result } = joinAndWait("b");
+        function waitingWith(startSfen: string): ServerMessage {
             const waiting = waitingSnapshot("b");
             if (waiting.t !== "snapshot") throw new Error("unreachable");
+            return {
+                ...waiting,
+                payload: {
+                    ...waiting.payload,
+                    eventId: 2,
+                    settings: { ...SETTINGS, startSfen },
+                },
+            };
+        }
 
-            act(() => {
-                result.current.handleUpdateStartSfen("handicap:bishop");
-                result.current.handleUpdateStartSfen("");
-                connection.emit({
-                    ...waiting,
-                    payload: {
-                        ...waiting.payload,
-                        eventId: 2,
-                        settings: { ...SETTINGS, startSfen: "handicap:rook" },
+        it.each([
+            ["受理された局面と同じなら、選択中の局面も合わせる", null, "handicap:rook"],
+            ["まだ送っていない入力なら残す", "9/9 b", "9/9 b"],
+        ])(
+            "待機中の snapshot の開始局面を今の開始局面にし、選択中の局面は、%s",
+            (_label, unsent, expected) => {
+                const { connection, result } = joinAndWait("b");
+
+                act(() => {
+                    result.current.handleUpdateStartSfen("handicap:bishop");
+                    connection.emit(settingsUpdated(1, "handicap:bishop"));
+                    connection.emitPong();
+                    if (unsent !== null) result.current.handleUpdateStartSfen(unsent);
+                    connection.emit(waitingWith("handicap:rook"));
+                });
+
+                expect(result.current).toMatchObject({
+                    localStartSfen: expected,
+                    appliedStartSfen: "handicap:rook",
+                });
+            },
+        );
+
+        it("切れている間は再接続中とし、選んだ開始局面を反映しない。今の状態が届いたら操作できる", () => {
+            const { connection, result } = joinAndWait("b");
+
+            act(() => connection.emitStatus("reconnecting"));
+            expect(result.current).toMatchObject({ joined: true, reconnecting: true });
+            act(() => result.current.handleUpdateStartSfen("handicap:rook"));
+            expect(result.current).toMatchObject({
+                localStartSfen: "startpos",
+                appliedStartSfen: "startpos",
+            });
+            expect(connection.client.updateSettings).not.toHaveBeenCalled();
+
+            act(() => connection.emitStatus("connected"));
+            expect(result.current.reconnecting).toBe(true);
+            act(() => connection.emit(waitingSnapshot("b")));
+            expect(result.current.reconnecting).toBe(false);
+        });
+
+        it.each([
+            ["届いていなければ送り直す", "startpos", 2, "handicap:bishop"],
+            ["届いていれば送り直さない", "handicap:bishop", 1, "handicap:bishop"],
+            ["別の変更があれば、そちらに合わせる", "handicap:rook", 1, "handicap:rook"],
+        ])(
+            "開始局面を送った直後に切れたら、つなぎ直した後の状態を見て、%s",
+            (_label, serverSfen, sends, selected) => {
+                const { connection, result } = joinAndWait("b");
+                act(() => result.current.handleUpdateStartSfen("handicap:bishop"));
+                act(() => connection.emitStatus("reconnecting"));
+                act(() => connection.emit(waitingWith(serverSfen)));
+
+                expect(connection.client.updateSettings).toHaveBeenCalledTimes(sends);
+                expect(result.current).toMatchObject({
+                    localStartSfen: selected,
+                    appliedStartSfen: serverSfen,
+                });
+            },
+        );
+
+        it("画面を離れた後に呼ばれた参加は、接続を作らない", () => {
+            const { result, unmount } = renderHook(() =>
+                useRoomConnection({ roomId: "room-1", initialName: "Alice" }),
+            );
+            const { handleJoin } = result.current;
+            unmount();
+            act(() => handleJoin("b"));
+            expect(mockCreateRoomClient).not.toHaveBeenCalled();
+        });
+
+        it("別の部屋へ移った後に呼ばれた前の部屋の参加は、接続を作らない", () => {
+            const { result, rerender } = renderHook(
+                ({ roomId }) => useRoomConnection({ roomId, initialName: "Alice" }),
+                { initialProps: { roomId: "room-1" } },
+            );
+            const { handleJoin } = result.current;
+            rerender({ roomId: "room-2" });
+            act(() => handleJoin("b"));
+            expect(mockCreateRoomClient).not.toHaveBeenCalled();
+        });
+
+        describe("参加の返事が届かなかったとき", () => {
+            const ROOM_FULL = { v: 1, t: "error", payload: { code: "ROOM_FULL", message: "" } };
+            const TAKEN = { b: { name: "Alice" }, w: null };
+
+            function openRoom(props: Partial<Parameters<typeof useRoomConnection>[0]> = {}) {
+                const connection = createMockClient();
+                mockCreateRoomClient.mockReturnValue(connection.client);
+                const onSeatsChanged = vi.fn();
+                const { result, unmount } = renderHook(() =>
+                    useRoomConnection({
+                        roomId: "room-1",
+                        initialName: "Alice",
+                        onSeatsChanged,
+                        ...props,
+                    }),
+                );
+                const open = () =>
+                    act(() => mockCreateRoomClient.mock.lastCall?.[0].onOpen({ reconnect: false }));
+                return {
+                    connection,
+                    result,
+                    unmount,
+                    open,
+                    onSeatsChanged,
+                    joinAndOpen: (seat: "b" | "w") => {
+                        act(() => result.current.handleJoin(seat));
+                        open();
                     },
+                    giveUp: () =>
+                        act(() => {
+                            connection.client.getStatus.mockReturnValue("disconnected");
+                            mockCreateRoomClient.mock.lastCall?.[0].onReconnect();
+                        }),
+                    lastJoin: () => connection.client.join.mock.lastCall?.[0],
+                };
+            }
+
+            it("つなぎ直しても、つなぎ直しを諦めてから押し直しても、同じ joinId を送る", () => {
+                const { connection, result, open, joinAndOpen, giveUp, lastJoin } = openRoom();
+                joinAndOpen("b");
+                const { joinId } = lastJoin();
+                expect(joinId).toEqual(expect.any(String));
+                act(() => connection.emitStatus("reconnecting"));
+                open();
+                expect(connection.client.join).toHaveBeenCalledTimes(2);
+                expect(lastJoin().joinId).toBe(joinId);
+
+                giveUp();
+                expect(result.current).toMatchObject({
+                    isJoining: false,
+                    connectionLost: false,
+                    unansweredSeats: ["b"],
+                });
+                joinAndOpen("b");
+                expect(connection.client.join).toHaveBeenCalledTimes(3);
+                expect(lastJoin().joinId).toBe(joinId);
+            });
+
+            it("保存領域に書けなくても、画面を開いている間は同じ joinId で押し直せる", () => {
+                const blocked = () => {
+                    throw new Error("blocked");
+                };
+                vi.stubGlobal("sessionStorage", {
+                    getItem: blocked,
+                    setItem: blocked,
+                    removeItem: blocked,
+                });
+                try {
+                    const { connection, joinAndOpen, giveUp, lastJoin } = openRoom({
+                        roomId: "room-blocked",
+                    });
+                    joinAndOpen("b");
+                    const { joinId } = lastJoin();
+                    giveUp();
+                    joinAndOpen("b");
+                    expect(connection.client.join).toHaveBeenCalledTimes(2);
+                    expect(lastJoin().joinId).toBe(joinId);
+                } finally {
+                    vi.unstubAllGlobals();
+                }
+            });
+
+            it("別の席と別の部屋には、別の joinId を送る", () => {
+                const first = openRoom();
+                first.joinAndOpen("b");
+                const { joinId } = first.lastJoin();
+                first.giveUp();
+                first.joinAndOpen("w");
+                expect(first.lastJoin()).toMatchObject({ seat: "w", joinId: expect.any(String) });
+                expect(first.lastJoin().joinId).not.toBe(joinId);
+                first.unmount();
+
+                const second = openRoom({ roomId: "room-2", roomPlayers: TAKEN });
+                expect(second.result.current).toMatchObject({
+                    isJoining: false,
+                    unansweredSeats: [],
+                });
+                second.joinAndOpen("b");
+                expect(second.lastJoin().joinId).not.toBe(joinId);
+            });
+
+            it("再読み込みしたら、確保されていた席へ、同じ joinId と登録済みの名前で戻る", () => {
+                const before = openRoom();
+                before.joinAndOpen("b");
+                const { joinId } = before.lastJoin();
+                before.unmount();
+
+                const { connection, result, open, lastJoin } = openRoom({
+                    initialName: "",
+                    roomPlayers: TAKEN,
+                });
+                expect(result.current).toMatchObject({ isJoining: true, joinSeat: "b" });
+                open();
+                expect(lastJoin()).toEqual({
+                    seat: "b",
+                    name: "Alice",
+                    joinId,
+                    returnOnly: true,
+                });
+                act(() => {
+                    connection.emit({
+                        v: 1,
+                        t: "joined",
+                        payload: {
+                            roomId: "room-1",
+                            seat: "b",
+                            youAre: "player",
+                            resumeToken: "token-1",
+                        },
+                    });
+                    connection.emit(waitingSnapshot("b"));
+                });
+                expect(result.current).toMatchObject({ joined: true, unansweredSeats: [] });
+            });
+
+            it.each([
+                ["席が空いたままなら", { roomPlayers: { b: null, w: null } }],
+                ["終局していたら", { roomPlayers: TAKEN, roomStatus: "finished" as const }],
+            ])("再読み込みしたとき、%s、自動では参加しない", (_label, props) => {
+                const before = openRoom();
+                before.joinAndOpen("b");
+                const { joinId } = before.lastJoin();
+                before.unmount();
+                mockCreateRoomClient.mockClear();
+
+                const { joinAndOpen, lastJoin } = openRoom(props);
+                expect(mockCreateRoomClient).not.toHaveBeenCalled();
+                joinAndOpen("b");
+                expect(lastJoin().joinId).toBe(joinId);
+            });
+
+            it("部屋が待機中なら、確保されていた席へは、画面が見えるまで戻らない", () => {
+                const before = openRoom();
+                before.joinAndOpen("b");
+                before.unmount();
+                const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+                const { connection, result, open } = openRoom({ roomPlayers: TAKEN });
+                const { isIdle } = mockCreateRoomClient.mock.lastCall?.[0] ?? {};
+                expect(isIdle()).toBe(true);
+                act(() => vi.advanceTimersByTime(60_000));
+                expect(result.current).toMatchObject({ isJoining: true, joinError: null });
+
+                hidden.mockReturnValue(false);
+                act(() => void document.dispatchEvent(new Event("visibilitychange")));
+                expect(connection.client.wake).toHaveBeenCalledOnce();
+                expect(isIdle()).toBe(false);
+                open();
+                expect(connection.client.join).toHaveBeenCalledOnce();
+                hidden.mockRestore();
+            });
+
+            it("部屋が対局中なら、画面が見えなくても、確保されていた席へ戻る", () => {
+                const before = openRoom();
+                before.joinAndOpen("b");
+                before.unmount();
+                const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+                const { connection, open } = openRoom({
+                    roomPlayers: TAKEN,
+                    roomStatus: "playing",
+                });
+                const { isIdle } = mockCreateRoomClient.mock.lastCall?.[0] ?? {};
+                expect(isIdle()).toBe(false);
+                open();
+                expect(connection.client.join).toHaveBeenCalledOnce();
+                expect(isIdle()).toBe(false);
+                hidden.mockRestore();
+            });
+
+            describe("そのまま観戦を押したとき", () => {
+                const joinedAs = (seat: "b" | "s") => ({
+                    v: 1,
+                    t: "joined",
+                    payload: {
+                        roomId: "room-1",
+                        seat,
+                        youAre: seat === "s" ? "spectator" : "player",
+                        ...(seat === "b" && { resumeToken: "token-1" }),
+                    },
+                });
+                function snapshotOf(
+                    status: "waiting" | "playing" | "finished",
+                    black: string | null = "Alice",
+                ) {
+                    const base = waitingSnapshot("b");
+                    if (base.t !== "snapshot") throw new Error("unreachable");
+                    const player = (name: string) => ({ name, online: true });
+                    const b = black === null ? null : player(black);
+                    return {
+                        ...base,
+                        payload: { ...base.payload, status, players: { b, w: player("Bob") } },
+                    };
+                }
+
+                /** 先手の参加の返事が届かないまま切れた後、「観戦」でつながったところ */
+                function watchAfterLostReply() {
+                    const room = openRoom();
+                    room.joinAndOpen("b");
+                    const { joinId } = room.lastJoin();
+                    room.giveUp();
+                    act(() => room.result.current.setJoinName("Carol"));
+                    act(() => room.result.current.handleJoin("s"));
+                    room.open();
+                    expect(room.lastJoin()).toEqual({ seat: "s", name: "Carol" });
+                    act(() => room.connection.emit(joinedAs("s")));
+                    expect(room.result.current).toMatchObject({ joined: false, isJoining: true });
+                    return { ...room, joinId };
+                }
+
+                it("席が確保されて対局が始まっていれば、観戦を始めずに、同じ joinId で席へ戻る", () => {
+                    const { connection, result, open, lastJoin, joinId } = watchAfterLostReply();
+                    act(() => connection.emit(snapshotOf("playing")));
+                    expect(result.current).toMatchObject({
+                        snapshot: null,
+                        gamePhase: "waiting",
+                        isJoining: true,
+                        joinSeat: "b",
+                    });
+                    open();
+                    expect(lastJoin()).toEqual({
+                        seat: "b",
+                        name: "Alice",
+                        joinId,
+                        returnOnly: true,
+                    });
+                    act(() => {
+                        connection.emit(joinedAs("b"));
+                        connection.emit(snapshotOf("playing"));
+                    });
+                    expect(result.current).toMatchObject({
+                        gamePhase: "playing",
+                        joinSeat: "b",
+                        unansweredSeats: [],
+                    });
+                });
+
+                it("席へ戻る途中で切れたら、観戦にせずに参加フォームへ戻し、もう一度押しても席を確かめる", () => {
+                    const { connection, result, open, giveUp, lastJoin, joinId } =
+                        watchAfterLostReply();
+                    act(() => connection.emit(snapshotOf("playing")));
+                    giveUp();
+                    expect(result.current).toMatchObject({
+                        snapshot: null,
+                        joined: false,
+                        gamePhase: "waiting",
+                        isJoining: false,
+                        unansweredSeats: ["b"],
+                    });
+                    act(() => result.current.handleJoin("s"));
+                    open();
+                    act(() => connection.emit(snapshotOf("playing")));
+                    expect(result.current.gamePhase).toBe("waiting");
+                    open();
+                    expect(lastJoin()).toMatchObject({ seat: "b", joinId });
+                });
+
+                it("待機中の部屋の席へは、画面が見えるまで戻らない", () => {
+                    const { connection } = watchAfterLostReply();
+                    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+                    act(() => connection.emit(snapshotOf("waiting")));
+                    expect(mockCreateRoomClient.mock.lastCall?.[0].isIdle()).toBe(true);
+                    hidden.mockRestore();
+                });
+
+                it("ほかの人の席だと分かったら、joinId を捨てて、押したとおり観戦する", () => {
+                    const { connection, result, open, lastJoin } = watchAfterLostReply();
+                    act(() => connection.emit(snapshotOf("playing", "Dave")));
+                    open();
+                    act(() => connection.emit(ROOM_FULL));
+                    expect(result.current).toMatchObject({
+                        isJoining: true,
+                        joinSeat: "s",
+                        joinError: null,
+                        unansweredSeats: [],
+                    });
+                    open();
+                    expect(lastJoin()).toEqual({ seat: "s", name: "Carol" });
+                    act(() => connection.emit(snapshotOf("playing", "Dave")));
+                    expect(result.current).toMatchObject({ gamePhase: "playing", joinSeat: "s" });
+                });
+
+                it.each([
+                    ["席が空いていれば", snapshotOf("playing", null)],
+                    ["終局していれば", snapshotOf("finished")],
+                ])("%s、joinId を捨てて、そのまま観戦する", (_label, message) => {
+                    const { connection, result, unmount } = watchAfterLostReply();
+                    const connections = mockCreateRoomClient.mock.calls.length;
+                    act(() => connection.emit(message));
+                    expect(mockCreateRoomClient).toHaveBeenCalledTimes(connections);
+                    expect(result.current).toMatchObject({
+                        gamePhase: "playing",
+                        joinSeat: "s",
+                        unansweredSeats: [],
+                    });
+                    unmount();
+                    mockCreateRoomClient.mockClear();
+                    openRoom({ roomPlayers: TAKEN });
+                    expect(mockCreateRoomClient).not.toHaveBeenCalled();
                 });
             });
 
-            expect(result.current).toMatchObject({
-                localStartSfen: "handicap:rook",
-                appliedStartSfen: "handicap:rook",
+            it("ほかの人の席だと分かったら joinId を捨て、再読み込みでも参加し直さない", () => {
+                const before = openRoom();
+                before.joinAndOpen("b");
+                const { joinId } = before.lastJoin();
+                act(() => before.connection.emit(ROOM_FULL));
+                expect(before.result.current.unansweredSeats).toEqual([]);
+                expect(before.onSeatsChanged).toHaveBeenCalledOnce();
+                before.joinAndOpen("b");
+                expect(before.lastJoin().joinId).toEqual(expect.any(String));
+                expect(before.lastJoin().joinId).not.toBe(joinId);
+                act(() => before.connection.emit(ROOM_FULL));
+                before.unmount();
+                mockCreateRoomClient.mockClear();
+
+                openRoom({ roomPlayers: TAKEN });
+                expect(mockCreateRoomClient).not.toHaveBeenCalled();
             });
+        });
+
+        it("joined を受け取った後と観戦では joinId を送らない", () => {
+            const { connection, result, reopen } = joinAndWait("b", { resumeToken: null });
+            expect(result.current.unansweredSeats).toEqual([]);
+            reopen(false);
+            expect(connection.client.join.mock.lastCall?.[0]).not.toHaveProperty("joinId");
+
+            const spectator = joinAndWait("s");
+            expect(spectator.connection.client.join.mock.lastCall?.[0]).not.toHaveProperty(
+                "joinId",
+            );
+        });
+
+        it("席を離れると、left が届いてから保存した席を消し、参加前の画面へ戻す", () => {
+            const { connection, result, onSeatsChanged } = joinAndWait("b");
+            act(() => result.current.handleLeave());
+            expect(connection.client.leave).toHaveBeenCalledOnce();
+            expect(result.current).toMatchObject({ joined: true, leaveState: "leaving" });
+            expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
+
+            act(() => connection.emit({ v: 1, t: "left" }));
+            expect(result.current).toMatchObject({
+                joined: false,
+                client: null,
+                joinError: null,
+                connectionLost: false,
+                leaveState: "idle",
+            });
+            expect(connection.client.disconnect).toHaveBeenCalledOnce();
+            expect(mockRemoveStoredResumeToken).toHaveBeenCalledWith("room-1");
+            expect(mockRemoveStoredSeat).toHaveBeenCalledWith("room-1");
+            expect(onSeatsChanged).toHaveBeenCalledOnce();
+        });
+
+        it("席を離れる要求に 5 秒応答が無ければ、席を残したまま失敗にし、押し直せる", () => {
+            const { connection, result } = joinAndWait("b");
+            act(() => result.current.handleLeave());
+            act(() => vi.advanceTimersByTime(5_000));
+            expect(result.current).toMatchObject({ joined: true, leaveState: "failed" });
+            expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
+
+            act(() => result.current.handleLeave());
+            expect(result.current.leaveState).toBe("leaving");
+            expect(connection.client.leave).toHaveBeenCalledTimes(2);
+        });
+
+        it("席を離れられなかった知らせは 5 秒で消し、待っている案内に戻す", () => {
+            const { result } = joinAndWait("b");
+            act(() => result.current.handleLeave());
+            act(() => vi.advanceTimersByTime(5_000));
+            expect(result.current.leaveState).toBe("failed");
+            act(() => vi.advanceTimersByTime(5_000));
+            expect(result.current).toMatchObject({ joined: true, leaveState: "idle" });
+        });
+
+        it("席を離れるのと行き違いに対局が始まったら、対局画面を開き、失敗にしない", () => {
+            const { connection, result } = joinAndWait("b");
+            act(() => result.current.handleLeave());
+            act(() => connection.emit(gameStart(1)));
+            act(() => vi.advanceTimersByTime(5_000));
+            expect(result.current).toMatchObject({ gamePhase: "playing", leaveState: "idle" });
+            expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
+        });
+
+        it("left が届く前に切れ、席へ戻るのを拒まれたら、離れたものとして扱う", () => {
+            const { connection, result } = joinAndWait("b");
+            act(() => result.current.handleLeave());
+            act(() =>
+                connection.emit({
+                    v: 1,
+                    t: "error",
+                    payload: { code: "INVALID_TOKEN", message: "" },
+                }),
+            );
+            expect(result.current).toMatchObject({
+                joined: false,
+                joinError: null,
+                connectionLost: false,
+            });
+            expect(mockRemoveStoredSeat).toHaveBeenCalledWith("room-1");
+        });
+
+        it("別のタブで離れて着き直した席は、残った接続で奪わず、保存も消さない", () => {
+            const { connection, result, options, reopen, onSeatsChanged } = joinAndWait("b");
+            mockGetStoredResumeToken.mockReturnValue("token-2");
+            mockGetStoredSeat.mockReturnValue("w");
+            expect(options().getResumeToken()).toBeNull();
+
+            reopen(false);
+            expect(result.current).toMatchObject({
+                joined: false,
+                connectionLost: false,
+                joinError: "別のタブで席を離れたため、参加前の画面に戻りました",
+            });
+            expect(connection.client.join).toHaveBeenCalledOnce();
+            expect(mockRemoveStoredResumeToken).not.toHaveBeenCalled();
+            expect(mockRemoveStoredSeat).not.toHaveBeenCalled();
+            expect(onSeatsChanged).toHaveBeenCalledOnce();
+        });
+
+        it("対局中に別のタブが反対の席に着いても、自分の席のトークンで戻る", () => {
+            const { connection, options } = joinAndWait("b");
+            act(() => connection.emit(gameStart(1)));
+            mockGetStoredResumeToken.mockReturnValue("token-of-white");
+            mockGetStoredSeat.mockReturnValue("w");
+            expect(options().getResumeToken()).toBe("token-1");
+        });
+
+        it("画面を見ていない間は待機中の接続を休ませ、戻ったら起こす。対局が始まったら休ませない", () => {
+            const { connection, options } = joinAndWait("b");
+            const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+            expect(options().isIdle()).toBe(true);
+            document.dispatchEvent(new Event("visibilitychange"));
+            expect(connection.client.wake).not.toHaveBeenCalled();
+
+            hidden.mockReturnValue(false);
+            document.dispatchEvent(new Event("visibilitychange"));
+            expect(connection.client.wake).toHaveBeenCalledOnce();
+            expect(options().isIdle()).toBe(false);
+
+            hidden.mockReturnValue(true);
+            act(() => connection.emit(gameStart(1)));
+            expect(options().isIdle()).toBe(false);
+            hidden.mockRestore();
+        });
+
+        it("参加を押した直後に画面を隠しても参加は送り、送った後は休ませる", () => {
+            const connection = createMockClient();
+            mockCreateRoomClient.mockReturnValue(connection.client);
+            const { result } = renderHook(() =>
+                useRoomConnection({ roomId: "room-1", initialName: "Alice" }),
+            );
+            act(() => result.current.handleJoin("b"));
+            const options = mockCreateRoomClient.mock.lastCall?.[0];
+            const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+            expect(options.isIdle()).toBe(false);
+            act(() => options.onOpen({ reconnect: false }));
+            expect(connection.client.join).toHaveBeenCalledOnce();
+            expect(options.isIdle()).toBe(true);
+            hidden.mockRestore();
+        });
+
+        it("画面を見ているのに自分が離席と届いたら、すぐ在席を知らせる", () => {
+            const { connection } = joinAndWait("b");
+            const away = waitingSnapshot("b");
+            if (away.t !== "snapshot") throw new Error("unreachable");
+            act(() =>
+                connection.emit({
+                    ...away,
+                    payload: {
+                        ...away.payload,
+                        players: { b: { name: "Alice", online: false }, w: null },
+                    },
+                }),
+            );
+            expect(connection.client.ping).toHaveBeenCalledOnce();
+        });
+
+        it("選んだ席が先に埋まっていたら、参加前の画面で席の情報を取り直させる", () => {
+            const { connection, onSeatsChanged } = joinAndWait("s");
+            act(() =>
+                connection.emit({ v: 1, t: "error", payload: { code: "ROOM_FULL", message: "" } }),
+            );
+            expect(onSeatsChanged).toHaveBeenCalledOnce();
         });
 
         it("対局開始の後は購読をやめ、続くメッセージを対局画面に残す", () => {
@@ -1131,7 +1852,7 @@ describe("useRoomConnection", () => {
             });
 
             it("取り直す手段が無ければ、盤面を開かずに再読み込みを案内する", () => {
-                const { connection, result } = joinAndWait("b");
+                const { connection, result } = joinAndWait("b", { resumeToken: null });
 
                 act(() => {
                     connection.emit(gameStart(2, UNKNOWN_PRESET));
@@ -1295,6 +2016,43 @@ describe("useRoomConnection", () => {
             });
             expect(mockRemoveStoredResumeToken).toHaveBeenCalledWith("room-1");
             expect(mockRemoveStoredSeat).toHaveBeenCalledWith("room-1");
+        });
+
+        it.each([
+            ["waiting", true],
+            ["playing", false],
+        ] as const)(
+            "画面を見ていないまま席へ戻るとき、部屋が %s なら接続を休ませるか: %s",
+            (roomStatus, idle) => {
+                mockGetStoredResumeToken.mockReturnValue("token-1");
+                mockGetStoredSeat.mockReturnValue("b");
+                mockCreateRoomClient.mockReturnValue(createMockClient().client);
+                const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+                renderHook(() => useRoomConnection({ roomId: "room-1", roomStatus }));
+                expect(mockCreateRoomClient.mock.lastCall?.[0].isIdle()).toBe(idle);
+                hidden.mockRestore();
+            },
+        );
+
+        it("画面を見ていない間は復帰を時間切れにせず、戻ってから待ち始める", () => {
+            const connection = createMockClient();
+            mockGetStoredResumeToken.mockReturnValue("token-1");
+            mockGetStoredSeat.mockReturnValue("b");
+            mockCreateRoomClient.mockReturnValue(connection.client);
+            const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+            const { result } = renderHook(() => useRoomConnection({ roomId: "room-1" }));
+
+            act(() => vi.advanceTimersByTime(60_000));
+            expect(result.current).toMatchObject({ isJoining: true, joinError: null });
+
+            hidden.mockReturnValue(false);
+            act(() => void document.dispatchEvent(new Event("visibilitychange")));
+            expect(connection.client.wake).toHaveBeenCalledOnce();
+            act(() => vi.advanceTimersByTime(4_999));
+            expect(result.current.joinError).toBeNull();
+            act(() => vi.advanceTimersByTime(1));
+            expect(result.current.joinError).not.toBeNull();
+            hidden.mockRestore();
         });
 
         it("resume に応答が無いまま時間切れになっても、保存済みの席とトークンは残す", () => {

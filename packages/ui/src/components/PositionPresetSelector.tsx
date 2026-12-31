@@ -44,6 +44,10 @@ export const POSITION_PRESETS: PositionPreset[] = [
 
 const CUSTOM_VALUE = "custom";
 
+export function isPresetStartSfen(value: string | null): boolean {
+    return POSITION_PRESETS.some((p) => p.value === value && p.value !== CUSTOM_VALUE);
+}
+
 const ONLINE_MAX_START_PLY = 1_000_000;
 const ONLINE_MAX_SFEN_LENGTH = 512;
 
@@ -170,7 +174,7 @@ export function PositionPresetSelector({
 }: PositionPresetSelectorProps): ReactElement {
     const messageId = useId();
     // プリセットの中に一致するものがあるかチェック
-    const isPreset = POSITION_PRESETS.some((p) => p.value !== CUSTOM_VALUE && p.value === value);
+    const isPreset = isPresetStartSfen(value);
     const selectValue = isPreset ? value : CUSTOM_VALUE;
     const [customSfen, setCustomSfen] = useState(isPreset ? "" : value);
     const [sfenError, setSfenError] = useState<string | null>(null);
@@ -179,6 +183,7 @@ export function PositionPresetSelector({
     // 離れたときの value が、入力欄を最後にそろえた (通知した・合わせた) ものなら、打ちかけの
     // 不正な文字列を残す
     const [editing, setEditing] = useState(false);
+    const [listOpen, setListOpen] = useState(false);
     const [prevValue, setPrevValue] = useState(value);
     const [syncedValue, setSyncedValue] = useState(value);
 
@@ -201,9 +206,17 @@ export function PositionPresetSelector({
         if (isPreset) setEditing(false);
         else if (!editing) syncCustomSfen(value);
     }
+    if (disabled) {
+        if (listOpen) setListOpen(false);
+        // 無効になった入力欄は blur を出さないので、離れたときと同じく value へ合わせる
+        if (editing) {
+            setEditing(false);
+            if (value !== syncedValue) syncCustomSfen(value);
+        }
+    }
     const selectedPreset = POSITION_PRESETS.find((p) => p.value === selectValue);
-    const shownError = selectValue === CUSTOM_VALUE ? (sfenError ?? problem) : null;
     const inputError = selectValue === CUSTOM_VALUE ? sfenError : null;
+    const shownError = inputError ?? problem;
 
     useEffect(() => {
         onInputErrorChange?.(inputError);
@@ -234,7 +247,13 @@ export function PositionPresetSelector({
 
     return (
         <div className="flex flex-col gap-2">
-            <Select value={selectValue} onValueChange={handleSelectChange} disabled={disabled}>
+            <Select
+                value={selectValue}
+                onValueChange={handleSelectChange}
+                open={listOpen}
+                onOpenChange={setListOpen}
+                disabled={disabled}
+            >
                 <SelectTrigger aria-label={t("preset.position.selectLabel")}>
                     <SelectValue placeholder={t("preset.position.selectPlaceholder")} />
                 </SelectTrigger>

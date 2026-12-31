@@ -20,6 +20,7 @@ import {
     normalizeStudyStartSfen,
     parseStudySfen,
     STANDARD_STUDY_RULES,
+    STUDY_HIRATE_SFEN,
     STUDY_LIMITS,
     STUDY_MAX_PASSES_PER_SIDE,
     type StudyDocument,
@@ -450,15 +451,23 @@ export function openStudyFromGameRecord(
     });
 }
 
+const HIRATE_SFEN = normalizeStudyStartSfen(STUDY_HIRATE_SFEN);
+
 /**
  * 表題の手がかりの無い棋譜の表題（例: 「取り込んだ棋譜（10/12 18:05）」）。あとから画面で変えられる。
- * 同じ日にいくつも取り込んでも見分けられるように時刻まで付ける。指し手の無いノート（局面だけ）は
- * 「局面の研究（10/12 18:05）」にする。
+ * 同じ日にいくつも取り込んでも見分けられるように時刻まで付ける。指し手の無いノートは、平手からなら
+ * 「平手からの研究」、ほかの局面なら「局面の研究」にする。
  */
-function importedTitle(hasMoves: boolean, now: Date = new Date()): string {
+function importedTitle(
+    { startSfen, hasMoves }: { startSfen?: string; hasMoves: boolean },
+    now: Date = new Date(),
+): string {
     const minutes = String(now.getMinutes()).padStart(2, "0");
     const date = `${now.getMonth() + 1}/${now.getDate()} ${now.getHours()}:${minutes}`;
-    return hasMoves ? `取り込んだ棋譜（${date}）` : `局面の研究（${date}）`;
+    if (hasMoves) return t("study.title.importedDefault", { date });
+    return startSfen !== undefined && normalizeStudyStartSfen(startSfen) === HIRATE_SFEN
+        ? t("study.title.startPositionDefault", { date })
+        : t("study.title.positionDefault", { date });
 }
 
 /**
@@ -510,7 +519,7 @@ export async function createStudyFromKifuSource(
                 id,
                 csa: source.csa,
                 origin,
-                title: source.title ?? importedTitle(true),
+                title: source.title ?? importedTitle({ hasMoves: true }),
                 meta: source.meta,
             }),
     });
@@ -533,7 +542,11 @@ export async function prepareStudyFromKifuSource(
         );
         return prepareImportedTree(
             tree,
-            { title: source.title ?? importedTitle(true), sourceKind: "kif", meta: source.meta },
+            {
+                title: source.title ?? importedTitle({ hasMoves: true }),
+                sourceKind: "kif",
+                meta: source.meta,
+            },
             replayMovesStrict,
         );
     }
@@ -544,7 +557,12 @@ export async function prepareStudyFromKifuSource(
     const doc = createStudyDocumentFromMoves({
         ...source,
         id: generateStudyId(),
-        title: source.title ?? importedTitle(source.moves.length > 0),
+        title:
+            source.title ??
+            importedTitle({
+                startSfen: source.startSfen,
+                hasMoves: source.moves.length > 0,
+            }),
         origin: IMPORT_ORIGIN,
     });
     validateStudyDocument(doc);
@@ -622,7 +640,13 @@ export function createStudyFromKifuTree(
         prepareImportedTree(
             tree,
             {
-                title: sente && gote ? `${sente} 対 ${gote}` : importedTitle(tree.nodes.size > 1),
+                title:
+                    sente && gote
+                        ? `${sente} 対 ${gote}`
+                        : importedTitle({
+                              startSfen: tree.startSfen,
+                              hasMoves: tree.nodes.size > 1,
+                          }),
                 sourceKind: "kifu",
                 meta: {
                     ...(sente ? { blackName: sente } : {}),

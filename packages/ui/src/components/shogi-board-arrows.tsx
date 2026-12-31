@@ -1,6 +1,7 @@
 import type { PieceType } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { CSSProperties, ReactElement } from "react";
+import { useState } from "react";
 import { getPieceImagePath } from "./shogi-match/utils/constants";
 
 /**
@@ -83,14 +84,34 @@ function arrowPath(from: Point, to: Point, width: number): string {
 }
 
 const LABEL_HEIGHT = 0.32;
+const LABEL_LINE_EM = 1.1;
 const VERDICT_RADIUS = 0.21;
 
 const clamp = (value: number, min: number, max: number): number =>
     Math.min(max, Math.max(min, value));
 
-/** 札のおおよその幅（全角 1 字を 1、半角を 0.6 として数える）。重なりを避けるのに使う。 */
-const labelWidth = (label: string): number =>
-    [...label].reduce((sum, char) => sum + (char.charCodeAt(0) < 0x100 ? 0.6 : 1), 0) * 0.25 + 0.16;
+/** 札の文字の大きさ。1 マスの 0.243 倍（盤の幅の 2.7%）だが、読める下限を持つ。下限の札が駒を覆う小さな盤では出さない。 */
+const LABEL_FONT = { perCell: 0.243, minPx: 11, maxPx: 15 } as const;
+/** 大きさを測るまでの 1 マスの px。文字の下限にも上限にも当たらない大きさ。 */
+const UNMEASURED_CELL_PX = 48;
+
+/**
+ * 札のおおよその大きさ（1 マスを 1 とする）。重なりと盤の端での切れを避けるのに使う。小さな盤では
+ * 文字の下限の分だけ、札がマスに比べて大きくなる。
+ */
+function labelSize(label: string, cellPx: number): { width: number; height: number } {
+    const em = clamp(cellPx * LABEL_FONT.perCell, LABEL_FONT.minPx, LABEL_FONT.maxPx) / cellPx;
+    const border = 2 / cellPx;
+    // 全角 1 字を 1、半角（数字・記号・差のギリシャ文字）を 0.6 として数える。
+    const ems = [...label].reduce(
+        (sum, char) => sum + (/[\u0020-\u00ff\u0394\u2212]/.test(char) ? 0.6 : 1),
+        0,
+    );
+    return {
+        width: (ems + 0.5) * em + border,
+        height: Math.max(LABEL_HEIGHT, LABEL_LINE_EM * em + border),
+    };
+}
 
 /**
  * 札の中心を決める。駒の字に重ねないよう、行き先のマスの上下の辺のうち矢印の来ない側にまたがらせ、
@@ -100,6 +121,7 @@ function placeLabels(
     arrows: readonly ShogiBoardArrow[],
     flipBoard: boolean,
     occupied: readonly Point[],
+    cellPx: number,
 ): Array<{ arrow: ShogiBoardArrow; label: string; center: Point }> {
     const boxes = occupied.map(([x, y]) => ({
         x,
@@ -112,8 +134,9 @@ function placeLabels(
         const to = centerOf(arrow.to, flipBoard);
         if (!to || !arrow.label) continue;
         const from = arrow.from === null ? null : centerOf(arrow.from, flipBoard);
-        const halfWidth = labelWidth(arrow.label) / 2;
-        const halfHeight = LABEL_HEIGHT / 2;
+        const size = labelSize(arrow.label, cellPx);
+        const halfWidth = size.width / 2;
+        const halfHeight = size.height / 2;
         // 矢印が上から来るときだけ下の辺に置く。
         const side = from !== null && from[1] < to[1] ? 1 : -1;
         const lean = from === null || from[0] === to[0] ? 0 : from[0] < to[0] ? 0.18 : -0.18;
@@ -204,6 +227,15 @@ export function ShogiBoardArrows({
     arrows: readonly ShogiBoardMark[];
     flipBoard: boolean;
 }): ReactElement | null {
+    const [cellPx, setCellPx] = useState(UNMEASURED_CELL_PX);
+    const measure = (element: HTMLDivElement | null) => {
+        if (!element) return;
+        const observer = new ResizeObserver(() => {
+            if (element.clientWidth > 0) setCellPx(element.clientWidth / 9);
+        });
+        observer.observe(element);
+        return () => observer.disconnect();
+    };
     if (marks.length === 0) return null;
     const arrows = marks.filter((mark): mark is ShogiBoardArrow => "emphasis" in mark);
     const verdicts = marks.flatMap((mark) => {
@@ -223,9 +255,11 @@ export function ShogiBoardArrows({
         arrows,
         flipBoard,
         verdicts.map(({ center }) => center),
+        cellPx,
     );
     return (
         <div
+            ref={measure}
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 z-10 [container-type:size]"
         >
@@ -308,18 +342,18 @@ export function ShogiBoardArrows({
                 <span
                     key={`${arrow.from ?? arrow.dropPiece}-${arrow.to}-${arrow.emphasis}`}
                     data-arrow-label={arrow.emphasis}
-                    // 小さな盤では、札が駒の字を覆ってしまうので出さない。
+                    // マスが 38px に満たない盤では、札が駒の字を覆ってしまうので、矢印だけにする。
                     className={cn(
-                        "absolute hidden -translate-x-1/2 -translate-y-1/2 items-center whitespace-nowrap rounded-sm border px-[0.25em] font-mono font-semibold leading-none tabular-nums @min-[18rem]:flex",
+                        "absolute hidden -translate-x-1/2 -translate-y-1/2 items-center whitespace-nowrap rounded-sm border px-[0.25em] font-mono font-semibold leading-none tabular-nums @min-[21.5rem]:flex",
                         LABEL_TONE[arrow.emphasis][arrow.side],
                     )}
                     style={
                         {
                             left: `${(center[0] / 9) * 100}%`,
                             top: `${(center[1] / 9) * 100}%`,
-                            height: `${(LABEL_HEIGHT / 9) * 100}%`,
+                            height: `max(${(LABEL_HEIGHT / 9) * 100}%, calc(${LABEL_LINE_EM}em + 2px))`,
                             // 札はマスの大きさに合わせて伸び縮みさせる（1 マス = 盤の幅の 1/9）。
-                            fontSize: "clamp(9px, 2.7cqw, 15px)",
+                            fontSize: `clamp(${LABEL_FONT.minPx}px, ${(LABEL_FONT.perCell / 9) * 100}cqw, ${LABEL_FONT.maxPx}px)`,
                         } as CSSProperties
                     }
                 >

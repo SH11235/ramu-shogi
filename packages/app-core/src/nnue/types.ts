@@ -109,6 +109,9 @@ export interface NnueMeta {
     /** リリース日（プリセットの場合） */
     releasedAt?: string;
 
+    /** この版を載せていた配布一覧の更新日時（`PresetManifest.updatedAt`）。版の新旧を決めるのに使う */
+    listedAt?: string;
+
     /**
      * FV_SCALE 値（NNUE 評価値のスケーリング係数）
      * - undefined: 未設定（エンジン起動時にエラーになる。設定必須）
@@ -166,6 +169,8 @@ export interface PresetConfig {
     licenseUrl?: string;
     /** リリース日 */
     releasedAt: string;
+    /** 載っていた配布一覧の更新日時（一覧を読んだときに `PresetManifest.updatedAt` から写す） */
+    listedAt?: string;
     /** フォーマット情報 */
     format?: Partial<NnueFormat>;
     /**

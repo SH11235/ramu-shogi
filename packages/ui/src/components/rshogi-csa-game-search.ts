@@ -18,6 +18,8 @@ export const RESULT_OPTIONS: { value: RshogiGameResultKind; label: SimpleMessage
 
 /** 一覧の絞り込み条件。すべて省略可で、空なら新着順の一覧を出す。 */
 export interface RshogiGameBrowserSearch {
+    /** 終局済みの棋譜でなく、進行中の対局の一覧を出しているか。 */
+    live?: 1;
     /** 対局場所。 */
     venue?: RshogiVenueFilterKind;
     /** イベント (完全一致)。 */
@@ -69,14 +71,11 @@ export function normalizeRshogiGameBrowserSearch(
     if (from) search.from = from;
     const to = normalizeDate(raw.to);
     if (to) search.to = to;
+    const hasCondition = Object.keys(search).length > 0;
     const page =
         typeof raw.page === "string" && /^\d+$/.test(raw.page) ? Number(raw.page) : raw.page;
-    if (
-        Object.keys(search).length > 0 &&
-        typeof page === "number" &&
-        Number.isSafeInteger(page) &&
-        page > 1
-    )
+    if (hasCondition && typeof page === "number" && Number.isSafeInteger(page) && page > 1)
         search.page = page;
+    if (raw.live === 1 || raw.live === "1") search.live = 1;
     return search;
 }

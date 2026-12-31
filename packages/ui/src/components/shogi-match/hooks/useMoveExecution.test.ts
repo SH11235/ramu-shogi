@@ -47,13 +47,14 @@ interface SetupOptions {
 function setup(mode: Mode, options: SetupOptions = {}, position = createPosition()) {
     const addMove = vi.fn();
     const onHumanMoveApplied = vi.fn();
+    const moveProcessingRef = { current: false };
     const legalCache = new LegalMoveCache();
     if (!options.fetchLegalMoves) {
         legalCache.set(buildLegalCacheKey(START_SFEN, [], {}), new Set(LEGAL_MOVES));
     }
 
     const hook = renderHook(
-        ({ startSfen }: { startSfen: string }) => {
+        ({ startSfen, moves }: { startSfen: string; moves: string[] }) => {
             const [selection, setSelection] = useState<Selection | null>(null);
             const [promotionSelection, setPromotionSelection] = useState<PromotionSelection | null>(
                 null,
@@ -70,7 +71,7 @@ function setup(mode: Mode, options: SetupOptions = {}, position = createPosition
                 isPaused: false,
                 positionReady: true,
                 startSfen,
-                moves: [],
+                moves,
                 fetchLegalMoves: options.fetchLegalMoves,
                 legalCache,
                 clearLegalCache: () => legalCache.clear(),
@@ -94,23 +95,26 @@ function setup(mode: Mode, options: SetupOptions = {}, position = createPosition
                 editOwner: "sente",
                 editPromoted: false,
                 placePieceAt: () => false,
-                moveProcessingRef: { current: false },
+                moveProcessingRef,
                 onHumanMoveApplied,
             });
             return { ...execution, selection, message, promotionSelection };
         },
-        { initialProps: { startSfen: START_SFEN } },
+        { initialProps: { startSfen: START_SFEN, moves: [] as string[] } },
     );
 
     return {
         addMove,
         onHumanMoveApplied,
+        moveProcessingRef,
         legalCache,
         /** 開始局面を読み込み直す（呼び出し側と同じく、合法手キャッシュも捨てる） */
         loadStartSfen: (startSfen: string) => {
             legalCache.clear();
-            hook.rerender({ startSfen });
+            hook.rerender({ startSfen, moves: [] });
         },
+        /** 棋譜の別の手数へ移る（待った・棋譜の移動・相手の手） */
+        moveTo: (moves: string[]) => hook.rerender({ startSfen: START_SFEN, moves }),
         current: () => hook.result.current,
         selectHand: (piece: "P" | "G") => act(() => hook.result.current.handleHandSelect(piece)),
         selectSquare: (square: string) =>
@@ -273,6 +277,90 @@ describe("useMoveExecution: 合法手キャッシュと局面の入れ替え", (
         // B の合法手はキャッシュに残り、3 回目は取りに行かない。
         expect([...((await t.current().getLegalSet()) ?? [])]).toEqual(["2h2e"]);
         expect(fetchLegalMoves).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe.each<Mode>(["review", "match"])(
+    "useMoveExecution: 選んだ後に局面が替わったとき（%s）",
+    (mode) => {
+        it("前の局面で選びかけた成り・不成では指さず、選択をやめる", async () => {
+            const t = setup(mode);
+            await t.selectSquare("2h");
+            await t.selectSquare("2c");
+            expect(t.current().promotionSelection).toEqual({ from: "2h", to: "2c" });
+
+            t.moveTo(["7g7f"]);
+            act(() => t.current().handlePromotionChoice(true));
+
+            expect(t.addMove).not.toHaveBeenCalled();
+            expect(t.current().promotionSelection).toBeNull();
+            expect(t.current().selection).toBeNull();
+        });
+
+        it.each([
+            ["盤の駒", "square"],
+            ["持ち駒", "hand"],
+        ] as const)("合法手を調べている間に局面が替わったら、%sの手を指さない", async (_, kind) => {
+            let resolveLegal!: (moves: string[]) => void;
+            const t = setup(mode, {
+                fetchLegalMoves: () =>
+                    new Promise((resolve) => {
+                        resolveLegal = resolve;
+                    }),
+            });
+            if (kind === "hand") t.selectHand("G");
+            else await t.selectSquare("2h");
+
+            let selecting!: Promise<void>;
+            act(() => {
+                selecting = t.current().handleSquareSelect(kind === "hand" ? "5e" : "2e");
+            });
+            t.moveTo(["7g7f"]);
+            await act(async () => {
+                resolveLegal(LEGAL_MOVES);
+                await selecting;
+            });
+
+            expect(t.addMove).not.toHaveBeenCalled();
+            expect(t.current().message).toBeNull();
+        });
+    },
+);
+
+describe("useMoveExecution: 待ったの処理中", () => {
+    it("成り・不成を決めても指さず、選択をやめる", async () => {
+        const t = setup("match");
+        await t.selectSquare("2h");
+        await t.selectSquare("2c");
+        t.moveProcessingRef.current = true;
+
+        act(() => t.current().handlePromotionChoice(false));
+
+        expect(t.addMove).not.toHaveBeenCalled();
+        expect(t.current().promotionSelection).toBeNull();
+    });
+
+    it("合法手を調べている間に待ったが始まったら、その手を指さない", async () => {
+        let resolveLegal!: (moves: string[]) => void;
+        const t = setup("match", {
+            fetchLegalMoves: () =>
+                new Promise((resolve) => {
+                    resolveLegal = resolve;
+                }),
+        });
+        await t.selectSquare("2h");
+        let selecting!: Promise<void>;
+        act(() => {
+            selecting = t.current().handleSquareSelect("2c");
+        });
+        t.moveProcessingRef.current = true;
+        await act(async () => {
+            resolveLegal(LEGAL_MOVES);
+            await selecting;
+        });
+
+        expect(t.addMove).not.toHaveBeenCalled();
+        expect(t.current().promotionSelection).toBeNull();
     });
 });
 

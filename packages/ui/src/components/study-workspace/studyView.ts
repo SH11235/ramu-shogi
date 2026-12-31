@@ -8,6 +8,7 @@
 
 import {
     compareStudyAnalysisPriority,
+    isStudyResultUnset,
     type KifuNode,
     type KifuTree,
     legacyStudyMode,
@@ -41,9 +42,11 @@ import {
 } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import {
+    convertPvToDisplay,
     formatRecordMove,
     type MoveDisplayNotation,
     parseToSquare,
+    pvMoveText,
 } from "../../notation/moveDisplay";
 import { translateSavedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
@@ -278,10 +281,10 @@ export function studyMainLineIds(tree: StudyDocument["tree"]): Set<string> {
 }
 
 /**
- * いま見ている枝を消すときの対象（直近の分岐点から先の、最初の手のノード）。
+ * いま見ている手を消すときの対象（消える手順の、最初の手のノード）。
  *
- * いま見ているノードからルートへさかのぼり、兄弟のいる最初のノードを返す。それが本譜の上なら
- * 消せないので null（本譜は、ほかの手順と入れ替えて変化にしてからでないと消せない）。
+ * 変化を見ているときは、ルートへさかのぼって直近の分岐点から先（変化の全体）。本譜を見ているときは、
+ * 見ている手から先。開始局面は消せないので null。
  */
 export function studyDeletableBranchHead(
     tree: StudyDocument["tree"],
@@ -294,9 +297,7 @@ export function studyDeletableBranchHead(
         if (parentId == null) return null;
         const parent = tree.nodes[parentId];
         if (!parent) return null;
-        if (parent.children.length > 1 || mainLine.has(parentId)) {
-            return mainLine.has(id) ? null : id;
-        }
+        if (parent.children.length > 1 || mainLine.has(id) || mainLine.has(parentId)) return id;
         id = parentId;
     }
 }
@@ -420,7 +421,9 @@ export function studyCandidateArrowPlan(
         }
         const gap = candidateGap(best, candidate.score);
         if (gap === null) return { rank, arrow };
-        const label = gap === 0 ? "±0" : formatEval(gap);
+        const label = t("study.boardArrow.gapLabel", {
+            gap: gap === 0 ? "±0" : formatEval(gap),
+        });
         return { rank, arrow: { ...arrow, label } };
     });
 }
@@ -556,6 +559,7 @@ export function studyDisplayResults(
                 ? studyLegacyRequest(layer.spec, legacyStudyMode(layer))
                 : null;
         for (const [nodeId, result] of Object.entries(layer.results)) {
+            if (isStudyResultUnset(result)) continue;
             const priority = request ? { ...result, request } : result;
             const current = priorities.get(nodeId);
             if (!current || compareStudyAnalysisPriority(priority, current) > 0) {
@@ -574,6 +578,11 @@ export function studyBestCandidate(result: StudyAnalysisResult): StudyCandidate 
     return (
         result.candidates.find((candidate) => candidate.rank === 1) ?? result.candidates[0] ?? null
     );
+}
+
+/** 詰みまで読み切った値か。そのあとは同じ結果のまま深さだけが上限まで進むので、深さの代わりに読み切りと出す。 */
+export function isStudySolved(line: { score: StudyScore | null } | null | undefined): boolean {
+    return line?.score?.kind === "mate";
 }
 
 /** 注目局面の見出し（例: `42手目 ☖8六歩(87)`）。グラフの印の説明に使う。 */
@@ -612,6 +621,20 @@ const OPENING_LABELS: Record<StudyOpening, SimpleMessageId> = {
     black_ranging: "study.opening.blackRanging",
     white_ranging: "study.opening.whiteRanging",
 };
+
+/** 本譜の手数と最初の手（「12 手 ☗7六歩 ☖3四歩 ☗2六歩」）。手の無いノートでは null。 */
+export function studyFirstMovesLabel(
+    preview: StudyPreview,
+    notation: MoveDisplayNotation,
+): string | null {
+    if (preview.firstMoves.length === 0) return null;
+    return t("studiesPage.list.openingMoves", {
+        count: preview.plies,
+        moves: convertPvToDisplay(preview.firstMoves, parseStudySfen(preview.startSfen), notation)
+            .map((move) => pvMoveText(move.displayText))
+            .join(" "),
+    });
+}
 
 /** 戦型の表示（例: `角換わり`）。戦型が決まっていなければ null。 */
 export function studyOpeningLabel(openings: readonly StudyOpening[]): string | null {

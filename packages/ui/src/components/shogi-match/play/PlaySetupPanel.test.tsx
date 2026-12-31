@@ -65,6 +65,7 @@ function Harness({
     initialGote,
     limit = { kind: "clock" },
     presets = [RAMU_PRESET],
+    senteClock = CLOCK,
     aiClock = CLOCK,
     onStarted,
 }: {
@@ -73,6 +74,7 @@ function Harness({
     initialGote: NnueSelection;
     limit?: EngineSearchLimit;
     presets?: PresetWithStatus[];
+    senteClock?: ClockSettings[Player];
     aiClock?: ClockSettings[Player];
     onStarted?: (settings: StartSettings) => void;
 }): ReactElement {
@@ -81,7 +83,7 @@ function Harness({
         gote: limit,
     });
     const [sides, setSides] = useState(initialSides);
-    const [time, setTime] = useState<ClockSettings>({ sente: CLOCK, gote: aiClock });
+    const [time, setTime] = useState<ClockSettings>({ sente: senteClock, gote: aiClock });
     const [gote, setGote] = useState(initialGote);
     const [sente, setSente] = useState<NnueSelection>({ presetKey: null, nnueId: null });
     return (
@@ -149,6 +151,7 @@ function renderPanel(
         startMatch = vi.fn(async () => {}),
         gote = { presetKey: null, nnueId: null },
         limit,
+        senteClock,
         aiClock,
         onStarted,
         play: playOverrides,
@@ -157,6 +160,7 @@ function renderPanel(
         startMatch?: () => Promise<void>;
         gote?: NnueSelection;
         limit?: EngineSearchLimit;
+        senteClock?: ClockSettings[Player];
         aiClock?: ClockSettings[Player];
         onStarted?: (settings: StartSettings) => void;
     } = {},
@@ -178,6 +182,7 @@ function renderPanel(
             initialSides={sides}
             initialGote={gote}
             limit={limit}
+            senteClock={senteClock}
             aiClock={aiClock}
             onStarted={onStarted}
         />,
@@ -219,6 +224,66 @@ describe("PlaySetupPanel の開始ボタン", () => {
         const reason = document.getElementById(button.getAttribute("aria-describedby") ?? "");
         expect(reason?.textContent).toBe("先手の玉がないので対局はできません");
         expect(button.contains(reason)).toBe(true);
+    });
+
+    const INCREMENT_ONLY = { ...CLOCK, byoyomiMs: 0, incrementMs: 5_000 };
+    const ZERO = { ...CLOCK, byoyomiMs: 0 };
+    it.each([
+        [
+            "人 対 AI の自分",
+            { sente: HUMAN, gote: AI },
+            { senteClock: INCREMENT_ONLY },
+            "あなたの持ち時間が加算だけです。持ち時間も入れてください",
+        ],
+        [
+            "人 対 AI の AI",
+            { sente: HUMAN, gote: AI },
+            { aiClock: ZERO },
+            "AI の考慮時間が 0 秒です。時間を入れてください",
+        ],
+        [
+            "人 対 人",
+            { sente: HUMAN, gote: HUMAN },
+            { aiClock: INCREMENT_ONLY },
+            "後手の時間が加算だけです。持ち時間も入れてください",
+        ],
+        [
+            "AI 対 AI",
+            { sente: AI, gote: AI },
+            { senteClock: INCREMENT_ONLY },
+            "先手の AI の考慮時間が加算だけです。持ち時間も入れてください",
+        ],
+    ])(
+        "時計が成り立たないと始められず、だれの時間に何が足りないかを出す（%s）",
+        (_, sides, clocks, text) => {
+            renderPanel(null, sides, clocks);
+            const button = screen.getByRole<HTMLButtonElement>("button", { name: "対局開始" });
+            expect(button.disabled).toBe(true);
+            expect(
+                document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
+            ).toBe(text);
+        },
+    );
+
+    it("時計が成り立たない間は、簡易 AI でも始められない", () => {
+        renderPanel(null, undefined, {
+            gote: { presetKey: "ramu", nnueId: null },
+            senteClock: INCREMENT_ONLY,
+        });
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: /簡易 AI/ }).disabled).toBe(
+            true,
+        );
+    });
+
+    it("時間無制限と、ノード数・深さで読む AI は、残してある時間が 0 でも始められる", () => {
+        renderPanel(null, undefined, {
+            senteClock: { ...ZERO, enabled: false },
+            aiClock: ZERO,
+            limit: { kind: "depth", depth: 5 },
+        });
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "対局開始" }).disabled).toBe(
+            false,
+        );
     });
 
     it("指定の局面のときだけ、選択欄の隣から編集を開き直せる", () => {

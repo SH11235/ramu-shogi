@@ -173,7 +173,7 @@ test.describe("背の低い PC の取り込み棋譜", () => {
 
         await page.getByRole("button", { name: "評価値グラフ", exact: true }).click();
         const graph = page.getByRole("dialog", { name: "評価値グラフ" });
-        await expect(graph.getByText("取込値", { exact: true })).toBeVisible();
+        await expect(graph.getByText("棋譜の値", { exact: true })).toBeVisible();
         await expectFullyReadableMove(row(24));
         await page.keyboard.press("Escape");
         await expect(graph).toBeHidden();
@@ -638,6 +638,9 @@ test("ルームを作る画面で、AI サポートやパス権を切り替え�
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/online/create");
     await page.getByPlaceholder("プレイヤー名").fill("Alice");
+    const submit = page.getByRole("button", { name: "ルームを作る", exact: true });
+    const createY = (await submit.boundingBox())?.y;
+    await page.getByRole("button", { name: "詳細設定" }).click();
     await page.getByRole("checkbox", { name: "AI サポート" }).check();
     for (const side of ["先手（▲）", "後手（△）"]) {
         await page
@@ -648,22 +651,31 @@ test("ルームを作る画面で、AI サポートやパス権を切り替え�
     }
     await page.getByRole("spinbutton", { name: "1 回に考える時間" }).fill("1.2345");
 
-    const submit = page.getByRole("button", { name: "ルームを作る", exact: true });
-    const submitY = async () => (await submit.boundingBox())?.y;
-    const initialY = await submitY();
-    expect(initialY).toBeDefined();
+    // 詳細設定の中は送れるので、最初の欄から最後の欄までの距離を比べる
+    const lastFieldY = () =>
+        page.getByRole("dialog").evaluate((dialog) => {
+            const top = (selector: string) =>
+                dialog.querySelector(selector)?.getBoundingClientRect().top;
+            return (top("#ai-search-time") ?? 0) - (top("[name='pass-rights']") ?? 0);
+        });
+    const initialY = await lastFieldY();
+    expect(initialY).toBeGreaterThan(0);
 
     await page
         .getByRole("group", { name: "先手（▲）が AI に聞ける回数" })
         .getByRole("radio", { name: "何回でも" })
         .check();
-    expect(await submitY()).toBe(initialY);
+    expect(await lastFieldY()).toBe(initialY);
 
     await page.getByRole("checkbox", { name: "AI サポート" }).uncheck();
-    expect(await submitY()).toBe(initialY);
+    expect(await lastFieldY()).toBe(initialY);
 
     await page.getByRole("radio", { name: "あり", exact: true }).check();
-    expect(await submitY()).toBe(initialY);
+    expect(await lastFieldY()).toBe(initialY);
     await page.getByRole("radio", { name: "なし", exact: true }).check();
-    expect(await submitY()).toBe(initialY);
+    expect(await lastFieldY()).toBe(initialY);
+
+    await page.getByRole("button", { name: "閉じる" }).click();
+    expect(createY).toBeDefined();
+    expect((await submit.boundingBox())?.y).toBe(createY);
 });

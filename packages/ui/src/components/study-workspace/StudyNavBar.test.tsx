@@ -6,6 +6,7 @@ import { StudyNavBar } from "./StudyNavBar";
 function renderNavBar(props: { index: number; total: number }) {
     const onBackTen = vi.fn();
     const onForwardTen = vi.fn();
+    const onToEnd = vi.fn();
     render(
         <TooltipProvider>
             <StudyNavBar
@@ -14,13 +15,13 @@ function renderNavBar(props: { index: number; total: number }) {
                 onToStart={vi.fn()}
                 onBack={vi.fn()}
                 onForward={vi.fn()}
-                onToEnd={vi.fn()}
+                onToEnd={onToEnd}
                 onBackTen={onBackTen}
                 onForwardTen={onForwardTen}
             />
         </TooltipProvider>,
     );
-    return { onBackTen, onForwardTen };
+    return { onBackTen, onForwardTen, onToEnd };
 }
 
 const button = (name: string) => screen.getByRole("button", { name }) as HTMLButtonElement;
@@ -35,8 +36,20 @@ describe("StudyNavBar の 10 手の移動", () => {
     });
 
     it("最初・最後の局面では、その向きの 10 手の移動を押せない", () => {
-        renderNavBar({ index: 0, total: 30 });
-        expect(button("10 手戻る").disabled).toBe(true);
-        expect(button("10 手進む").disabled).toBe(false);
+        const { onBackTen } = renderNavBar({ index: 0, total: 30 });
+        expect(button("10 手戻る").getAttribute("aria-disabled")).toBe("true");
+        expect(button("10 手進む").hasAttribute("aria-disabled")).toBe(false);
+        fireEvent.click(button("10 手戻る"));
+        expect(onBackTen).not.toHaveBeenCalled();
+    });
+
+    it("最後の局面になっても「最後の局面へ」にフォーカスが残る（disabled にしない）", () => {
+        const { onToEnd } = renderNavBar({ index: 30, total: 30 });
+        const last = button("最後の局面へ");
+        last.focus();
+        expect(last.disabled).toBe(false);
+        expect(document.activeElement).toBe(last);
+        fireEvent.click(last);
+        expect(onToEnd).not.toHaveBeenCalled();
     });
 });

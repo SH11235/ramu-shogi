@@ -25,6 +25,7 @@ async function openFullAnalysisSettings(page: Page): Promise<void> {
     await page.locator('[data-usage-action="study.full_analysis_open"]:visible').click();
 }
 
+// どちらの設定も、中身を送らずに見せるため、高さ 700px までを低い画面として扱う。
 for (const [height, open] of [
     ["full", openPlaySettings],
     ["auto", openFullAnalysisSettings],
@@ -43,7 +44,7 @@ for (const [height, open] of [
                 filler.style.height = "3000px";
                 body.append(filler);
             });
-            const expected = size.height <= 600 ? size.height : size.height * 0.85;
+            const expected = size.height <= 700 ? size.height : size.height * 0.85;
             await expect
                 .poll(() => sheet.evaluate((element) => element.getBoundingClientRect().height))
                 .toBeCloseTo(expected, 0);

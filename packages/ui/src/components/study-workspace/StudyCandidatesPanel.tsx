@@ -12,21 +12,21 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { convertPvToDisplay } from "../../notation/moveDisplay";
 import { Button } from "../button";
 import { cardVariants } from "../card";
-import { SECTION_TITLE_CLASS } from "../heading-styles";
 import { RamRunningIcon } from "../ram-running-icon";
 import type { ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
 import { StudyArrowSwatch } from "./StudyArrowSwatch";
 import { StudyIconButton } from "./StudyIconButton";
-import { AddBranchIcon, PlayIcon } from "./StudyIcons";
+import { AddBranchIcon, AnalyzeIcon, BranchIcon, CheckIcon, PlayIcon } from "./StudyIcons";
 import {
-    COMPACT_BUTTON_CLASS,
     StudyMateResult,
     studyMateProgressText,
     studyShortestProgressText,
 } from "./StudyMateSection";
+import type { StudyReadKind } from "./StudyReadModeGroup";
 import { StudyRetryButton } from "./StudyVerdictCounts";
+import type { StudyCandidatesEmpty } from "./studyCandidatesEmpty";
 import { visibleStudyPv } from "./studyPassVisibility";
 import {
     formatStudyElapsed,
@@ -43,7 +43,9 @@ import {
 import {
     formatStudyScore,
     isSameStudyAi,
+    isStudySolved,
     type StudyPositionResult,
+    studyBestCandidate,
     studyCandidateArrowPlan,
     studyFirstMoveLabel,
     studyScoreSide,
@@ -168,16 +170,22 @@ interface StudyCandidatesPanelProps {
     };
     /** 別の局面で動いている解析・詰み探索（無ければ undefined）。 */
     elsewhere?: StudyElsewhereActivity;
-    /**
-     * 読む操作（「読む」・深く解析など）を候補手の下に置く。狭い画面では、答え（候補手）を
-     * 欄の上に出すため。
-     */
-    controlsLast?: boolean;
-    /**
-     * 盤と同じ画面に候補手を何行も見せるため、欄の余白を詰め、読みの見出しと、候補手の手・評価値・深さを
-     * それぞれ 1 段にする（スマートフォン）。
-     */
+    /** 選んでいる読み方。欄の本体には、選んでいる方の答え（候補手か詰みの結果）だけを出す。 */
+    readKind?: StudyReadKind;
+    /** 開いている局面の詰みを、これから自動で読むか。始まるまでの間に候補手を挟まないために使う。 */
+    mateStarting?: boolean;
+    /** 先に場所を取っておく候補手の行の数（設定の候補手の数）。 */
+    rowCount?: number;
+    /** 棋譜の値を持つ手がノートにある。値の無い手でも、その行の場所を空けておく。 */
+    reservesSource?: boolean;
+    /** 棋譜の値を、一覧の後ろの段でなく見出しの右端に出す（低い窓で 3 本目の候補手を隠さない）。 */
+    sourceInHeader?: boolean;
+    /** 出す答えが無いときの文と操作。 */
+    empty?: StudyCandidatesEmpty;
+    /** 盤と同じ画面に候補手を何行も見せるため、欄の余白を詰める（スマートフォン）。 */
     compact?: boolean;
+    /** 欄の下に別の欄が続く並びで、答えの長さや知らせの出入りで欄の高さを変えない。 */
+    fixedHeight?: boolean;
     /** 背の低い 2 列画面で、候補手が届いても棋譜を押し下げない。 */
     scrollable?: boolean;
     className?: string;
@@ -196,7 +204,9 @@ function resultNote({ layer, result }: StudyPositionResult): string {
         : t("study.candidates.fullRunSourceLabel");
     return [
         studyLayerAiName(layer),
-        t("study.candidates.resultSourceLabel", { source, depth: result.depth }),
+        isStudySolved(studyBestCandidate(result))
+            ? t("study.candidates.resultSourceSolvedLabel", { source })
+            : t("study.candidates.resultSourceLabel", { source, depth: result.depth }),
         ...(result.timeMs != null
             ? [t("study.readingProgress.secondsLabel", { count: Math.round(result.timeMs / 1000) })]
             : []),
@@ -212,78 +222,61 @@ function ElsewhereReadingClock({ live }: { live: StudyLiveSearch }): string | nu
         : t("study.candidates.elsewhereElapsedLabel", { elapsed: formatStudyElapsed(elapsedMs) });
 }
 
+/** 何を読んでいるかと進み具合の 1 行（収まらない分は省き、全文はマウスを載せると出す）。 */
 function ReadingHeader({
     live,
     stopped,
+    solved,
     elapsedMs,
     rootMoveCount,
-    singleLine = false,
-    recordDepth = null,
+    recordLabel = null,
 }: {
     /** 読み始める前（AI の準備中）は null。 */
     live: StudyLiveSearch | null;
     stopped: boolean;
+    /** 今の読みの最善手が、詰みまで読み切ったもの。 */
+    solved: boolean;
     elapsedMs: number | null;
     rootMoveCount: number | null;
-    /** 何を読んでいるかと進み具合を 1 段に続けて出す（収まらない分は省き、全文はマウスを載せると出す）。 */
-    singleLine?: boolean;
     /**
-     * `singleLine` の見出しの下に、今の読みではなく記録の候補手を並べているときの、その記録の深さ。
-     * 見出しの頭に記録であることを出し、進み具合と別の読みの値だと分かるようにする。
+     * 下に今の読みではなく記録の候補手を並べているときの、その記録の呼び名。見出しの頭に出し、進み具合と
+     * 別の読みの値だと分かるようにする。
      */
-    recordDepth?: number | null;
+    recordLabel?: string | null;
 }): ReactElement {
     const started = live !== null && hasStudyLiveStarted(live);
     const headingId = useId();
     const depth = live && started ? studyReadingDepth(live, rootMoveCount) : null;
     const nodes = live ? studyReadingNodes(live) : null;
     const nps = live && !stopped ? studyReadingNps(live) : null;
-    const stats = [
+    const what = !started
+        ? t("study.candidates.preparingLabel")
+        : solved
+          ? t("study.candidates.readingSolvedLabel")
+          : stopped
+            ? depth === null
+                ? t("study.candidates.stoppedLabel")
+                : t("study.candidates.stoppedAtDepthLabel", { depth })
+            : depth === null
+              ? t("study.candidates.readingLabel")
+              : t("study.candidates.readingDepthLabel", { depth });
+    const text = [
+        ...(recordLabel !== null ? [recordLabel] : []),
+        what,
         ...(elapsedMs !== null ? [formatStudyElapsed(elapsedMs)] : []),
         ...(nodes !== null ? [formatStudyNodes(nodes)] : []),
         ...(nps !== null ? [formatStudyNps(nps)] : []),
     ].join(t("study.readingProgress.statSeparator"));
-    const what = !started
-        ? t("study.candidates.preparingLabel")
-        : stopped
-          ? depth === null
-              ? t("study.candidates.stoppedLabel")
-              : t("study.candidates.stoppedAtDepthLabel", { depth })
-          : depth === null
-            ? t("study.candidates.readingLabel")
-            : t("study.candidates.readingDepthLabel", { depth });
     // 毎秒変わるので、読み上げの領域にはしない（読み続ける間ずっと読み上げられてしまう）。今の読みで
     // あることは、帯で走るラムで分かる。
-    const heading = (
-        <span id={headingId} className="sr-only">
-            {t("study.candidates.liveReadingLabel")}
-        </span>
-    );
-    if (singleLine) {
-        const separator = t("study.readingProgress.statSeparator");
-        const text = [
-            ...(recordDepth !== null
-                ? [t("study.candidates.recordedListLabel", { depth: recordDepth })]
-                : []),
-            what,
-            ...(stats === "" ? [] : [stats]),
-        ].join(separator);
-        return (
-            <section aria-labelledby={headingId} className="flex min-w-0 text-xs tabular-nums">
-                <p className="h-5 truncate leading-5 text-wafuu-sumi" title={text}>
-                    {heading}
-                    {text}
-                </p>
-            </section>
-        );
-    }
     return (
-        <section aria-labelledby={headingId} className="flex min-w-0 flex-col text-xs tabular-nums">
-            <p className="h-5 truncate leading-5 text-wafuu-sumi">
-                {heading}
-                {what}
+        <section aria-labelledby={headingId} className="flex min-w-0 tabular-nums">
+            <p className="truncate text-wafuu-sumi" title={text}>
+                <span id={headingId} className="sr-only">
+                    {t("study.candidates.liveReadingLabel")}
+                </span>
+                {text}
             </p>
-            <p className="h-5 truncate leading-5 text-wafuu-sumi-light">{stats}</p>
         </section>
     );
 }
@@ -497,6 +490,10 @@ function StudyPvAction({
     );
 }
 
+/** 候補手の 1 行の高さ。届いた読み筋の長さで行を伸び縮みさせず、まだ届いていない行の場所も同じ高さで取る。 */
+const candidateRowClass = (compact: boolean): string =>
+    compact ? "h-[3.6875rem] py-0.5" : "h-[3.875rem] py-1 [@media(max-height:700px)]:h-[2.875rem]";
+
 function CandidateRow({
     node,
     candidate,
@@ -521,7 +518,6 @@ function CandidateRow({
     onDisabledReason: (reason: string) => void;
     onPreviewPv: (request: StudyPvRequest) => void;
     onAddPvAsVariation?: (request: StudyPvRequest) => void;
-    /** 手・評価値・深さを 1 段に収める（読み筋は 2 段まで。行の高さの上限をそろえて行数を見積もれるように）。 */
     compact?: boolean;
 }): ReactElement {
     const pv = visibleStudyPv(node.id, candidate.pv, visibleMainLine);
@@ -532,43 +528,40 @@ function CandidateRow({
     const hasPv = display.length > 0;
     // 最初の手は、棋譜と同じ表記にする（直前の手と同じマスなら「同」）。
     const firstLabel = studyFirstMoveLabel(node, pv, notation);
+    const origin = firstLabel?.match(/\(\d\d\)$/)?.[0];
     const request: StudyPvRequest = { nodeId: node.id, pv, score: candidate.score };
     const restText = rest.map(unbrokenMoveText).join(" ");
-    // 途中で止めた読みでは候補ごとに深さが違うことがあるので、どの候補にも添える。
-    const depthEl = (
-        <span className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
-            {stale
-                ? t("study.candidates.previousDepthLabelWithDepth", { depth: candidate.depth })
-                : t("study.candidates.depthLabel", { depth: candidate.depth })}
-        </span>
-    );
+    const move = origin ? firstLabel?.slice(0, -origin.length) : firstLabel;
+    const side = move?.match(/^[☗☖]/)?.[0];
+    const mate = candidate.score?.kind === "mate" ? candidate.score : null;
     return (
         <li
             data-candidate-rank={candidate.rank}
             className={cn(
                 "flex items-baseline gap-2 rounded-md px-1 transition-opacity motion-reduce:transition-none",
-                compact ? "py-0.5" : "py-1",
+                candidateRowClass(compact),
                 stale && "opacity-55",
             )}
         >
             <span className="w-4 shrink-0 text-center font-mono text-xs tabular-nums text-wafuu-sumi-light">
                 {candidate.rank}
             </span>
-            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <div
-                    className={cn(
-                        "flex items-baseline gap-y-0.5",
-                        compact ? "min-w-0 gap-x-1.5" : "flex-wrap gap-x-2",
-                    )}
-                >
+            <div className="@container/line flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex min-w-0 items-baseline gap-x-1.5">
                     {arrowEmphasis && (
                         <StudyArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
                     )}
+                    {/* 1 段に入らないときは、折り返した移動元を高さで隠し、移動先と「成」までを残す。
+                        いちばん狭い欄では、どの候補も同じ手番の印と、移動元を省いて、評価値の位置を揃える。 */}
                     <span
-                        className="truncate text-sm font-medium text-wafuu-sumi"
+                        className="flex h-5 min-w-0 flex-wrap overflow-hidden text-sm font-medium text-wafuu-sumi"
                         title={firstLabel ?? undefined}
                     >
-                        {firstLabel ?? t("study.candidates.noPvLabel")}
+                        <span className="max-w-full truncate">
+                            {side && <span className="@max-[8.75rem]/line:sr-only">{side}</span>}
+                            {move ? move.slice(side?.length) : t("study.candidates.noPvLabel")}
+                        </span>
+                        {origin && <span className="@max-[8.75rem]/line:sr-only">{origin}</span>}
                     </span>
                     <span
                         className={cn(
@@ -576,18 +569,42 @@ function CandidateRow({
                             sideClass(studyScoreSide(candidate.score)),
                         )}
                     >
-                        {formatStudyScore(candidate.score)}
+                        {mate ? (
+                            <>
+                                <span className="@max-[12rem]/line:sr-only">
+                                    {formatStudyScore(mate)}
+                                </span>
+                                <span aria-hidden="true" className="@[12rem]/line:hidden">
+                                    {t("study.positionBand.shortMateScore", {
+                                        winner: mate.winner,
+                                        plies: String(mate.plies || ""),
+                                    })}
+                                </span>
+                            </>
+                        ) : (
+                            formatStudyScore(candidate.score)
+                        )}
                     </span>
-                    {!compact && depthEl}
                 </div>
-                {/* 詰めた行では深さを読み筋の頭に置き、手と評価値の段を狭い画面でも切らさない。 */}
-                {(rest.length > 0 || compact) && (
-                    <p className="line-clamp-2 text-xs text-wafuu-sumi-light">
-                        {compact && depthEl}
-                        {compact && rest.length > 0 && " "}
-                        {restText}
-                    </p>
-                )}
+                {/* 深さは読み筋の頭に置き、手と評価値の段を狭い欄でも折り返さない。途中で止めた読みでは
+                    候補ごとに深さが違うことがあるので、どの候補にも添える。 */}
+                <p
+                    className={cn(
+                        "line-clamp-2 text-xs text-wafuu-sumi-light",
+                        !compact && "[@media(max-height:700px)]:line-clamp-1",
+                    )}
+                >
+                    <span className="whitespace-nowrap">
+                        {stale
+                            ? t("study.candidates.previousDepthLabelWithDepth", {
+                                  depth: candidate.depth,
+                              })
+                            : isStudySolved(candidate)
+                              ? t("study.candidates.solvedLabel")
+                              : t("study.candidates.depthLabel", { depth: candidate.depth })}
+                    </span>
+                    {rest.length > 0 && ` ${restText}`}
+                </p>
             </div>
             {(hasPv || hiddenPass) && (
                 <div className="flex shrink-0 items-center self-start">
@@ -684,11 +701,17 @@ export function StudyCandidatesPanel({
     onRowFocusLost,
     mate,
     elsewhere,
-    controlsLast = false,
+    readKind = "read",
+    mateStarting = false,
+    rowCount = 1,
+    reservesSource = false,
+    sourceInHeader = false,
+    empty,
     compact = false,
+    fixedHeight = false,
     scrollable = false,
     className,
-}: StudyCandidatesPanelProps): ReactElement | null {
+}: StudyCandidatesPanelProps): ReactElement {
     const candidateFocus = useCandidateFocus(node.id, onRowFocusLost);
     const autoOn = autoAnalyze?.enabled ?? false;
     const isDeepHere = live !== undefined;
@@ -742,59 +765,133 @@ export function StudyCandidatesPanel({
     const startDisabled = isPreparing || analysisMode === "full";
     const sourcePv = visibleStudyPv(node.id, source?.pv ?? [], visibleMainLine);
     const sourceText = formatStudyScore(source?.score);
-    const mainResult = positionResult;
-    const mainNote = mainResult ? resultNote(mainResult) : null;
-
-    const shownCandidates =
-        shownLive && showLiveCandidates
-            ? (shownLive.preview?.candidates ?? [])
-            : (mainResult?.result.candidates ?? []);
+    const hasSource = source && (sourceText !== "" || (source.pv?.length ?? 0) > 0);
+    const shownResult =
+        shownLive && showLiveCandidates ? shownLive.preview : (positionResult?.result ?? null);
+    const isLiveResult = showLiveCandidates && !!shownLive;
     const arrowPlan =
         arrows?.enabled === true
-            ? studyCandidateArrowPlan(node, shownCandidates, arrows.count)
+            ? studyCandidateArrowPlan(node, shownResult?.candidates ?? [], arrows.count)
             : [];
     const arrowEmphasisOf = (rank: number): ShogiBoardArrowEmphasis | undefined =>
         arrowPlan.find((entry) => entry.rank === rank)?.arrow.emphasis;
-    const resultHeader = (meta: ReactNode, action?: ReactNode) => (
-        <div className="flex min-h-7 items-center gap-2 px-1">
-            <div className="min-w-0 flex-1 text-xs text-wafuu-sumi-light">{meta}</div>
-            {action}
-        </div>
+
+    // 候補手の数を変えた直後や別の設定の記録では、設定より多い本数が並ぶ。合法手の少ない局面では、
+    // 届くことのない行の場所を空けない。
+    const shownCount = shownResult?.candidates.length ?? 0;
+    const slotCount = Math.max(
+        1,
+        shownCount,
+        Math.min(rowCount, rootMoveCount ?? Number.POSITIVE_INFINITY),
     );
-
-    const controls = (elsewhere || (mate?.state && onAddPvAsVariation)) && (
+    const headerClass = cn(
+        "flex shrink-0 items-center gap-2 px-1 text-xs text-wafuu-sumi-light",
+        compact || sourceInHeader ? "h-6" : "h-7",
+    );
+    const sourceValue = hasSource && (
         <>
-            {elsewhere && <ElsewhereActivityLine activity={elsewhere} />}
-
-            {/* 詰み探索の結果は押したボタンの真下に出す（候補手が多い局面でも、列を送らずに見えるように）。 */}
-            {mate && onAddPvAsVariation && (
-                <StudyMateResult
-                    node={node}
-                    moveLabel={mate.moveLabel}
-                    state={mate.state}
-                    allowThreatVariation={visibleMainLine === null}
-                    shortest={{ ...mate.shortest, disabled: startDisabled }}
-                    onPreviewPv={onPreviewPv}
-                    onAddPvAsVariation={onAddPvAsVariation}
+            <span title={t("study.moveList.recordedValueDescription")}>
+                {t("study.moveList.recordedValueLabel")}
+            </span>
+            {sourceText !== "" && (
+                <span
+                    className={cn(
+                        "font-mono tabular-nums",
+                        sideClass(studyScoreSide(source.score)),
+                    )}
+                >
+                    {sourceText}
+                </span>
+            )}
+            {source.pv && source.pv.length > 0 && (
+                <StudyPvAction
+                    data-usage-action={PV_WALK_ACTION.usageAction}
+                    label={t("study.moveList.viewRecordedLineButton")}
+                    icon={compact || sourceInHeader ? <PlayIcon /> : undefined}
+                    onDisabledReason={onDisabledReason}
+                    hiddenPass={sourcePv.length === 0}
+                    onClick={() =>
+                        onPreviewPv({ nodeId: node.id, pv: sourcePv, score: source.score })
+                    }
                 />
             )}
         </>
     );
-
-    const hasSource = source && (sourceText !== "" || (source.pv?.length ?? 0) > 0);
-    // 読んでいる途中の候補をまだ出さず、保存した結果を出している間は、見出しを今の読みの 1 段にまとめ、
-    // 頭に記録の深さを出す（詰めた欄で見出しを 2 段重ねない）。保存した結果の説明は、今の読みの見出しが
-    // 消えると出る。
-    const mergedHeader =
-        compact && (!!shownLive || autoPreparing) && !showLiveCandidates && !!mainResult;
-    const treeRequestRow = treeRequest && (
-        <div
-            className={cn(
-                "flex items-center justify-between gap-2",
-                compact && "border-t border-border pt-1.5",
+    // 低い欄では、一覧の後ろに置くと候補手か棋譜の値のどちらかが隠れるので、見出しの右端に出す。
+    const headerSource = (compact || sourceInHeader) && sourceValue && (
+        <div className="-my-2 ml-auto flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap">
+            {sourceValue}
+        </div>
+    );
+    const recordLabel = (): string | null => {
+        if (isLiveResult || !positionResult) return null;
+        return isStudySolved(studyBestCandidate(positionResult.result))
+            ? t("study.candidates.recordedSolvedListLabel")
+            : t("study.candidates.recordedListLabel", { depth: positionResult.result.depth });
+    };
+    const recordNote = positionResult ? resultNote(positionResult) : null;
+    const header =
+        shownLive || autoPreparing ? (
+            <>
+                <div className="min-w-0 flex-1">
+                    <ReadingHeader
+                        live={shownLive ?? null}
+                        stopped={shownLive !== undefined && live === undefined}
+                        solved={isStudySolved(
+                            shownLive?.preview ? studyBestCandidate(shownLive.preview) : null,
+                        )}
+                        elapsedMs={shownLive ? elapsedMs : null}
+                        rootMoveCount={rootMoveCount}
+                        recordLabel={recordLabel()}
+                    />
+                </div>
+                {/* 読み方の「読む」でない読みは、ここで止める。読む・パスの間は「停止」で止める。 */}
+                {live && !autoOn && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        // 出入りで見出しの高さを変えない。
+                        className="-my-1 h-7 shrink-0 px-2 text-xs"
+                        onClick={() => {
+                            setStopRequested({ nodeId: live.nodeId, startedAt: live.startedAt });
+                            onCancel();
+                        }}
+                    >
+                        {t("study.candidates.stopButton")}
+                    </Button>
+                )}
+            </>
+        ) : (
+            recordNote !== null && (
+                // 1 行に収まらないときは省略し、全文はマウスを載せると見られるようにする。
+                <p className="min-w-0 truncate" title={recordNote}>
+                    {recordNote}
+                </p>
+            )
+        );
+    const emptyView = empty && (
+        <div className="flex flex-col items-start gap-2 px-1 py-1">
+            <p className="text-xs text-wafuu-sumi-light">{empty.text}</p>
+            {empty.start && (
+                <Button
+                    data-usage-action="study.full_analysis_open"
+                    type="button"
+                    variant="outline"
+                    className="h-10 gap-1 px-3 text-sm"
+                    id={empty.start.id}
+                    onClick={empty.start.onOpen}
+                    aria-haspopup="dialog"
+                >
+                    <AnalyzeIcon />
+                    {t("study.analysisRun.startButton")}
+                </Button>
             )}
-        >
-            <h2 className={SECTION_TITLE_CLASS}>{t("study.candidates.readingGroupLabel")}</h2>
+        </div>
+    );
+    // 一覧の後ろに置くと送らないと押せないので、いつも答えの右上に出す。
+    const treeToggle = treeRequest && (
+        <div className={cn("-my-2 flex h-10 shrink-0 items-center", !headerSource && "ml-auto")}>
             <Button
                 data-usage-action="study.tree_read"
                 type="button"
@@ -806,24 +903,104 @@ export function StudyCandidatesPanel({
                         ? t("study.candidates.markedForTreeButton")
                         : t("study.candidates.markForTreeButton")
                 }
+                title={t("study.candidates.markForTreeButton")}
+                className={cn("h-7 gap-1 px-1.5 text-xs", treeRequest.enabled && "bg-secondary")}
                 onClick={treeRequest.toggle}
             >
-                <span className={treeRequest.enabled ? undefined : "invisible"}>✓</span>
-                {t("study.candidates.markForTreeButton")}
+                {treeRequest.enabled ? (
+                    <CheckIcon className="h-3.5 w-3.5" />
+                ) : (
+                    <BranchIcon className="h-3.5 w-3.5" />
+                )}
+                {!headerSource && t("study.candidates.treeReadShortButton")}
             </Button>
         </div>
     );
-    if (
-        !treeRequest &&
-        !band &&
-        !controls &&
-        !shownLive &&
-        !autoPreparing &&
-        !mainResult &&
-        !hasSource
-    ) {
-        return null;
-    }
+    /** 見出しの行の無い答え。印のボタンを、見出しがあるときと同じ右上に添える。 */
+    const withTreeToggle = (content: ReactNode): ReactNode =>
+        treeToggle ? (
+            <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">{content}</div>
+                {treeToggle}
+            </div>
+        ) : (
+            content
+        );
+    // 詰みの結果が無い局面では、保存した候補手を「詰み」を選んだだけで隠さない。
+    const showsMateAnswer = readKind === "mate" && (mate?.state !== undefined || mateStarting);
+    const answer = showsMateAnswer ? (
+        withTreeToggle(
+            mate?.state && onAddPvAsVariation ? (
+                <StudyMateResult
+                    node={node}
+                    moveLabel={mate.moveLabel}
+                    state={mate.state}
+                    allowThreatVariation={visibleMainLine === null}
+                    shortest={{ ...mate.shortest, disabled: startDisabled }}
+                    onPreviewPv={onPreviewPv}
+                    onAddPvAsVariation={onAddPvAsVariation}
+                />
+            ) : (
+                emptyView
+            ),
+        )
+    ) : header || headerSource ? (
+        <>
+            <div className={headerClass}>
+                {header}
+                {headerSource}
+                {treeToggle}
+            </div>
+            {!header && emptyView}
+            {shownResult && (
+                // 今の読みと記録は同じ場所の同じ行に出し、入れ替わっても行を動かさない。
+                <ol className="flex flex-col">
+                    {shownResult.candidates.map((candidate) => (
+                        <CandidateRow
+                            compact={compact}
+                            key={candidate.rank}
+                            node={node}
+                            candidate={candidate}
+                            visibleMainLine={visibleMainLine}
+                            stale={isStudyCandidateStale(shownResult, candidate)}
+                            inProgress={isLiveResult}
+                            arrowEmphasis={arrowEmphasisOf(candidate.rank)}
+                            onDisabledReason={onDisabledReason}
+                            onPreviewPv={onPreviewPv}
+                            onAddPvAsVariation={onAddPvAsVariation}
+                        />
+                    ))}
+                </ol>
+            )}
+        </>
+    ) : (
+        withTreeToggle(emptyView)
+    );
+    // 見出しと行の場所。読み始め・手を送った直後・詰みの結果の間も、この高さは空けておく。
+    const slots = (
+        <div aria-hidden="true" className="pointer-events-none invisible">
+            <div className={headerClass} />
+            {Array.from({ length: slotCount }, (_, index) => index + 1).map((rank) => (
+                <div key={rank} data-candidate-slot={rank} className={candidateRowClass(compact)} />
+            ))}
+        </div>
+    );
+    const sourceRow = !compact && !sourceInHeader && (hasSource || reservesSource) && (
+        <div
+            className={cn(
+                "flex h-8 shrink-0 items-center gap-2 whitespace-nowrap border-t px-1 pt-1 text-xs text-wafuu-sumi-light",
+                hasSource ? "border-border" : "border-transparent",
+            )}
+        >
+            {sourceValue}
+        </div>
+    );
+    // 別の局面の進みと知らせは答えの後ろに置き、出入りで候補手を動かさない。
+    const elsewhereLine = elsewhere && (
+        <div className="shrink-0">
+            <ElsewhereActivityLine activity={elsewhere} />
+        </div>
+    );
     return (
         <section
             {...candidateFocus}
@@ -833,145 +1010,46 @@ export function StudyCandidatesPanel({
             data-kifu-scroll={scrollable ? "" : undefined}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
-                compact ? "flex flex-col gap-1 px-2 py-1.5" : "flex flex-col gap-3 p-3",
-                scrollable &&
-                    "h-32 overflow-y-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>*]:shrink-0",
+                "flex flex-col",
+                compact ? "gap-1 px-2 pt-2" : "gap-3 p-3 [@media(max-height:700px)]:gap-2",
+                scrollable
+                    ? "h-32 overflow-y-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>*]:shrink-0"
+                    : compact
+                      ? "min-h-24"
+                      : "min-h-52",
                 className,
             )}
         >
-            {treeRequest && !compact ? (
-                treeRequestRow
-            ) : (
-                <h2 className="sr-only">{t("study.candidates.groupLabel")}</h2>
-            )}
-            {band}
-            {!controlsLast && controls}
-            {/* 読んでいる途中の候補。満足したら「止める」で、その時点の結果を残せる。止めたあとは、止めた
-                時点の見出しと行を、局面を移るまで残す。読み始める前（AI の準備中）も同じ高さの枠を先に出す。 */}
-            {(shownLive || autoPreparing) && (
-                <div
-                    className={
-                        compact
-                            ? "flex flex-col"
-                            : "flex flex-col gap-1 rounded-lg bg-wafuu-washi px-2 py-2"
-                    }
-                >
-                    {resultHeader(
-                        <ReadingHeader
-                            live={shownLive ?? null}
-                            stopped={shownLive !== undefined && live === undefined}
-                            elapsedMs={shownLive ? elapsedMs : null}
-                            rootMoveCount={rootMoveCount}
-                            singleLine={compact}
-                            recordDepth={mergedHeader ? (mainResult?.result.depth ?? null) : null}
-                        />,
-                        // 読み方の「読む」でない読みは、ここで止める。読む・パスの間は「停止」で止める。
-                        live && !autoOn && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                className={COMPACT_BUTTON_CLASS}
-                                onClick={() => {
-                                    setStopRequested({
-                                        nodeId: live.nodeId,
-                                        startedAt: live.startedAt,
-                                    });
-                                    onCancel();
-                                }}
-                            >
-                                {t("study.candidates.stopButton")}
-                            </Button>
-                        ),
-                    )}
-                    {showLiveCandidates && shownLive?.preview && (
-                        <ol className="flex flex-col">
-                            {shownLive.preview.candidates.map((candidate) => (
-                                <CandidateRow
-                                    compact={compact}
-                                    key={candidate.rank}
-                                    node={node}
-                                    candidate={candidate}
-                                    visibleMainLine={visibleMainLine}
-                                    stale={
-                                        shownLive.preview !== null &&
-                                        isStudyCandidateStale(shownLive.preview, candidate)
-                                    }
-                                    inProgress
-                                    arrowEmphasis={arrowEmphasisOf(candidate.rank)}
-                                    onDisabledReason={onDisabledReason}
-                                    onPreviewPv={onPreviewPv}
-                                    onAddPvAsVariation={onAddPvAsVariation}
-                                />
-                            ))}
-                        </ol>
-                    )}
-                </div>
-            )}
-
-            {mainResult && ((!shownLive && !autoPreparing) || !showLiveCandidates) && (
-                <div className="flex flex-col gap-1">
-                    {!mergedHeader &&
-                        resultHeader(
-                            // 1 行に収まらないときは省略し、全文はマウスを載せると見られるようにする。
-                            <p className="truncate" title={mainNote ?? undefined}>
-                                {mainNote}
-                            </p>,
-                        )}
-                    <ol className="flex flex-col">
-                        {mainResult.result.candidates.map((candidate) => (
-                            <CandidateRow
-                                compact={compact}
-                                key={candidate.rank}
-                                node={node}
-                                candidate={candidate}
-                                visibleMainLine={visibleMainLine}
-                                stale={isStudyCandidateStale(mainResult.result, candidate)}
-                                arrowEmphasis={arrowEmphasisOf(candidate.rank)}
-                                onDisabledReason={onDisabledReason}
-                                onPreviewPv={onPreviewPv}
-                                onAddPvAsVariation={onAddPvAsVariation}
-                            />
-                        ))}
-                    </ol>
-                </div>
-            )}
-
-            {/* 詰めた欄では、候補手の行を盤と同じ画面に残すため、定跡の木への印は一覧の後ろに置く。 */}
-            {compact && treeRequestRow}
-            {hasSource && (
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 border-t border-border pt-2 text-xs text-wafuu-sumi-light">
-                    <span>{t("study.candidates.importedEvaluationLabel")}</span>
-                    {sourceText !== "" && (
-                        <span
-                            className={cn(
-                                "font-mono tabular-nums",
-                                sideClass(studyScoreSide(source.score)),
-                            )}
+            <h2 className="sr-only">{t("study.candidates.groupLabel")}</h2>
+            {band && <div className="shrink-0">{band}</div>}
+            {/* 置き場所より答えが長いときは、読み方と知らせを残して、答えだけを送る。 */}
+            {fixedHeight ? (
+                <div className="relative">
+                    {slots}
+                    <div className="absolute inset-0 flex flex-col gap-1">
+                        <div
+                            data-study-answer=""
+                            className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain"
                         >
-                            {sourceText}
-                        </span>
-                    )}
-                    {source.pv && source.pv.length > 0 && (
-                        <StudyPvAction
-                            data-usage-action={PV_WALK_ACTION.usageAction}
-                            label={t("study.candidates.viewImportedPvButton")}
-                            onDisabledReason={onDisabledReason}
-                            hiddenPass={sourcePv.length === 0}
-                            onClick={() =>
-                                onPreviewPv({
-                                    nodeId: node.id,
-                                    pv: sourcePv,
-                                    score: source.score,
-                                })
-                            }
-                        />
-                    )}
+                            {answer}
+                        </div>
+                        {elsewhereLine}
+                    </div>
+                </div>
+            ) : (
+                <div
+                    data-study-answer=""
+                    // 見出しの右端のボタンは見出しより高い。はみ出す分を、送る箱の内側に取る。
+                    className="-mt-2 flex min-h-0 flex-col gap-1 overflow-y-auto overflow-x-hidden overscroll-contain pt-2"
+                >
+                    <div className="grid shrink-0 grid-cols-[minmax(0,1fr)] [&>*]:col-start-1 [&>*]:row-start-1">
+                        {slots}
+                        <div>{answer}</div>
+                    </div>
                 </div>
             )}
-            {controlsLast && controls && (
-                <div className="flex flex-col gap-3 border-t border-border pt-3">{controls}</div>
-            )}
+            {sourceRow}
+            {!fixedHeight && elsewhereLine}
         </section>
     );
 }

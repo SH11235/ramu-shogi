@@ -240,8 +240,12 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         if (!rt.active || rt.pointerId !== e.pointerId) return;
 
         const origin = rt.origin;
-        const payload = rt.payload;
-        const target = rt.hover;
+        // 表示用の移動先と成りは描画のたびにしか更新しないので、離した点で決め直す
+        const target = getDropTarget(e.clientX, e.clientY, config.outsideAreaBehavior);
+        const payload = rt.payload && {
+            ...rt.payload,
+            isPromoted: resolvePromotedByShift(rt.payload, e.shiftKey, rt.basePromoted),
+        };
 
         cleanup();
 

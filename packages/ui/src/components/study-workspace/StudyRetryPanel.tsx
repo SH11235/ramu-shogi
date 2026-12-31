@@ -141,7 +141,7 @@ export function StudyRetryPanel({
             data-study-retry=""
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
-                "flex flex-col gap-2 px-3 py-2",
+                "flex flex-col gap-2 px-3 py-2 [@media(max-height:600px)]:gap-0.5 [@media(max-height:600px)]:py-0.5",
             )}
         >
             <div className="flex items-center gap-2">
@@ -184,7 +184,7 @@ export function StudyRetryPanel({
                 </fieldset>
                 <StudyIconButton
                     label={t("study.retry.endButton")}
-                    className="-mr-2"
+                    className="-mr-2 [@media(max-height:600px)]:-my-0.5"
                     onClick={onEnd}
                 >
                     <CloseIcon />
@@ -192,7 +192,7 @@ export function StudyRetryPanel({
             </div>
             {item ? (
                 <>
-                    <div className="flex h-6 items-center gap-2 text-sm">
+                    <div className="flex h-6 items-center gap-2 text-sm [@media(max-height:600px)]:h-5">
                         <span className="shrink-0 text-wafuu-sumi-light">
                             {t("study.retry.playedLabel")}
                         </span>
@@ -206,7 +206,7 @@ export function StudyRetryPanel({
                         />
                     </div>
                     <output
-                        className="flex h-11 items-center gap-2 rounded-md bg-wafuu-washi-warm px-2 text-sm leading-tight"
+                        className="flex h-11 items-center gap-2 rounded-md bg-wafuu-washi-warm px-2 text-sm leading-tight [@media(max-height:600px)]:h-9"
                         data-study-retry-answer={
                             state.attempt?.outcome ?? (state.revealed ? "revealed" : "")
                         }
@@ -244,7 +244,7 @@ export function StudyRetryPanel({
                 </>
             ) : (
                 <>
-                    <output className="flex h-[4.75rem] items-center justify-center gap-2 rounded-md bg-wafuu-washi-warm px-2 text-sm text-wafuu-sumi">
+                    <output className="flex h-[4.75rem] items-center justify-center gap-2 rounded-md bg-wafuu-washi-warm px-2 text-sm text-wafuu-sumi [@media(max-height:600px)]:h-[3.625rem]">
                         {t("study.retry.resultLabel", { solved: state.solvedCount, total })}
                     </output>
                     <div className="grid grid-cols-2 gap-2">

@@ -1369,19 +1369,14 @@ fn get_nnue_path(app: AppHandle, id: String) -> Result<String, String> {
 async fn delete_nnue(app: AppHandle, id: String) -> Result<(), CommandError> {
     let normalized_id = validate_nnue_id(&id)?;
     let _reserved = tools::reserve_nnue_change(&app, &normalized_id).await?;
-    let path = nnue_path_with_id(&app, &normalized_id, "nnue");
-    if path.exists() {
-        ensure_path_within_dir(&get_nnue_dir(&app), &path)?;
-        tokio::fs::remove_file(&path)
-            .await
-            .map_err(|e| format!("Failed to delete NNUE file: {e}"))?;
-    }
-    let progress = nnue_path_with_id(&app, &normalized_id, "progress");
-    if progress.exists() {
-        ensure_path_within_dir(&get_nnue_dir(&app), &progress)?;
-        tokio::fs::remove_file(progress)
-            .await
-            .map_err(|e| e.to_string())?;
+    for ext in ["nnue", "progress", "progress.tmp"] {
+        let path = nnue_path_with_id(&app, &normalized_id, ext);
+        if path.exists() {
+            ensure_path_within_dir(&get_nnue_dir(&app), &path)?;
+            tokio::fs::remove_file(&path)
+                .await
+                .map_err(|e| format!("Failed to delete NNUE file: {e}"))?;
+        }
     }
     Ok(())
 }
@@ -1410,10 +1405,7 @@ async fn save_nnue_progress(
             .await
             .map_err(|e| e.to_string())?;
         let temp = nnue_path_with_id(&app, &id, "progress.tmp");
-        tokio::fs::write(&temp, bytes)
-            .await
-            .map_err(|e| e.to_string())?;
-        tokio::fs::rename(&temp, &path)
+        nnue_file::replace_with_bytes(&temp, &path, &bytes)
             .await
             .map_err(|e| format!("Failed to save progress coefficients: {e}"))?;
     } else if path.exists() {

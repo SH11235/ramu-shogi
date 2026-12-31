@@ -11,7 +11,12 @@ import {
     is_nnue_compatible,
 } from "@shogi/engine-tauri";
 import { t } from "@shogi/i18n";
-import type { EngineOption, PlayFromPosition, RshogiGameBrowserSearch } from "@shogi/ui";
+import type {
+    EngineOption,
+    PlayFromPosition,
+    RshogiGameBrowserSearch,
+    RshogiReadGameLists,
+} from "@shogi/ui";
 import { EngineControlPanel, NnueLibraryDialog, NnueProvider, ShogiMatch } from "@shogi/ui";
 import { engineErrorText } from "@shogi/ui/engine/errors";
 import { Button } from "@shogi/ui/primitives/button";
@@ -37,7 +42,7 @@ import {
 } from "./components/rshogi-viewer/RshogiViewerListView";
 import { RshogiViewerLiveView } from "./components/rshogi-viewer/RshogiViewerLiveView";
 import { RshogiViewerView } from "./components/rshogi-viewer/RshogiViewerView";
-import { StudiesView } from "./components/studies/StudiesView";
+import { type StudiesReturnTarget, StudiesView } from "./components/studies/StudiesView";
 import { StudyView } from "./components/studies/StudyView";
 import {
     builtinEngineOption,
@@ -74,6 +79,7 @@ const renderToolsNnueLibrary: NnueLibraryRenderer = ({ open, onOpenChange }) => 
         open={open}
         onOpenChange={onOpenChange}
         manifestUrl={nnueManifestUrl}
+        fallbackIconUrl="/ramu.jpeg"
         onRequestFilePath={requestNnueFilePath}
         speed={desktopSpeedSupport}
     />
@@ -122,12 +128,14 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
     const [rshogiViewerGameId, setRshogiViewerGameId] = useState<string | null>(null);
     const [rshogiViewerSearch, setRshogiViewerSearch] = useState<RshogiGameBrowserSearch>({});
     const [rshogiViewerReturnTo, setRshogiViewerReturnTo] = useState<RshogiViewerListTarget>();
+    const [rshogiViewerLists, setRshogiViewerLists] = useState<RshogiReadGameLists>({});
     // rshogi viewer の「この局面から対局」で引き継いだ局面。ローカル対局をこの局面を読み込んだ
     // 検討の状態で開く（対局は始めない）。viewer や CSA 対局へ移るときに忘れる。
     const [playHandoff, setPlayHandoff] = useState<PlayFromPosition | null>(null);
 
     // 開いている研究ノート。
     const [studyId, setStudyId] = useState<string | null>(null);
+    const [studiesReturnTo, setStudiesReturnTo] = useState<StudiesReturnTarget>();
     const [viewerNodeId, setViewerNodeId] = useState<string | undefined>();
     const [studyError, setStudyError] = useState<string | null>(null);
     const [toolsView, setToolsView] = useState<ToolsView>({ mode: "tools" });
@@ -138,11 +146,15 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
         setAppMode(view.mode);
     };
 
-    const handleOpenStudies = () => {
+    const showStudies = () => {
         setPlayHandoff(null);
         setStudyError(null);
         setStudyId(null);
         setAppMode("studies");
+    };
+    const handleOpenStudies = () => {
+        setStudiesReturnTo(undefined);
+        showStudies();
     };
 
     const handleOpenStudy = (id: string, nodeId?: string) => {
@@ -189,20 +201,14 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
         setRshogiViewerGameId(null);
         setRshogiViewerSearch({});
         setRshogiViewerReturnTo(undefined);
+        setRshogiViewerLists({});
         setAppMode("rshogi-viewer-list");
     };
 
-    const handleSelectRshogiGame = (gameId: string) => {
-        setRshogiViewerReturnTo({ gameId, live: false });
-        setRshogiViewerGameId(gameId);
-        setAppMode("rshogi-viewer-detail");
-    };
-
-    // 一覧上部の「進行中の対局」から live 観戦へ。
-    const handleSelectRshogiLiveGame = (gameId: string) => {
-        setRshogiViewerReturnTo({ gameId, live: true });
-        setRshogiViewerGameId(gameId);
-        setAppMode("rshogi-viewer-live");
+    const handleSelectRshogiGame = (target: RshogiViewerListTarget) => {
+        setRshogiViewerReturnTo(target);
+        setRshogiViewerGameId(target.gameId);
+        setAppMode(target.live ? "rshogi-viewer-live" : "rshogi-viewer-detail");
     };
 
     const handleBackToRshogiList = () => {
@@ -341,7 +347,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
     if (appMode === "rshogi-viewer-list") {
         return (
             <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
-                <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
+                <main className="mx-auto flex min-h-svh max-w-[1100px] flex-col px-4 pt-4 md:px-5 page-fill:h-dvh page-fill:overflow-hidden page-fill:pb-4">
                     <RshogiViewerListView
                         search={rshogiViewerSearch}
                         onSearchChange={(search) => {
@@ -349,9 +355,12 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                             setRshogiViewerSearch(search);
                         }}
                         returnTo={rshogiViewerReturnTo}
+                        lists={rshogiViewerLists}
+                        onListsChange={(change) =>
+                            setRshogiViewerLists((lists) => ({ ...lists, ...change }))
+                        }
                         onBackToLocal={() => setAppMode("local")}
                         onSelectGame={handleSelectRshogiGame}
-                        onSelectLiveGame={handleSelectRshogiLiveGame}
                     />
                 </main>
             </NnueProvider>
@@ -390,10 +399,14 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
     if (appMode === "studies") {
         return (
             <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
-                <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
+                <main className="mx-auto flex min-h-svh max-w-[1100px] flex-col px-4 pt-4 md:px-5 page-fill:h-dvh page-fill:overflow-hidden page-fill:pb-4">
                     <StudiesView
                         onBackToLocal={() => setAppMode("local")}
-                        onOpenStudy={handleOpenStudy}
+                        returnTo={studiesReturnTo}
+                        onOpenStudy={(id, returnTo) => {
+                            setStudiesReturnTo(returnTo);
+                            handleOpenStudy(id);
+                        }}
                     />
                 </main>
             </NnueProvider>
@@ -409,7 +422,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                         studyId={studyId}
                         viewerNodeId={viewerNodeId}
                         engineOptions={engineOptions}
-                        onBackToList={handleOpenStudies}
+                        onBackToList={showStudies}
                         onBackToLocal={() => setAppMode("local")}
                         onOpenStudy={handleOpenStudy}
                         onPlayFromPosition={handlePlayFromPosition}

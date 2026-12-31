@@ -36,16 +36,18 @@ interface ChoiceInputProps
 
 export function ChoiceInput({ children, checked, ...props }: ChoiceInputProps): ReactElement {
     return (
-        <label className="relative inline-flex self-start">
+        <label className="relative inline-flex self-center">
             <input
                 {...props}
                 checked={checked}
                 className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0 disabled:cursor-default"
             />
+            {/* 太字の文を見えないまま重ね、選び直しても隣のボタンが動かないようにする */}
             <span
+                data-text={typeof children === "string" ? children : undefined}
                 className={cn(
                     choiceButtonVariants({ selected: checked, size: "md" }),
-                    "inline-flex items-center whitespace-nowrap peer-focus-visible:focus-ring peer-disabled:opacity-50",
+                    "inline-flex flex-col items-center justify-center whitespace-nowrap after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-text)] peer-focus-visible:focus-ring peer-disabled:opacity-50",
                     !checked && "peer-enabled:peer-hover:bg-wafuu-washi-warm",
                 )}
             >
@@ -78,6 +80,8 @@ interface ChoiceGroupProps<T extends string | number> {
     layout?: keyof typeof layoutClasses;
     className?: string;
     optionClassName?: string;
+    /** 選ぶと太字になる分の幅を先に取り、選び直しても隣のボタンを動かさない。 */
+    steadyWidth?: boolean;
 }
 
 export function ChoiceGroup<T extends string | number>({
@@ -89,6 +93,7 @@ export function ChoiceGroup<T extends string | number>({
     layout = "wrap",
     className,
     optionClassName,
+    steadyWidth = false,
 }: ChoiceGroupProps<T>): ReactElement {
     return (
         <div className={cn(layoutClasses[layout], className)}>
@@ -108,7 +113,19 @@ export function ChoiceGroup<T extends string | number>({
                             optionClassName,
                         )}
                     >
-                        {option.label}
+                        {steadyWidth ? (
+                            <span className="inline-grid justify-items-center">
+                                <span className="col-start-1 row-start-1">{option.label}</span>
+                                <span
+                                    aria-hidden="true"
+                                    className="invisible col-start-1 row-start-1 font-semibold"
+                                >
+                                    {option.label}
+                                </span>
+                            </span>
+                        ) : (
+                            option.label
+                        )}
                     </button>
                 );
             })}

@@ -126,7 +126,7 @@
     "studies.analysisProgress": "分析 {analyzed, number} / {total, plural, other {# 个局面}}",
     "studies.count": "{count, plural, other {# 份}}",
     "studies.updatedAt": "更新于 {date}",
-    "studies.deleteLabel": "删除“{title}”",
+    "studies.deleteLabel": "删除“{title}”（{date}）",
     "studies.deleteDescription": "将从此设备中删除“{title}”及其分析结果、变化和注释。此操作无法撤销。",
     "study.navigationLabel": "研究笔记导航",
     "study.backToLocalLabel": "← 返回本地对局",

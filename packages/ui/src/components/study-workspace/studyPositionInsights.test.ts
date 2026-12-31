@@ -165,7 +165,7 @@ describe("解析の途中経過を表示対象に合わせる", () => {
         const { nodeId, displayLayer, sameAi, results } = fixture();
         const stored = results.get(nodeId)?.result;
         if (!stored) throw new Error("Missing saved fixture");
-        const preview = { ...stored, depth };
+        const preview = { ...stored, runId: "run2", depth };
         const live = { nodeId, depth, startedAt: 0, preview, layer: sameAi };
         const view = deriveStudyVisibleReading({
             displayLayer,
@@ -178,6 +178,22 @@ describe("解析の途中経過を表示対象に合わせる", () => {
         expect(view.livePreview).toBe(depth >= 15 ? preview : null);
         expect(view.liveRead).toEqual(depth >= 15 ? { nodeId, result: preview } : null);
         expect(results.get(nodeId)?.result.depth).toBe(15);
+    });
+
+    it("今の読みの途中を保存した結果が時間で勝っていても、今の読みを出し続ける", () => {
+        const { nodeId, displayLayer, sameAi, results } = fixture();
+        const stored = results.get(nodeId)?.result;
+        if (!stored) throw new Error("Missing saved fixture");
+        const preview = { ...stored, timeMs: 1 };
+        const saved = new Map(results);
+        saved.set(nodeId, { layer: displayLayer, result: { ...stored, timeMs: 60_000 } });
+        const view = deriveStudyVisibleReading({
+            displayLayer,
+            results: saved,
+            live: { nodeId, depth: stored.depth, startedAt: 0, preview, layer: sameAi },
+            isSelectedAi: () => false,
+        });
+        expect(view.livePreview).toBe(preview);
     });
 
     it("深くても別AIの探索を表示対象に混ぜない", () => {

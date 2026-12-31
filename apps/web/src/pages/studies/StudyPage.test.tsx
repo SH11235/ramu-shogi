@@ -1342,18 +1342,32 @@ describe("StudyPage", () => {
         expect(applyOps).toHaveBeenCalledWith(STUDY_ID, expect.any(Array), { flushDelayMs: 0 });
     });
 
-    it("表示レイヤーの保存履歴があっても、見ていた局面だけを復元・保存する", async () => {
+    it("見ていた局面・盤の向き・タブを復元し、変わった項目だけを保存に重ねる", async () => {
         const doc = createTestDoc(STUDY_ID, "開くノート");
         await currentSync.createStudy(doc);
         await currentSync.setViewState(STUDY_ID, {
             selectedLayerId: "layer-1",
             currentNodeId: doc.tree.rootId,
+            mobileTab: "moves",
         });
-        render(<StudyPage />);
+        const view = render(<StudyPage />);
         await screen.findByTestId("workspace");
 
         expect(workspaceProps?.initialView).toEqual({
             currentNodeId: doc.tree.rootId,
+            mobileTab: "moves",
+        });
+        workspaceProps?.onViewChange?.({ flipBoard: true });
+        await waitFor(async () =>
+            expect(await currentSync.getViewState(STUDY_ID)).toMatchObject({ flipBoard: true }),
+        );
+        view.unmount();
+        render(<StudyPage />);
+        await screen.findByTestId("workspace");
+        expect(workspaceProps?.initialView).toEqual({
+            currentNodeId: doc.tree.rootId,
+            flipBoard: true,
+            mobileTab: "moves",
         });
         workspaceProps?.onViewChange?.({ currentNodeId: "node-9" });
         await waitFor(async () =>
@@ -1388,7 +1402,13 @@ describe("StudyPage", () => {
         auth = AUTH_SIGNED_OUT;
         view.rerender(<StudyPage />);
         await waitFor(() => expect(workspaceProps?.locked).toBe(true));
-        act(() => workspaceProps?.shareDialog?.onOpen(workspaceProps.doc.tree.rootId, vi.fn()));
+        act(() =>
+            workspaceProps?.shareDialog?.onOpen(
+                workspaceProps.doc.tree.rootId,
+                vi.fn(),
+                () => null,
+            ),
+        );
         expect(screen.getByRole("dialog")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "棋譜をコピー（KIF）" })).toBeNull();
         expect(screen.queryByRole("button", { name: "ログインして共有する" })).toBeNull();
@@ -1402,7 +1422,7 @@ describe("StudyPage", () => {
         render(<StudyPage />);
         await screen.findByTestId("workspace");
         const copyKif = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-        act(() => workspaceProps?.shareDialog?.onOpen(doc.tree.rootId, copyKif));
+        act(() => workspaceProps?.shareDialog?.onOpen(doc.tree.rootId, copyKif, () => null));
         const copy = screen.getByRole("button", { name: "棋譜をコピー（KIF）" });
         fireEvent.click(copy);
         expect(await screen.findByRole("alert")).toBeTruthy();

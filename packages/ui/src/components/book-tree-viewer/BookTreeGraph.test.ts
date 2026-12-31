@@ -7,7 +7,7 @@ import {
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BookTreeGraph, layoutBookGraph } from "./BookTreeGraph";
+import { BookTreeGraph, dockPlacement, layoutBookGraph } from "./BookTreeGraph";
 
 const position = createInitialPositionState();
 /** 親の番号の並びから木を作る（`parents[i]` が i 番の手の親）。 */
@@ -29,6 +29,20 @@ const rows = (tree: BookTree, open: (node: BookTreeNode) => boolean) =>
     Object.fromEntries(
         layoutBookGraph(tree, open).items.map(({ id, col, row }) => [id, [col, row]]),
     );
+
+describe("dockPlacement（局面の欄の置き方）", () => {
+    it("欄の上に手が入らない低い枠では、木に重ねずに左の列にする", () => {
+        for (const height of [523, 525, 580]) {
+            expect(dockPlacement(height, 965, true).column).toBe(true);
+            expect(dockPlacement(height, 677, true)).toEqual(dockPlacement(height, 965, true));
+        }
+    });
+
+    it("欄の上に手が入る高さでは、木の左下に重ねる", () => {
+        for (const height of [650, 700, 800, 1012])
+            expect(dockPlacement(height, 965, true).column).toBe(false);
+    });
+});
 
 describe("layoutBookGraph", () => {
     it("最初の手は親と同じ行、分かれた手は、深い列の枝に押されずに親のすぐ下の行に置く", () => {

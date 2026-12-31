@@ -6,8 +6,10 @@ import { usePieceDnd } from "./usePieceDnd";
 
 // 当たり判定は elementFromPoint を使う（jsdom に無い）ので、離した先を試験の側で決める。
 let target: DropTarget | null = null;
+/** 座標ごとに離した先を変える試験で、`target` の代わりに使う */
+let targetAt: ((x: number, y: number) => DropTarget | null) | null = null;
 vi.mock("./hitDetection", () => ({
-    getDropTarget: () => target,
+    getDropTarget: (x: number, y: number) => (targetAt ? targetAt(x, y) : target),
     dropTargetEquals: (a: unknown, b: unknown) => a === b,
 }));
 
@@ -18,8 +20,13 @@ const POINTER_ID = 1;
 /** 入力の時刻。event.timeStamp に入れる */
 let now = 0;
 
-const pointerEvent = (type: string, clientX: number, clientY: number): PointerEvent => {
-    const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
+const pointerEvent = (
+    type: string,
+    clientX: number,
+    clientY: number,
+    shiftKey = false,
+): PointerEvent => {
+    const event = new MouseEvent(type, { bubbles: true, clientX, clientY, shiftKey });
     Object.defineProperties(event, { pointerId: { value: POINTER_ID }, timeStamp: { value: now } });
     return event as PointerEvent;
 };
@@ -44,6 +51,7 @@ const addButton = () => {
 beforeEach(() => {
     now = 1_000;
     target = null;
+    targetAt = null;
 });
 
 afterEach(() => {
@@ -159,6 +167,50 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         click(t.source.button);
 
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("usePieceDnd: 描画を待たずに離したとき", () => {
+    /** 40 の所で掴み上げ、描画が 1 度も走らないうちに `x` まで引いて離す */
+    const dropBeforePaint = (x: number, options: { shiftKey?: boolean } = {}) => {
+        vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+        targetAt = (at) => {
+            if (at <= 40) return { type: "board", square: "3h" };
+            return at <= 100 ? { type: "board", square: "4h" } : null;
+        };
+        const onDrop = vi.fn();
+        const hook = renderHook(() => usePieceDnd({ onDrop }));
+        act(() => {
+            hook.result.current.startDrag(ORIGIN, PAYLOAD, {
+                pointerId: POINTER_ID,
+                pointerType: "mouse",
+                clientX: 0,
+                clientY: 0,
+                target: addButton().piece,
+            } as unknown as PointerEvent);
+            document.dispatchEvent(pointerEvent("pointermove", 40, 0));
+            document.dispatchEvent(pointerEvent("pointermove", x, 0));
+            document.dispatchEvent(pointerEvent("pointerup", x, 0, options.shiftKey));
+        });
+        return onDrop;
+    };
+
+    it("途中で通ったマスではなく、離したマスに落とす", () => {
+        expect(dropBeforePaint(100)).toHaveBeenCalledExactlyOnceWith({
+            origin: ORIGIN,
+            payload: PAYLOAD,
+            target: { type: "board", square: "4h" },
+        });
+    });
+
+    it("盤の外で離したら、途中で通ったマスに落とさない", () => {
+        expect(dropBeforePaint(200)).not.toHaveBeenCalled();
+    });
+
+    it("離したときに Shift を押していれば、成った駒として落とす", () => {
+        expect(dropBeforePaint(100, { shiftKey: true })).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ payload: { ...PAYLOAD, isPromoted: true } }),
+        );
     });
 });
 

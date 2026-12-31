@@ -1,7 +1,7 @@
 /**
- * 対局ページ（`/play`）で編集した開始局面の控え。読み直し・戻る・研究ノートからの戻りで、並べた駒を失わない
- * ようにする。別のページからの引き継ぎ（`playHandoff`）と違い、`/play` を離れても消さない。同じタブの
- * sessionStorage に置くので、タブを閉じれば消える。
+ * 対局ページ（`/play`）で選んだ対局の始まり（編集した局面と、そこまでの手順）の控え。読み直し・戻る・
+ * 研究ノートからの戻りで、並べた駒と手順を失わないようにする。別のページからの引き継ぎ（`playHandoff`）と
+ * 違い、`/play` を離れても消さない。同じタブの sessionStorage に置くので、タブを閉じれば消える。
  */
 
 import type { EditedStart, PlayFromPosition } from "@shogi/ui";
@@ -14,19 +14,29 @@ export function readEditedStart(): EditedStart | null {
     try {
         const parsed: unknown = JSON.parse(window.sessionStorage.getItem(KEY) ?? "null");
         if (parsed === null || typeof parsed !== "object") return null;
-        const { startSfen, editing } = parsed as { startSfen?: unknown; editing?: unknown };
+        const { startSfen, moves, editing } = parsed as Record<string, unknown>;
         if (typeof startSfen !== "string" || startSfen.trim() === "") return null;
-        return { sfen: startSfen, editing: editing === true };
+        if (!Array.isArray(moves) || !moves.every((move) => typeof move === "string")) return null;
+        return { sfen: startSfen, moves, editing: editing === true };
     } catch {
         return null;
     }
 }
 
-function writeEditedStart(start: EditedStart): void {
+/** 選んだ対局の始まりを控える。null なら控えを消す。 */
+export function keepEditedStart(start: EditedStart | null): void {
+    if (!start) {
+        clearEditedStart();
+        return;
+    }
     try {
         window.sessionStorage.setItem(
             KEY,
-            JSON.stringify({ startSfen: start.sfen, editing: start.editing }),
+            JSON.stringify({
+                startSfen: start.sfen,
+                moves: start.moves,
+                editing: start.editing,
+            }),
         );
     } catch {
         // 置けなければ、開き直したときに平手から始まるだけ。
@@ -44,7 +54,7 @@ export function clearEditedStart(): void {
 export interface PlayOpening {
     /** 最初に読み込む局面。無ければ平手から始める */
     review: PlayFromPosition | undefined;
-    /** 編集した局面の控えから始めるか（引き継ぎ・指しかけの対局の指定があれば、そちらを使う） */
+    /** 選んだ始まりの控えから始めるか（引き継ぎ・指しかけの対局の指定があれば、そちらを使う） */
     restored: boolean;
     /** 開始局面の編集を開いて始めるか */
     editing: boolean;
@@ -54,21 +64,8 @@ export function readPlayOpening(): PlayOpening {
     const handoff = readPlayHandoff();
     const edited = handoff || readResumeRequest() ? null : readEditedStart();
     return {
-        review: handoff ?? (edited ? { sfen: edited.sfen, moves: [] } : undefined),
+        review: handoff ?? (edited ? { sfen: edited.sfen, moves: edited.moves } : undefined),
         restored: edited !== null,
         editing: edited?.editing === true,
-    };
-}
-
-/**
- * 対局画面が知らせる開始局面のうち、編集したものだけを控える関数を作る。引き継いだだけの局面は控えない
- * （次に `/play` を開いたときに、前の引き継ぎがまた出てくる）。
- */
-export function createEditedStartKeeper(restored: boolean): (start: EditedStart | null) => void {
-    let edited = restored;
-    return (start) => {
-        edited = start !== null && (edited || start.editing);
-        if (start && edited) writeEditedStart(start);
-        else clearEditedStart();
     };
 }

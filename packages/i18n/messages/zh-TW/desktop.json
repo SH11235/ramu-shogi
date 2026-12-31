@@ -126,7 +126,7 @@
     "studies.analysisProgress": "分析 {analyzed, number} / {total, plural, other {# 個局面}}",
     "studies.count": "{count, plural, other {# 筆}}",
     "studies.updatedAt": "更新 {date}",
-    "studies.deleteLabel": "刪除「{title}」",
+    "studies.deleteLabel": "刪除「{title}」（{date}）",
     "studies.deleteDescription": "將會從此裝置刪除「{title}」及其分析結果、變化與註解。此操作無法復原。",
     "study.navigationLabel": "研究筆記導覽",
     "study.backToLocalLabel": "← 返回本機對局",

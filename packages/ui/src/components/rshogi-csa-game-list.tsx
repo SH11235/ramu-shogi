@@ -1,16 +1,18 @@
+import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
 /**
- * rshogi CSA 棋譜一覧コンポーネント。
+ * rshogi CSA 棋譜一覧の行。
  *
- * Web/Desktop 両方から共通で使う。表示用のフォーマットだけ担当し、
- * fetch / state 管理 (cursor, ページング) は呼び出し側 (Page) で行う。
+ * Web/Desktop 両方から共通で使う。表示用のフォーマットだけ担当し、取得・ページ送り・
+ * 0 件や失敗の知らせは、一覧の枠と足を持つ呼び出し側で行う。
  *
  * 入力データ (`RshogiGameSummary`) は match-client の decode 層通過後の
  * camelCase + epoch_ms 形式で受け取る前提。
  */
 
 import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactElement } from "react";
+import { formatListDateTime } from "./list-date-time";
 import { ListRow, ListRows } from "./list-row";
 import { RshogiMatchup } from "./rshogi-csa-matchup";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
@@ -40,27 +42,10 @@ interface RshogiCsaGameListProps {
      * 渡さなければ押せないラベルとして表示する。
      */
     onSelectEvent?: (event: string) => void;
-    /** 「もっと読み込む」押下時に呼ばれる。`hasMore=true` のときのみ表示。 */
-    onLoadMore?: () => void;
-    /** 初回 / ページ追加読み込み中フラグ。 */
-    isLoading?: boolean;
-    /** 次ページが存在するか。 */
-    hasMore?: boolean;
-    /** 一覧が空のときに出すメッセージ (省略時はデフォルト)。 */
-    emptyMessage?: string;
-    /** 一覧が空のときにメッセージの下へ出す操作 (条件を外すボタンなど)。 */
-    emptyActions?: ReactNode;
 }
 
-const pad2 = (n: number): string => n.toString().padStart(2, "0");
-
-/** 数字だけの日時 (言語によらず同じ書き方。一覧の幅を言語で変えない)。ローカル時刻 */
-const formatStartedAt = (epochMs: number | undefined): string => {
-    if (epochMs === undefined) return t("viewer.metadata.unknownLabel");
-    const d = new Date(epochMs);
-    if (Number.isNaN(d.getTime())) return t("viewer.metadata.unknownLabel");
-    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-};
+const formatStartedAt = (epochMs: number | undefined): string =>
+    formatListDateTime(epochMs) ?? t("viewer.metadata.unknownLabel");
 
 const formatClockSummary = (clock: RshogiTimeControl | undefined): string =>
     clock ? formatRshogiTimeControl(clock) : t("viewer.metadata.unknownTimeControlLabel");
@@ -153,6 +138,11 @@ function RshogiResultSummary({ game }: { game: RshogiGameSummary }): ReactElemen
 const EVENT_TAG_CLASS =
     "hidden min-w-0 items-center rounded-md bg-wafuu-washi-warm px-1.5 text-xs text-wafuu-sumi sm:inline-flex";
 
+// 文字の高さだけでは押しにくいので、見た目を変えずに押せる範囲を ::after で行の高さまで広げる。
+// ボタン自身を overflow-hidden にすると ::after も切れるので、文字の省略は中の span で行う。
+const EVENT_BUTTON_CLASS =
+    "relative z-10 min-w-0 rounded-md text-xs text-wafuu-ai underline underline-offset-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-[''] hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
 /** イベントタグ。`onSelect` があれば押して絞り込めるボタンにする。 */
 function RshogiEventTag({
     game,
@@ -166,7 +156,6 @@ function RshogiEventTag({
     // 絞り込みだけを、名札のタグと見分けが付くよう文字のリンクの形で出す。
     if (rshogiEventRepeatsVenueAndClock(event, game.source, game.timeControl)) {
         if (!onSelect) return null;
-        const text = t("viewer.recordList.filterEventHint");
         return (
             <button
                 type="button"
@@ -174,9 +163,9 @@ function RshogiEventTag({
                 aria-label={t("viewer.recordList.filterEventHintLabel", {
                     event: formatRshogiEventLabel(event),
                 })}
-                className="relative z-10 min-w-0 truncate max-sm:hidden rounded-md text-xs text-wafuu-ai sm:shrink-0 underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                className={cn(EVENT_BUTTON_CLASS, "shrink-0 max-sm:hidden")}
             >
-                {text}
+                {t("viewer.recordList.filterEventHint")}
             </button>
         );
     }
@@ -206,7 +195,7 @@ function RshogiEventTag({
             aria-label={t("viewer.recordList.filterEventButton", {
                 event: formatRshogiEventLabel(event),
             })}
-            className={`${EVENT_TAG_CLASS} relative z-10 text-wafuu-ai underline underline-offset-2 hover:decoration-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring`}
+            className={cn(EVENT_TAG_CLASS, EVENT_BUTTON_CLASS)}
         >
             <span className="truncate">{formatRshogiEventLabel(event)}</span>
         </button>
@@ -237,127 +226,81 @@ export function RshogiCsaGameList({
     onSelect,
     getGameHref,
     onSelectEvent,
-    onLoadMore,
-    isLoading,
-    hasMore,
-    emptyMessage,
-    emptyActions,
 }: RshogiCsaGameListProps): ReactElement {
-    const empty = games.length === 0;
-
     return (
-        <div className="flex flex-col gap-3">
-            {empty && !isLoading && (
-                <div className="flex flex-col gap-3 text-sm text-wafuu-sumi-light">
-                    <p>{emptyMessage ?? t("viewer.recordList.emptyMessage")}</p>
-                    {emptyActions}
-                </div>
-            )}
-
-            {empty && isLoading && (
-                <p className="text-sm text-wafuu-sumi-light">{t("common.loadingMessage")}</p>
-            )}
-
-            {!empty && (
-                <ListRows aria-label={t("viewer.search.recordsLabel")}>
-                    {games.map((game) => (
-                        <ListRow
-                            key={game.gameId}
-                            data-game-id={game.gameId}
-                            className="relative flex-col justify-center gap-0.5 px-2 py-2 transition-colors hover:bg-wafuu-washi-warm/60"
+        <ListRows aria-label={t("viewer.search.recordsLabel")}>
+            {games.map((game) => (
+                <ListRow
+                    key={game.gameId}
+                    data-game-id={game.gameId}
+                    className="relative flex-col justify-center gap-0.5 px-2 py-2 transition-colors hover:bg-wafuu-washi-warm/60"
+                >
+                    {getGameHref ? (
+                        <a
+                            href={getGameHref(game.gameId)}
+                            onClick={(event) => {
+                                // 中クリック・修飾キー付きのクリックはブラウザに任せて新しいタブなどで開く。
+                                if (
+                                    event.button !== 0 ||
+                                    event.metaKey ||
+                                    event.ctrlKey ||
+                                    event.shiftKey ||
+                                    event.altKey
+                                )
+                                    return;
+                                event.preventDefault();
+                                onSelect(game.gameId, event.currentTarget);
+                            }}
+                            ref={returnFocus?.gameId === game.gameId ? returnFocus.ref : undefined}
+                            className={ROW_TARGET_CLASS}
                         >
-                            {getGameHref ? (
-                                <a
-                                    href={getGameHref(game.gameId)}
-                                    onClick={(event) => {
-                                        // 中クリック・修飾キー付きのクリックはブラウザに任せて新しいタブなどで開く。
-                                        if (
-                                            event.button !== 0 ||
-                                            event.metaKey ||
-                                            event.ctrlKey ||
-                                            event.shiftKey ||
-                                            event.altKey
-                                        )
-                                            return;
-                                        event.preventDefault();
-                                        onSelect(game.gameId, event.currentTarget);
-                                    }}
-                                    ref={
-                                        returnFocus?.gameId === game.gameId
-                                            ? returnFocus.ref
-                                            : undefined
-                                    }
-                                    className={ROW_TARGET_CLASS}
-                                >
-                                    <RshogiGameRowTitle game={game} />
-                                </a>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={(event) => onSelect(game.gameId, event.currentTarget)}
-                                    ref={
-                                        returnFocus?.gameId === game.gameId
-                                            ? returnFocus.ref
-                                            : undefined
-                                    }
-                                    className={ROW_TARGET_CLASS}
-                                >
-                                    <RshogiGameRowTitle game={game} />
-                                </button>
-                            )}
-                            {/* 名前が長くて入りきらないときは、勝敗を省かず次の行へ送る。 */}
-                            <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 overflow-hidden text-xs text-wafuu-sumi-light sm:flex-nowrap sm:gap-x-3">
-                                <span className="shrink-0 tabular-nums sm:hidden">
-                                    {formatStartedAt(game.startedAtMs)}
-                                </span>
-                                <span className="min-w-0 max-w-full truncate sm:shrink-0">
-                                    <RshogiResultSummary game={game} />
-                                </span>
-                                {game.movesCount !== undefined && (
-                                    <span className="shrink-0">
-                                        {t("viewer.recordList.moveCountLabel", {
-                                            count: game.movesCount,
-                                        })}
-                                    </span>
-                                )}
-                                {/* 狭い幅では日時・結果・手数で埋まるので、対局場所と持ち時間は行の先の画面に任せる。 */}
-                                <span className="min-w-0 truncate *:mr-3 *:last:mr-0 max-sm:hidden">
-                                    <RshogiVenueBadge source={game.source} />
-                                    <span>{formatClockSummary(game.timeControl)}</span>
-                                </span>
-                                {game.event &&
-                                    (onSelectEvent ||
-                                        !rshogiEventRepeatsVenueAndClock(
-                                            game.event,
-                                            game.source,
-                                            game.timeControl,
-                                        )) && (
-                                        <RshogiEventTag
-                                            game={{ ...game, event: game.event }}
-                                            onSelect={onSelectEvent}
-                                        />
-                                    )}
+                            <RshogiGameRowTitle game={game} />
+                        </a>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={(event) => onSelect(game.gameId, event.currentTarget)}
+                            ref={returnFocus?.gameId === game.gameId ? returnFocus.ref : undefined}
+                            className={ROW_TARGET_CLASS}
+                        >
+                            <RshogiGameRowTitle game={game} />
+                        </button>
+                    )}
+                    {/* 名前が長くて入りきらないときは、勝敗を省かず次の行へ送る。 */}
+                    <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 overflow-hidden text-xs text-wafuu-sumi-light sm:flex-nowrap sm:gap-x-3 sm:overflow-visible">
+                        <span className="shrink-0 tabular-nums sm:hidden">
+                            {formatStartedAt(game.startedAtMs)}
+                        </span>
+                        <span className="min-w-0 max-w-full truncate sm:shrink-0">
+                            <RshogiResultSummary game={game} />
+                        </span>
+                        {game.movesCount !== undefined && (
+                            <span className="shrink-0">
+                                {t("viewer.recordList.moveCountLabel", {
+                                    count: game.movesCount,
+                                })}
                             </span>
-                        </ListRow>
-                    ))}
-                </ListRows>
-            )}
-
-            {hasMore && onLoadMore && (
-                <div className="flex justify-center">
-                    <button
-                        data-usage-action="viewer.load_more"
-                        type="button"
-                        onClick={onLoadMore}
-                        disabled={isLoading}
-                        className="rounded-md border border-border px-4 py-1.5 text-sm text-wafuu-sumi transition-colors hover:bg-wafuu-kincha/10 disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                        {isLoading
-                            ? t("common.loadingMessage")
-                            : t("viewer.navigation.loadMoreButton")}
-                    </button>
-                </div>
-            )}
-        </div>
+                        )}
+                        {/* 狭い幅では日時・結果・手数で埋まるので、対局場所と持ち時間は行の先の画面に任せる。 */}
+                        <span className="min-w-0 truncate *:mr-3 *:last:mr-0 max-sm:hidden">
+                            <RshogiVenueBadge source={game.source} />
+                            <span>{formatClockSummary(game.timeControl)}</span>
+                        </span>
+                        {game.event &&
+                            (onSelectEvent ||
+                                !rshogiEventRepeatsVenueAndClock(
+                                    game.event,
+                                    game.source,
+                                    game.timeControl,
+                                )) && (
+                                <RshogiEventTag
+                                    game={{ ...game, event: game.event }}
+                                    onSelect={onSelectEvent}
+                                />
+                            )}
+                    </span>
+                </ListRow>
+            ))}
+        </ListRows>
     );
 }

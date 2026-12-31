@@ -770,5 +770,7 @@
     "advancedSettings.mainTimeMinutesLabel": "Main time (min)",
     "advancedSettings.mainTimeSecondsLabel": "Main time (sec)",
     "passRights.confirmationTimeLabel": "Confirm passes when time is low",
-    "passRights.confirmationTimeHelp": "Asks before passing when less than this many seconds remain. 0 never asks."
+    "passRights.confirmationTimeHelp": "Asks before passing when less than this many seconds remain. 0 never asks.",
+    "setup.incrementOnlyError": "{target} is increment only. Add some main time.",
+    "setup.zeroTimeError": "{target} is 0 seconds. Set a longer time."
 }

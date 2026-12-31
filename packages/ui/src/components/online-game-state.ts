@@ -13,20 +13,35 @@ import type {
 import { formatKifEnding, type KifGameResult } from "./shogi-match/utils/kifEnding";
 import { exportToKifString } from "./shogi-match/utils/kifFormat";
 
+/** 時計が止まった側と時刻 */
+export interface ClockStop {
+    seat: "b" | "w";
+    at: number;
+}
+
 export interface GameState {
     position: PositionState | null;
     /** 開始局面から現局面まで。常に usiMoveLog より 1 件多い */
     positionHistory: PositionState[];
     turn: "b" | "w";
     clockState: ClockState;
+    /** 終局した時刻。終局の知らせを受け取っていなければ null */
+    clockStoppedAt: number | null;
     gameResult: GameResult | null;
     offlineSeats: Set<string>;
+    /** 今つながっている観戦者の人数 */
+    spectators: number;
     passRights: PassRightsState | null;
     myAnalysisRemaining: number | null;
     analysisLog: Array<{ seat: "b" | "w"; ply: number }>;
     /** elapsedMs は対局中に受信した指し手と、消費時間を持つ snapshot から復元した指し手にだけ付く */
     usiMoveLog: Array<{ usi: string; elapsedMs?: number }>;
-    pendingTakeback: { seat: "b" | "w"; ply: number } | null;
+    pendingTakeback: { seat: "b" | "w"; ply: number; withdrawn?: boolean } | null;
+    /**
+     * 成立しなかった待ったの結末。noResponse は、申請した側が取り下げておらず、相手も指していないのに
+     * 消えた（期限切れ）
+     */
+    takebackOutcome: { kind: "declined" | "noResponse"; seat: "b" | "w" } | null;
 }
 
 /** snapshot から復元した局面。history は指し手を再生できた場合の全局面（開始局面〜現局面） */
@@ -49,7 +64,9 @@ type GameAction =
           /** サーバーが測ったこの手の消費時間。旧サーバーは送らない */
           elapsedMs?: number;
       }
-    | { type: "result"; result: GameResult }
+    /** serverTs は終局した時刻。時刻を持たない snapshot から復元するときは省く */
+    | { type: "result"; result: GameResult; serverTs?: number }
+    | { type: "spectators"; count: number }
     | { type: "player_offline"; seat: string }
     | { type: "player_online"; seat: string }
     | {
@@ -61,7 +78,7 @@ type GameAction =
       }
     | ({
           type: "resync";
-          presence: Pick<SnapshotPayload, "status" | "players">;
+          presence: Pick<SnapshotPayload, "status" | "players" | "spectators">;
           turn: "b" | "w";
           clock: ClockState;
           passRights: PassRightsState | null;
@@ -79,7 +96,9 @@ type GameAction =
           passRights: PassRightsState | null;
       }
     | { type: "takeback_rejected" }
-    | { type: "takeback_cancelled" };
+    | { type: "takeback_cancelled" }
+    /** 自分の申請の取り消しを送った。消えたことは takeback_cancelled で届く */
+    | { type: "takeback_withdrawn" };
 
 /** snapshot が自分の席の残り回数を持たなければ（旧サーバー・観戦者）undefined */
 export function snapshotAnalysisRemaining(
@@ -100,8 +119,10 @@ export function makeInitialGameState(
         positionHistory: [],
         turn: snapshot.turn,
         clockState: snapshot.clock,
+        clockStoppedAt: null,
         gameResult: snapshot.result ?? null,
         offlineSeats: snapshotOfflineSeats(snapshot),
+        spectators: snapshot.spectators,
         passRights: snapshot.passRights,
         myAnalysisRemaining:
             remaining !== undefined
@@ -112,6 +133,7 @@ export function makeInitialGameState(
         analysisLog: snapshot.analysisLog ?? [],
         usiMoveLog: [],
         pendingTakeback: snapshot.pendingTakeback ?? null,
+        takebackOutcome: null,
     };
 }
 
@@ -122,6 +144,19 @@ function snapshotOfflineSeats({ status, players }: Pick<SnapshotPayload, "status
         if (players.w?.online === false) seats.add("w");
     }
     return seats;
+}
+
+/**
+ * 終局で時計が止まった側と時刻。サーバーは終局した手番の消費を時計に残さないので、知らせに付く時刻から求める。
+ * 時刻を受け取れなかったら、時間切れは使い切った時計、ほかは手番が始まったときの時計にする
+ */
+export function clockStop(state: GameState): ClockStop | null {
+    if (!state.gameResult) return null;
+    const unknownAt =
+        state.gameResult.reason === "timeout"
+            ? Number.POSITIVE_INFINITY
+            : state.clockState.lastTickTs;
+    return { seat: state.clockState.running ?? state.turn, at: state.clockStoppedAt ?? unknownAt };
 }
 
 // パス手は局面変化なし（手番のみ交代）。
@@ -181,12 +216,31 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 clockState: action.clock,
                 passRights: action.passRights,
                 usiMoveLog: [...state.usiMoveLog, { usi: action.usi, elapsedMs }],
+                // サーバーは申請中に相手が指すと、着手の直前に申請の取り消しを知らせる。断られた知らせは、
+                // 相手がすぐ指しても読めるように残す
+                takebackOutcome:
+                    state.takebackOutcome?.kind === "declined" ? state.takebackOutcome : null,
             };
         }
-        case "result":
+        case "result": {
             // 終局は終局イベント・game_end・棋譜 ID 付きの game_end・snapshot と複数回届く。
-            // 最初の結果を保ち、gameResult に依存する処理が終局後に再実行されないようにする
-            return state.gameResult ? state : { ...state, gameResult: action.result };
+            // 最初の結果を保ち、gameResult に依存する処理が終局後に再実行されないようにする。
+            // 時刻だけは、snapshot の後に届いた知らせからも受け取る
+            const clockStoppedAt = state.clockStoppedAt ?? action.serverTs ?? null;
+            if (state.gameResult) {
+                return clockStoppedAt === state.clockStoppedAt
+                    ? state
+                    : { ...state, clockStoppedAt };
+            }
+            return {
+                ...state,
+                gameResult: action.result,
+                clockStoppedAt,
+                takebackOutcome: null,
+            };
+        }
+        case "spectators":
+            return { ...state, spectators: action.count };
         case "player_offline":
             return {
                 ...state,
@@ -212,11 +266,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 turn: action.turn,
                 clockState: action.clock,
                 offlineSeats: snapshotOfflineSeats(action.presence),
+                spectators: action.presence.spectators,
                 passRights: action.passRights,
                 pendingTakeback:
                     action.pendingTakeback === undefined
                         ? state.pendingTakeback
                         : action.pendingTakeback,
+                takebackOutcome: null,
                 myAnalysisRemaining:
                     action.myAnalysisRemaining === undefined
                         ? state.myAnalysisRemaining
@@ -224,7 +280,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 analysisLog: action.analysisLog ?? state.analysisLog,
             };
         case "takeback_requested":
-            return { ...state, pendingTakeback: { seat: action.seat, ply: action.ply } };
+            return {
+                ...state,
+                pendingTakeback: { seat: action.seat, ply: action.ply },
+                takebackOutcome: null,
+            };
         case "takeback_accepted":
             return {
                 ...state,
@@ -238,9 +298,27 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 pendingTakeback: null,
             };
         case "takeback_rejected":
-            return { ...state, pendingTakeback: null };
+            return {
+                ...state,
+                pendingTakeback: null,
+                takebackOutcome: state.pendingTakeback && {
+                    kind: "declined",
+                    seat: state.pendingTakeback.seat,
+                },
+            };
         case "takeback_cancelled":
-            return { ...state, pendingTakeback: null };
+            return {
+                ...state,
+                pendingTakeback: null,
+                takebackOutcome:
+                    state.pendingTakeback && !state.pendingTakeback.withdrawn
+                        ? { kind: "noResponse", seat: state.pendingTakeback.seat }
+                        : null,
+            };
+        case "takeback_withdrawn":
+            return state.pendingTakeback
+                ? { ...state, pendingTakeback: { ...state.pendingTakeback, withdrawn: true } }
+                : state;
     }
 }
 

@@ -38,7 +38,7 @@ test("対局中に読み込み直しても、続きから指せて、終局後�
     await page.getByRole("alertdialog").getByRole("button", { name: /投了/ }).click();
     await page.getByRole("dialog", { name: "あなたの負け" }).waitFor();
     await page.goto("/games");
-    const list = page.getByRole("region", { name: "この端末の対局" });
+    const list = page.getByRole("list", { name: "この端末の対局" });
     await expect(list.getByRole("listitem")).toHaveCount(1);
     await expect(list.getByText("簡易AI 勝ち (投了)")).toBeVisible();
 });

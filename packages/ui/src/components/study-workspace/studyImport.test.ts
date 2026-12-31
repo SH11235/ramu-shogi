@@ -248,9 +248,7 @@ describe("parseKifuTextForStudy", () => {
             "sfen lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 7g7f",
             "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b -\n7g7f",
         ]) {
-            expect(() => parseKifuTextForStudy(sfen), sfen).toThrow(
-                "棋譜の形式を判別できませんでした",
-            );
+            expect(() => parseKifuTextForStudy(sfen), sfen).toThrow("棋譜として読めません");
         }
         // CSA: 終局の指示に続けて書いた指し手。
         expect(() => parseKifuTextForStudy("PI\n+\n%TORYO +7776FU -3334FU")).toThrow(
@@ -307,14 +305,14 @@ describe("parseKifuTextForStudy", () => {
         );
         // SFEN の形をしていない、数語のテキスト。
         for (const text of ["hello world foo", "a b c d"]) {
-            expect(() => parseKifuTextForStudy(text)).toThrow("棋譜の形式を判別できませんでした");
+            expect(() => parseKifuTextForStudy(text)).toThrow("棋譜として読めません");
         }
     });
 
     it("空の入力・棋譜でない入力は、理由つきで断る", () => {
         expect(() => parseKifuTextForStudy("   ")).toThrow("入力が空です");
         expect(() => parseKifuTextForStudy("こんにちは")).toThrow(
-            "棋譜の形式を判別できませんでした（CSA / KIF / SFEN に対応）",
+            "棋譜として読めません。1 行目から貼り付けてください（CSA / KIF / SFEN / 定跡 JSON）",
         );
     });
 

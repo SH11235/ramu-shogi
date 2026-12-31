@@ -338,12 +338,63 @@ describe("StudyAnalysisSettings", () => {
         expect((none as HTMLButtonElement).disabled).toBe(true);
         fireEvent.click(none);
         expect(onStart).not.toHaveBeenCalled();
-        expect(screen.queryByRole("note")).toBeNull();
+        expect(screen.getByRole("note").textContent).toContain(
+            "1 手の時間を延ばすと、解析し直せます",
+        );
 
         rerender(<StudyAnalysisSettings {...props} start={{ ...start, count: 3 }} />);
-        expect(screen.getByRole("note").textContent).toContain("「読む」は止まります");
+        expect(screen.getByRole("note").textContent).toBe(
+            "いまの局面の解析は休み、全体の解析が終わると続きを読みます。",
+        );
         fireEvent.click(screen.getByRole("button", { name: "3 局面を解析する" }));
         expect(onStart).toHaveBeenCalledTimes(1);
+        rerender(
+            <StudyAnalysisSettings
+                {...props}
+                start={{ ...start, count: 3, stopsReading: false }}
+            />,
+        );
+        expect(screen.queryByRole("note")).toBeNull();
+    });
+
+    it.each([false, true])("設定の下端に「閉じる」を置く（スマートフォン: %s）", (isMobile) => {
+        const onOpenChange = vi.fn();
+        render(
+            <StudyAnalysisSettings
+                open
+                onOpenChange={onOpenChange}
+                isMobile={isMobile}
+                form={createForm()}
+                canStart
+            />,
+        );
+        expect(screen.getByText("変更はすぐ保存されます")).toBeTruthy();
+        const close = screen
+            .getAllByRole("button", { name: "閉じる" })
+            .find((button) => button.textContent === "閉じる");
+        if (!close) throw new Error("「閉じる」のボタンがありません");
+        fireEvent.click(close);
+        expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+
+    it("切り替えを入れても、説明の場所を残したまま状態の文に入れ替える", () => {
+        const props = {
+            open: true,
+            onOpenChange: vi.fn(),
+            isMobile: false,
+            form: createForm(),
+            canStart: true,
+        };
+        const setting = { count: 2, onChange: vi.fn() };
+        const { rerender } = render(
+            <StudyAnalysisSettings {...props} bookSetting={{ ...setting, enabled: false }} />,
+        );
+        const description = screen.getByText(/条件と結果をこの端末に残します/);
+        expect(description.classList.contains("invisible")).toBe(false);
+        rerender(<StudyAnalysisSettings {...props} bookSetting={{ ...setting, enabled: true }} />);
+        expect(description.isConnected).toBe(true);
+        expect(description.classList.contains("invisible")).toBe(true);
+        expect(screen.getByText("この研究ノートの記録: 2 回")).toBeTruthy();
     });
 });
 it("解析エンジンが 1 つだけなら選ぶ欄を出さない。複数あれば選べて、外部エンジンでは「使う AI」を出さない", () => {

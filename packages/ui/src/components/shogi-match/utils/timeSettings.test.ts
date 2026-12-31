@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ClockSettings } from "../hooks/useClockManager";
-import { formatTimeRule, normalizeTimeSettings } from "./timeSettings";
+import { clockProblem, formatTimeRule, normalizeTimeSettings } from "./timeSettings";
 
 const DEFAULTS: ClockSettings = {
     sente: { mainMs: 0, byoyomiMs: 10_000, incrementMs: 0, enabled: false },
@@ -35,6 +35,21 @@ describe("normalizeTimeSettings", () => {
             gote: { mainMs: 180_000, byoyomiMs: 0, incrementMs: 2_000, enabled: true },
         };
         expect(normalizeTimeSettings(saved, DEFAULTS)).toEqual(saved);
+    });
+});
+
+describe("clockProblem", () => {
+    it.each([
+        ["加算だけ", { incrementMs: 5_000 }, "incrementOnly"],
+        ["全部 0", {}, "zero"],
+        ["1 分未満の持ち時間と加算", { mainMs: 30_000, incrementMs: 5_000 }, null],
+        ["秒読みだけ", { byoyomiMs: 30_000 }, null],
+        ["切れ負け", { mainMs: 60_000 }, null],
+        ["時間無制限", { enabled: false }, null],
+    ] as const)("%s", (_, clock, expected) => {
+        expect(
+            clockProblem({ mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: true, ...clock }),
+        ).toBe(expected);
     });
 });
 

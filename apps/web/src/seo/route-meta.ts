@@ -3,7 +3,7 @@
 // 文は訳文の ID で持ち、表示言語の Translator で引く。
 
 import { type Locale, localizePath, type SimpleMessageId, type Translator } from "@shogi/i18n";
-import type { PageFrame } from "../components/pageFrame";
+import { type PageFrame, PUBLIC_LIST_FRAMES } from "../components/pageFrame";
 
 export const SITE_ORIGIN = "https://ramu-shogi.sh11235.com";
 
@@ -117,7 +117,10 @@ function linksExcept(path: string): readonly RouteLinkDef[] {
 const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     {
         path: "/",
-        frame: { width: "wide", className: "py-4 sm:px-8 sm:pt-10" },
+        frame: {
+            width: "wide",
+            className: "py-2 sm:px-8 sm:py-4 lg:pt-10 landscape-phone:px-4 landscape-phone:py-2",
+        },
         label: "seo.siteName",
         heading: "seo.siteName",
         description: "seo.home.description",
@@ -136,7 +139,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/rshogi-viewer",
-        frame: { width: "standard" },
+        frame: PUBLIC_LIST_FRAMES.viewer,
         label: "seo.record.viewer.label",
         heading: "seo.record.viewer.label",
         description: "seo.viewer.description",
@@ -149,7 +152,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/rshogi-viewer/players",
-        frame: { width: "wide", className: "gap-5" },
+        frame: PUBLIC_LIST_FRAMES.players,
         label: "seo.players.label",
         heading: "seo.players.heading",
         description: "seo.players.description",
@@ -162,7 +165,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/public/games",
-        frame: { width: "standard" },
+        frame: PUBLIC_LIST_FRAMES.publicGames,
         label: "seo.publicGames.label",
         heading: "seo.publicGames.label",
         description: "seo.publicGames.description",
@@ -171,7 +174,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/tsume",
-        frame: { width: "wide", className: "py-4 sm:pt-10" },
+        frame: { width: "wide", className: "py-2 sm:py-4 lg:pt-10 landscape-phone:py-2" },
         label: "seo.tsume.label",
         heading: "seo.tsume.label",
         description: "seo.tsume.description",
@@ -180,7 +183,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/nnue",
-        frame: { width: "standard" },
+        frame: { width: "wide", className: "gap-2 py-3 page-fill:gap-3 page-fill:py-4" },
         label: "seo.feature.nnue.label",
         heading: "seo.feature.nnue.label",
         description: "seo.nnue.description",
@@ -221,7 +224,7 @@ export function formatDocumentTitle(label: string, tr: Translator): string {
 }
 
 /** アプリのルーターに合わせ、大文字・小文字と末尾スラッシュの違いは同じページとみなす */
-function normalizePath(pathname: string): string {
+export function normalizePath(pathname: string): string {
     const lower = pathname.toLowerCase();
     return lower.length > 1 ? lower.replace(/\/+$/, "") || "/" : lower;
 }

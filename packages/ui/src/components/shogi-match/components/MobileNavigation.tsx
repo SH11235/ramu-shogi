@@ -37,25 +37,32 @@ function MobileNavButton({
     title,
     onClick,
     disabled,
+    atEnd,
     children,
 }: {
     title: string;
     onClick: () => void;
     disabled: boolean;
+    /** 端の局面で、その向きへ進めない。 */
+    atEnd: boolean;
     children: ReactNode;
 }): ReactElement {
     return (
         <button
             type="button"
-            onClick={onClick}
+            onClick={atEnd ? undefined : onClick}
             disabled={disabled}
+            // 押したボタンを disabled にするとフォーカスを失うので、端では aria-disabled で伝える。
+            aria-disabled={(!disabled && atEnd) || undefined}
             title={title}
             aria-label={title}
             className={cn(
                 // 375px 未満の画面では、左右の余白を含めて 1 行に収まるよう 36px に詰める。
                 "inline-flex h-10 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-background text-wafuu-sumi transition-colors min-[375px]:w-10",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                disabled ? "cursor-not-allowed opacity-40" : "hover:bg-muted/60 active:bg-muted",
+                disabled || atEnd
+                    ? "cursor-default opacity-40"
+                    : "hover:bg-muted/60 active:bg-muted",
             )}
         >
             {children}
@@ -83,8 +90,8 @@ export function MobileNavigation({
     isRewound = false,
     className,
 }: MobileNavigationProps): ReactElement {
-    const canGoBack = !disabled && currentPly > 0;
-    const canGoForward = !disabled && (canGoForwardProp ?? currentPly < totalPly);
+    const canGoBack = currentPly > 0;
+    const canGoForward = canGoForwardProp ?? currentPly < totalPly;
 
     return (
         <nav
@@ -97,21 +104,24 @@ export function MobileNavigation({
             <MobileNavButton
                 title={t("match.mobileNavigation.firstButton")}
                 onClick={onToStart}
-                disabled={!canGoBack}
+                disabled={disabled}
+                atEnd={!canGoBack}
             >
                 <FirstIcon className="h-5 w-5" />
             </MobileNavButton>
             <MobileNavButton
                 title={t("match.kifuNavigation.backTenButton")}
                 onClick={onBackTen}
-                disabled={!canGoBack}
+                disabled={disabled}
+                atEnd={!canGoBack}
             >
                 <BackTenIcon className="h-5 w-5" />
             </MobileNavButton>
             <MobileNavButton
                 title={t("match.kifuNavigation.previousButton")}
                 onClick={onBack}
-                disabled={!canGoBack}
+                disabled={disabled}
+                atEnd={!canGoBack}
             >
                 <PrevIcon className="h-5 w-5" />
             </MobileNavButton>
@@ -131,21 +141,24 @@ export function MobileNavigation({
             <MobileNavButton
                 title={t("match.kifuNavigation.nextButton")}
                 onClick={onForward}
-                disabled={!canGoForward}
+                disabled={disabled}
+                atEnd={!canGoForward}
             >
                 <NextIcon className="h-5 w-5" />
             </MobileNavButton>
             <MobileNavButton
                 title={t("match.kifuNavigation.forwardTenButton")}
                 onClick={onForwardTen}
-                disabled={!canGoForward}
+                disabled={disabled}
+                atEnd={!canGoForward}
             >
                 <ForwardTenIcon className="h-5 w-5" />
             </MobileNavButton>
             <MobileNavButton
                 title={t("match.mobileNavigation.lastButton")}
                 onClick={onToEnd}
-                disabled={!canGoForward}
+                disabled={disabled}
+                atEnd={!canGoForward}
             >
                 <LastIcon className="h-5 w-5" />
             </MobileNavButton>

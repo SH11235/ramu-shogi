@@ -93,6 +93,11 @@ interface UseEnginePoolOptions {
      * キャンセルで止まった探索は、そこまでの結果を `completion: "aborted"` で通知する。
      */
     onPositionAnalyzed?: (completion: StudyAnalysisCompletion) => void;
+    /**
+     * 最後まで進んだ探索から評価値が 1 つも届かなかったときに呼ぶ（この局面の `onPositionAnalyzed` は
+     * 呼ばない）。Promise を返すと、それが済むまで `onComplete` を待たせる。
+     */
+    onPositionUnscored?: (job: AnalysisJob, bestmove: string) => Promise<void> | void;
     /** 使用する NNUE の ID（null = NNUEなし（Material評価）） */
     nnueId?: string | null;
 }
@@ -201,6 +206,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         onError,
         startBookRun,
         onPositionAnalyzed,
+        onPositionUnscored,
         nnueId,
         supportsPassRights = true,
         materialFallback = false,
@@ -220,6 +226,8 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         completed: number;
         total: number;
         inProgress: Set<QueuedJob>;
+        /** `onPositionUnscored` が返した、完了を知らせる前に待つ処理。 */
+        unscoredReports: Promise<void>[];
         /**
          * 実行の世代。start() と cancel() のたびに進む。
          * 初期化・局面読込・探索開始・結果通知の各段階で、自分の世代がまだ現在のものかを確かめる
@@ -251,6 +259,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         completed: 0,
         total: 0,
         inProgress: new Set(),
+        unscoredReports: [],
         runId: 0,
         running: false,
         staleReleasePending: false,
@@ -269,15 +278,33 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         onInfo,
         onComplete,
         onPositionAnalyzed,
+        onPositionUnscored,
     });
     useEffect(() => {
-        callbacksRef.current = { onProgress, onResult, onInfo, onComplete, onPositionAnalyzed };
-    }, [onProgress, onResult, onInfo, onComplete, onPositionAnalyzed]);
+        callbacksRef.current = {
+            onProgress,
+            onResult,
+            onInfo,
+            onComplete,
+            onPositionAnalyzed,
+            onPositionUnscored,
+        };
+    }, [onProgress, onResult, onInfo, onComplete, onPositionAnalyzed, onPositionUnscored]);
 
     // 進行中の探索の結果をまとめて通知する（1 回の探索につき 1 回だけ）
-    const notifyPositionAnalyzed = (run: ActiveRun, completion: "completed" | "aborted") => {
+    const notifyPositionAnalyzed = (
+        run: ActiveRun,
+        completion: "completed" | "aborted",
+        bestmove?: string,
+    ) => {
         const result = run.collector.finish(completion);
-        if (!result) return;
+        if (!result) {
+            if (completion === "completed" && bestmove !== undefined) {
+                const pending = callbacksRef.current.onPositionUnscored?.(run.job, bestmove);
+                if (pending) stateRef.current.unscoredReports.push(pending);
+            }
+            return;
+        }
         callbacksRef.current.onPositionAnalyzed?.({
             runtimeNodeId: run.job.nodeId ?? null,
             ply: run.job.ply,
@@ -295,7 +322,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         worker.run = null;
         if (!run) return;
         run.book?.finish(completion, bestmove);
-        notifyPositionAnalyzed(run, completion);
+        notifyPositionAnalyzed(run, completion, bestmove);
     };
 
     // 進捗を更新する
@@ -368,7 +395,12 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         if (!job) {
             // ジョブがない場合、全ワーカーがアイドルかチェック
             const allIdle = state.workers.every((w) => w.currentPly === null);
-            if (allIdle && state.completed === state.total) completeRun(runId);
+            if (!allIdle || state.completed !== state.total) return;
+            if (state.unscoredReports.length > 0) {
+                await Promise.allSettled(state.unscoredReports);
+                if (!isCurrent()) return;
+            }
+            completeRun(runId);
             return;
         }
 
@@ -690,6 +722,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         state.completed = 0;
         state.total = jobs.length;
         state.inProgress.clear();
+        state.unscoredReports = [];
         // 前の実行が持っていたワーカーの状態を外す（前の実行は、もう触らない）
         for (const worker of state.workers) {
             if (worker.run?.stopping) continue;

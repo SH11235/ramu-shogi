@@ -1,70 +1,57 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type { useRshogiLiveGameList } from "../hooks/useRshogiLiveGameList";
+import { RshogiCsaLiveGamesSection, RshogiLiveGamesRefresh } from "./rshogi-csa-live-games-section";
 
-const fetchRshogiLiveGameList = vi.fn();
+type LiveGames = ReturnType<typeof useRshogiLiveGameList>;
 
-vi.mock("@shogi/match-client", () => ({
-    fetchRshogiLiveGameList,
-}));
+const LIVE_GAME = { gameId: "live-1", senteName: "alice", goteName: "bob", source: "kifu" };
 
-const { RshogiCsaLiveGamesSection } = await import("./rshogi-csa-live-games-section");
-
-const LIVE_GAME = {
-    gameId: "live-1",
-    senteName: "alice",
-    goteName: "bob",
-    source: "kifu",
-};
+const liveGames = (state: Partial<LiveGames>): LiveGames => ({
+    games: [],
+    endedIds: new Set(),
+    count: 0,
+    isLoading: false,
+    failure: null,
+    hasMore: false,
+    refresh: vi.fn(),
+    loadMore: vi.fn(async () => {}),
+    ...state,
+});
 
 describe("RshogiCsaLiveGamesSection", () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
+    it("0 件のときは、進行中の対局が無いことを伝える", () => {
+        render(<RshogiCsaLiveGamesSection live={liveGames({})} onSelectGame={vi.fn()} />);
+        expect(screen.getByText("進行中の対局はありません。")).toBeTruthy();
     });
 
-    it("進行中の対局があれば見出しつきで一覧を出し、クリックで gameId を返す", async () => {
-        fetchRshogiLiveGameList.mockResolvedValue({ liveGames: [LIVE_GAME] });
-        const onSelectGame = vi.fn();
+    it("取得に失敗したときは 0 件と書かず、やり直せる", () => {
+        const live = liveGames({ failure: "refresh", count: null });
+        render(<RshogiCsaLiveGamesSection live={live} onSelectGame={vi.fn()} />);
 
-        render(
-            <RshogiCsaLiveGamesSection apiBaseUrl="https://x.test" onSelectGame={onSelectGame} />,
-        );
-
-        expect(await screen.findByRole("heading", { name: "進行中の対局" })).toBeTruthy();
-        expect(screen.getByText("rshogi サーバー")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: /☗ alice vs ☖ bob/ }));
-        expect(onSelectGame).toHaveBeenCalledWith("live-1");
-        expect(fetchRshogiLiveGameList).toHaveBeenCalledWith(
-            expect.objectContaining({ baseUrl: "https://x.test" }),
-        );
+        expect(screen.getByRole("alert").textContent).toContain("最新の状態を取得できませんでした");
+        expect(screen.queryByText("進行中の対局はありません。")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+        expect(live.refresh).toHaveBeenCalledTimes(1);
     });
 
-    it("0 件ならセクションごと描画しない", async () => {
-        fetchRshogiLiveGameList.mockResolvedValue({ liveGames: [] });
+    it("続きの読み込みに失敗しても行を残し、押したボタンでやり直せる", () => {
+        const live = liveGames({ games: [LIVE_GAME], count: 1, hasMore: true, failure: "more" });
+        render(<RshogiCsaLiveGamesSection live={live} onSelectGame={vi.fn()} />);
 
-        const { container } = render(<RshogiCsaLiveGamesSection onSelectGame={vi.fn()} />);
-
-        await waitFor(() => expect(fetchRshogiLiveGameList).toHaveBeenCalledTimes(1));
-        await waitFor(() => expect(container.innerHTML).toBe(""));
-        expect(screen.queryByRole("heading", { name: "進行中の対局" })).toBeNull();
+        expect(screen.getByRole("button", { name: /☗ alice vs ☖ bob/ })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+        expect(live.loadMore).toHaveBeenCalledTimes(1);
     });
+});
 
-    it("取得に失敗しても何も描画せず、例外も出さない", async () => {
-        fetchRshogiLiveGameList.mockRejectedValue(new Error("live API down"));
+describe("RshogiLiveGamesRefresh", () => {
+    it("「更新」で取り直し、失敗したら自動更新の文の場所で伝える", () => {
+        const live = liveGames({ games: [LIVE_GAME], count: 1, failure: "refresh" });
+        render(<RshogiLiveGamesRefresh live={live} />);
 
-        const { container } = render(<RshogiCsaLiveGamesSection onSelectGame={vi.fn()} />);
-
-        await waitFor(() => expect(fetchRshogiLiveGameList).toHaveBeenCalledTimes(1));
-        await waitFor(() => expect(container.innerHTML).toBe(""));
-        expect(screen.queryByText("live API down")).toBeNull();
-    });
-
-    it("更新ボタンで先頭ページを取り直す", async () => {
-        fetchRshogiLiveGameList.mockResolvedValue({ liveGames: [LIVE_GAME] });
-
-        render(<RshogiCsaLiveGamesSection onSelectGame={vi.fn()} />);
-        const refresh = await screen.findByRole("button", { name: "更新" });
-        fireEvent.click(refresh);
-
-        await waitFor(() => expect(fetchRshogiLiveGameList).toHaveBeenCalledTimes(2));
+        expect(screen.getByText("最新の状態を取得できませんでした")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "更新" }));
+        expect(live.refresh).toHaveBeenCalledTimes(1);
     });
 });
