@@ -4,8 +4,11 @@ import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject }
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { MobileNavigation } from "../shogi-match/components/MobileNavigation";
+import { useIsLandscapePhone, useMediaQuery } from "../shogi-match/hooks/useMediaQuery";
 import {
+    fitLandscapeBoard,
     fitMobileBoard,
+    LANDSCAPE_COLUMN_GAP,
     type MobileHandPlacement,
     mobileCommentMaxHeight,
 } from "./studyMobileBoardFit";
@@ -74,12 +77,24 @@ export function useStudyMobileMeasure(isMobile: boolean) {
     // ブラウザの操作の帯が縮んで、いまの画面（dvh）が帯の出ている画面（svh）より高くなった分。
     // 全体はいまの画面いっぱいに広げ、増えた分は盤の下の欄に回す（盤の大きさは帯の出入りで変えない）。
     const [barsSlack, setBarsSlack] = useState(0);
+    const [headHeight, setHeadHeight] = useState(0);
+    // 縦に持った画面でも、キーボードが出て高さが減ると横長になる。盤と欄の 2 列が入る幅のときだけ並べる。
+    const isSideBySide = useMediaQuery("(min-width: 560px)");
+    const isLandscape = useIsLandscapePhone() && isSideBySide;
+    const boardHeight = (panel?.height ?? 0) - barsSlack;
+    const landscapeFit =
+        panel !== null && isLandscape ? fitLandscapeBoard(panel.width, boardHeight) : null;
     return {
         rootRef,
         rootTop,
         panel,
         graphSlotHeight,
-        boardFit: panel === null ? null : fitMobileBoard(panel.width, panel.height - barsSlack),
+        /** 盤の右に操作と欄を並べているとき、右の列の左端の位置。縦に積むときは null。 */
+        sideColumnLeft: landscapeFit && landscapeFit.boardWidth + LANDSCAPE_COLUMN_GAP,
+        isLandscape,
+        headHeight,
+        boardFit: landscapeFit ?? (panel && fitMobileBoard(panel.width, boardHeight)),
+        observeHead: observeSize((element) => setHeadHeight(element.clientHeight)),
         observePanel: (element: HTMLDivElement | null) => {
             panelRef.current = element;
             return observeSize(measurePanel)(element);
@@ -161,7 +176,7 @@ export function StudyMobileLayout({
     moveList: ReactNode;
     candidatesPanel: ReactNode;
 }): ReactElement {
-    const { boardFit, panel } = measure;
+    const { boardFit, panel, isLandscape, sideColumnLeft, headHeight } = measure;
     const hasShortCandidateLabel = getLocale() === "en";
     const selectTab = (next: StudyMobileTab): void => {
         // 棋譜・グラフの表示で送ったあとに切り替えても、どの表示も盤が同じ位置から始まるようにする。
@@ -189,76 +204,87 @@ export function StudyMobileLayout({
     };
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-            <div className="flex shrink-0 items-center gap-1">
-                {leading}
-                <div
-                    role="tablist"
-                    aria-label={t("study.mobileLayout.viewTabsLabel")}
-                    // 等分で名前が収まれば等分にし、収まらない言語では長い名前のタブだけを文字の幅まで
-                    // 広げる。英語の名前が並びきらない狭さでは、名前の幅で余りを分け合い、入らない
-                    // 名前だけを省略して隣のボタンに重ねない。境目を em で決めるのは、既定の文字の
-                    // 大きさを上げた環境でも文字と一緒に境目が動くようにするため。境目は、行の頭にメニューの
-                    // ボタンを置いた分だけ広い幅に取る。
-                    className={cn(
-                        "grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[26.25em]:grid-cols-[repeat(3,auto)]",
-                        hasShortCandidateLabel && "@container/study-tabs",
-                    )}
-                >
-                    {MOBILE_TABS.map((item) => (
-                        <button
-                            key={item.id}
-                            id={`study-tab-${item.id}`}
-                            type="button"
-                            role="tab"
-                            aria-selected={tab === item.id}
-                            aria-controls="study-tabpanel"
-                            tabIndex={tab === item.id ? 0 : -1}
-                            onClick={() => selectTab(item.id)}
-                            onKeyDown={handleTabKeyDown}
-                            className={cn(
-                                "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium max-[26.25em]:px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                                tab === item.id
-                                    ? "bg-card text-wafuu-shu shadow-sm"
-                                    : "text-wafuu-sumi-light hover:text-wafuu-sumi",
-                            )}
-                        >
-                            {/* 文字だけを省略し、タブの通知は文字とは別の位置に出す。 */}
-                            {item.id === "candidates" && hasShortCandidateLabel ? (
-                                <>
-                                    <span className="block truncate @max-[12rem]/study-tabs:hidden">
-                                        {t(item.label)}
-                                    </span>
-                                    <span className="hidden truncate @max-[12rem]/study-tabs:block">
-                                        {t("study.mobileLayout.candidatesTabShort")}
-                                        <span className="sr-only"> ({t(item.label)})</span>
-                                    </span>
-                                </>
-                            ) : (
-                                <span className="block truncate">{t(item.label)}</span>
-                            )}
-                            {item.id === "candidates" && isReading && tab !== "candidates" && (
-                                <>
-                                    {tab === "graph" && hasFullAnalysisProgress ? (
-                                        <span
-                                            aria-hidden="true"
-                                            className="absolute bottom-px left-1/2 size-1 -translate-x-1/2 rounded-full bg-current"
-                                        />
-                                    ) : (
-                                        <RamRunningIcon className="absolute -top-3 -right-1" />
-                                    )}
-                                    <span className="sr-only">
-                                        {t("study.mobileLayout.readingTabStatus")}
-                                    </span>
-                                </>
-                            )}
-                        </button>
-                    ))}
+        <div className={cn("flex min-h-0 flex-1 flex-col gap-1.5", isLandscape && "relative")}>
+            {/* 横に倒した画面では、右の列の上端に重ねて置く（盤を画面の高さいっぱいに描くため）。 */}
+            <div
+                ref={measure.observeHead}
+                className={cn(
+                    "flex shrink-0 flex-col gap-1.5",
+                    isLandscape && "absolute top-0 right-0 z-10",
+                    isLandscape && sideColumnLeft === null && "invisible",
+                )}
+                style={sideColumnLeft === null ? undefined : { left: sideColumnLeft }}
+            >
+                <div className="flex shrink-0 items-center gap-1">
+                    {leading}
+                    <div
+                        role="tablist"
+                        aria-label={t("study.mobileLayout.viewTabsLabel")}
+                        // 等分で名前が収まれば等分にし、収まらない言語では長い名前のタブだけを文字の幅まで
+                        // 広げる。英語の名前が並びきらない狭さでは、名前の幅で余りを分け合い、入らない
+                        // 名前だけを省略して隣のボタンに重ねない。境目を em で決めるのは、既定の文字の
+                        // 大きさを上げた環境でも文字と一緒に境目が動くようにするため。境目は、行の頭にメニューの
+                        // ボタンを置いた分だけ広い幅に取る。
+                        className={cn(
+                            "grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[26.25em]:grid-cols-[repeat(3,auto)] landscape-phone:max-[48em]:grid-cols-[repeat(3,auto)]",
+                            hasShortCandidateLabel && "@container/study-tabs",
+                        )}
+                    >
+                        {MOBILE_TABS.map((item) => (
+                            <button
+                                key={item.id}
+                                id={`study-tab-${item.id}`}
+                                type="button"
+                                role="tab"
+                                aria-selected={tab === item.id}
+                                aria-controls="study-tabpanel"
+                                tabIndex={tab === item.id ? 0 : -1}
+                                onClick={() => selectTab(item.id)}
+                                onKeyDown={handleTabKeyDown}
+                                className={cn(
+                                    "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium max-[26.25em]:px-1 landscape-phone:max-[48em]:px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    tab === item.id
+                                        ? "bg-card text-wafuu-shu shadow-sm"
+                                        : "text-wafuu-sumi-light hover:text-wafuu-sumi",
+                                )}
+                            >
+                                {/* 文字だけを省略し、タブの通知は文字とは別の位置に出す。 */}
+                                {item.id === "candidates" && hasShortCandidateLabel ? (
+                                    <>
+                                        <span className="block truncate @max-[12rem]/study-tabs:hidden">
+                                            {t(item.label)}
+                                        </span>
+                                        <span className="hidden truncate @max-[12rem]/study-tabs:block">
+                                            {t("study.mobileLayout.candidatesTabShort")}
+                                            <span className="sr-only"> ({t(item.label)})</span>
+                                        </span>
+                                    </>
+                                ) : (
+                                    <span className="block truncate">{t(item.label)}</span>
+                                )}
+                                {item.id === "candidates" && isReading && tab !== "candidates" && (
+                                    <>
+                                        {tab === "graph" && hasFullAnalysisProgress ? (
+                                            <span
+                                                aria-hidden="true"
+                                                className="absolute bottom-px left-1/2 size-1 -translate-x-1/2 rounded-full bg-current"
+                                            />
+                                        ) : (
+                                            <RamRunningIcon className="absolute -top-3 -right-1" />
+                                        )}
+                                        <span className="sr-only">
+                                            {t("study.mobileLayout.readingTabStatus")}
+                                        </span>
+                                    </>
+                                )}
+                            </button>
+                        ))}
+                    </div>
+                    {copyMenu}
+                    {menu}
                 </div>
-                {copyMenu}
-                {menu}
+                {saveStrip}
             </div>
-            {saveStrip}
             <div
                 ref={measure.observePanel}
                 id="study-tabpanel"
@@ -270,7 +296,10 @@ export function StudyMobileLayout({
                 // スクロールバーが幅を取る環境でも、その幅を常に空けておき、送りが出入りしても
                 // 盤の大きさを行き来させない。
                 className={cn(
-                    "flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]",
+                    "flex min-h-0 flex-1",
+                    isLandscape
+                        ? "gap-2 overflow-hidden"
+                        : "flex-col gap-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]",
                     locked && "opacity-70",
                 )}
             >
@@ -280,7 +309,17 @@ export function StudyMobileLayout({
                         "flex shrink-0 items-start justify-center overflow-hidden",
                         boardFit === null && "invisible",
                     )}
-                    style={boardFit === null ? undefined : { height: boardFit.boardHeight }}
+                    style={
+                        boardFit === null
+                            ? undefined
+                            : {
+                                  height: boardFit.boardHeight,
+                                  width:
+                                      sideColumnLeft === null
+                                          ? undefined
+                                          : sideColumnLeft - LANDSCAPE_COLUMN_GAP,
+                              }
+                    }
                 >
                     <div
                         className="flex origin-top items-start justify-center"
@@ -305,89 +344,95 @@ export function StudyMobileLayout({
                         </div>
                     </div>
                 </div>
-                {/* 局面の移動。どの表示でも盤のすぐ下の同じ位置に置く。コメント欄は開いたときだけ、
-                    この行の下に重ねる（開閉で画面が上下しない）。 */}
                 <div
-                    className={cn(
-                        "relative flex shrink-0 justify-center",
-                        boardFit === null && "invisible",
-                    )}
+                    className={isLandscape ? "flex min-w-0 flex-1 flex-col gap-1.5" : "contents"}
+                    style={isLandscape ? { paddingTop: headHeight + 6 } : undefined}
                 >
-                    <MobileNavigation
-                        className="min-w-0 max-w-full flex-nowrap [&>button]:min-w-7 [&>button]:shrink"
-                        currentPly={nav.index}
-                        totalPly={nav.total}
-                        onToStart={nav.onToStart}
-                        onBack={nav.onBack}
-                        onForward={nav.onForward}
-                        onToEnd={nav.onToEnd}
-                        onBackTen={nav.onBackTen}
-                        onForwardTen={nav.onForwardTen}
-                        center={
-                            // 変化を見ている間だけ、手数の場所を手数つきの「本譜へ」にする（行の幅も並びも変えない）。
-                            onBackToMainLine !== null ? (
-                                <button
-                                    type="button"
-                                    aria-label={t("study.moveList.returnToMainLinePlyButton", {
-                                        ply: nav.index,
-                                        total: nav.total,
-                                    })}
-                                    onClick={onBackToMainLine}
-                                    className="flex h-10 w-[3.25rem] flex-col items-center justify-center rounded-md border border-border bg-card text-xs leading-4 min-[375px]:w-[3.75rem] font-medium text-wafuu-ai transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                    <span className="whitespace-nowrap font-mono tabular-nums tracking-tighter text-wafuu-sumi">
-                                        {nav.index}/{nav.total}
-                                    </span>
-                                    <span className="whitespace-nowrap">
-                                        {t("study.mobileLayout.returnToMainLineButton")}
-                                    </span>
-                                </button>
-                            ) : undefined
-                        }
-                    />
+                    {/* 局面の移動。どの表示でも盤のすぐ下（横に倒した画面では右の列の、表示の切り替えの
+                    すぐ下）の同じ位置に置く。コメント欄は開いたときだけ、
+                    この行の下に重ねる（開閉で画面が上下しない）。 */}
                     <div
-                        id="study-comment"
-                        hidden={!showsComment}
-                        // 欄は下の場所の高さまでにして中で送る（別の画面の変更との突き合わせなどで
-                        // 高くなる）。下の場所が低すぎるときは下限の高さで出し、表示の場所ごと送る
-                        // （欄の端まで送ったら外側へ送りを渡し、上の操作へ戻れるようにする）。
-                        className="absolute inset-x-0 top-full z-20 mt-1.5 flex flex-col overflow-y-auto rounded-xl shadow-panel [&[hidden]]:hidden"
-                        style={
-                            panel === null || boardFit === null
-                                ? undefined
-                                : {
-                                      maxHeight: mobileCommentMaxHeight(
-                                          panel.height,
-                                          boardFit.boardHeight,
-                                      ),
-                                  }
-                        }
+                        className={cn(
+                            "relative flex shrink-0 justify-center",
+                            boardFit === null && "invisible",
+                        )}
                     >
-                        {commentBox}
-                    </div>
-                </div>
-                <div className="shrink-0">{positionBand}</div>
-                {tab === "graph" ? (
-                    // 低い画面では、グラフの見出し（全体を解析）とグラフまでを見せ、一覧は欄の中を送る。
-                    <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain">
-                        {/* グラフを優先し、一覧は件数と 1 行目が見える高さを残して中で送る。解析の
-                            結果が届いてもグラフの高さが変わらないよう、一覧の高さは中身で変えない。 */}
+                        <MobileNavigation
+                            className="min-w-0 max-w-full flex-nowrap [&>button]:min-w-7 [&>button]:shrink"
+                            currentPly={nav.index}
+                            totalPly={nav.total}
+                            onToStart={nav.onToStart}
+                            onBack={nav.onBack}
+                            onForward={nav.onForward}
+                            onToEnd={nav.onToEnd}
+                            onBackTen={nav.onBackTen}
+                            onForwardTen={nav.onForwardTen}
+                            center={
+                                // 変化を見ている間だけ、手数の場所を手数つきの「本譜へ」にする（行の幅も並びも変えない）。
+                                onBackToMainLine !== null ? (
+                                    <button
+                                        type="button"
+                                        aria-label={t("study.moveList.returnToMainLinePlyButton", {
+                                            ply: nav.index,
+                                            total: nav.total,
+                                        })}
+                                        onClick={onBackToMainLine}
+                                        className="flex h-10 w-[3.25rem] flex-col items-center justify-center rounded-md border border-border bg-card text-xs leading-4 min-[375px]:w-[3.75rem] font-medium text-wafuu-ai transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                        <span className="whitespace-nowrap font-mono tabular-nums tracking-tighter text-wafuu-sumi">
+                                            {nav.index}/{nav.total}
+                                        </span>
+                                        <span className="whitespace-nowrap">
+                                            {t("study.mobileLayout.returnToMainLineButton")}
+                                        </span>
+                                    </button>
+                                ) : undefined
+                            }
+                        />
                         <div
-                            ref={measure.observeGraphSlot}
-                            className="min-h-[min(6.5rem,100%)] shrink-0 grow"
+                            id="study-comment"
+                            hidden={!showsComment}
+                            // 欄は下の場所の高さまでにして中で送る（別の画面の変更との突き合わせなどで
+                            // 高くなる）。下の場所が低すぎるときは下限の高さで出し、表示の場所ごと送る
+                            // （欄の端まで送ったら外側へ送りを渡し、上の操作へ戻れるようにする）。
+                            className="absolute inset-x-0 top-full z-20 mt-1.5 flex flex-col overflow-y-auto rounded-xl shadow-panel [&[hidden]]:hidden"
+                            style={
+                                panel === null || boardFit === null
+                                    ? undefined
+                                    : {
+                                          maxHeight: mobileCommentMaxHeight(
+                                              panel.height,
+                                              isLandscape ? headHeight : boardFit.boardHeight,
+                                          ),
+                                      }
+                            }
                         >
-                            {graphPanel}
-                        </div>
-                        <div className="h-[max(5.3125rem,calc(100%-10.5rem))] shrink-0 overflow-y-auto overscroll-contain">
-                            {reviewList}
+                            {commentBox}
                         </div>
                     </div>
-                ) : (
-                    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
-                        {tab === "moves" && moveList}
-                        {tab === "candidates" && candidatesPanel}
-                    </div>
-                )}
+                    <div className="shrink-0">{positionBand}</div>
+                    {tab === "graph" ? (
+                        // 低い画面では、グラフの見出し（全体を解析）とグラフまでを見せ、一覧は欄の中を送る。
+                        <div className="flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain">
+                            {/* グラフを優先し、一覧は件数と 1 行目が見える高さを残して中で送る。解析の
+                            結果が届いてもグラフの高さが変わらないよう、一覧の高さは中身で変えない。 */}
+                            <div
+                                ref={measure.observeGraphSlot}
+                                className="min-h-[min(6.5rem,100%)] shrink-0 grow"
+                            >
+                                {graphPanel}
+                            </div>
+                            <div className="h-[max(5.3125rem,calc(100%-10.5rem))] shrink-0 overflow-y-auto overscroll-contain">
+                                {reviewList}
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain">
+                            {tab === "moves" && moveList}
+                            {tab === "candidates" && candidatesPanel}
+                        </div>
+                    )}
+                </div>
             </div>
         </div>
     );

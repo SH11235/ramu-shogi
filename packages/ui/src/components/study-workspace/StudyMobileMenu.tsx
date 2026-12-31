@@ -5,7 +5,7 @@
  * - 「操作」: 解析の設定を一番上に置き、この局面での操作とノートの操作を続ける。どの項目も、低い画面でも
  *   送らずに見える数に収める（キーボードの操作の説明は、指で使う画面では出さない）。
  *
- * ノートの操作は 2 列に並べる。横に倒した画面では高さが無いので、一覧の全体を 2 列にする。
+ * ノートの操作は 2 列に並べる。横に倒した画面では高さが無いので、一覧の全体を 2 列に、ノートの操作を 4 列にする。
  *
  * まとまりは見出しではなく区切りの線で分け、項目の名前に対象を入れる（PC の盤の下の行と同じ言い方）。
  */
@@ -159,7 +159,7 @@ function MobileSheet({
                             TRIGGER_CLASS,
                             "relative",
                             triggerTrailingIcon
-                                ? "pr-1.5 pl-2.5 max-[26.25em]:min-w-10 max-[26.25em]:px-1.5"
+                                ? "pr-1.5 pl-2.5 max-[26.25em]:min-w-10 max-[26.25em]:px-1.5 landscape-phone:max-[48em]:min-w-10 landscape-phone:max-[48em]:px-1.5"
                                 : "min-w-10 px-1.5",
                         )}
                     >
@@ -186,7 +186,7 @@ function MobileSheet({
         >
             <div
                 ref={focusFirstItem}
-                className="-mx-1 flex flex-col [@media(max-height:700px)]:-my-2"
+                className="-mx-1 flex flex-col [@media(min-height:481px)_and_(max-height:700px)]:-my-2 landscape-phone:-my-3.5"
             >
                 {children(close)}
             </div>
@@ -269,9 +269,10 @@ export function StudyMobileCopyMenu({
             triggerId={triggerId}
             triggerLabel={title}
             triggerContent={<CopyIcon />}
-            // 狭い画面では、表示の切り替えの名前に幅を譲るため、開く印を省いて幅を詰める（境目はタブの並べ方と同じ）。
+            // 狭い画面と、横に倒して右の列が狭い画面では、表示の切り替えの名前に幅を譲るため、開く印を省いて
+            // 幅を詰める（境目はタブの並べ方と同じ）。
             triggerTrailingIcon={
-                <ChevronDownIcon className="h-3.5 w-3.5 text-wafuu-sumi-light max-[26.25em]:hidden" />
+                <ChevronDownIcon className="h-3.5 w-3.5 text-wafuu-sumi-light max-[26.25em]:hidden landscape-phone:max-[48em]:hidden" />
             }
             onOpenChange={onOpenChange}
         >
@@ -448,7 +449,7 @@ export function StudyMobileMenu({
                                     className={cn(
                                         index > 0 && DIVIDER_CLASS,
                                         group.key === "note"
-                                            ? "grid grid-cols-2 gap-x-2 landscape-phone:col-span-2"
+                                            ? "grid grid-cols-2 gap-x-2 landscape-phone:col-span-2 landscape-phone:grid-cols-4"
                                             : LANDSCAPE_INLINE_CLASS,
                                     )}
                                 >

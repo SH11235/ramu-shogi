@@ -2967,7 +2967,7 @@ function StudyWorkspaceContent({
                 data-study-workspace=""
                 ref={mobileMeasure.rootRef}
                 className={cn(
-                    "flex w-full max-w-[1320px] xl:max-w-[1600px] flex-col gap-2 self-center px-3 py-1.5 md:gap-3 md:px-4 md:py-3",
+                    "flex w-full max-w-[1320px] xl:max-w-[1600px] flex-col gap-2 self-center px-3 py-1.5 md:gap-3 md:px-4 md:py-3 landscape-phone:py-1.5",
                     // 下で切れた欄の中の絶対配置の要素（読み上げ用の見出しなど）も、ここで切る。
                     fitDesktop &&
                         "min-h-0 flex-1 [@media(max-height:640px)]:gap-1 [@media(max-height:640px)]:py-1",
@@ -3039,7 +3039,10 @@ function StudyWorkspaceContent({
                         // 盤上の操作・座標・局面移動と行間に 146px を残す（書き出しの行の分は別に引く）。
                         fitDesktop &&
                             "min-h-0 flex-1 [container-type:size] [--study-grid-height:100cqh] [--study-board-space:calc(100cqh-146px)] [--study-min-cell:28px]",
-                        fitTablet && shortWindow && "[--study-min-cell:24px]",
+                        // 高さが 510px に満たない窓では、24px のマスだと局面の移動が書き出しの行に重なる。
+                        fitTablet &&
+                            shortWindow &&
+                            "[--study-min-cell:24px] [@media(max-height:510px)]:[--study-min-cell:20px]",
                     )}
                 >
                     {isMobile ? (

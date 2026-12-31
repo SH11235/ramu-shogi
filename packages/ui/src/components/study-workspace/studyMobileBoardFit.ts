@@ -120,12 +120,38 @@ export const fitMobileBoard = (width: number, height: number): MobileBoardFit =>
     };
 };
 
+// 横に倒した画面で、盤の右に置く操作と欄の列の幅。盤がこれ以上小さくならない画面では、列の方を狭める。
+const LANDSCAPE_SIDE_WIDTH = 280;
+/** 横に倒した画面の、盤と右の列の間。 */
+export const LANDSCAPE_COLUMN_GAP = 8;
+
 /**
- * 移動の行の下に重ねるコメント欄の高さの上限。盤の下の場所の高さまでにするが、低すぎるときは
- * 下限の高さで出す（表示の場所ごと縦に送る）。
+ * 横に倒した画面で、幅 `width`・高さ `height` の表示の場所の左に置く盤の寸法。盤の下には何も置かないので、
+ * 高さをいっぱいに使う。
  */
-export const mobileCommentMaxHeight = (panelHeight: number, boardHeight: number): number =>
+export const fitLandscapeBoard = (
+    width: number,
+    height: number,
+): MobileBoardFit & { boardWidth: number } => {
+    const minWidth = MOBILE_MIN_CELL_SIZE * 10.6 + 75;
+    const boardSpace = Math.max(minWidth, width - LANDSCAPE_COLUMN_GAP - LANDSCAPE_SIDE_WIDTH);
+    const minHeight = LAYOUTS.sides.blockHeight(MOBILE_MIN_CELL_SIZE);
+    const scale = Math.max(MOBILE_MIN_SCALE, Math.min(1, height / minHeight));
+    const fit = largestCell("sides", boardSpace, height) ?? {
+        cellSize: MOBILE_MIN_CELL_SIZE,
+        scale,
+        boardHeight: minHeight * scale,
+        handPlacement: "sides" as const,
+    };
+    return { ...fit, boardWidth: Math.ceil((fit.cellSize * 10.6 + 75) * fit.scale) };
+};
+
+/**
+ * 移動の行の下に重ねるコメント欄の高さの上限。移動の行の上にあるもの（縦の画面では盤、横に倒した画面では
+ * 表示の切り替え）の高さを引いた残りまでにするが、低すぎるときは下限の高さで出す（表示の場所ごと縦に送る）。
+ */
+export const mobileCommentMaxHeight = (panelHeight: number, aboveNavHeight: number): number =>
     Math.max(
         MOBILE_COMMENT_MIN_HEIGHT,
-        panelHeight - boardHeight - MOBILE_NAV_HEIGHT - 2 * MOBILE_ROW_GAP,
+        panelHeight - aboveNavHeight - MOBILE_NAV_HEIGHT - 2 * MOBILE_ROW_GAP,
     );

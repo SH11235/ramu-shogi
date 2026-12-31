@@ -30,6 +30,7 @@ import {
 import { NativeSelect } from "../native-select";
 import { BottomSheet } from "../shogi-match/components/BottomSheet";
 import { MoveNotationSelect } from "../shogi-match/components/MoveNotationSelect";
+import { useIsLandscapePhone } from "../shogi-match/hooks/useMediaQuery";
 import {
     buildNnueOptions,
     missingNnueSelectionOption,
@@ -576,11 +577,13 @@ export function StudyAnalysisSettings({
     const description = start
         ? t("study.analysisSettings.startDescription")
         : t("study.analysisSettings.description");
+    const isLandscape = useIsLandscapePhone();
     const startNotice = start && startNote(start);
     const note = start ? (
         // 時間を変えると注意が出入りするので、2 行ぶんの場所を空けておき、選んだボタンを動かさない。
         <div className="min-h-8">{startNotice && <p role="note">{startNotice}</p>}</div>
-    ) : (
+    ) : isLandscape && !fullAnalysisActive ? undefined : (
+        // 横に倒した画面では、項目を送らずに全部見せるため、いつも同じ注記は出さない。
         <SettingsNote fullAnalysisActive={fullAnalysisActive} />
     );
     if (isMobile) {

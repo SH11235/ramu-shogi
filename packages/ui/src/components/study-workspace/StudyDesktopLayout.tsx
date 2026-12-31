@@ -181,7 +181,10 @@ export function StudyDesktopLayout({
                 <Lockable
                     ref={boardSectionRef}
                     locked={locked}
-                    className="flex flex-col items-center gap-2"
+                    className={cn(
+                        "flex flex-col items-center gap-2",
+                        fitTablet && "w-full min-w-0",
+                    )}
                 >
                     {boardStatus}
                     {board}

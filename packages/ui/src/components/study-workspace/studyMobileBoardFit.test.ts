@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitMobileBoard } from "./studyMobileBoardFit";
+import { fitLandscapeBoard, fitMobileBoard } from "./studyMobileBoardFit";
 
 // 盤の下に残す高さ（局面の帯と読み方の 1 行・候補手の欄の見出し・読み筋 2 段の候補手 3 行）。
 const LOWER = 260;
@@ -98,5 +98,29 @@ describe("fitMobileBoard（スマートフォンの盤の寸法）", () => {
         expect(fit.cellSize).toBe(20);
         expect(fit.scale).toBe(0.6);
         expect(fit.boardHeight).toBeGreaterThan(0);
+    });
+});
+
+describe("fitLandscapeBoard（横に倒したスマートフォンの盤の寸法）", () => {
+    it("高さをいっぱいに使い、右に 280px 以上の列を残す", () => {
+        // 812×375・740×360・667×375 の画面の表示の場所。
+        for (const [width, height, cell] of [
+            [788, 363, 35],
+            [716, 348, 33],
+            [643, 363, 26],
+        ] as const) {
+            const fit = fitLandscapeBoard(width, height);
+            expect(fit.scale).toBe(1);
+            expect(fit.cellSize).toBe(cell);
+            expect(fit.boardHeight).toBeLessThanOrEqual(height);
+            expect(width - fit.boardWidth).toBeGreaterThanOrEqual(280);
+        }
+    });
+
+    it("下限のマスが入らない高さでは、盤の全体が見えるように縮める", () => {
+        const fit = fitLandscapeBoard(544, 200);
+        expect(fit.cellSize).toBe(20);
+        expect(fit.boardHeight).toBeLessThanOrEqual(200);
+        expect(fit.boardWidth).toBeLessThan(20 * 10.6 + 75);
     });
 });
