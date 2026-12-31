@@ -111,7 +111,12 @@ export function KifuCopyButtons({
                 )}
             >
                 {/* 結果は見出しと入れ替えて出す。いちばん長い「コピーしました」の幅を取っておき、ボタンを動かさない。 */}
-                <span className="grid min-w-28 items-center text-sm text-wafuu-sumi-light *:col-start-1 *:row-start-1">
+                <span
+                    className={cn(
+                        "grid min-w-28 items-center text-sm text-wafuu-sumi-light *:col-start-1 *:row-start-1",
+                        centered && "landscape-phone:basis-full",
+                    )}
+                >
                     <span aria-hidden className="invisible">
                         {t("match.playKifuCopy.copiedFormatMessage", { format: "CSA" })}
                     </span>
