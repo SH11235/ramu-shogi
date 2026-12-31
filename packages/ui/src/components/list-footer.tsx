@@ -134,7 +134,10 @@ export function ListPageButtons({
                 onClick={() => onRequestPage(target)}
                 className="min-w-24 px-2 sm:px-3"
             >
-                <SteadyLabel label={label}>
+                <SteadyLabel
+                    label={label}
+                    alternatives={[t("common.loadingMessage"), t("common.retryButton")]}
+                >
                     {loading === direction
                         ? t("common.loadingMessage")
                         : failed === direction && t("common.retryButton")}
