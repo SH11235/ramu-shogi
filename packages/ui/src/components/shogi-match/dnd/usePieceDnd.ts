@@ -30,6 +30,8 @@ const GHOST_OFFSET = GHOST_SIZE / 2;
 const DRAG_CLICK_SUPPRESS_MS = 400;
 
 interface UsePieceDndOptions {
+    /** ドラッグが始まったとき（マウスは少し動かした後、指は長押しの後） */
+    onStart?: (origin: DragOrigin) => void;
     /** ドロップ時のコールバック */
     onDrop?: (result: DropResult) => void;
     /** キャンセル時のコールバック */
@@ -75,7 +77,7 @@ function createInitialRuntime(): DragRuntime {
 }
 
 export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
-    const { onDrop, onCancel, config: configOverrides, disabled = false } = options;
+    const { onStart, onDrop, onCancel, config: configOverrides, disabled = false } = options;
 
     const config: DndConfig = { ...DEFAULT_DND_CONFIG, ...configOverrides };
 
@@ -315,9 +317,14 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         }
     });
 
+    const cleanupEvent = useEffectEvent(cleanup);
     // イベントリスナー登録
     useEffect(() => {
-        if (disabled) return;
+        if (disabled) {
+            // 掴んでいる間に使えなくなったら（時間切れなど）、離したことを受け取れないので、ここでやめる。
+            if (runtimeRef.current.active || pendingListenersRef.current.checkSlop) cleanupEvent();
+            return;
+        }
 
         document.addEventListener("pointermove", handlePointerMove);
         document.addEventListener("pointerup", handlePointerUp);
@@ -338,7 +345,6 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         };
     }, [disabled]);
 
-    const cleanupEvent = useEffectEvent(cleanup);
     // アンマウント時のクリーンアップ
     useEffect(() => {
         return () => {
@@ -407,6 +413,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
                 hoverTarget: rt.hover,
                 mode: rt.hover?.type === "delete" ? "delete" : "valid",
             });
+            onStart?.(origin);
         };
 
         if (pointerType === "touch") {

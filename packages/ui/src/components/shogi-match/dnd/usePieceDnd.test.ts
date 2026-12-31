@@ -187,4 +187,35 @@ describe("usePieceDnd: disabled", () => {
         click(t.source.button);
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
     });
+
+    it("掴んでいる間に無効になったら、ドラッグをやめて有効に戻しても続けない", () => {
+        const onStart = vi.fn();
+        const onDrop = vi.fn();
+        const hook = renderHook(({ disabled }) => usePieceDnd({ disabled, onStart, onDrop }), {
+            initialProps: { disabled: false },
+        });
+        const { piece } = addButton();
+        act(() => {
+            hook.result.current.startDrag(ORIGIN, PAYLOAD, {
+                pointerId: POINTER_ID,
+                pointerType: "mouse",
+                clientX: 0,
+                clientY: 0,
+                target: piece,
+            } as unknown as PointerEvent);
+        });
+        expect(onStart).not.toHaveBeenCalled();
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointermove", 40, 40));
+        });
+        expect(onStart).toHaveBeenCalledExactlyOnceWith(ORIGIN);
+
+        hook.rerender({ disabled: true });
+        expect(hook.result.current.state.isDragging).toBe(false);
+        hook.rerender({ disabled: false });
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointerup", 40, 40));
+        });
+        expect(onDrop).not.toHaveBeenCalled();
+    });
 });

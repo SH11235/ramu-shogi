@@ -186,9 +186,13 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                         }}
                         onPromotionChoice={handlePromotionChoice}
                         onHandSelect={handleHandSelect}
-                        onPiecePointerDown={handlePiecePointerDown}
+                        onPiecePointerDown={
+                            isEditMode && !isMatchRunning ? handlePiecePointerDown : undefined
+                        }
                         onPieceTogglePromote={handlePieceTogglePromote}
-                        onHandPiecePointerDown={handleHandPiecePointerDown}
+                        onHandPiecePointerDown={
+                            isEditMode && !isMatchRunning ? handleHandPiecePointerDown : undefined
+                        }
                         onIncrementHand={handleIncrementHand}
                         onDecrementHand={handleDecrementHand}
                         getBoxRemaining={(owner, piece) => remainingInBox(position, owner, piece)}

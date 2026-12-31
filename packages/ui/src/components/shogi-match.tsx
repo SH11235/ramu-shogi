@@ -61,6 +61,7 @@ import { useNnueManager } from "./shogi-match/hooks/useNnueManager";
 import { usePassRights } from "./shogi-match/hooks/usePassRights";
 import { usePieceBox } from "./shogi-match/hooks/usePieceBox";
 import { usePlayHintNnueSelection } from "./shogi-match/hooks/usePlayHintNnueSelection";
+import { canDragPlayMove, usePlayMoveDnd } from "./shogi-match/hooks/usePlayMoveDnd";
 import type { PlaySaves } from "./shogi-match/hooks/usePlayRecording";
 import { type EditedStart, usePlayScreen } from "./shogi-match/hooks/usePlayScreen";
 import { usePositionEditDnd } from "./shogi-match/hooks/usePositionEditDnd";
@@ -592,6 +593,8 @@ export function ShogiMatch({
 
     const stopAllEnginesRef = useRef<() => Promise<void>>(async () => {});
     const prepareEnginesRef = useRef<() => Promise<boolean>>(async () => true);
+    const isPausedRef = useRef(isPaused);
+    isPausedRef.current = isPaused;
 
     const {
         clocks,
@@ -810,6 +813,7 @@ export function ShogiMatch({
         turnStartTimeRef,
         stopAllEnginesRef,
         prepareEnginesRef,
+        isPausedRef,
         handleMoveFromEngineRef,
         isPlayScreen,
         playStartPly,
@@ -1028,12 +1032,7 @@ export function ShogiMatch({
         setIsMatchRunning,
     });
 
-    const {
-        dndController,
-        handlePiecePointerDown,
-        handleHandPiecePointerDown,
-        handlePieceTogglePromote,
-    } = usePositionEditDnd({
+    const positionEditDnd = usePositionEditDnd({
         editAllowed,
         position,
         positionRef,
@@ -1061,7 +1060,7 @@ export function ShogiMatch({
         position,
         applyEditedPosition: (next) => {
             // ドラッグ中 (動かし始める前も含む) の駒は戻した局面には無いことがあり、落とすと駒が増える。
-            dndController.cleanup();
+            positionEditDnd.dndController.cleanup();
             return applyEditedPosition(next);
         },
     });
@@ -1109,6 +1108,18 @@ export function ShogiMatch({
         // 人の手は applyMoveAndUpdateState を通らないので、駒音はここで鳴らす。
         onHumanMoveApplied: (move, before, after) => playMoveSound(move, before, after, "self"),
     });
+
+    const draggingMoves =
+        isPlayScreen &&
+        canDragPlayMove({ isMatchRunning, sides, turn: position.turn, promotionSelection });
+    const playMoveDnd = usePlayMoveDnd({
+        enabled: draggingMoves,
+        position,
+        setSelection,
+        onSquareSelect: (square, shiftKey, picked) =>
+            void handleSquareSelect(square, shiftKey, picked),
+    });
+    const activeDnd = draggingMoves ? playMoveDnd : positionEditDnd;
 
     // 選んでいる駒の影（マウスを乗せた行き先に出す）。局面編集中は選択の意味が違うので出さない
     // 手番の開始時に取得済みなら、駒の選択と同じ描画で合法手を示せる。
@@ -1230,7 +1241,8 @@ export function ShogiMatch({
     };
 
     const candidateNote = positionReady ? null : t("match.studyLaunch.loadingPositionMessage");
-    const isDraggingPiece = editAllowed && dndController.state.isDragging;
+    const isDraggingPiece =
+        (editAllowed || draggingMoves) && activeDnd.dndController.state.isDragging;
     // 棋譜を見るだけの画面（ビューア）は、盤を操作させない。局面の編集も、駒を動かして変化を
     // 作ることもできない（調べたいときは、研究ノートで開く）。
     // 対局画面も、設定中（局面編集を開いていないとき）と終局後は盤を操作させない
@@ -1401,9 +1413,9 @@ export function ShogiMatch({
         handlePromotionChoice,
         handleHandSelect: boardLockedInViewer ? () => {} : handleHandSelect,
         applyUsiMove: boardLockedInViewer ? async () => false : applyUsiMove,
-        handleHandPiecePointerDown,
-        handlePiecePointerDown,
-        handlePieceTogglePromote,
+        handleHandPiecePointerDown: activeDnd.handleHandPiecePointerDown,
+        handlePiecePointerDown: activeDnd.handlePiecePointerDown,
+        handlePieceTogglePromote: positionEditDnd.handlePieceTogglePromote,
         handleIncrementHand: boardLockedInViewer ? () => {} : handleIncrementHand,
         handleDecrementHand: boardLockedInViewer ? () => {} : handleDecrementHand,
         handleResetToStartpos,
@@ -1675,7 +1687,7 @@ export function ShogiMatch({
                     mobileSpecificProps={mobileSpecificProps}
                     // 個別props
                     isMobile={isMobile}
-                    dndController={dndController}
+                    dndController={activeDnd.dndController}
                     isEditMode={isEditMode}
                     isEngineRestarting={isEngineRestarting}
                     isMatchRunning={isMatchRunning}

@@ -56,14 +56,16 @@ interface MobileBoardSectionProps {
     onPromotionChoice: (promote: boolean) => void;
     onHandSelect: (piece: PieceType) => void;
 
-    // === 編集モード用ハンドラ ===
+    // === 駒を掴んで動かす操作（編集中と、対局で自分の番の間だけ渡す） ===
     onPiecePointerDown?: (square: string, piece: ShogiBoardPiece, e: React.PointerEvent) => void;
+    onHandPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
+
+    // === 編集モード用ハンドラ ===
     onPieceTogglePromote?: (
         square: string,
         piece: ShogiBoardPiece,
         event: React.MouseEvent<HTMLButtonElement>,
     ) => void;
-    onHandPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
     onIncrementHand?: (owner: Player, piece: PieceType) => void;
     onDecrementHand?: (owner: Player, piece: PieceType) => void;
 
@@ -172,7 +174,9 @@ export function MobileBoardSection({
                     selectedPiece={selection?.kind === "hand" ? selection.piece : null}
                     isActive={topHand.isActive}
                     onHandSelect={onHandSelect}
-                    onPiecePointerDown={isEditModeActive ? onHandPiecePointerDown : undefined}
+                    onPiecePointerDown={
+                        isEditModeActive || topHand.isActive ? onHandPiecePointerDown : undefined
+                    }
                     isEditMode={isEditModeActive}
                     isMatchRunning={isMatchRunning}
                     hideEmptyPieces={hideEmptyHandPieces}
@@ -238,9 +242,9 @@ export function MobileBoardSection({
                 onSelect={onSquareSelect}
                 onPromotionChoice={onPromotionChoice}
                 flipBoard={flipBoard}
-                onPiecePointerDown={isEditModeActive ? onPiecePointerDown : undefined}
+                onPiecePointerDown={onPiecePointerDown}
                 onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
-                isDraggable={isEditModeActive}
+                isDraggable={onPiecePointerDown !== undefined}
                 isEditing={isEditModeActive}
                 arrowKeys={arrowKeys}
                 squareNotation={displaySettings.squareNotation}
@@ -266,7 +270,9 @@ export function MobileBoardSection({
                     selectedPiece={selection?.kind === "hand" ? selection.piece : null}
                     isActive={bottomHand.isActive}
                     onHandSelect={onHandSelect}
-                    onPiecePointerDown={isEditModeActive ? onHandPiecePointerDown : undefined}
+                    onPiecePointerDown={
+                        isEditModeActive || bottomHand.isActive ? onHandPiecePointerDown : undefined
+                    }
                     isEditMode={isEditModeActive}
                     isMatchRunning={isMatchRunning}
                     hideEmptyPieces={hideEmptyHandPieces}
