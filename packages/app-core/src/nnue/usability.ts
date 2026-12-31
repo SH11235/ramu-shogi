@@ -6,14 +6,44 @@ export function requiresLayerStacks(format?: Partial<NnueFormat>): boolean {
     return Boolean(format?.architecture?.includes("LayerStacks") && !format.embeddedRouting);
 }
 
-/** 同じ配布 AI が端末に複数あるときに使う版（最後に保存したもの）。 */
+type PresetVersion = Pick<NnueMeta, "listedAt" | "releasedAt">;
+
+function compareDates(a: string | undefined, b: string | undefined): number | null {
+    const difference = Date.parse(a ?? "") - Date.parse(b ?? "");
+    return Number.isNaN(difference) || difference === 0 ? null : difference;
+}
+
+const isListed = ({ listedAt }: PresetVersion) => !Number.isNaN(Date.parse(listedAt ?? ""));
+
+/**
+ * 配布 AI の版 `a` が `b` より新しければ正、古ければ負。どちらとも言えなければ null。
+ * 保存した日時では決めない（古い一覧を持つタブは、新しい版より後に古い版を保存する）。
+ */
+export function comparePresetVersions(a: PresetVersion, b: PresetVersion): number | null {
+    return (
+        compareDates(a.listedAt, b.listedAt) ??
+        compareDates(a.releasedAt, b.releasedAt) ??
+        // リリース日を変えずに中身を差し替えた配布がある。一覧の日時の無い版は、日時を記録しないアプリが
+        // 保存したものなので、日時のある版より古いとみなす。
+        (Number(isListed(a)) - Number(isListed(b)) || null)
+    );
+}
+
+/**
+ * 同じ配布 AI が端末に複数あるときに使う版。より新しい版があると分かるものを除き、残りから最後に
+ * 保存したものを選ぶ。一覧の並び順では変わらない。
+ */
 export function latestPresetMeta(metas: readonly NnueMeta[], presetKey: string): NnueMeta | null {
-    let latest: NnueMeta | null = null;
-    for (const meta of metas) {
-        if (meta.source !== "preset" || meta.presetKey !== presetKey) continue;
-        if (!latest || meta.createdAt > latest.createdAt) latest = meta;
-    }
-    return latest;
+    const versions = metas.filter(
+        (meta) => meta.source === "preset" && meta.presetKey === presetKey,
+    );
+    const newest = versions.filter(
+        (meta) => !versions.some((other) => (comparePresetVersions(other, meta) ?? 0) > 0),
+    );
+    const [latest] = (newest.length > 0 ? newest : versions).sort(
+        (a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1),
+    );
+    return latest ?? null;
 }
 
 export class NnueMetaProblem extends NnueError {

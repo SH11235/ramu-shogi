@@ -93,6 +93,8 @@ interface OnlineGameViewProps {
     analysis?: OnlineAnalysis;
     manifestUrl?: string;
     nnueAccount?: NnueAccountStore;
+    /** 配布 AI のアイコンが無いときに使う画像 */
+    aiIconUrl?: string;
     onStartReview?: (data: {
         sfen: string;
         moves: string[];
@@ -115,6 +117,7 @@ export function OnlineGameView({
     analysis,
     manifestUrl,
     nnueAccount,
+    aiIconUrl,
     onStartReview,
     onExit,
     requestFullSnapshot,
@@ -1046,6 +1049,7 @@ export function OnlineGameView({
                     open={nnueManagerOpen}
                     onOpenChange={setNnueManagerOpen}
                     manifestUrl={manifestUrl}
+                    fallbackIconUrl={aiIconUrl}
                     account={nnueAccount}
                     isMatchActive={!gameResult}
                 />

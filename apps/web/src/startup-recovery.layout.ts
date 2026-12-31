@@ -362,8 +362,8 @@ for (const [path, file] of [
                 await page.evaluate(() => (window as unknown as { seen: unknown }).seen),
             ).toEqual({ empty: 0, loading: 0 });
 
-            // 対局の設定は見出しが盤の横にあり、スマートフォンでは読み上げだけになる
-            if (path === "/play") return;
+            // 対局の設定は見出しが盤の横にある。スマートフォンでは、どちらの画面も見出しが読み上げだけになる
+            if (path === "/play" || (path === "/nnue" && size === "sp")) return;
             const after = await headingBox(page);
             expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(2);
             expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(2);

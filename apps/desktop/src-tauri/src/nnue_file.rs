@@ -1,4 +1,4 @@
-//! 評価関数ファイルを分割で受け取るときの、合計サイズの上限と確定。
+//! 評価関数ファイルの置き換えと、分割で受け取るときの合計サイズの上限。
 
 use std::path::Path;
 
@@ -36,6 +36,24 @@ pub async fn replace_with_upload(
     }
     let _ = tokio::fs::remove_file(index_path).await;
     Ok(())
+}
+
+/// `bytes` を `temp_path` に書いてから `dest_path` を置き換える。
+///
+/// 失敗したら `dest_path` は元のまま残し、書きかけの一時ファイルを消す。
+pub async fn replace_with_bytes(
+    temp_path: &Path,
+    dest_path: &Path,
+    bytes: &[u8],
+) -> std::io::Result<()> {
+    let mut result = tokio::fs::write(temp_path, bytes).await;
+    if result.is_ok() {
+        result = tokio::fs::rename(temp_path, dest_path).await;
+    }
+    if result.is_err() {
+        let _ = tokio::fs::remove_file(temp_path).await;
+    }
+    result
 }
 
 #[cfg(test)]
@@ -99,6 +117,31 @@ mod tests {
 
         assert_eq!(fs::read(&dest).unwrap(), b"old");
         assert!(!index.exists());
+    }
+
+    #[tokio::test]
+    async fn replaces_existing_file_with_bytes() {
+        let dir = TempDir::new();
+        let (temp, dest) = (dir.path("a.progress.tmp"), dir.path("a.progress"));
+        fs::write(&dest, b"old").unwrap();
+
+        replace_with_bytes(&temp, &dest, b"new").await.unwrap();
+
+        assert_eq!(fs::read(&dest).unwrap(), b"new");
+        assert!(!temp.exists());
+    }
+
+    #[tokio::test]
+    async fn failed_replacement_with_bytes_leaves_no_temp_file() {
+        let dir = TempDir::new();
+        let (temp, dest) = (dir.path("a.progress.tmp"), dir.path("a.progress"));
+        // 中身のあるディレクトリは、どの OS でもファイルで置き換えられない。
+        fs::create_dir_all(dest.join("child")).unwrap();
+
+        assert!(replace_with_bytes(&temp, &dest, b"new").await.is_err());
+
+        assert!(!temp.exists());
+        assert!(dest.join("child").exists());
     }
 
     /// 書き上げた直後の一時ファイルを、ウイルス対策ソフトなどが削除を許さずに

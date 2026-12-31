@@ -1,15 +1,40 @@
 import {
+    latestPresetMeta,
     NNUE_HEADER_SIZE,
     type NnueDownloadProgress,
     NnueError,
     type NnueMeta,
+    type PresetManifest,
     type PresetWithStatus,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { createPresetManager, type PresetManager } from "../adapters/preset-manager";
+import {
+    createPresetManager,
+    getAllPresetStatuses,
+    type PresetManager,
+} from "../adapters/preset-manager";
 import { useNnueContextOptional } from "../providers/NnueContext";
 import { useUsageTracker } from "../providers/UsageContext";
+
+/** 評価関数の先頭の、形式を書いてある部分だけを読む。 */
+async function readHeader(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+    const header = new Uint8Array(NNUE_HEADER_SIZE);
+    const reader = stream.getReader();
+    let length = 0;
+    try {
+        while (length < header.length) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            const part = value.subarray(0, header.length - length);
+            header.set(part, length);
+            length += part.length;
+        }
+    } finally {
+        void reader.cancel().catch(() => {});
+    }
+    return header.subarray(0, length);
+}
 
 interface UsePresetManagerReturn {
     /** プリセット一覧（状態付き） */
@@ -62,16 +87,20 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
     const storage = context?.storage ?? null;
     const validateNnueHeader = context?.validateNnueHeader ?? null;
 
-    const [presets, setPresets] = useState<PresetWithStatus[]>([]);
-    const [isLoading, setIsLoading] = useState(false);
-    const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
-    const [downloadProgress, setDownloadProgress] = useState<NnueDownloadProgress | null>(null);
-    const [error, setError] = useState<NnueError | null>(null);
-    const [hasFetchedPresets, setHasFetchedPresets] = useState(false);
-    const [failedKey, setFailedKey] = useState<string | null>(null);
-    const [hasLoadedPresets, setHasLoadedPresets] = useState(false);
-    const abortRef = useRef<AbortController | null>(null);
+    const [manifest, setManifest] = useState<PresetManifest | null>(null);
+    const [isFetching, setIsFetching] = useState(false);
+    const [hasFetchedManifest, setHasFetchedManifest] = useState(false);
+    /** 配布一覧の失敗と、始められなかった理由（ダウンロードの失敗は provider が持つ） */
+    const [localError, setLocalError] = useState<NnueError | null>(null);
     const [manager, setManager] = useState<PresetManager | null>(null);
+    const presetDownload = context?.presetDownload ?? null;
+    // 端末の一覧が決まるまでは、どの配布 AI を「未ダウンロード」と言ってよいか分からない。
+    const hasSettledList = context?.hasSettledList ?? false;
+    const presets =
+        manifest && context && hasSettledList
+            ? getAllPresetStatuses(manifest, context.nnueList)
+            : [];
+    const error = localError ?? presetDownload?.failure?.error ?? null;
 
     const hasLoggedConfigRef = useRef(false);
     const hasLoggedErrorRef = useRef(false);
@@ -94,34 +123,41 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
             return;
         }
 
-        setManager(createPresetManager({ manifestUrl, storage, onProgress: setDownloadProgress }));
+        setManager(createPresetManager({ manifestUrl, storage }));
     }, [manifestUrl, storage]);
+
+    /** 残っている古い版の整理。できなくても AI は使えるので、画面の処理を待たせず、失敗も知らせない。 */
+    const tidy = async (target: PresetManager) => {
+        try {
+            if (await target.tidy()) await context?.refreshList({ quiet: true });
+        } catch (error) {
+            console.warn("[nnue] 古い版を整理できませんでした", error);
+        }
+    };
 
     // プリセット一覧を取得
     const refresh = async () => {
         if (!manager) return;
-        setIsLoading(true);
-        setError(null);
+        setIsFetching(true);
+        setLocalError(null);
+        // 別のタブで変えた端末の一覧も拾う。
+        void context?.refreshList({ quiet: true });
         try {
-            const manifest = await manager.getManifest();
-            const statuses = await manager.getPresetStatuses();
-            setPresets(statuses);
-            setHasLoadedPresets(true);
-            if (statuses.length === 0) {
-                console.warn("[nnue] preset list empty", {
-                    manifestUrl,
-                    manifestPresetCount: manifest.presets.length,
-                });
+            const next = await manager.getManifest();
+            setManifest(next);
+            void tidy(manager);
+            if (next.presets.length === 0) {
+                console.warn("[nnue] preset list empty", { manifestUrl });
             }
         } catch (e) {
             const err =
                 e instanceof NnueError
                     ? e
                     : new NnueError("NNUE_DOWNLOAD_FAILED", t("preset.manager.listError"), e);
-            setError(err);
+            setLocalError(err);
         } finally {
-            setIsLoading(false);
-            setHasFetchedPresets(true);
+            setIsFetching(false);
+            setHasFetchedManifest(true);
         }
     };
 
@@ -144,17 +180,18 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
         });
     }, [error, manifestUrl]);
 
-    const validatePresetMeta = async (meta: NnueMeta) => {
-        if (!storage || !validateNnueHeader) return;
-        if (!storage.capabilities.supportsLoad || !storage.load) return;
-
+    /**
+     * 保存した配布 AI の形式を、ファイルの見出しから確かめて書き足す。使えるかどうかには関わらないので、
+     * ダウンロードの完了を待たせない（確かめる部品の読み込みは、終わらないことがある）。
+     */
+    const fillFormat = async (meta: NnueMeta) => {
+        if (!storage?.loadStream || !validateNnueHeader) return;
         try {
-            const data = await storage.load(meta.id);
-            const header = data.subarray(0, Math.min(NNUE_HEADER_SIZE, data.byteLength));
-            const result = await validateNnueHeader(header, data.byteLength);
-            if (result.isCompatible && result.format) {
-                await storage.updateMeta(meta.id, { format: result.format });
-            }
+            const header = await readHeader(await storage.loadStream(meta.id));
+            const result = await validateNnueHeader(header, meta.size);
+            if (!result.isCompatible || !result.format) return;
+            await storage.updateMeta(meta.id, { format: result.format });
+            await context?.refreshList({ quiet: true });
         } catch {
             // 検証失敗時はフォーマット情報を更新しない
         }
@@ -162,14 +199,41 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
 
     // プリセットをダウンロード
     const download = async (presetKey: string): Promise<NnueMeta | undefined> => {
-        if (!manager) {
-            setError(new NnueError("NNUE_STORAGE_FAILED", t("preset.manager.notInitializedError")));
+        if (!manager || !storage || !presetDownload) {
+            setLocalError(
+                new NnueError("NNUE_STORAGE_FAILED", t("preset.manager.notInitializedError")),
+            );
             return undefined;
         }
 
-        // 既にダウンロード中の場合は無視
-        if (downloadingKey) {
-            setError(
+        let downloadSignal: AbortSignal | undefined;
+        const work = async (
+            signal: AbortSignal,
+            onProgress: (progress: NnueDownloadProgress) => void,
+        ): Promise<NnueMeta> => {
+            downloadSignal = signal;
+            const { presets: configs } = await manager.getManifest();
+            const preset = configs.find((p) => p.presetKey === presetKey);
+            const saved = await manager.findSaved(presetKey);
+            if (saved) return saved;
+            if (preset?.recommendedFvScale !== undefined) {
+                const oldVersions = await storage.listByPresetKey(presetKey);
+                const newest = latestPresetMeta(oldVersions, presetKey);
+                if (newest?.fvScale !== undefined && newest.fvScale !== preset.recommendedFvScale) {
+                    console.info(
+                        `プリセット「${preset.displayName}」の推奨 FV_SCALE が更新されました: ${newest.fvScale} → ${preset.recommendedFvScale}`,
+                    );
+                }
+            }
+            const meta = await manager.download(presetKey, signal, onProgress);
+            track("nnue_download", { ai: presetKey });
+            return meta;
+        };
+
+        setLocalError(null);
+        const started = presetDownload.start(presetKey, work);
+        if (!started) {
+            setLocalError(
                 new NnueError(
                     "NNUE_DOWNLOAD_IN_PROGRESS",
                     t("preset.manager.downloadInProgressError"),
@@ -177,120 +241,36 @@ export function usePresetManager(options: UsePresetManagerOptions = {}): UsePres
             );
             return undefined;
         }
-
-        setDownloadingKey(presetKey);
-        setDownloadProgress(null);
-        setError(null);
-        setFailedKey(null);
-        const controller = new AbortController();
-        abortRef.current = controller;
-
         try {
-            // 重複チェック - 既存のメタを取得して返す
-            const isDuplicate = await manager.isDuplicate(presetKey);
-            if (isDuplicate) {
-                // 既に同じハッシュのファイルがある場合は既存のメタを取得
-                const manifest = await manager.getManifest();
-                const preset = manifest.presets.find((p) => p.presetKey === presetKey);
-                if (preset && storage) {
-                    const existing = await storage.listByContentHash(preset.sha256);
-                    if (existing.length > 0) {
-                        console.info(
-                            `プリセット「${preset.displayName}」は既にダウンロード済みです`,
-                        );
-                        await validatePresetMeta(existing[0]);
-                        await refresh();
-                        onDownloadComplete?.(existing[0]);
-                        // 確かめる間に取り消されたら、保存済みのファイルでも呼び出し元の処理（計測など）を始めない。
-                        return controller.signal.aborted ? undefined : existing[0];
-                    }
-                }
-                await refresh();
-                return undefined;
-            }
-
-            // プリセット更新時のFV_SCALE変更を通知
-            const manifest = await manager.getManifest();
-            const preset = manifest.presets.find((p) => p.presetKey === presetKey);
-            if (preset && storage) {
-                const oldVersions = await storage.listByPresetKey(presetKey);
-                if (oldVersions.length > 0 && preset.recommendedFvScale !== undefined) {
-                    // createdAt で降順ソートして最新のメタを取得
-                    const sortedOldVersions = [...oldVersions].sort(
-                        (a, b) => b.createdAt - a.createdAt,
-                    );
-                    const oldFvScale = sortedOldVersions[0].fvScale;
-                    if (oldFvScale !== undefined && oldFvScale !== preset.recommendedFvScale) {
-                        console.info(
-                            `プリセット「${preset.displayName}」の推奨 FV_SCALE が更新されました: ${oldFvScale} → ${preset.recommendedFvScale}`,
-                        );
-                    }
-                }
-            }
-
-            const meta = await manager.download(presetKey, controller.signal);
-            await validatePresetMeta(meta);
-            track("nnue_download", { ai: presetKey });
-            await refresh();
+            const meta = await started;
+            void fillFormat(meta);
             onDownloadComplete?.(meta);
-            return controller.signal.aborted ? undefined : meta;
-        } catch (e) {
-            if (controller.signal.aborted) return undefined;
-            track("failure", { kind: "nnue_download" });
-            const err =
-                e instanceof NnueError
-                    ? e
-                    : new NnueError("NNUE_DOWNLOAD_FAILED", t("preset.manager.downloadError"), e);
-            setError(err);
-            setFailedKey(presetKey);
+            // 確かめる間に取り消されたら、保存済みのファイルでも呼び出し元の処理（計測など）を始めない。
+            return downloadSignal?.aborted ? undefined : meta;
+        } catch {
+            if (!downloadSignal?.aborted) track("failure", { kind: "nnue_download" });
             return undefined;
-        } finally {
-            if (abortRef.current === controller) abortRef.current = null;
-            setDownloadingKey(null);
-            setDownloadProgress(null);
         }
     };
 
     const clearError = () => {
-        setError(null);
-        setFailedKey(null);
+        setLocalError(null);
+        presetDownload?.clearFailure();
     };
 
     return {
         presets,
-        isLoading,
-        downloadingKey,
-        downloadProgress,
+        isLoading: isFetching || (manifest !== null && !hasSettledList),
+        downloadingKey: presetDownload?.current?.presetKey ?? null,
+        downloadProgress: presetDownload?.current?.progress ?? null,
         error,
         refresh,
         download,
-        cancelDownload: () => abortRef.current?.abort(),
-        failedKey,
+        cancelDownload: () => presetDownload?.cancel(),
+        failedKey: localError ? null : (presetDownload?.failure?.presetKey ?? null),
         clearError,
         isConfigured,
-        hasFetchedPresets,
-        hasLoadedPresets,
+        hasFetchedPresets: hasFetchedManifest && hasSettledList,
+        hasLoadedPresets: manifest !== null && hasSettledList,
     };
-}
-
-/**
- * プリセット設定からダウンロード済みの NnueMeta を取得するヘルパー
- */
-export function getDownloadedMeta(preset: PresetWithStatus): {
-    meta: import("@shogi/app-core").NnueMeta | null;
-    isLatest: boolean;
-} {
-    if (preset.localMetas.length === 0) {
-        return { meta: null, isLatest: false };
-    }
-
-    // 最新のハッシュと一致するものを優先
-    const latestMeta = preset.localMetas.find((m) => m.contentHashSha256 === preset.config.sha256);
-    if (latestMeta) {
-        return { meta: latestMeta, isLatest: true };
-    }
-
-    // なければ最新の作成日時のものを返す
-    const sorted = [...preset.localMetas].sort((a, b) => b.createdAt - a.createdAt);
-    return { meta: sorted[0], isLatest: false };
 }

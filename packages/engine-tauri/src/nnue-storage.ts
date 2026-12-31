@@ -83,6 +83,10 @@ function saveMetaToStorage(meta: Map<string, StoredNnueMeta>): void {
     localStorage.setItem(META_STORAGE_KEY, JSON.stringify(arr));
 }
 
+function pickKeys<T extends object>(from: T, keys: readonly string[]): Partial<T> {
+    return Object.fromEntries(keys.map((key) => [key, from[key as keyof T]])) as Partial<T>;
+}
+
 /** コード付きの失敗 (`{ code, message }`) を、画面がコードから文を作れる Error にして投げ直す。 */
 function withCommandErrors(invoke: InvokeFn): InvokeFn {
     return (async (command: string, args?: Parameters<InvokeFn>[1]) => {
@@ -99,40 +103,80 @@ function withCommandErrors(invoke: InvokeFn): InvokeFn {
  */
 export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): NnueStorage {
     const invoke = withCommandErrors(options.invoke ?? tauriInvoke);
-    const metaCache = loadMetaFromStorage();
-    const hydrate = async (meta: StoredNnueMeta): Promise<StoredNnueMeta> => {
-        if (
-            meta.progressCoefficientsStored &&
-            meta.layerStacks &&
-            !meta.layerStacks.progressCoeffBase64
-        ) {
-            const coefficients = await invoke<string | null>("read_nnue_progress", {
-                id: meta.id,
-            }).catch(() => null);
-            if (!coefficients) return meta;
-            const hydrated = {
-                ...meta,
-                layerStacks: { ...meta.layerStacks, progressCoeffBase64: coefficients },
-            };
-            metaCache.set(meta.id, hydrated);
-            return hydrated;
-        }
-        return meta;
+    /**
+     * 保存してある一覧を読み直してから書き換える。手元に写しを持つと、2 つ起動したアプリのもう片方が
+     * 保存した AI や設定を、古い写しで消してしまう。
+     */
+    const editMetas = (edit: (metas: Map<string, StoredNnueMeta>) => void): void => {
+        const metas = loadMetaFromStorage();
+        edit(metas);
+        saveMetaToStorage(metas);
     };
-    const saveCoefficients = async (
+    const commitMeta = (meta: StoredNnueMeta): void =>
+        editMetas((metas) => void metas.set(meta.id, meta));
+    const deleteFiles = (id: string) => invoke("delete_nnue", { id });
+    /** 失敗の後始末。片付けの失敗で、元の失敗の理由を隠さない。 */
+    const cleanUp = async (work: () => unknown): Promise<void> => {
+        try {
+            await work();
+        } catch (error) {
+            console.warn("[nnue] 後始末ができませんでした", error);
+        }
+    };
+
+    let lastTurn: Promise<unknown> = Promise.resolve();
+    /**
+     * 設定の変更と、設定に係数を付けて読み出すことを 1 つずつ行う。重なると、失敗して戻すときに後の変更まで
+     * 戻したり、書き換えの途中の設定と係数を組にして返したりする。
+     */
+    const inOrder = <T>(work: () => Promise<T>): Promise<T> => {
+        const result = lastTurn.then(work);
+        lastTurn = result.catch(() => {});
+        return result;
+    };
+    const withCoefficients = async (meta: StoredNnueMeta): Promise<StoredNnueMeta> => {
+        if (!meta.progressCoefficientsStored || !meta.layerStacks) return meta;
+        const progressCoeffBase64 = await invoke<string | null>("read_nnue_progress", {
+            id: meta.id,
+        }).catch(() => null);
+        if (!progressCoeffBase64) return meta;
+        return { ...meta, layerStacks: { ...meta.layerStacks, progressCoeffBase64 } };
+    };
+    const readMetas = (matches: (meta: StoredNnueMeta) => boolean): Promise<NnueMeta[]> =>
+        inOrder(() =>
+            Promise.all([...loadMetaFromStorage().values()].filter(matches).map(withCoefficients)),
+        );
+    /**
+     * 本体のファイルが無い AI を一覧から外し、外した ID を返す。一覧を取る間に保存された AI は、取った一覧に
+     * 載っていなくても外さない（保存したばかりの AI が未ダウンロード扱いになる）。
+     */
+    const dropMissingFiles = async (): Promise<ReadonlySet<string>> => {
+        const knownBeforeListing = [...loadMetaFromStorage().keys()];
+        const fileIds = new Set(await invoke<string[]>("list_nnue_files"));
+        const missing = new Set(knownBeforeListing.filter((id) => !fileIds.has(id)));
+        // 係数のファイルだけが残っていることがある。
+        for (const id of missing) await cleanUp(() => deleteFiles(id));
+        if (missing.size > 0) {
+            await cleanUp(() =>
+                editMetas((metas) => {
+                    for (const id of missing) metas.delete(id);
+                }),
+            );
+        }
+        return missing;
+    };
+    /** 係数を書き換える必要があれば書き込む関数を、無ければ null を、保存する設定と組で返す。 */
+    const planCoefficients = (
         meta: StoredNnueMeta,
         existing?: StoredNnueMeta,
-    ): Promise<StoredNnueMeta> => {
+    ): { meta: StoredNnueMeta; write: (() => Promise<unknown>) | null } => {
         const base64 = meta.layerStacks?.progressCoeffBase64;
-        if (
-            base64 ||
-            existing?.progressCoefficientsStored ||
-            existing?.layerStacks?.progressCoeffBase64
-        ) {
-            await invoke("save_nnue_progress", { args: { id: meta.id, base64: base64 ?? null } });
-            return { ...meta, progressCoefficientsStored: Boolean(base64) };
-        }
-        return meta;
+        if (!base64 && !existing?.progressCoefficientsStored) return { meta, write: null };
+        return {
+            meta: { ...meta, progressCoefficientsStored: Boolean(base64) },
+            write: () =>
+                invoke("save_nnue_progress", { args: { id: meta.id, base64: base64 ?? null } }),
+        };
     };
 
     return {
@@ -144,6 +188,7 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
 
         async save(id: string, data: Blob | Uint8Array, meta: NnueMeta): Promise<void> {
             const bytes = data instanceof Blob ? new Uint8Array(await data.arrayBuffer()) : data;
+            let finalized = false;
 
             try {
                 // チャンク単位で送信（1MB ずつ）
@@ -158,15 +203,17 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
 
                 // 保存を完了
                 await invoke("finalize_nnue_save", { id });
+                finalized = true;
 
                 // メタデータを保存
-                metaCache.set(id, await saveCoefficients(meta));
-                saveMetaToStorage(metaCache);
+                const plan = planCoefficients(meta);
+                await plan.write?.();
+                commitMeta(plan.meta);
             } catch (error) {
-                // エラー時は一時ファイルを削除
-                await invoke("abort_nnue_save", { id }).catch(() => {
-                    // 中止処理のエラーは無視
-                });
+                // 一覧に載らないファイルを残さない。
+                await cleanUp(() =>
+                    finalized ? deleteFiles(id) : invoke("abort_nnue_save", { id }),
+                );
                 throw error;
             }
         },
@@ -174,116 +221,112 @@ export function createTauriNnueStorage(options: TauriNnueStorageOptions = {}): N
         // load / loadStream は capabilities.supportsLoad === false のため未定義
 
         async delete(id: string): Promise<void> {
-            await invoke("delete_nnue", { id });
-            metaCache.delete(id);
-            saveMetaToStorage(metaCache);
+            await deleteFiles(id);
+            // ファイルはもう無い。ここで一覧に書けなくても、次に一覧を読むときに外れる。
+            await cleanUp(() => editMetas((metas) => void metas.delete(id)));
         },
 
         async listMeta(): Promise<NnueMeta[]> {
-            // ファイルシステムと localStorage の整合性を確認
-            // 一覧を取る間に保存されたメタデータは、取った一覧に載っていなくても消さない
-            // （保存前の一覧が保存後に返ると、保存したばかりの AI が未ダウンロード扱いになる）。
-            const knownBeforeListing = new Map(metaCache);
-            const fileIds = await invoke<string[]>("list_nnue_files");
-            const fileIdSet = new Set(fileIds);
-
-            // ファイルが存在しないメタデータを削除
-            let changed = false;
-            for (const [id, meta] of metaCache) {
-                if (!fileIdSet.has(id) && knownBeforeListing.get(id) === meta) {
-                    metaCache.delete(id);
-                    changed = true;
-                }
-            }
-            if (changed) {
-                saveMetaToStorage(metaCache);
-            }
-
-            return Promise.all(Array.from(metaCache.values(), hydrate));
+            const missing = await dropMissingFiles();
+            return readMetas(({ id }) => !missing.has(id));
         },
 
         async getMeta(id: string): Promise<NnueMeta | null> {
-            const meta = metaCache.get(id);
-            return meta ? hydrate(meta) : null;
+            const [meta] = await readMetas((item) => item.id === id);
+            return meta ?? null;
         },
 
-        async updateMeta(id: string, partial: Partial<NnueMeta>): Promise<void> {
-            const existing = metaCache.get(id);
-            if (!existing) {
-                throw new Error(`NNUE not found: ${id}`);
-            }
-            let updated = { ...existing, ...partial };
-            if ("layerStacks" in partial) updated = await saveCoefficients(updated, existing);
-            metaCache.set(id, updated);
-            saveMetaToStorage(metaCache);
-        },
+        updateMeta: (id: string, partial: Partial<NnueMeta>): Promise<void> =>
+            inOrder(async () => {
+                const existing = loadMetaFromStorage().get(id);
+                if (!existing) {
+                    throw new Error(`NNUE not found: ${id}`);
+                }
+                const updated = { ...existing, ...partial, id };
+                const plan =
+                    "layerStacks" in partial
+                        ? planCoefficients(updated, existing)
+                        : { meta: updated, write: null };
+                // 設定を先に書く。係数のファイルは書けなければ元のまま残るので、設定だけを戻せば全部が元に戻る。
+                commitMeta(plan.meta);
+                try {
+                    await plan.write?.();
+                } catch (error) {
+                    // 待つ間に消された AI は戻さず、待つ間に変わったほかの項目は残す。
+                    await cleanUp(() =>
+                        editMetas((metas) => {
+                            const current = metas.get(id);
+                            if (!current) return;
+                            metas.set(id, {
+                                ...current,
+                                ...pickKeys(existing, Object.keys(partial)),
+                                progressCoefficientsStored: existing.progressCoefficientsStored,
+                            });
+                        }),
+                    );
+                    throw error;
+                }
+                // 書く間に消された AI の係数のファイルを残さない。
+                if (plan.write && !loadMetaFromStorage().has(id)) {
+                    await cleanUp(() => deleteFiles(id));
+                }
+            }),
 
         async getUsage(): Promise<{ used: number; quota?: number }> {
-            // ファイルシステムの使用量を計算
-            const metas = await this.listMeta();
-            const used = metas.reduce((sum, m) => sum + m.size, 0);
-            return { used };
+            const missing = await dropMissingFiles();
+            const metas = [...loadMetaFromStorage().values()].filter(({ id }) => !missing.has(id));
+            return { used: metas.reduce((sum, { size }) => sum + size, 0) };
         },
 
         async listByContentHash(hash: string): Promise<NnueMeta[]> {
-            return Promise.all(
-                Array.from(metaCache.values())
-                    .filter((m) => m.contentHashSha256 === hash)
-                    .map(hydrate),
-            );
+            return readMetas((meta) => meta.contentHashSha256 === hash);
         },
 
         async listByPresetKey(presetKey: string): Promise<NnueMeta[]> {
-            return Promise.all(
-                Array.from(metaCache.values())
-                    .filter((m) => m.presetKey === presetKey)
-                    .map(hydrate),
-            );
+            return readMetas((meta) => meta.presetKey === presetKey);
         },
 
         async importFromPath(srcPath: string, displayName?: string): Promise<NnueMeta> {
             const id = generateNnueId();
+            try {
+                const result = await importNnueFromPath(srcPath, id, { invoke });
+                const hash = await calculateNnueHash(id, { invoke });
 
-            // ファイルをコピー
-            const result = await importNnueFromPath(srcPath, id, { invoke });
+                const existing = [...loadMetaFromStorage().values()].filter(
+                    (meta) => meta.contentHashSha256 === hash,
+                );
+                if (existing.length > 0) {
+                    // 重複ファイルを削除して既存のメタを返す
+                    await deleteFiles(id);
+                    // 配布 AI と利用者のファイルが同じ中身で並ぶときは、設定を変えられる利用者の方を返す。
+                    const previous = existing.find((m) => m.source !== "preset") ?? existing[0];
+                    const format = result.format ?? previous.format;
+                    editMetas((metas) => {
+                        const current = metas.get(previous.id);
+                        if (current) metas.set(previous.id, { ...current, format });
+                    });
+                    return inOrder(() => withCoefficients({ ...previous, format }));
+                }
 
-            // SHA-256 計算
-            const hash = await calculateNnueHash(id, { invoke });
-
-            // ファイル名を抽出
-            const fileName = srcPath.split(/[/\\]/).pop() ?? "unknown.nnue";
-
-            // 重複チェック
-            const existing = Array.from(metaCache.values()).filter(
-                (m) => m.contentHashSha256 === hash,
-            );
-            if (existing.length > 0) {
-                // 重複ファイルを削除して既存のメタを返す
-                await invoke("delete_nnue", { id });
-                const previous = existing[0];
-                const updated = { ...previous, format: result.format ?? previous.format };
-                metaCache.set(updated.id, updated);
-                saveMetaToStorage(metaCache);
-                return hydrate(updated);
+                const fileName = srcPath.split(/[/\\]/).pop() ?? "unknown.nnue";
+                const meta: NnueMeta = {
+                    id,
+                    displayName: displayName ?? fileName.replace(/\.nnue$/i, ""),
+                    originalFileName: fileName,
+                    size: result.size,
+                    format: result.format,
+                    contentHashSha256: hash,
+                    source: "user-uploaded",
+                    createdAt: Date.now(),
+                    verified: false,
+                };
+                commitMeta(meta);
+                return meta;
+            } catch (error) {
+                // 一覧に載らないファイルを残さない。
+                await cleanUp(() => deleteFiles(id));
+                throw error;
             }
-
-            const meta: NnueMeta = {
-                id,
-                displayName: displayName ?? fileName.replace(/\.nnue$/i, ""),
-                originalFileName: fileName,
-                size: result.size,
-                format: result.format,
-                contentHashSha256: hash,
-                source: "user-uploaded",
-                createdAt: Date.now(),
-                verified: false,
-            };
-
-            // メタデータを保存
-            metaCache.set(id, meta);
-            saveMetaToStorage(metaCache);
-
-            return meta;
         },
     };
 }
