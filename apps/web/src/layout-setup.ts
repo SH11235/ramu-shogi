@@ -1,13 +1,50 @@
-import { type BrowserContext, type Page, test } from "@playwright/test";
+import { type BrowserContext, type Page, type Route, test } from "@playwright/test";
 import { installLocalLayoutRoutes } from "./layout-local";
 
 export const localOnly = process.env.LAYOUT_LOCAL_ONLY === "1";
+
+/**
+ * CI は外につながらないネットワークの中で動かすので、ブラウザは常に圏外と答える。
+ * つながっている端末と同じ画面を確かめるため、`setOffline` で切るまではつながっていると答えさせる。
+ */
+export async function answerOnline(context: BrowserContext): Promise<void> {
+    if (!localOnly) return;
+    await context.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, "onLine", {
+            configurable: true,
+            get: () => !("layoutOffline" in window),
+        });
+    });
+}
+
+const failAsOffline = (route: Route) => route.abort("internetdisconnected");
+
+/** 開いている画面の通信を切るか戻す。試験が代わりに応える通信も切れるよう、`context.setOffline` の代わりに呼ぶ。 */
+export async function setOffline(page: Page, offline: boolean): Promise<void> {
+    const answer = () =>
+        page.evaluate((offline) => {
+            if (offline) Object.assign(window, { layoutOffline: true });
+            else Reflect.deleteProperty(window, "layoutOffline");
+            window.dispatchEvent(new Event(offline ? "offline" : "online"));
+        }, offline);
+    if (offline) {
+        // 圏外と答える前に裏の読み込みが失敗すると、画面が自分で読み直して消える
+        if (localOnly) await answer();
+        await page.context().setOffline(true);
+        await page.route("**/*", failAsOffline);
+    } else {
+        await page.unroute("**/*", failAsOffline);
+        await page.context().setOffline(false);
+        if (localOnly) await answer();
+    }
+}
 
 /** CI と同じ条件のとき、外への通信を遮る。アプリの画面を開く `*.layout.ts` の先頭で 1 回呼ぶ。 */
 export function installLayoutHooks(): void {
     if (!localOnly) return;
     const stopRoutes = new WeakMap<BrowserContext, () => Promise<void>>();
     test.beforeEach(async ({ context, baseURL, offline }) => {
+        await answerOnline(context);
         stopRoutes.set(context, await installLocalLayoutRoutes(context, baseURL ?? "", offline));
     });
     test.afterEach(async ({ context }) => {

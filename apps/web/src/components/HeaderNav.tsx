@@ -1,8 +1,10 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { Link, useLocation } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 import { useAuthSession } from "../hooks/useAuthSession";
 import { loginSearch } from "../lib/loginReturn";
+import { HEADER_TOUCH_AREA_CLASS } from "./headerTouchArea";
 import { LanguageMenu } from "./LanguageMenu";
 
 interface HeaderNavProps {
@@ -19,9 +21,12 @@ interface HeaderNavProps {
     };
 }
 
-// スマホの幅では、言語のボタンと並んでもパンくずが読めるよう、表示名を短めに切る
-const LINK_CLASS =
-    "inline-flex h-8 min-w-0 max-w-24 items-center sm:max-w-32 truncate rounded-md px-2 text-sm text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi";
+// スマホの幅では、言語のボタンと並んでもパンくずが読めるよう、表示名を短めに切る。
+// 文字は中の箱で切る (ここで切ると、広げた押せる範囲も一緒に切れる)
+const LINK_CLASS = cn(
+    HEADER_TOUCH_AREA_CLASS,
+    "inline-flex h-8 min-w-0 max-w-24 items-center sm:max-w-32 rounded-md px-2 text-sm text-wafuu-sumi-light transition-colors hover:bg-muted/50 hover:text-wafuu-sumi",
+);
 
 const PRIMARY_LINK_CLASS =
     "inline-flex h-8 items-center whitespace-nowrap rounded-md px-2.5 text-sm transition-colors hover:bg-muted/50 hover:text-wafuu-sumi";
@@ -68,10 +73,15 @@ function PrimaryLinks(): ReactElement {
 export function HeaderNav({ login }: HeaderNavProps = {}): ReactElement {
     const { session } = useAuthSession();
     const isAuthenticated = session?.authenticated === true;
-    const authLabel = session?.authenticated ? session.user.displayName : t("nav.login");
+    const authLabel = (
+        <span className="truncate">
+            {session?.authenticated ? session.user.displayName : t("nav.login")}
+        </span>
+    );
 
     return (
-        <nav aria-label={t("nav.headerActions")} className="flex items-center gap-2">
+        // スマホの幅では、文字の右端を本文の右端にそろえ、その分をパンくずに回す
+        <nav aria-label={t("nav.headerActions")} className="-mr-2 flex items-center gap-2 md:mr-0">
             <PrimaryLinks />
             <LanguageMenu />
             {login && !isAuthenticated ? (

@@ -3,7 +3,11 @@ import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ to, children }: { to: string; children: ReactNode }) => <a href={to}>{children}</a>,
+    Link: ({ to, title, children }: { to: string; title?: string; children: ReactNode }) => (
+        <a href={to} title={title}>
+            {children}
+        </a>
+    ),
 }));
 vi.mock("./NavDrawer", () => ({ NavDrawer: () => null }));
 
@@ -29,7 +33,7 @@ describe("PageHeader", () => {
         expect(document.title).toBe("ラム将棋");
     });
 
-    it("スマホの幅で出さない現在地を飛ばし、その上の 2 段を出す", () => {
+    it("狭い幅で出さない現在地があるときは、直上の 1 段だけを出し、全文を title に持つ", () => {
         render(
             <PageHeader
                 items={[
@@ -40,10 +44,29 @@ describe("PageHeader", () => {
             />,
         );
         const wrapper = (text: string) => screen.getByText(text).closest("span.items-center");
-        expect(wrapper("ラム将棋")?.className).toContain(" flex");
+        expect(wrapper("ラム将棋")?.className).toContain("hidden lg:flex");
         expect(wrapper("オンライン対局")?.className).toContain(" flex");
-        expect(wrapper("ルームが見つかりません")?.className).toContain("hidden sm:flex");
+        expect(wrapper("オンライン対局")?.className).not.toContain("hidden lg:flex");
+        expect(wrapper("ルームが見つかりません")?.className).toContain("hidden lg:flex");
+        expect(screen.getByRole("link", { name: "オンライン対局" }).title).toBe("オンライン対局");
         expect(document.title).toBe("ルームが見つかりません | ラム将棋");
+    });
+
+    it("狭い幅では、現在地とその上の 2 段だけを出す", () => {
+        render(
+            <PageHeader
+                items={[
+                    { label: "ラム将棋", to: "/" },
+                    { label: "観戦", to: "/rshogi-viewer" },
+                    { label: "レーティング" },
+                ]}
+            />,
+        );
+        const wrapper = (text: string) => screen.getByText(text).closest("span.items-center");
+        expect(wrapper("ラム将棋")?.className).toContain("hidden lg:flex");
+        for (const text of ["観戦", "レーティング"]) {
+            expect(wrapper(text)?.className).not.toContain("hidden lg:flex");
+        }
     });
 
     it("トップではサイトの説明つきの名前にする", () => {
