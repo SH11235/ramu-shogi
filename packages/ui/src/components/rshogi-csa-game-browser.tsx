@@ -94,6 +94,13 @@ const toFormValues = (search: RshogiGameBrowserSearch): SearchFormValues => ({
     event: search.event ?? "",
 });
 
+/** 検索の欄の入力。まだ検索していない値も含む。 */
+export interface RshogiSearchDraft {
+    /** どの条件で一覧を見ている間の入力か。違う条件の一覧では使わない。 */
+    conditionsKey: string;
+    values: SearchFormValues;
+}
+
 /** `key` は操作の行き先の正規化した条件。今の条件と違えば、その操作の結果は届かない。 */
 type StatusOperation = { id: number; kind: "search" | "recent"; key: string };
 
@@ -203,6 +210,8 @@ export interface RshogiReadGameLists {
     recent?: RshogiGameListPage;
     /** 進行中の対局。観戦している間に終局した行も残す。 */
     live?: RshogiLiveGameListSnapshot;
+    /** 検索の欄の入力。 */
+    draft?: RshogiSearchDraft;
 }
 
 interface RshogiCsaGameBrowserProps {
@@ -215,6 +224,9 @@ interface RshogiCsaGameBrowserProps {
     initialLiveGames?: RshogiLiveGameListSnapshot;
     /** 進行中の対局の一覧を読んだ・読み足したとき。 */
     onLiveGamesChange?: (snapshot: RshogiLiveGameListSnapshot) => void;
+    initialDraft?: RshogiSearchDraft;
+    /** 検索の欄の入力が変わったとき。 */
+    onDraftChange?: (draft: RshogiSearchDraft) => void;
     /** rshogi 配信 API のベース URL。空のときはモック fixture を使う。 */
     apiBaseUrl?: string;
     /** 現在の絞り込み条件。 */
@@ -377,6 +389,8 @@ export function RshogiCsaGameBrowser({
     onExpandRecentGames,
     initialLiveGames,
     onLiveGamesChange,
+    initialDraft,
+    onDraftChange,
     search,
     onSearchChange,
     onSelectGame,
@@ -389,7 +403,6 @@ export function RshogiCsaGameBrowser({
     const [recentFailure, setRecentFailure] = useState<"list" | "more" | null>(null);
     /** 新着順の一覧を取り直す操作の回数。 */
     const [recentAttempt, setRecentAttempt] = useState(0);
-    const [searchForm, setSearchForm] = useState<SearchFormValues>(() => toFormValues(search));
     // 検索中も前の結果を残し、次の結果が届いてから入れ替える。
     const [shownSearch, setShownSearch] = useState<ShownSearch | null>(null);
     const [searchFailure, setSearchFailure] = useState<SearchFailure | null>(null);
@@ -449,6 +462,15 @@ export function RshogiCsaGameBrowser({
     });
     const searchKey = JSON.stringify(pageDestination(appliedPage));
     const conditionsKey = JSON.stringify(appliedConditions);
+    const [draft, setDraft] = useState<RshogiSearchDraft>(() =>
+        initialDraft?.conditionsKey === conditionsKey
+            ? initialDraft
+            : { conditionsKey, values: toFormValues(appliedConditions) },
+    );
+    const searchForm = draft.values;
+    const setSearchForm = (values: SearchFormValues): void => setDraft({ conditionsKey, values });
+    const reportDraft = useEffectEvent((next: RshogiSearchDraft) => onDraftChange?.(next));
+    useEffect(() => reportDraft(draft), [draft]);
     const isSearchMode = hasSearchCondition(appliedConditions);
     const liveGames = useRshogiLiveGameList(apiBaseUrl, {
         enabled: onSelectLiveGame !== undefined,
@@ -656,7 +678,16 @@ export function RshogiCsaGameBrowser({
         const conditions = JSON.parse(conditionsKey) as RshogiGameBrowserSearch;
         const removed = removedConditionRef.current;
         removedConditionRef.current = null;
-        setSearchForm((form) => (removed ? { ...form, [removed]: "" } : toFormValues(conditions)));
+        setDraft((current) =>
+            current.conditionsKey === conditionsKey
+                ? current
+                : {
+                      conditionsKey,
+                      values: removed
+                          ? { ...current.values, [removed]: "" }
+                          : toFormValues(conditions),
+                  },
+        );
     }, [conditionsKey]);
 
     /** 出している一覧がどの条件の何ページ目か。最初の一覧が出るまでは null。 */
@@ -1168,6 +1199,10 @@ export function RshogiCsaGameBrowser({
                     <section
                         ref={resultsRef}
                         tabIndex={-1}
+                        // 詳細条件の面に隠れた行へフォーカスが移ったら、面を閉じて行を見せる。
+                        onFocus={(event) => {
+                            if (listRef.current?.contains(event.target)) setIsDetailOpen(false);
+                        }}
                         aria-label={
                             isSearchMode
                                 ? t("viewer.search.resultsLabel")

@@ -24,14 +24,6 @@ vi.mock("../../components/OpenStudyButton", () => ({ OpenStudyButton: () => null
 vi.mock("../../components/PageContainer", () => ({
     PageContainer: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));
-vi.mock("../../components/Section", () => ({
-    Section: ({ title, children }: { title?: ReactNode; children: ReactNode }) => (
-        <section>
-            {title && <h2>{title}</h2>}
-            {children}
-        </section>
-    ),
-}));
 
 const { default: GameDetailPage } = await import("./GameDetailPage");
 
@@ -89,6 +81,21 @@ describe("GameDetailPage の公開設定", () => {
         expect(screen.queryByRole("button", copyLink)).toBeNull();
         expect(screen.queryByRole("alert")).toBeNull();
         expect(request).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("GameDetailPage の棋譜の本文", () => {
+    it("公開設定に重ねて開いている間は、下に隠れた公開設定を操作させない", () => {
+        useLoaderData.mockReturnValue(game({ source: "import" }));
+        render(<GameDetailPage />);
+        const setting = screen.getByRole("button", { name: "限定公開" });
+        expect(setting.closest("[inert]")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を表示" }));
+        expect(setting.closest("[inert]")).not.toBeNull();
+        const close = screen.getByRole("button", { name: "閉じる" });
+        expect(close.closest("[inert]")).toBeNull();
+        fireEvent.click(close);
+        expect(setting.closest("[inert]")).toBeNull();
     });
 });
 

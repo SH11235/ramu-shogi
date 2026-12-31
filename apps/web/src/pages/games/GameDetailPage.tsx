@@ -182,6 +182,8 @@ export default function GameDetailPage(): ReactElement {
     const [isKifOpen, setIsKifOpen] = useState(false);
     const kifRoom = useKifRoom();
     const showsKifInPlace = kifRoom.height >= MIN_KIF_HEIGHT;
+    /** 棋譜の本文を公開設定の面に重ねているか。 */
+    const coversVisibility = !showsKifInPlace && isKifOpen;
     const [copyOutcome, setCopyOutcome] = useState<CopyOutcome | null>(null);
     const copyAttempt = useRef(0);
 
@@ -303,7 +305,10 @@ export default function GameDetailPage(): ReactElement {
                 </div>
 
                 <div className="relative flex min-h-0 flex-1 flex-col gap-4 max-md:[@media(max-height:700px)]:gap-3 landscape-phone:flex-row landscape-phone:gap-3">
-                    <Section className="gap-2 p-4 max-md:[@media(max-height:700px)]:gap-1.5 max-md:[@media(max-height:700px)]:p-3 landscape-phone:min-w-0 landscape-phone:flex-1 landscape-phone:gap-1.5 landscape-phone:p-3">
+                    <Section
+                        inert={coversVisibility}
+                        className="gap-2 p-4 max-md:[@media(max-height:700px)]:gap-1.5 max-md:[@media(max-height:700px)]:p-3 landscape-phone:min-w-0 landscape-phone:flex-1 landscape-phone:gap-1.5 landscape-phone:p-3"
+                    >
                         <div className={HEADING_ROW_CLASS}>
                             <h2 className={cn(SECTION_TITLE_CLASS, "shrink-0")}>
                                 {t("games.detail.visibilitySectionLabel")}
@@ -463,7 +468,7 @@ export default function GameDetailPage(): ReactElement {
                         >
                             <pre
                                 id="game-kif-text"
-                                hidden={!showsKifInPlace && !isKifOpen}
+                                hidden={!showsKifInPlace && !coversVisibility}
                                 // 残りの高さが足りない画面では、開いてもボタンが動かず送らずに読めるよう、公開設定の面に重ねる
                                 // （面が縦に並ぶときは上の面、横に並ぶときは左の面）。
                                 style={
