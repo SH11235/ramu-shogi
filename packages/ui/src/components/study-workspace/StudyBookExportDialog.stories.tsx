@@ -36,7 +36,13 @@ const example: StudyBookReading = {
         multipv: [{ move: "3c3d", score: { cp: 25 }, depth: 21, pv: ["3c3d", "2g2f"] }],
     },
 };
-function Example({ readMoreLocked = false }: { readMoreLocked?: boolean }) {
+function Example({
+    readMoreLocked = false,
+    retryQuestionId = null,
+}: {
+    readMoreLocked?: boolean;
+    retryQuestionId?: string | null;
+}) {
     const [open, setOpen] = useState(true);
     const [min, setMin] = useState(100_000_000);
     const [exclude, setExclude] = useState(true);
@@ -91,6 +97,7 @@ function Example({ readMoreLocked = false }: { readMoreLocked?: boolean }) {
                 }}
                 visit={fn(() => setOpen(false))}
                 readMoreLocked={readMoreLocked}
+                retryQuestionId={retryQuestionId}
                 save={fn(() => setOpen(false))}
             />
         </>
@@ -101,3 +108,4 @@ export default { title: "研究ノート/定跡用に書き出す", component: E
 >;
 export const 確認中: StoryObj<typeof Example> = {};
 export const 全体の解析中: StoryObj<typeof Example> = { args: { readMoreLocked: true } };
+export const 解き直しの途中: StoryObj<typeof Example> = { args: { retryQuestionId: ids[1] } };

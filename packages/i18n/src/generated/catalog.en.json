@@ -3027,6 +3027,7 @@
     "study.bookExport.readMoreButton": "Search more",
     "study.bookExport.readMoreColumn": "Search more",
     "study.bookExport.readMoreLockedNotice": "\"Search more\" is off during the full analysis.",
+    "study.bookExport.readMoreRetryNotice": "\"Search more\" is off for the position you are retrying until you finish the retry.",
     "study.bookExport.readingsCount": "{count, plural, one {# search} other {# searches}} · {positions, plural, one {# position} other {# positions}}",
     "study.bookExport.readingsLabel": "Search record",
     "study.bookExport.removeMarkButton": "Remove mark",

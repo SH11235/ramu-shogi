@@ -3504,6 +3504,64 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             expect(analysis.startDeep).toHaveBeenCalledWith(ids[0], expect.anything()),
         );
     });
+    it("解き直しの問題の局面だけは、別の局面を開いていても、理由を添えて「読み足す」を押せなくする", async () => {
+        localStorage.setItem("shogi:studyBookRecording", "true");
+        const { doc, ids } = createTestStudy();
+        const analysis = createAnalysis();
+        const readBookRecords = async () => ({
+            readings: [bookReading(ids[0]), bookReading(ids[1])],
+            human_ok: [],
+            tree_requests: [],
+            runIds: ["first", "second"],
+        });
+        render(
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[0], cp(30), { pv: ["7g7f"] }),
+                    putScoreOp(ids[1], cp(20), { pv: ["8c8d"] }),
+                    putScoreOp(ids[2], cp(900), { pv: ["2g2f"] }),
+                ])}
+                bookStore={{ readBookRecords }}
+                analysis={analysis}
+            />,
+        );
+        const openBook = async () => {
+            fireEvent.click(screen.getByRole("button", { name: "ファイル保存" }));
+            fireEvent.click(screen.getByRole("button", { name: "定跡用に書き出す" }));
+            const dialog = within(await screen.findByRole("dialog", { name: "定跡用に書き出す" }));
+            const [other, question] = dialog.getAllByRole<HTMLButtonElement>("button", {
+                name: "読み足す",
+            });
+            return { dialog, other, question };
+        };
+        fireEvent.click(screen.getByRole("button", { name: "悪手を解き直す" }));
+
+        const first = await openBook();
+        expect(first.question.disabled).toBe(true);
+        const reason = document.getElementById(
+            first.question.getAttribute("aria-describedby") ?? "",
+        );
+        expect(reason?.textContent).toMatch(/解き直し/);
+        expect(reason?.className).not.toContain("invisible");
+        expect(first.other.disabled).toBe(false);
+        fireEvent.click(first.other);
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenCalledWith(ids[0], expect.anything()),
+        );
+
+        const second = await openBook();
+        expect(second.question.disabled).toBe(true);
+        fireEvent.click(second.dialog.getByRole("button", { name: "閉じる" }));
+        fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
+
+        const third = await openBook();
+        expect(third.question.disabled).toBe(false);
+        fireEvent.click(third.question);
+        await waitFor(() =>
+            expect(analysis.startDeep).toHaveBeenCalledWith(ids[1], expect.anything()),
+        );
+    });
     it("端末の印を切り替え、定跡用のファイルにだけ書き出す", async () => {
         localStorage.setItem("shogi:studyBookRecording", "true");
         const { doc, ids } = createTestStudy();

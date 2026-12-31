@@ -3240,6 +3240,7 @@ function StudyWorkspaceContent({
                         if (read) setBookReadTarget(id);
                     }}
                     readMoreLocked={fullAnalysisActive}
+                    retryQuestionId={retry.state?.item?.parentId ?? null}
                     save={async () => {
                         try {
                             await waitForPendingWrites();

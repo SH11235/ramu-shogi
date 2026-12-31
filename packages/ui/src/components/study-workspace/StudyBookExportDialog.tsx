@@ -1,7 +1,7 @@
 import type { createStudyBookExport } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { Button } from "../button";
 import {
     Dialog,
@@ -26,6 +26,8 @@ export interface StudyBookExportDialogProps {
     visit: (id: string, read: boolean) => void;
     /** 全体の解析の途中か。1 局面の読みを始められないので、「読み足す」を止める。 */
     readMoreLocked: boolean;
+    /** 悪手の解き直しの問題の局面。読むと答えが見えるので、解き直しを終えるまで「読み足す」を止める。 */
+    retryQuestionId: string | null;
     save: () => void;
 }
 
@@ -39,9 +41,11 @@ export function StudyBookExportDialog({
     position,
     visit,
     readMoreLocked,
+    retryQuestionId,
     save,
 }: StudyBookExportDialogProps) {
     const lockedNoticeId = useId();
+    const retryNoticeId = useId();
     const [initialTreeRequests] = useState(book.tree_requests);
     const included = new Set(book.nodes.map(({ id }) => id));
     const treeRows = [...new Set([...initialTreeRequests, ...book.tree_requests])].filter((id) =>
@@ -60,6 +64,8 @@ export function StudyBookExportDialog({
         .filter(({ result }) => result !== undefined && result.nodes < book.options.min_nodes)
         .sort((a, b) => a.ply - b.ply);
     const missing = rows.filter((row) => !book.human_ok.includes(row.id)).length;
+    const readMoreNoticeId = (id: string): string | undefined =>
+        readMoreLocked ? lockedNoticeId : id === retryQuestionId ? retryNoticeId : undefined;
     const table =
         "w-full text-left text-xs sm:text-sm [&_td]:px-0.5 [&_td]:py-1 [&_th]:px-0.5 [&_th]:font-medium";
     return (
@@ -178,77 +184,96 @@ export function StudyBookExportDialog({
                                     </thead>
                                     <tbody>
                                         {rows.map((row) => (
-                                            <tr key={row.id}>
-                                                <td>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="h-auto min-h-9 whitespace-normal px-1 text-left text-xs sm:px-2 sm:text-sm"
-                                                        onClick={() => visit(row.id, false)}
-                                                    >
-                                                        {row.label}
-                                                    </Button>
-                                                </td>
-                                                <td className="tabular-nums">
-                                                    {row.result
-                                                        ? formatNumber(row.result.nodes)
-                                                        : "—"}
-                                                </td>
-                                                <td>
-                                                    {row.result
-                                                        ? t(
-                                                              "study.bookExport.elapsedSecondsLabel",
-                                                              {
-                                                                  count:
-                                                                      Math.round(
-                                                                          row.result.time_ms / 100,
-                                                                      ) / 10,
-                                                              },
-                                                          )
-                                                        : "—"}
-                                                </td>
-                                                <td>
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        className="w-12 px-1 text-xs sm:w-16"
-                                                        aria-pressed={book.human_ok.includes(
-                                                            row.id,
-                                                        )}
-                                                        onClick={() =>
-                                                            mark(
-                                                                row.id,
-                                                                "human_ok",
-                                                                !book.human_ok.includes(row.id),
-                                                            )
-                                                        }
-                                                    >
-                                                        {book.human_ok.includes(row.id)
+                                            <Fragment key={row.id}>
+                                                <tr>
+                                                    <td>
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="sm"
+                                                            className="h-auto min-h-9 whitespace-normal px-1 text-left text-xs sm:px-2 sm:text-sm"
+                                                            onClick={() => visit(row.id, false)}
+                                                        >
+                                                            {row.label}
+                                                        </Button>
+                                                    </td>
+                                                    <td className="tabular-nums">
+                                                        {row.result
+                                                            ? formatNumber(row.result.nodes)
+                                                            : "—"}
+                                                    </td>
+                                                    <td>
+                                                        {row.result
                                                             ? t(
-                                                                  "study.bookExport.approvedToggleLabel",
+                                                                  "study.bookExport.elapsedSecondsLabel",
+                                                                  {
+                                                                      count:
+                                                                          Math.round(
+                                                                              row.result.time_ms /
+                                                                                  100,
+                                                                          ) / 10,
+                                                                  },
                                                               )
-                                                            : t(
-                                                                  "study.bookExport.approveToggleLabel",
-                                                              )}
-                                                    </Button>
-                                                </td>
-                                                <td>
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        className="px-1 text-xs sm:px-2"
-                                                        disabled={readMoreLocked}
-                                                        aria-describedby={
-                                                            readMoreLocked
-                                                                ? lockedNoticeId
-                                                                : undefined
-                                                        }
-                                                        onClick={() => visit(row.id, true)}
-                                                    >
-                                                        {t("study.bookExport.readMoreButton")}
-                                                    </Button>
-                                                </td>
-                                            </tr>
+                                                            : "—"}
+                                                    </td>
+                                                    <td>
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            className="w-12 px-1 text-xs sm:w-16"
+                                                            aria-pressed={book.human_ok.includes(
+                                                                row.id,
+                                                            )}
+                                                            onClick={() =>
+                                                                mark(
+                                                                    row.id,
+                                                                    "human_ok",
+                                                                    !book.human_ok.includes(row.id),
+                                                                )
+                                                            }
+                                                        >
+                                                            {book.human_ok.includes(row.id)
+                                                                ? t(
+                                                                      "study.bookExport.approvedToggleLabel",
+                                                                  )
+                                                                : t(
+                                                                      "study.bookExport.approveToggleLabel",
+                                                                  )}
+                                                        </Button>
+                                                    </td>
+                                                    <td>
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            className="px-1 text-xs sm:px-2"
+                                                            disabled={
+                                                                readMoreNoticeId(row.id) !==
+                                                                undefined
+                                                            }
+                                                            aria-describedby={readMoreNoticeId(
+                                                                row.id,
+                                                            )}
+                                                            onClick={() => visit(row.id, true)}
+                                                        >
+                                                            {t("study.bookExport.readMoreButton")}
+                                                        </Button>
+                                                    </td>
+                                                </tr>
+                                                {row.id === retryQuestionId && (
+                                                    <tr>
+                                                        <td colSpan={5}>
+                                                            {/* 文の長さで列の幅を変えない。 */}
+                                                            <p
+                                                                id={retryNoticeId}
+                                                                className="w-0 min-w-full text-status-warning"
+                                                            >
+                                                                {t(
+                                                                    "study.bookExport.readMoreRetryNotice",
+                                                                )}
+                                                            </p>
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </Fragment>
                                         ))}
                                     </tbody>
                                 </table>

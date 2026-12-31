@@ -88,6 +88,7 @@
     "bookExport.readMoreButton": "Search more",
     "bookExport.readMoreColumn": "Search more",
     "bookExport.readMoreLockedNotice": "\"Search more\" is off during the full analysis.",
+    "bookExport.readMoreRetryNotice": "\"Search more\" is off for the position you are retrying until you finish the retry.",
     "bookExport.readingsCount": "{count, plural, one {# search} other {# searches}} · {positions, plural, one {# position} other {# positions}}",
     "bookExport.readingsLabel": "Search record",
     "bookExport.removeMarkButton": "Remove mark",

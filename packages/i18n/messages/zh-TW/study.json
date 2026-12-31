@@ -88,6 +88,7 @@
     "bookExport.readMoreButton": "加深搜尋",
     "bookExport.readMoreColumn": "加深搜尋",
     "bookExport.readMoreLockedNotice": "整局分析進行中無法使用「加深搜尋」。",
+    "bookExport.readMoreRetryNotice": "重解中的局面在結束重解前無法使用「加深搜尋」。",
     "bookExport.readingsCount": "{count, plural, other {# 次}}・{positions, plural, other {# 個局面}}",
     "bookExport.readingsLabel": "搜尋紀錄",
     "bookExport.removeMarkButton": "移除標記",

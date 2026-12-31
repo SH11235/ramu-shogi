@@ -88,6 +88,7 @@
     "bookExport.readMoreButton": "読み足す",
     "bookExport.readMoreColumn": "読み足す",
     "bookExport.readMoreLockedNotice": "全体の解析の途中は「読み足す」を使えません。",
+    "bookExport.readMoreRetryNotice": "解き直しの問題の局面は、解き直しを終えるまで「読み足す」を使えません。",
     "bookExport.readingsCount": "{count, plural, other {# 回}}・{positions, plural, other {# 局面}}",
     "bookExport.readingsLabel": "読みの記録",
     "bookExport.removeMarkButton": "印を外す",

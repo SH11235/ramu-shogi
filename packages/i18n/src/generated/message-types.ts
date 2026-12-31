@@ -3029,6 +3029,7 @@ export interface MessageArgs {
     "study.bookExport.readMoreButton": undefined;
     "study.bookExport.readMoreColumn": undefined;
     "study.bookExport.readMoreLockedNotice": undefined;
+    "study.bookExport.readMoreRetryNotice": undefined;
     "study.bookExport.readingsCount": { "count": number; "positions": number };
     "study.bookExport.readingsLabel": undefined;
     "study.bookExport.removeMarkButton": undefined;

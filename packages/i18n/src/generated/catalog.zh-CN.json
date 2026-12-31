@@ -3027,6 +3027,7 @@
     "study.bookExport.readMoreButton": "补充计算",
     "study.bookExport.readMoreColumn": "补充计算",
     "study.bookExport.readMoreLockedNotice": "整局分析进行中无法使用“补充计算”。",
+    "study.bookExport.readMoreRetryNotice": "重解中的局面在结束重解前无法使用“补充计算”。",
     "study.bookExport.readingsCount": "{count, plural, other {# 次}} · {positions, plural, other {# 个局面}}",
     "study.bookExport.readingsLabel": "计算记录",
     "study.bookExport.removeMarkButton": "取消标记",
