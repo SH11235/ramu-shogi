@@ -43,7 +43,15 @@ import {
 import type { EngineInfoEvent } from "@shogi/engine-client";
 import { isEngineCommandError } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+    type Dispatch,
+    type SetStateAction,
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { useNnueContextOptional } from "../../providers/NnueContext";
 import { useUsageTracker } from "../../providers/UsageContext";
@@ -333,7 +341,7 @@ interface UseStudyAnalysisOptions {
     onApplyOps: (ops: StudyOp[], options?: StudyApplyOpsOptions) => StudyApplyOpsResult;
     /** 解析の区切り（完了・中止）。送信待ちをすぐ流すのに使う。 */
     onFlush?: () => void;
-    setMessage: (message: Message | null) => void;
+    setMessage: Dispatch<SetStateAction<Message | null>>;
     /**
      * 編集できない状態（ログインが切れて、結果を保存できない）。この間は、どの入口からも解析を
      * 始めない。進行中・準備中の解析は止める。
@@ -514,7 +522,7 @@ export function useStudyAnalysis({
     defaultNnuePresetKey,
     onApplyOps,
     onFlush,
-    setMessage,
+    setMessage: showMessage,
     locked = false,
 }: UseStudyAnalysisOptions): {
     controller: StudyAnalysisController;
@@ -558,6 +566,14 @@ export function useStudyAnalysis({
         // 対局用のエンジンは持たないので、再起動するものは無い。
         restartEngineForNnue: () => Promise.resolve(),
     });
+    // 解析は利用者が押さなくても始まる（読み方の「読む」・全体の解析の再開）。始めるときに消すのは解析が出した
+    // 知らせだけにし、ほかの操作の知らせは時間で消えるまで残す。
+    const shownMessageRef = useRef<Message | null>(null);
+    const setMessage = (next: Message | null): void => {
+        const shown = shownMessageRef.current;
+        shownMessageRef.current = next;
+        showMessage((current) => next ?? (current === shown ? null : current));
+    };
     const download = useMatchNnueDownload({
         manifestUrl,
         resolveNnue,
@@ -1426,6 +1442,9 @@ export function useStudyAnalysis({
     const engineOptionId = engineOption?.id;
     const fullStartEngineRef = useRef<string | null>(null);
     const startedEngineIdRef = useRef(engineOptionId);
+    const notifyEngineChanged = useEffectEvent(() =>
+        setMessage({ text: t("study.analysis.engineChangedNotice"), type: "error" }),
+    );
     useLayoutEffect(() => {
         if (startedEngineIdRef.current === engineOptionId) return;
         startedEngineIdRef.current = engineOptionId;
@@ -1437,12 +1456,9 @@ export function useStudyAnalysis({
         if (stoppingRef.current) generationRef.current += 1;
         if (preparingRef.current || pool.isRunning || isDeepSearching) {
             void cancelRef.current();
-            setMessage({
-                text: t("study.analysis.engineChangedNotice"),
-                type: "error",
-            });
+            notifyEngineChanged();
         }
-    }, [engineOptionId, pool.isRunning, isDeepSearching, setMessage]);
+    }, [engineOptionId, pool.isRunning, isDeepSearching]);
 
     /** 簡易 AI でのやり直し。頼んだ側は、やり直しが済むまでを 1 回の開始として待つ。 */
     const simpleAiRestartRef = useRef<Promise<void> | null>(null);

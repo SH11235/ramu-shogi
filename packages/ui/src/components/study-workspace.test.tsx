@@ -1111,6 +1111,35 @@ describe("StudyWorkspaceView の読み筋", () => {
         },
     );
 
+    it("足せない読み筋の知らせが出ている間に読み終えても、読み終えたと出す", async () => {
+        vi.useFakeTimers();
+        localStorage.setItem("shogi:studyReadMode", '"read"');
+        const { doc, ids } = createTestStudy();
+        const analysis = createAnalysis();
+        const view = (mode: StudyAnalysisController["mode"]) => (
+            <Harness
+                initialDoc={applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    putScoreOp(ids[0], cp(30), { pv: ["5e5d"] }),
+                ])}
+                analysis={{ ...analysis, mode }}
+            />
+        );
+        const { rerender } = render(view(null));
+        await runReadingDecision();
+        rerender(view("deep"));
+        fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }));
+        rerender(view(null));
+        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
+        await runReadingDecision();
+        expect(analysis.startDeep).toHaveBeenCalledTimes(2);
+        rerender(view("deep"));
+        rerender(view(null));
+        await runReadingDecision();
+        screen.getByText("この読み筋は変化として追加できません");
+        screen.getByText("この局面は読み終えました。局面を移ると読みます");
+    });
+
     it("全体の解析の準備中に確かめたら、確認の画面で選んだ設定のまま始め直し、読みを割り込ませない", async () => {
         vi.useFakeTimers();
         localStorage.setItem("shogi:studyReadMode", '"read"');

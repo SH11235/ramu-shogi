@@ -24,10 +24,10 @@ import { toEngineCommandError } from "@shogi/engine-client";
 import { createTranslator, loadCatalog, setActiveTranslator, t } from "@shogi/i18n";
 import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as nnueDownload from "../shogi-match/hooks/useMatchNnueDownload";
-import type { EngineOption } from "../shogi-match/types";
+import type { EngineOption, Message } from "../shogi-match/types";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_SPEC } from "./study-test-support";
 import { STUDY_BOOK_ENABLED } from "./studyBookRecording";
 import { hiddenStudyPassBranches, visibleStudyTree } from "./studyPassVisibility";
@@ -342,6 +342,7 @@ function useHarness(
     const [doc, setDoc] = useState(initialDoc);
     const [ops, setOps] = useState<StudyOp[]>([]);
     const [flushCount, setFlushCount] = useState(0);
+    const messageRef = useRef<Message | null>(null);
     const { tree } = buildStudyViewTree(doc, null);
     const { controller } = useStudyAnalysis({
         doc,
@@ -371,15 +372,18 @@ function useHarness(
         },
         onConvertLayers: options.onConvertLayers,
         onFlush: () => setFlushCount((count) => count + 1),
-        setMessage: (message) => options.onMessage?.(message),
+        setMessage: (next) => {
+            messageRef.current = typeof next === "function" ? next(messageRef.current) : next;
+            options.onMessage?.(messageRef.current);
+        },
         locked: options.locked,
         saveBookReading: options.saveBookReading,
     });
-    return { controller, doc, ops, flushCount, setDoc };
+    return { controller, doc, ops, flushCount, setDoc, messageRef };
 }
 
 function useDownloadHarness(doc: StudyDocument, options: EngineOption[]) {
-    const [message, setMessage] = useState<{ text: string } | null>(null);
+    const [message, setMessage] = useState<Message | null>(null);
     const { controller, download } = useStudyAnalysis({
         doc,
         tree: buildStudyViewTree(doc, null).tree,
@@ -2049,6 +2053,38 @@ describe("useStudyAnalysis", () => {
         expect(result.current.controller.mode).toBeNull();
         expect(onMessage).toHaveBeenLastCalledWith(null);
     });
+
+    it.each(["startFull", "startDeep"] as const)(
+        "%s は、解析の知らせだけを消し、ほかの操作の知らせを残す",
+        async (start) => {
+            const { doc, ids } = createTestStudy();
+            const failing = createEngineOption();
+            const option: EngineOption = {
+                ...failing.option,
+                createClient: () => ({
+                    ...failing.option.createClient(),
+                    init: vi.fn().mockRejectedValue(new Error("起動できない")),
+                }),
+            };
+            const { result } = renderHook(() => useHarness(doc, [option]));
+            const { messageRef } = result.current;
+            const begin = () =>
+                start === "startFull"
+                    ? result.current.controller.startFull()
+                    : result.current.controller.startDeep(ids[0]);
+            const added: Message = { text: "読み筋を変化として追加しました", type: "success" };
+            messageRef.current = added;
+            const first = begin();
+            expect(messageRef.current).toBe(added);
+            await act(async () => first);
+            await waitFor(() => expect(messageRef.current?.type).toBe("error"));
+            await waitFor(() => expect(result.current.controller.mode).toBeNull());
+
+            const second = begin();
+            expect(messageRef.current).toBeNull();
+            await act(async () => second);
+        },
+    );
 
     it("準備を待つ間に止めた深く解析は、始まったことにしない", async () => {
         const { doc, ids } = createTestStudy();

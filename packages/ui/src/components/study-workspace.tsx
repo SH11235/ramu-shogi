@@ -1212,6 +1212,8 @@ function StudyWorkspaceContent({
     }, [autoAnalyze]);
     /** 自動で読み始めた（または手で読み始めた）局面。同じ局面で読み直さないために覚える。 */
     const autoStartedNodeRef = useRef<string | null>(null);
+    /** 読み始めたときに出ていた知らせ（この読みが失敗した知らせではない）。 */
+    const messageBeforeReadingRef = useRef<Message | null>(null);
     // 外すと、開き直したとき（StrictMode の付け直しも）に同じ局面をもう一度読み始められる。
     // `useStudyAnalysis` は外れるときに準備中の解析を取りやめるので、覚えたままだと読まずに終わる。
     useEffect(
@@ -1225,6 +1227,7 @@ function StudyWorkspaceContent({
         actionSerialRef.current += 1;
         stopMate();
         autoStartedNodeRef.current = currentNodeId;
+        messageBeforeReadingRef.current = message;
         void analysis.startDeep(currentNodeId, {
             // 入れたままにすると、局面を移るたびに同じ確認を開く。
             onDeclined: () => changeAutoAnalyze(false),
@@ -1531,7 +1534,7 @@ function StudyWorkspaceContent({
         if (autoStartedNodeRef.current !== currentNodeId) return;
         if (analysis.continuableDeepNodeId === currentNodeId) return;
         // 読めずに止まったとき（失敗の知らせを出している）は、読み終えたことにしない。
-        if (message?.type === "error") return;
+        if (message?.type === "error" && message !== messageBeforeReadingRef.current) return;
         setAutoFinishedNodeId(currentNodeId);
     });
     useEffect(() => {
