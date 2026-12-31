@@ -96,7 +96,8 @@ export function MobileLayout({
     const navigation = useNavigation();
     // 棋譜を見るだけの画面（棋譜ビューア・観戦）では、対局を始める・棋譜を読み込む・
     // 局面を編集する・{t("match.playControls.resetPositionButton")}操作を出さない。
-    const { viewerMode, mobileHeaderContent, mobileReviewActions } = useShogiMatchConfig();
+    const { viewerMode, reviewLoading, mobileHeaderContent, mobileReviewActions } =
+        useShogiMatchConfig();
 
     // MatchStateContext から取得
     const {
@@ -434,12 +435,17 @@ export function MobileLayout({
                 ) : isReviewMode ? (
                     /* 検討モード: 評価値 + ナビゲーション + 詳細ボタン（コンパクト） */
                     <div className="flex flex-col gap-1 flex-shrink-0">
-                        {kifMoves && kifMoves.length > 0 && (
+                        {/* 棋譜を見るだけの画面では、1 手目が届いたときに下の行が動かないよう、
+                            0 手でも帯の高さを取っておく。 */}
+                        {(kifMoves || viewerMode) && (
                             <MobileKifuBar
-                                moves={kifMoves}
+                                moves={kifMoves ?? []}
                                 currentPly={currentPly}
                                 onPlySelect={handlePlySelect}
                                 arrowNavigation
+                                emptyLabel={
+                                    reviewLoading ? t("viewer.record.loadingMessage") : undefined
+                                }
                             />
                         )}
                         {/* 評価値と操作の行、手送りの行。操作の行は手送りの行と同じ幅に揃える
@@ -517,6 +523,7 @@ export function MobileLayout({
                                 onBackTen={goBackTen}
                                 onForwardTen={goForwardTen}
                                 canGoForward={navigationState.canGoForward}
+                                center={reviewLoading ? <span>{"\u00a0"}</span> : undefined}
                             />
                         </div>
                     </div>

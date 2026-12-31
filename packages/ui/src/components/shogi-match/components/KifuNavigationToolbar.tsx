@@ -60,6 +60,8 @@ interface KifuNavigationToolbarProps {
      * "large": 押しやすい大きさのボタンで、欄の幅いっぱいに並べる（終局後の振り返りなど、主な操作にするとき）。
      */
     size?: "default" | "large";
+    /** 棋譜をまだ読み込んでいない。手数の代わりに同じ高さの空きを出す。 */
+    loading?: boolean;
     className?: string;
 }
 
@@ -113,6 +115,7 @@ export function KifuNavigationToolbar({
     isRewound = false,
     canGoForward: canGoForwardProp,
     size = "default",
+    loading = false,
     className,
 }: KifuNavigationToolbarProps): ReactElement {
     const large = size === "large";
@@ -171,7 +174,12 @@ export function KifuNavigationToolbar({
                     ${isRewound ? "text-wafuu-shu" : "text-wafuu-sumi"}
                 `}
             >
-                {t("match.kifuNavigation.moveProgress", { current: currentPly, total: totalPly })}
+                {loading
+                    ? "\u00a0"
+                    : t("match.kifuNavigation.moveProgress", {
+                          current: currentPly,
+                          total: totalPly,
+                      })}
             </div>
 
             {/* 1手進む */}

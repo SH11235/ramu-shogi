@@ -345,7 +345,7 @@ export function ShogiMatch({
     });
     const initializeBoardEvent = useEffectEvent(initializeBoard);
     const [isMatchRunning, setIsMatchRunning] = useState(false);
-    const [isEditMode, setIsEditMode] = useState(true);
+    const [isEditMode, setIsEditMode] = useState(!viewerMode);
     const isPlayScreen = screen === "play";
     // 対局画面では、利用者が「局面を変えて指す」を開いている間だけ盤を編集できる。
     const [positionEditOpen, setPositionEditOpen] = useState(false);
@@ -1167,7 +1167,7 @@ export function ShogiMatch({
 
     // initialReview を取り込む。live 観戦では moves が逐次伸びた場合だけ importSfen で
     // 末尾まで再構築し、コメントだけが遅れて届いた場合は既存ノードへ差分適用する。
-    const playPositionReady = useInitialReviewSync({
+    const { ready: playPositionReady, loading: reviewLoading } = useInitialReviewSync({
         positionReady,
         initialReview,
         navigation,
@@ -1240,7 +1240,9 @@ export function ShogiMatch({
         }
     };
 
-    const candidateNote = positionReady ? null : t("match.studyLaunch.loadingPositionMessage");
+    // 棋譜を見るだけの画面では、読み込み中の文を棋譜の欄に出す（盤には重ねない）。
+    const candidateNote =
+        positionReady || viewerMode ? null : t("match.studyLaunch.loadingPositionMessage");
     const isDraggingPiece =
         (editAllowed || draggingMoves) && activeDnd.dndController.state.isDragging;
     // 棋譜を見るだけの画面（ビューア）は、盤を操作させない。局面の編集も、駒を動かして変化を
@@ -1638,6 +1640,7 @@ export function ShogiMatch({
                 viewerMode,
                 spectateMode,
                 reviewReady: playPositionReady,
+                reviewLoading: viewerMode && reviewLoading,
                 boardTopContent,
                 mobileHeaderContent,
                 mobileReviewActions,

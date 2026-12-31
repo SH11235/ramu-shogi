@@ -28,7 +28,7 @@ import { TabHeader } from "./TabHeader";
 export function PCKifuSection(): ReactElement {
     const [activeTab, setActiveTab] = useState<"kifu" | "ai">("kifu");
     const { gameMode, displaySettings, onDisplaySettingsChange } = useMatchState();
-    const { evalGraphPinned, viewerMode, spectateMode } = useShogiMatchConfig();
+    const { evalGraphPinned, viewerMode, spectateMode, reviewLoading } = useShogiMatchConfig();
     // 棋譜を見るだけの画面（ビューア）は、解析も変化の追加もさせない（研究ノートで行う）。
     const readOnly = viewerMode;
     // いま対局している間（一時停止を含む）。この間だけ、評価値グラフを既定で閉じておく。
@@ -156,6 +156,7 @@ export function PCKifuSection(): ReactElement {
                         // 棋譜を見るだけの画面では、手数は移動の欄の「現在/全体」だけで示す。
                         hideMoveCount={viewerMode}
                         showKeyboardHelp={viewerMode}
+                        loading={reviewLoading}
                         branchMarkers={branchMarkers}
                         analysisMarkers={analysisMarkers}
                         positionHistory={positionHistory}

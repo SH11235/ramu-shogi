@@ -154,7 +154,7 @@ const setupInitialReviewSyncHarness = (
                 }
             };
 
-            const positionReady = useInitialReviewSync({
+            const { ready: positionReady, loading } = useInitialReviewSync({
                 positionReady: true,
                 onImportError: harnessOptions?.onImportError,
                 initialReview: review,
@@ -162,7 +162,7 @@ const setupInitialReviewSyncHarness = (
                 importSfen,
             });
 
-            return { ...navigation, positionReady };
+            return { ...navigation, positionReady, loading };
         },
         { initialProps: { review: initialReview } },
     );

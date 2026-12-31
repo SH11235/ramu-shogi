@@ -141,20 +141,58 @@ describe("KifuPanel: 指し手の行と読み筋", () => {
         try {
             render(<KifuPanel kifMoves={MOVES} currentPly={0} onCopyKif={() => "棋譜本文"} />);
             const button = screen.getByRole("button", { name: "KIF形式でコピー" });
-            const feedback = screen.getByText(/棋譜をコピーできませんでした/);
-            expect(feedback.classList.contains("invisible")).toBe(true);
-            expect(screen.queryByRole("alert")).toBeNull();
+            // 失敗の文は出たときだけ重ねる（場所を先に取らない）。
+            expect(screen.queryByText(/棋譜をコピーできませんでした/)).toBeNull();
             fireEvent.click(button);
-            expect(await screen.findByRole("alert")).toBe(feedback);
-            expect(feedback.classList.contains("invisible")).toBe(false);
+            expect((await screen.findByRole("alert")).textContent).toMatch(
+                /棋譜をコピーできませんでした/,
+            );
             fireEvent.click(button);
             await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-            expect(feedback.classList.contains("invisible")).toBe(true);
             expect(writeText).toHaveBeenLastCalledWith("棋譜本文");
             expect(screen.getByRole("status").textContent).toBe("コピーしました");
         } finally {
             writeText.mockRestore();
         }
+    });
+
+    it("指し手がまだ無くても、コピーのボタンを押せない状態で同じ場所に置く", () => {
+        render(<KifuPanel kifMoves={[]} currentPly={0} onCopyKif={() => ""} />);
+        const button = screen.getByRole<HTMLButtonElement>("button", { name: "KIF形式でコピー" });
+        expect(button.disabled).toBe(true);
+    });
+
+    it("読み込んでいる間は「0/0手」と空の案内を出さず、読み込み中と出す", () => {
+        const navigation = {
+            currentPly: 0,
+            totalPly: 0,
+            onBack: vi.fn(),
+            onForward: vi.fn(),
+            onToStart: vi.fn(),
+            onToEnd: vi.fn(),
+        };
+        const { rerender } = render(
+            <KifuPanel kifMoves={[]} currentPly={0} navigation={navigation} loading />,
+        );
+        expect(screen.getByText("棋譜を読み込み中...")).toBeTruthy();
+        expect(screen.queryByText("0/0手")).toBeNull();
+        expect(screen.queryByText("まだ指し手がありません")).toBeNull();
+        rerender(<KifuPanel kifMoves={[]} currentPly={0} navigation={navigation} />);
+        expect(screen.getByText("0/0手")).toBeTruthy();
+        expect(screen.getByText("まだ指し手がありません")).toBeTruthy();
+    });
+
+    it("評価値を切っても、案内の行を差し込まない", () => {
+        render(
+            <KifuPanel
+                kifMoves={MOVES}
+                currentPly={0}
+                showEval={false}
+                onShowEvalChange={vi.fn()}
+            />,
+        );
+        expect(screen.getAllByRole("option")).toHaveLength(MOVES.length);
+        expect(screen.queryByText(/評価値データがあります/)).toBeNull();
     });
 
     it("行を押すと、その局面へ移るだけで、読み筋は開かない", () => {

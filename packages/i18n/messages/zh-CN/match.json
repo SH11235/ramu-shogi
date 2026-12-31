@@ -153,7 +153,6 @@
     "evalGraph.mouseNavigationHint": "点击图表选择手数",
     "evalGraph.plyLabel": "{count, plural, other {#手}}",
     "evalGraph.touchNavigationHint": "点按或滑动图表选择手数",
-    "evalHint.showEvaluationPrompt": "有评估值数据，是否显示？",
     "evalPanel.expandHint": "（点击展开）",
     "evalPanel.heading": "评估值图表",
     "gameModeControls.editConfirmationDescription": "将中断当前对局并进入编辑模式。",

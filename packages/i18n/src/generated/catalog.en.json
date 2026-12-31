@@ -1675,7 +1675,6 @@
     "match.evalGraph.mouseNavigationHint": "Click graph to select a move",
     "match.evalGraph.plyLabel": "{count, plural, one {Move #} other {Move #}}",
     "match.evalGraph.touchNavigationHint": "Tap or drag graph to select a move",
-    "match.evalHint.showEvaluationPrompt": "Evaluation data is available. Show it?",
     "match.evalPanel.expandHint": "(Click to expand)",
     "match.evalPanel.heading": "Eval graph",
     "match.gameModeControls.editConfirmationDescription": "Suspend current game and enter edit mode.",

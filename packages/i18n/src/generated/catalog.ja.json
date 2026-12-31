@@ -1675,7 +1675,6 @@
     "match.evalGraph.mouseNavigationHint": "グラフをクリックして手数を選択",
     "match.evalGraph.plyLabel": "{count, plural, other {#手}}",
     "match.evalGraph.touchNavigationHint": "グラフを押すか、なぞって手数を選択",
-    "match.evalHint.showEvaluationPrompt": "評価値データがあります。表示しますか？",
     "match.evalPanel.expandHint": "（クリックで展開）",
     "match.evalPanel.heading": "評価値グラフ",
     "match.gameModeControls.editConfirmationDescription": "現在の対局を中断して編集モードに移行します。",

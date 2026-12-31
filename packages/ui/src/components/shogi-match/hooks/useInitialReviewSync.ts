@@ -118,7 +118,7 @@ export function useInitialReviewSync({
             moveData?: (ReviewMoveEval | undefined)[];
         },
     ) => Promise<void>;
-}): boolean {
+}): { ready: boolean; loading: boolean } {
     const [settled, setSettled] = useState<LoadedReviewSignature | null>(null);
     const reportImportError = useEffectEvent((error: unknown) => onImportError?.(error));
     const loadedReviewRef = useRef<LoadedReviewSignature | null>(null);
@@ -253,10 +253,13 @@ export function useInitialReviewSync({
                 console.error("[rshogi] initialReview の取り込みに失敗しました", err);
             });
     }, [positionReady, reviewSfen, reviewMoves, reviewMoveDataKey]);
-    return (
-        positionReady &&
-        (!initialReview ||
-            (settled?.sfen === initialReview.sfen &&
-                settled.movesKey === initialReview.moves.join(" ")))
-    );
+    return {
+        ready:
+            positionReady &&
+            (!initialReview ||
+                (settled?.sfen === initialReview.sfen &&
+                    settled.movesKey === initialReview.moves.join(" "))),
+        // 一度取り込んだ後（失敗を含む）は、観戦で手が増えて取り込み直す間も true に戻さない。
+        loading: initialReview !== undefined && settled === null,
+    };
 }

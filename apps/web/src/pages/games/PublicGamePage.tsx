@@ -185,6 +185,10 @@ function PublicGameReview({
     const shownPosition = useShownPosition();
     const review = resolvePublicReview(game);
     const { moves } = review;
+    const hasRecordedEval =
+        review.moveData?.some(
+            (data) => data?.evalCp !== undefined || data?.evalMate !== undefined,
+        ) ?? false;
     const hasReviewRecord =
         moves.length > 0 ||
         (!("invalidCsa" in review) &&
@@ -244,6 +248,8 @@ function PublicGameReview({
                     reviewMode={true}
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
                     viewerMode={true}
+                    // 評価値の記録がある棋譜は、観戦・再生と同じく評価値の列を最初から出す。
+                    spectateMode={hasRecordedEval}
                     reviewLeftContent={
                         <GameInfoPanel game={game} asPageTitle>
                             {openStudy(false)}

@@ -1,10 +1,13 @@
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { useClipboardCopy } from "../../../hooks/useClipboardCopy";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import { Button } from "../../button";
 import { CheckIcon, CopyIcon } from "../../line-icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../tooltip";
+
+/** 失敗の文は下の操作に重なるので、しばらくしたら消す（押し直せばまた出る）。 */
+const COPY_ERROR_MS = 6_000;
 
 export function KifCopyButton({
     getKif,
@@ -17,16 +20,23 @@ export function KifCopyButton({
 }): ReactElement {
     const { result, copy } = useClipboardCopy();
     const copySuccess = result === "copied";
+    const [errorVisible, setErrorVisible] = useState(false);
+    useEffect(() => {
+        if (!errorVisible) return;
+        const timer = setTimeout(() => setErrorVisible(false), COPY_ERROR_MS);
+        return () => clearTimeout(timer);
+    }, [errorVisible]);
     const track = useUsageTracker();
 
     const handleCopy = async () => {
-        if (await copy(getKif())) {
+        setErrorVisible(false);
+        if (await copy(getKif(), () => setErrorVisible(true))) {
             track("kifu_export", { format: "kif" });
         }
     };
 
     return (
-        <>
+        <div className="relative">
             {showLabel ? (
                 <Button
                     type="button"
@@ -47,7 +57,7 @@ export function KifCopyButton({
                     <TooltipTrigger asChild>
                         <button
                             type="button"
-                            className={`w-7 h-7 flex items-center justify-center text-sm rounded border cursor-pointer transition-colors duration-150 ${
+                            className={`w-7 h-7 flex items-center justify-center text-sm rounded border transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
                                 copySuccess
                                     ? "bg-status-success text-status-success-fg border-status-success"
                                     : "bg-background text-wafuu-sumi border-border hover:bg-muted"
@@ -72,13 +82,14 @@ export function KifCopyButton({
                     </span>
                 </Tooltip>
             )}
-            <p
-                role={result === "failed" ? "alert" : undefined}
-                aria-hidden={result !== "failed"}
-                className={`col-span-full text-xs font-normal text-destructive ${result === "failed" ? "" : "invisible"}`}
-            >
-                {t("match.kifCopy.clipboardError")}
-            </p>
-        </>
+            {errorVisible && (
+                <p
+                    role="alert"
+                    className="pointer-events-none absolute right-0 top-full z-10 mt-1 w-max max-w-72 rounded-md border border-border bg-background px-2 py-1 text-xs font-normal text-destructive shadow-popover"
+                >
+                    {t("match.kifCopy.clipboardError")}
+                </p>
+            )}
+        </div>
     );
 }

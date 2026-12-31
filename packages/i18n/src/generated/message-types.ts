@@ -1677,7 +1677,6 @@ export interface MessageArgs {
     "match.evalGraph.mouseNavigationHint": undefined;
     "match.evalGraph.plyLabel": { "count": number };
     "match.evalGraph.touchNavigationHint": undefined;
-    "match.evalHint.showEvaluationPrompt": undefined;
     "match.evalPanel.expandHint": undefined;
     "match.evalPanel.heading": undefined;
     "match.gameModeControls.editConfirmationDescription": undefined;

@@ -1675,7 +1675,6 @@
     "match.evalGraph.mouseNavigationHint": "點擊圖表以選擇手數",
     "match.evalGraph.plyLabel": "{count, plural, other {# 手}}",
     "match.evalGraph.touchNavigationHint": "點擊或滑動圖表以選擇手數",
-    "match.evalHint.showEvaluationPrompt": "已有評估值資料，要顯示嗎？",
     "match.evalPanel.expandHint": "（點擊展開）",
     "match.evalPanel.heading": "評估值圖表",
     "match.gameModeControls.editConfirmationDescription": "將中斷目前對局並進入編輯模式。",
