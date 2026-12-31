@@ -277,34 +277,61 @@ describe("installStaleDeployReloadHandlers", () => {
         window.sessionStorage.clear();
         reloadSpy = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
         vi.spyOn(Date, "now").mockReturnValue(2_000_000);
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response(null, { status: 404 })),
+        );
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
-    it("vite:preloadError で reload し、呼び出し側には元のエラーを渡す", () => {
+    it("vite:preloadError で reload し、呼び出し側には元のエラーを渡す", async () => {
         const event = new Event("vite:preloadError", { cancelable: true });
         window.dispatchEvent(event);
-        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
         expect(event.defaultPrevented).toBe(false);
     });
 
-    it("stale な unhandledrejection で reload し、preventDefault する", () => {
+    it("stale な unhandledrejection で reload し、preventDefault する", async () => {
         const event = new Event("unhandledrejection", { cancelable: true });
         Object.assign(event, { reason: new Error("error loading dynamically imported module") });
         window.dispatchEvent(event);
-        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
         expect(event.defaultPrevented).toBe(true);
     });
 
-    it("stale な error イベントで reload し、preventDefault する", () => {
+    it("stale な error イベントで reload し、preventDefault する", async () => {
         const event = new Event("error", { cancelable: true });
         Object.assign(event, { error: new Error("HTTP status code is not ok") });
         window.dispatchEvent(event);
-        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
         expect(event.defaultPrevented).toBe(true);
     });
+
+    it.each(["vite:preloadError", "unhandledrejection", "error"])(
+        "圏外と分かる前に通信が切れて起きた %s では、使っている画面を読み直さない",
+        async (type) => {
+            const fetchMock = vi.fn(async () => {
+                throw new TypeError("Failed to fetch");
+            });
+            vi.stubGlobal("fetch", fetchMock);
+            const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+            const failure = new Error(
+                "Failed to fetch dynamically imported module: /assets/x-abcd.js",
+            );
+            const event = new Event(type, { cancelable: true });
+            Object.assign(event, { payload: failure, reason: failure, error: failure });
+            window.dispatchEvent(event);
+            await vi.waitFor(() =>
+                expect(logged).toHaveBeenCalledWith(expect.any(String), failure),
+            );
+            expect(fetchMock).toHaveBeenCalledOnce();
+            expect(reloadSpy).not.toHaveBeenCalled();
+        },
+    );
 
     it("stale でない unhandledrejection では reload せず preventDefault もしない", () => {
         const event = new Event("unhandledrejection", { cancelable: true });

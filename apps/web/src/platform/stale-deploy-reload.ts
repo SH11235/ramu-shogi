@@ -176,6 +176,29 @@ export const assetReturnsNotOk = async (url: string | URL): Promise<boolean> => 
     }
 };
 
+/** サーバーが答えるか。欠けたファイルが 404 なのか通信が切れたのかは、失敗の文言では分からない。 */
+const serverAnswers = async (): Promise<boolean> => {
+    try {
+        await fetch(import.meta.url, {
+            method: "HEAD",
+            cache: "no-store",
+            signal: AbortSignal.timeout(5_000),
+        });
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * 裏の読み込みの失敗から読み直す。通信が切れた直後は `navigator.onLine` がまだ true のことがあり、読み直すと
+ * 使っている画面が消えてブラウザのエラー画面になるので、サーバーが答えるのを確かめてからにする。
+ */
+const reloadIfServerAnswers = async (error: unknown): Promise<void> => {
+    if (await serverAnswers()) reloadForStaleDeploy();
+    else console.error("通信が切れて読み込めませんでした", error);
+};
+
 let handlersInstalled = false;
 
 /**
@@ -189,16 +212,21 @@ export const installStaleDeployReloadHandlers = (): void => {
 
     // Vite が dispatch する chunk preload 失敗イベント。発火時点で stale 確定なので署名チェック不要。
     // preventDefault すると import が undefined で成功し、呼び出し側が stale と見分けられなくなるので呼ばない。
-    window.addEventListener("vite:preloadError", () => {
-        reloadForStaleDeploy();
+    window.addEventListener("vite:preloadError", (event) => {
+        void reloadIfServerAnswers("payload" in event ? event.payload : event);
     });
 
     window.addEventListener("unhandledrejection", (event) => {
-        if (reloadOnStaleAsset(event.reason)) event.preventDefault();
+        if (!isStaleAssetError(event.reason)) return;
+        event.preventDefault();
+        void reloadIfServerAnswers(event.reason);
     });
 
     // ErrorEvent 以外 (リソース読込エラー等) では error/message が無く空文字 → 署名不一致で no-op。
     window.addEventListener("error", (event) => {
-        if (reloadOnStaleAsset(event.error ?? event.message)) event.preventDefault();
+        const error = event.error ?? event.message;
+        if (!isStaleAssetError(error)) return;
+        event.preventDefault();
+        void reloadIfServerAnswers(error);
     });
 };
