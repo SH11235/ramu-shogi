@@ -99,7 +99,7 @@ export function MobileLayout({
     const navigation = useNavigation();
     // 棋譜を見るだけの画面（棋譜ビューア・観戦）では、対局を始める・棋譜を読み込む・
     // 局面を編集する・{t("match.playControls.resetPositionButton")}操作を出さない。
-    const { viewerMode, reviewLoading, mobileHeaderContent, mobileReviewActions } =
+    const { viewerMode, reviewLoading, reviewEmptyNote, mobileHeaderContent, mobileReviewActions } =
         useShogiMatchConfig();
 
     // MatchStateContext から取得
@@ -323,6 +323,12 @@ export function MobileLayout({
             )}
         </>
     );
+    // 棋譜の欄に、指し手の代わりに出すもの。
+    const emptyRecordNote = reviewLoading
+        ? t("viewer.record.loadingMessage")
+        : totalPly === 0
+          ? (reviewEmptyNote ?? undefined)
+          : undefined;
     const reviewNavigation = (className?: string) => (
         <MobileNavigation
             currentPly={currentPly}
@@ -472,19 +478,22 @@ export function MobileLayout({
                 </main>
                 {/* 上下を盤と揃え、高さの残りは棋譜の一覧だけが受け取る。 */}
                 <div className="flex min-w-0 max-w-md flex-1 flex-col gap-1">
-                    <header className="flex shrink-0 items-center gap-2">
-                        <div className="min-w-0 flex-1">{mobileHeaderContent}</div>
-                        <div className="flex shrink-0 items-center gap-1">{headerControls}</div>
+                    {/* 対局者名に 230px を取れない幅では、操作を次の行へ送る。 */}
+                    <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <div className="min-w-0 flex-1 basis-[230px]">{mobileHeaderContent}</div>
+                        <div className="ml-auto flex shrink-0 items-center gap-1">
+                            {headerControls}
+                        </div>
                     </header>
                     {message?.type === "error" && (
                         <p role="alert" className="text-sm text-destructive">
                             {message.text}
                         </p>
                     )}
-                    {reviewLoading ? (
-                        <p className="min-h-14 flex-1 basis-0 px-1 py-2 text-sm text-wafuu-sumi-light">
-                            {t("viewer.record.loadingMessage")}
-                        </p>
+                    {emptyRecordNote ? (
+                        <div className="min-h-14 flex-1 basis-0 px-1 py-2 text-sm text-wafuu-sumi-light">
+                            {emptyRecordNote}
+                        </div>
                     ) : (
                         <MoveList
                             kifMoves={fullKifMoves ?? []}
@@ -675,9 +684,7 @@ export function MobileLayout({
                                 currentPly={currentPly}
                                 onPlySelect={handlePlySelect}
                                 arrowNavigation
-                                emptyLabel={
-                                    reviewLoading ? t("viewer.record.loadingMessage") : undefined
-                                }
+                                emptyLabel={emptyRecordNote}
                             />
                         )}
                         {/* 評価値と操作の行、手送りの行。操作の行は手送りの行と同じ幅に揃える

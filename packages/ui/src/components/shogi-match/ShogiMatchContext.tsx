@@ -126,6 +126,8 @@ interface ShogiMatchConfig {
     reviewReady: boolean;
     /** 棋譜を見るだけの画面で、最初の棋譜を盤へ取り込んでいる間 true（手が増えた後の取り込みでは false）。 */
     reviewLoading: boolean;
+    /** 棋譜を見るだけの画面で、指し手が無いときに棋譜の欄へ出す内容。無ければ null（既定の文を出す） */
+    reviewEmptyNote: ReactNode;
     /**
      * PC の盤のすぐ上（対局時計の位置）に出す内容。指定すると対局時計の代わりに出る
      * （棋譜ビューアの対局者名など）。無ければ null
@@ -162,6 +164,7 @@ const defaultConfig: ShogiMatchConfig = {
     viewerMode: false,
     reviewReady: false,
     reviewLoading: false,
+    reviewEmptyNote: null,
     boardTopContent: null,
     mobileHeaderContent: null,
     mobileReviewActions: null,
@@ -192,6 +195,7 @@ export function ShogiMatchProvider({ config, children }: ShogiMatchProviderProps
         spectateMode: config.spectateMode,
         reviewReady: config.reviewReady ?? defaultConfig.reviewReady,
         reviewLoading: config.reviewLoading ?? defaultConfig.reviewLoading,
+        reviewEmptyNote: config.reviewEmptyNote ?? defaultConfig.reviewEmptyNote,
         boardTopContent: config.boardTopContent ?? defaultConfig.boardTopContent,
         mobileHeaderContent: config.mobileHeaderContent ?? defaultConfig.mobileHeaderContent,
         mobileReviewActions: config.mobileReviewActions ?? defaultConfig.mobileReviewActions,

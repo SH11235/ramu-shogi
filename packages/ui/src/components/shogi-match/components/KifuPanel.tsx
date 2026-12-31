@@ -10,7 +10,7 @@ import type {
     PresetConfig,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { Card } from "../../card";
 import { SECTION_TITLE_CLASS } from "../../heading-styles";
@@ -99,6 +99,8 @@ interface KifuPanelProps {
     showKeyboardHelp?: boolean;
     /** 棋譜をまだ読み込んでいない。「まだ指し手がありません」の代わりに読み込み中と出す。 */
     loading?: boolean;
+    /** 指し手が無いときに、既定の文の代わりに出す内容 */
+    emptyNote?: ReactNode;
     /** 分岐マーカー（ply -> 分岐数） */
     branchMarkers?: Map<number, number>;
     /** AI 解析使用マーカー（対局後の検討室で表示） */
@@ -185,6 +187,7 @@ export function KifuPanel({
     hideMoveCount = false,
     showKeyboardHelp = false,
     loading = false,
+    emptyNote,
     branchMarkers,
     positionHistory,
     onAddPvAsBranch,
@@ -429,7 +432,7 @@ export function KifuPanel({
                             <div className="text-sm text-wafuu-sumi-light text-center py-4">
                                 {loading
                                     ? t("viewer.record.loadingMessage")
-                                    : t("match.kifuPanel.emptyMessage")}
+                                    : (emptyNote ?? t("match.kifuPanel.emptyMessage"))}
                             </div>
                         ) : (
                             kifMoves.map((move, index) => {

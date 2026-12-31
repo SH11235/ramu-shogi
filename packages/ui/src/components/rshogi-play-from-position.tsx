@@ -19,7 +19,6 @@ export interface PlayFromPosition {
 }
 
 interface ShownPositionTracker {
-    getLastShownPosition: () => PlayFromPosition | null;
     /** `<ShogiMatch onPositionSnapshot>` に渡す。盤に出ている局面が変わるたびに呼ばれる。 */
     handlePositionSnapshot: (snapshot: PlayFromPosition) => void;
     /**
@@ -35,7 +34,6 @@ interface ShownPositionTracker {
 export function useShownPosition(): ShownPositionTracker {
     const shownRef = useRef<PlayFromPosition | null>(null);
     return {
-        getLastShownPosition: () => shownRef.current,
         handlePositionSnapshot: (snapshot) => {
             shownRef.current = { sfen: snapshot.sfen, moves: [...snapshot.moves] };
         },

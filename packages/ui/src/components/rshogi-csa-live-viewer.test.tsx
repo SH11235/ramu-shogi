@@ -8,18 +8,16 @@ import type {
     RshogiTimeControl,
 } from "@shogi/match-client";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { type ComponentProps, Profiler, type ReactNode } from "react";
+import { type ComponentProps, Profiler, type ReactNode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
     appendMoveEval,
-    applyMoveComment,
     applyMoveToClocks,
     computeRemaining,
     deriveInByoyomi,
     deriveLiveCheckmatedSide,
     formatByoyomiClock,
     formatLiveTimeControl,
-    getRewoundPly,
     type LiveClocks,
     moveDetailsToEvals,
     RshogiCsaLiveViewer,
@@ -32,29 +30,42 @@ import {
 } from "./rshogi-csa-live-viewer";
 import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
 
+let mountedMatches = 0;
+/** ShogiMatch に最後に渡された、スマホの盤の上の表示。 */
+let mobileHeader: ReactNode;
 vi.mock("./shogi-match", () => ({
     ShogiMatch: ({
         initialReview,
+        mobileHeaderContent,
         mobileReviewActions,
+        reviewEmptyNote,
         reviewLeftContent,
         reviewTopContent,
     }: {
         initialReview?: { sfen?: string; moves?: string[]; moveData?: unknown[] };
+        mobileHeaderContent?: ReactNode;
         mobileReviewActions?: ReactNode;
+        reviewEmptyNote?: ReactNode;
         reviewLeftContent?: ReactNode;
         reviewTopContent?: ReactNode;
-    }) => (
-        <div
-            data-testid="shogi-match"
-            data-move-count={initialReview?.moves?.length ?? 0}
-            data-sfen={initialReview?.sfen ?? ""}
-            data-move-data={JSON.stringify(initialReview?.moveData ?? null)}
-        >
-            {reviewTopContent}
-            {reviewLeftContent}
-            {mobileReviewActions}
-        </div>
-    ),
+    }) => {
+        mobileHeader = mobileHeaderContent;
+        return (
+            <div
+                data-testid="shogi-match"
+                // 盤の部品が作り直された数。作り直すと、見ていた手・反転・開いていた窓が消える。
+                data-mount={useState(() => ++mountedMatches)[0]}
+                data-move-count={initialReview?.moves?.length ?? 0}
+                data-sfen={initialReview?.sfen ?? ""}
+                data-move-data={JSON.stringify(initialReview?.moveData ?? null)}
+            >
+                {reviewTopContent}
+                {reviewLeftContent}
+                {reviewEmptyNote}
+                {mobileReviewActions}
+            </div>
+        );
+    },
 }));
 
 const META: RshogiGameMeta = { gameId: "game-1", senteName: "alice", goteName: "bob" };
@@ -67,32 +78,6 @@ function savedRecordShown(reason?: "not-started" | "ended"): boolean {
     const isNotStarted = element.dataset.staticFallback === "not-started";
     return reason === "not-started" ? isNotStarted : !isNotStarted;
 }
-
-describe("再接続で開き直す局面", () => {
-    const previousMoves = ["7g7f", "3c3d"];
-    const next = { startSfen: "startpos", moves: [...previousMoves, "2g2f"] };
-
-    it("盤で見ていた手順が同じなら開始局面や途中の手を復元する", () => {
-        for (const ply of [0, 1]) {
-            const shown = { sfen: "startpos", moves: previousMoves.slice(0, ply) };
-            expect(getRewoundPly(shown, "startpos", previousMoves, next)).toBe(ply);
-        }
-    });
-
-    it("最新手を追っていたときや対局の局面が変わったときは新しい末尾を開く", () => {
-        const shown = { sfen: "startpos", moves: ["7g7f"] };
-        expect(getRewoundPly(null, "startpos", previousMoves, next)).toBeUndefined();
-        expect(
-            getRewoundPly({ ...shown, moves: previousMoves }, "startpos", previousMoves, next),
-        ).toBeUndefined();
-        expect(
-            getRewoundPly(shown, "startpos", previousMoves, { ...next, moves: ["2g2f"] }),
-        ).toBeUndefined();
-        expect(
-            getRewoundPly(shown, "startpos", previousMoves, { ...next, startSfen: "other" }),
-        ).toBeUndefined();
-    });
-});
 
 /** テスト用の clock 生成ヘルパ (秒読みフラグは既定 false)。 */
 const mkClocks = (over: Partial<LiveClocks> & Pick<LiveClocks, "sideToMove">): LiveClocks => ({
@@ -282,7 +267,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
             fireEvent.click(await screen.findByRole("button", { name: "対局情報" }));
             const sheet = within(await screen.findByRole("dialog", { name: "対局情報" }));
             expect(sheet.queryByText("game-1")).toBeNull();
-            if (source === "ライブ") expect(sheet.getByText("-3334FU")).toBeTruthy();
+            if (source === "ライブ") expect(sheet.getByText("☖3四歩(33)")).toBeTruthy();
             fireEvent.click(sheet.getByRole("button", { name: "この局面から対局" }));
             expect(onPlayFromPosition).toHaveBeenCalledOnce();
         },
@@ -995,43 +980,173 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         }
     });
 
-    it("snapshot 保持中でも reconnect 上限の fallback 失敗は理由と errorMessage を表示する", async () => {
+    /** つなぎ直しの上限まで切り続ける。返り値は最後の接続。 */
+    const dropUntilLimit = async (first: MockWebSocket) => {
+        act(() => first.fireClose(1006, "flap"));
+        for (const delay of [1000, 2000, 4000, 8000, 16000, 30000]) {
+            await act(async () => {
+                vi.advanceTimersByTime(delay);
+            });
+            act(() => {
+                const ws = MockWebSocket.instances.at(-1);
+                ws?.fireOpen();
+                ws?.fireClose(1006, "flap");
+            });
+        }
+        await act(async () => {});
+        await act(async () => {});
+    };
+    const mountOf = () => screen.getByTestId("shogi-match").dataset.mount;
+
+    it.each([
+        ["保存済み棋譜が無い", createStaticGameNotFoundFetch],
+        ["保存済み棋譜を読めない", createStaticGameFailureFetch],
+    ])(
+        "つなぎ直しの上限では、%s ときも局面を残して再接続を出し、終局とは言わない",
+        async (_, createFetch) => {
+            vi.useFakeTimers();
+            try {
+                render(
+                    <RshogiCsaLiveViewer
+                        gameId="game-1"
+                        engineOptions={[]}
+                        manifestUrl="/nnue/manifest.json"
+                        apiBaseUrl="https://example.com/api/v1"
+                        fetchOverride={createFetch()}
+                    />,
+                );
+                const first = MockWebSocket.instances[0];
+                act(() => {
+                    first.fireOpen();
+                    first.fireLines(buildLiveSnapshot(["+7776FU,T8"]));
+                });
+                const mount = mountOf();
+                await dropUntilLimit(first);
+
+                const board = within(screen.getByRole("region", { name: "対局スコアボード" }));
+                expect(board.getByText("切断済み")).toBeTruthy();
+                expect(board.getByText(/再接続の上限/)).toBeTruthy();
+                expect(screen.queryByText(/終局|fallback exploded/)).toBeNull();
+                expect(screen.getByTestId("shogi-match").dataset.moveCount).toBe("1");
+                expect(mountOf()).toBe(mount);
+
+                const opened = MockWebSocket.instances.length;
+                fireEvent.click(board.getByRole("button", { name: "再接続" }));
+                expect(MockWebSocket.instances.length).toBe(opened + 1);
+                expect(MockWebSocket.instances.at(-1)?.url).toBe(first.url);
+                expect(screen.queryByText(/再接続の上限/)).toBeNull();
+                act(() => {
+                    const ws = MockWebSocket.instances.at(-1);
+                    ws?.fireOpen();
+                    ws?.fireLines(buildLiveSnapshot(["+7776FU,T8", "-3334FU,T3"]));
+                });
+                expect(screen.getByText("LIVE")).toBeTruthy();
+                expect(screen.getByTestId("shogi-match").dataset.moveCount).toBe("2");
+                expect(mountOf()).toBe(mount);
+            } finally {
+                vi.useRealTimers();
+            }
+        },
+    );
+
+    it("スマホでは、終局したら止まった時計を消して名前に幅を譲る", () => {
+        render(
+            <RshogiCsaLiveViewer
+                gameId="game-1"
+                engineOptions={[]}
+                manifestUrl="/nnue/manifest.json"
+                apiBaseUrl="https://example.com/api/v1"
+                fetchOverride={createStaticGameNotFoundFetch()}
+            />,
+        );
+        act(() => {
+            MockWebSocket.instances[0].fireOpen();
+            MockWebSocket.instances[0].fireLines(buildTimedLiveSnapshot(["+7776FU,T1"]));
+        });
+        expect(render(mobileHeader).container.textContent).toContain("10:00");
+        act(() => MockWebSocket.instances[0].fireLines(["#RESIGN"]));
+        const ended = render(mobileHeader).container.textContent;
+        expect(ended).not.toMatch(/\d:\d\d/);
+        expect(ended).toContain("alice");
+        expect(ended).toContain("Win");
+    });
+
+    it("局面を受け取る前に上限になっても、終局とは言わずに再接続を出す", async () => {
         vi.useFakeTimers();
         try {
-            const fetchOverride = createStaticGameFailureFetch("fallback exploded");
             render(
                 <RshogiCsaLiveViewer
                     gameId="game-1"
                     engineOptions={[]}
                     manifestUrl="/nnue/manifest.json"
                     apiBaseUrl="https://example.com/api/v1"
-                    fetchOverride={fetchOverride}
+                    fetchOverride={createStaticGameNotFoundFetch()}
                 />,
             );
-
-            const backoff = [1000, 2000, 4000, 8000, 16000, 30000];
-            act(() => {
-                MockWebSocket.instances[0].fireOpen();
-                MockWebSocket.instances[0].fireLines(buildLiveSnapshot(["+7776FU,T8"]));
-                MockWebSocket.instances[0].fireClose(1006, "flap");
-            });
-            for (let i = 0; i < backoff.length; i++) {
-                await act(async () => {
-                    vi.advanceTimersByTime(backoff[i]);
-                });
-                act(() => {
-                    MockWebSocket.instances[i + 1].fireOpen();
-                    MockWebSocket.instances[i + 1].fireClose(1006, "flap");
-                });
-            }
-
-            await act(async () => {});
-            await act(async () => {});
-            expect(screen.getByText(/再接続の上限/)).toBeTruthy();
-            expect(screen.getByText("fallback exploded")).toBeTruthy();
+            act(() => MockWebSocket.instances[0].fireOpen());
+            await dropUntilLimit(MockWebSocket.instances[0]);
+            expect(screen.getByRole("button", { name: "再接続" })).toBeTruthy();
+            expect(screen.queryByText(/終局済み棋譜/)).toBeNull();
         } finally {
             vi.useRealTimers();
         }
+    });
+
+    it("つなぎ直しても盤を作り直さず、開いていた対局情報も閉じない", async () => {
+        vi.useFakeTimers();
+        try {
+            render(
+                <RshogiCsaLiveViewer
+                    gameId="game-1"
+                    engineOptions={[]}
+                    manifestUrl="/nnue/manifest.json"
+                    apiBaseUrl="https://example.com/api/v1"
+                />,
+            );
+            act(() => {
+                MockWebSocket.instances[0].fireOpen();
+                MockWebSocket.instances[0].fireLines(buildLiveSnapshot(["+7776FU,T8"]));
+            });
+            const mount = mountOf();
+            fireEvent.click(screen.getByRole("button", { name: "対局情報" }));
+            act(() => MockWebSocket.instances[0].fireClose(1006, "flap"));
+            await act(async () => {
+                vi.advanceTimersByTime(1000);
+            });
+            act(() => {
+                MockWebSocket.instances[1].fireOpen();
+                MockWebSocket.instances[1].fireLines(
+                    buildLiveSnapshot(["+7776FU,T8", "-3334FU,T3"]),
+                );
+            });
+            expect(screen.getByTestId("shogi-match").dataset.moveCount).toBe("2");
+            expect(mountOf()).toBe(mount);
+            expect(screen.getByRole("dialog", { name: "対局情報" })).toBeTruthy();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("開始待ちでは、始まらないときの確かめ方と一覧へのリンクを出し、始まれば消す", async () => {
+        render(
+            <RshogiCsaLiveViewer
+                gameId="room-1"
+                listLink={<a href="/rshogi-viewer">観戦の一覧へ</a>}
+                engineOptions={[]}
+                manifestUrl="/nnue/manifest.json"
+                apiBaseUrl="https://example.com/api/v1"
+                fetchOverride={createStaticGameNotFoundFetch()}
+            />,
+        );
+        act(() => {
+            MockWebSocket.instances[0].fireOpen();
+            MockWebSocket.instances[0].fireLines(["##[MONITOR2] BEGIN room-1", "##[MONITOR2] END"]);
+        });
+        const board = within(screen.getByRole("region", { name: "対局スコアボード" }));
+        expect(board.getByText(/URL を確かめてください/)).toBeTruthy();
+        expect(board.getByRole("link", { name: "観戦の一覧へ" })).toBeTruthy();
+        act(() => MockWebSocket.instances[0].fireLines(buildLiveSnapshot(["+7776FU,T1"])));
+        expect(screen.queryByText(/URL を確かめてください/)).toBeNull();
     });
 
     it("満席で切断した場合は待機を終え、手動で再接続すると同じ対局を開く", async () => {
@@ -1376,21 +1491,6 @@ describe("deriveInByoyomi: snapshot / onClock resync の秒読み派生", () => 
     });
 });
 
-describe("applyMoveComment (onMoveComment reducer)", () => {
-    it("どちらの手でも、最後に付いた評価値と読み筋を持つ", () => {
-        const first = applyMoveComment({}, { evalCp: 120, pv: ["+7776FU"] });
-        expect(first).toEqual({ latestEvalCp: 120, latestPv: ["+7776FU"] });
-        expect(applyMoveComment(first, { evalCp: -80, pv: ["-3334FU"] })).toEqual({
-            latestEvalCp: -80,
-            latestPv: ["-3334FU"],
-        });
-    });
-    it("eval/pv の無いコメントは前の値を据え置く", () => {
-        const prev = { latestEvalCp: 50, latestPv: ["+2726FU"] };
-        expect(applyMoveComment(prev, {})).toEqual(prev);
-    });
-});
-
 describe("summarizeMoveDetails", () => {
     const move = (
         csaMove: string,
@@ -1398,7 +1498,7 @@ describe("summarizeMoveDetails", () => {
         comment?: RshogiLiveMove["comment"],
     ): RshogiLiveMove => ({ csaMove, elapsedSec, comment });
 
-    it("最新の eval・最新 PV・直近消費秒を導出する", () => {
+    it("最新の eval と直近消費秒を導出する", () => {
         const details = [
             move("7g7f", 8, { raw: "* 30 -3334FU", evalCp: 30, pv: ["-3334FU"] }),
             move("3c3d", 7, { raw: "* -20 +2726FU", evalCp: -20, pv: ["+2726FU"] }),
@@ -1406,22 +1506,19 @@ describe("summarizeMoveDetails", () => {
         ];
         expect(summarizeMoveDetails(details)).toEqual({
             latestEvalCp: 45,
-            latestPv: ["+2726FU"], // 最後に PV を持つコメント
             lastMoveElapsedSec: 5,
         });
     });
-    it("コメントの無い (旧サーバ) moveDetails は eval/PV undefined・消費秒のみ", () => {
+    it("コメントの無い (旧サーバ) moveDetails は eval undefined・消費秒のみ", () => {
         const details = [move("7g7f", 0), move("3c3d", 0)];
         expect(summarizeMoveDetails(details)).toEqual({
             latestEvalCp: undefined,
-            latestPv: undefined,
             lastMoveElapsedSec: 0,
         });
     });
     it("空配列では全て undefined", () => {
         expect(summarizeMoveDetails([])).toEqual({
             latestEvalCp: undefined,
-            latestPv: undefined,
             lastMoveElapsedSec: undefined,
         });
     });
@@ -1596,6 +1693,17 @@ describe("RshogiLiveScoreboard: 形勢・考慮時間・時計", () => {
         expect(screen.getByText("00:30")).toBeDefined();
     });
 
+    it("終局したら、秒読みのまま止まった時計から朱の印を消す", () => {
+        const { container } = renderScoreboard({
+            meta: { ...META, timeControl: COUNTDOWN },
+            clocks: mkClocks({ sente: 0, sideToMove: "sente", senteInByoyomi: true }),
+            elapsedSinceAnchor: 9_500,
+            result: { kind: "time_expired", winner: "gote" },
+        });
+        expect(clockOf(container, "sente").className).not.toContain("bg-wafuu-shu");
+        expect(container.querySelector('[data-side="sente"] .bg-wafuu-shu')).toBeNull();
+    });
+
     it("狭い幅では、勝った側だけ先後の文字を読み上げ専用にして名前の場所を空ける", () => {
         const { container } = renderScoreboard({
             result: { kind: "resignation", winner: "gote" },
@@ -1744,22 +1852,44 @@ describe("RshogiLiveMobileHeader: スマホの盤の上の対局者と残り時�
 });
 
 describe("RshogiLiveMetaPanel: 読み筋の表示", () => {
-    it("最新 PV を CSA トークンで表示する", () => {
-        render(<RshogiLiveMetaPanel meta={META} latestPv={["+7776FU", "-3334FU"]} />);
+    const renderLine = (latestLine: ComponentProps<typeof RshogiLiveMetaPanel>["latestLine"]) =>
+        render(<RshogiLiveMetaPanel meta={META} latestLine={latestLine} />);
+    afterEach(() => {
+        cleanup();
+        installSourceTranslatorForTests();
+    });
+
+    it("最後に届いた読み筋を、駒の表記と何手目のものかを付けて出す", () => {
+        renderLine({
+            startSfen: "startpos",
+            moves: ["7g7f", "3c3d", "2g2f"],
+            moveEvals: [{ pv: ["8c8d"] }, { pv: ["2g2f", "8c8d"] }, { evalCp: 30 }],
+        });
+        expect(screen.getByText("2手目の読み筋")).toBeDefined();
+        expect(screen.getByText("☗2六歩(27)")).toBeDefined();
+        expect(screen.getByText("☖8四歩(83)")).toBeDefined();
+    });
+
+    it("英語では英語の駒の表記で出す", async () => {
+        setActiveTranslator(createTranslator("en", await loadCatalog("en")));
+        renderLine({
+            startSfen: "startpos",
+            moves: ["7g7f"],
+            moveEvals: [{ pv: ["3c3d"] }],
+        });
+        expect(screen.getByText(/^☖\s?P-34$/)).toBeDefined();
+        expect(document.body.textContent).not.toMatch(/歩|FU/);
+    });
+
+    it("読み筋がまだ無い間も、欄の場所を取っておく", () => {
+        renderLine({ startSfen: "startpos", moves: ["7g7f"], moveEvals: [undefined] });
         expect(screen.getByText("読み筋")).toBeDefined();
-        expect(screen.getByText("+7776FU -3334FU")).toBeDefined();
+        expect(screen.getByText("-").parentElement?.className).toContain("h-10");
     });
-    it("長い PV は表示を末尾省略しつつ title には全文を渡す", () => {
-        const pv = Array.from({ length: 20 }, (_, i) => `+m${i}`);
-        render(<RshogiLiveMetaPanel meta={META} latestPv={pv} />);
-        const truncated = screen.getByText(/…$/);
-        expect(truncated).toBeDefined();
-        // ツールチップ (title) は省略前の全文。
-        expect(truncated.getAttribute("title")).toBe(pv.join(" "));
-    });
-    it("PV が無いときは読み筋を表示しない", () => {
-        render(<RshogiLiveMetaPanel meta={META} />);
-        expect(screen.queryByText("読み筋")).toBeNull();
+
+    it("保存済みの棋譜では読み筋の欄を出さない", () => {
+        renderLine(undefined);
+        expect(screen.queryByText(/読み筋/)).toBeNull();
     });
 
     it("#MAX_MOVES は勝者不明でも引き分けとして表示する", () => {

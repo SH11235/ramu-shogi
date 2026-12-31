@@ -195,6 +195,8 @@ interface ShogiMatchProps {
      * 「研究ノートで開く」など）。最初の画面に収まる位置なので、その画面の主な操作を置く。
      */
     mobileReviewActions?: React.ReactNode;
+    /** 棋譜を見るだけの画面で、指し手が無いときに棋譜の欄へ出す内容（高さ 36px に収める） */
+    reviewEmptyNote?: React.ReactNode;
     /**
      * 評価値グラフを常に出す（PC。折りたたみの操作を出さない）。棋譜ビューアのように、
      * 対局中ではなくグラフを隠す理由の無い画面で指定する。指定しない画面は、対局中だけ
@@ -203,9 +205,9 @@ interface ShogiMatchProps {
     evalGraphPinned?: boolean;
     /** 棋譜検討モード時に左サイドバー位置に表示するコンテンツ */
     reviewLeftContent?: React.ReactNode;
-    /** 棋譜検討モードの主な操作（「研究ノートで開く」）。PC では対局情報の下か、狭い窓では盤の上の行に出す */
+    /** 棋譜検討モードの主な操作（「研究ノートで開く」）。PC では対局情報の上か、狭い窓では盤の上の行に出す */
     reviewPrimaryAction?: React.ReactNode;
-    /** 棋譜検討モードのほかの操作（「この局面から対局」など）。PC の対局情報の下に出す */
+    /** 棋譜検討モードのほかの操作（「この局面から対局」など）。PC の対局情報の上に出す */
     reviewSecondaryActions?: React.ReactNode;
     /** 棋譜検討モード時に 3 カラムの上部へ全幅で表示するコンテンツ（観戦スコアボード等） */
     reviewTopContent?: React.ReactNode;
@@ -266,6 +268,7 @@ export function ShogiMatch({
     boardTopContent,
     mobileHeaderContent,
     mobileReviewActions,
+    reviewEmptyNote,
     evalGraphPinned = false,
     reviewLeftContent,
     reviewPrimaryAction,
@@ -1651,6 +1654,7 @@ export function ShogiMatch({
                 spectateMode,
                 reviewReady: playPositionReady,
                 reviewLoading: viewerMode && reviewLoading,
+                reviewEmptyNote,
                 boardTopContent,
                 mobileHeaderContent,
                 mobileReviewActions,

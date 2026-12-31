@@ -28,7 +28,7 @@ interface MobileKifuBarProps {
     /** いまの手をもう一度押したとき（詳しく開くなど）。無ければ押せない */
     onCurrentSelect?: MouseEventHandler<HTMLButtonElement>;
     /** 指し手が無いときの文。省略時は「開始局面」 */
-    emptyLabel?: string;
+    emptyLabel?: ReactNode;
     className?: string;
 }
 
