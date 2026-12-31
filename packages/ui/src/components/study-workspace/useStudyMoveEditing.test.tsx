@@ -167,7 +167,7 @@ it("指せない手の知らせは、次に正しい手を指すと消える", a
     const { result } = renderEditingWithMessage(["5g5f"]);
     await act(() => result.current.editing.board.handleSquareSelect("5g"));
     await act(() => result.current.editing.board.handleSquareSelect("5e"));
-    expect(result.current.message?.text).toContain("合法手ではありません");
+    expect(result.current.message?.text).toContain("そこには動かせません");
     await act(() => result.current.editing.board.handleSquareSelect("5g"));
     await act(() => result.current.editing.board.handleSquareSelect("5f"));
     expect(result.current.message).toBeNull();

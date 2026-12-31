@@ -2657,115 +2657,107 @@ function StudyWorkspaceContent({
         <div className={cn("flex min-h-0 min-w-0 flex-col", isMobile ? "gap-2" : "gap-3")}>
             {retryPanel}
             {!retrying && (
-                <>
-                    <HoldDisplay held={variationConfirm !== null}>
-                        <StudyCandidatesPanel
-                            treeRequest={
-                                openBook
+                <HoldDisplay held={variationConfirm !== null}>
+                    <StudyCandidatesPanel
+                        treeRequest={
+                            openBook
+                                ? {
+                                      enabled: records.tree_requests.includes(currentNodeId),
+                                      toggle: () =>
+                                          markBook(
+                                              currentNodeId,
+                                              "tree_requests",
+                                              !records.tree_requests.includes(currentNodeId),
+                                          ),
+                                  }
+                                : undefined
+                        }
+                        visibleMainLine={visibleMainLine}
+                        node={currentNode}
+                        positionResult={insights.positionResult}
+                        source={storedNode?.source ?? null}
+                        analysisMode={analysis.mode}
+                        isPreparing={analysis.isPreparing}
+                        live={liveHere}
+                        showLivePreview={currentPreview !== null}
+                        autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
+                        arrows={{
+                            enabled:
+                                displaySettings.showCandidateArrows && candidateArrows.length > 0,
+                            count: candidateArrowCount,
+                        }}
+                        readingSoon={waitsForReading}
+                        readingStopped={readMode === "stop" || readingPaused}
+                        lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
+                        rootMoveCount={rootMoveCount}
+                        readKind={answerKind}
+                        mateStarting={mateMode && !modeLocked && !readingPaused}
+                        rowCount={form.settings.deepMultiPv}
+                        reservesSource={reservesSource}
+                        sourceInHeader={isWide && lowWindow}
+                        empty={{
+                            text: studyCandidatesEmptyText({
+                                readKind: answerKind,
+                                following: followEnabled,
+                                canRead: !editingDisabled && !modeLocked,
+                                // PC は隣の棋譜の欄に同じ案内が見えている。
+                                beforeFirstMove: isMobile && line.length === 1 && !editingDisabled,
+                            }),
+                            // PC はグラフの見出しに同じボタンが見えている。
+                            start:
+                                isMobile &&
+                                line.length > 1 &&
+                                answerKind === "read" &&
+                                !editingDisabled &&
+                                analysis.mode === null &&
+                                analysis.fullTargetCount !== 0
                                     ? {
-                                          enabled: records.tree_requests.includes(currentNodeId),
-                                          toggle: () =>
-                                              markBook(
-                                                  currentNodeId,
-                                                  "tree_requests",
-                                                  !records.tree_requests.includes(currentNodeId),
-                                              ),
+                                          id: emptyStartButtonId,
+                                          onOpen: () => openFullAnalysis(emptyStartButtonId),
                                       }
-                                    : undefined
-                            }
-                            visibleMainLine={visibleMainLine}
-                            node={currentNode}
-                            positionResult={insights.positionResult}
-                            source={storedNode?.source ?? null}
-                            analysisMode={analysis.mode}
-                            isPreparing={analysis.isPreparing}
-                            live={liveHere}
-                            showLivePreview={currentPreview !== null}
-                            autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
-                            arrows={{
-                                enabled:
-                                    displaySettings.showCandidateArrows &&
-                                    candidateArrows.length > 0,
-                                count: candidateArrowCount,
-                            }}
-                            readingSoon={waitsForReading}
-                            readingStopped={readMode === "stop" || readingPaused}
-                            lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}
-                            rootMoveCount={rootMoveCount}
-                            readKind={answerKind}
-                            mateStarting={mateMode && !modeLocked && !readingPaused}
-                            rowCount={form.settings.deepMultiPv}
-                            reservesSource={reservesSource}
-                            sourceInHeader={isWide && lowWindow}
-                            empty={{
-                                text: studyCandidatesEmptyText({
-                                    readKind: answerKind,
-                                    following: followEnabled,
-                                    canRead: !editingDisabled && !modeLocked,
-                                    // PC は隣の棋譜の欄に同じ案内が見えている。
-                                    beforeFirstMove:
-                                        isMobile && line.length === 1 && !editingDisabled,
-                                }),
-                                // PC はグラフの見出しに同じボタンが見えている。
-                                start:
-                                    isMobile &&
-                                    line.length > 1 &&
-                                    answerKind === "read" &&
-                                    !editingDisabled &&
-                                    analysis.mode === null &&
-                                    analysis.fullTargetCount !== 0
-                                        ? {
-                                              id: emptyStartButtonId,
-                                              onOpen: () => openFullAnalysis(emptyStartButtonId),
-                                          }
-                                        : undefined,
-                            }}
-                            fixedHeight={!isMobile && !isWide && !compactDesktop}
-                            compact={isMobile}
-                            scrollable={compactDesktop}
-                            band={isMobile ? undefined : positionBand}
-                            onCancel={cancelAnalysis}
-                            onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
-                            onPreviewPv={previewPv}
-                            onRowFocusLost={focusFallback}
-                            onAddPvAsVariation={readOnly ? undefined : confirmVariation}
-                            mate={
-                                mate?.supported
-                                    ? {
-                                          state: mate.results.get(currentNode.id),
-                                          moveLabel:
-                                              currentNode.ply === 0
-                                                  ? null
-                                                  : studyMoveLabel(
-                                                        tree,
-                                                        currentNodeId,
-                                                        moveNotation,
-                                                    ),
-                                          shortest: {
-                                              state: mate.shortestResults.get(currentNode.id),
-                                              onStart: () => void startShortest(),
-                                              onStop: stopMateByUser,
-                                          },
-                                      }
-                                    : undefined
-                            }
-                            elsewhere={
-                                !isMobile &&
-                                (elsewhere?.kind === "full" ||
-                                    (elsewhere?.kind === "finished" && elsewhere.what === "full"))
-                                    ? undefined
-                                    : elsewhere?.kind === "finished" &&
-                                        elsewhere.what === "full" &&
-                                        onRetry
-                                      ? {
-                                            ...elsewhere,
-                                            retry: { retrying: retry.state !== null, onRetry },
-                                        }
-                                      : elsewhere
-                            }
-                        />
-                    </HoldDisplay>
-                </>
+                                    : undefined,
+                        }}
+                        fixedHeight={!isMobile && !isWide && !compactDesktop}
+                        compact={isMobile}
+                        scrollable={compactDesktop}
+                        band={isMobile ? undefined : positionBand}
+                        onCancel={cancelAnalysis}
+                        onDisabledReason={(text) => onMessageChange({ type: "warning", text })}
+                        onPreviewPv={previewPv}
+                        onRowFocusLost={focusFallback}
+                        onAddPvAsVariation={readOnly ? undefined : confirmVariation}
+                        mate={
+                            mate?.supported
+                                ? {
+                                      state: mate.results.get(currentNode.id),
+                                      moveLabel:
+                                          currentNode.ply === 0
+                                              ? null
+                                              : studyMoveLabel(tree, currentNodeId, moveNotation),
+                                      shortest: {
+                                          state: mate.shortestResults.get(currentNode.id),
+                                          onStart: () => void startShortest(),
+                                          onStop: stopMateByUser,
+                                      },
+                                  }
+                                : undefined
+                        }
+                        elsewhere={
+                            !isMobile &&
+                            (elsewhere?.kind === "full" ||
+                                (elsewhere?.kind === "finished" && elsewhere.what === "full"))
+                                ? undefined
+                                : elsewhere?.kind === "finished" &&
+                                    elsewhere.what === "full" &&
+                                    onRetry
+                                  ? {
+                                        ...elsewhere,
+                                        retry: { retrying: retry.state !== null, onRetry },
+                                    }
+                                  : elsewhere
+                        }
+                    />
+                </HoldDisplay>
             )}
         </div>
     );
