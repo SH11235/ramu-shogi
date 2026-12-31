@@ -180,12 +180,10 @@ export interface AnalysisSnapshotDraft {
 export interface PassRightsSettings {
     /** パス権ルールが有効かどうか */
     enabled: boolean;
-    /** 先手の初期パス権数 */
+    /** 先手がパスできる回数 */
     senteInitialCount: number;
-    /** 後手の初期パス権数 */
+    /** 後手がパスできる回数 */
     goteInitialCount: number;
-    /** パス確認ダイアログを表示する残り時間しきい値（ms）。0で常に即時、Infinity相当で常に確認。 */
-    confirmDialogThresholdMs: number;
 }
 
 /** デフォルトパス権設定 */
@@ -193,7 +191,6 @@ export const DEFAULT_PASS_RIGHTS_SETTINGS: PassRightsSettings = {
     enabled: false,
     senteInitialCount: 2,
     goteInitialCount: 2,
-    confirmDialogThresholdMs: 10_000,
 };
 
 /**

@@ -435,8 +435,6 @@ export function ShogiMatch({
         setIsDisplaySettingsOpen,
         isAboutOpen,
         setIsAboutOpen,
-        isPassRightsSettingsOpen,
-        setIsPassRightsSettingsOpen,
     } = useDialogs();
 
     // エンジン再起動用のref（useNnueManagerで使用）
@@ -622,7 +620,6 @@ export function ShogiMatch({
         stopTicking,
         startTicking,
         endIfFlaggedBeforeMove,
-        getRemainingTimeMs,
     } = useMatchClock({
         isPlayScreen,
         sides,
@@ -661,7 +658,6 @@ export function ShogiMatch({
         startSfen,
         legalCache,
         currentTurnRole: sides[position.turn]?.role ?? "human",
-        getRemainingTimeMs,
     });
 
     const clearLegalCache = () => {
@@ -1337,7 +1333,6 @@ export function ShogiMatch({
               }
             : undefined,
         setIsDisplaySettingsOpen,
-        setIsPassRightsSettingsOpen,
     };
 
     // Props グループ化: 盤面状態
@@ -1470,7 +1465,6 @@ export function ShogiMatch({
         canMakePassMove: passRights.canMakePassMove,
         passButtonDisabledReason: passRights.passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm: passRights.shouldShowPassConfirm,
         isDraggingPiece,
         boardSectionRef,
     };
@@ -1491,8 +1485,6 @@ export function ShogiMatch({
         isRetrying,
         isDisplaySettingsOpen,
         onDisplaySettingsOpenChange: setIsDisplaySettingsOpen,
-        isPassRightsSettingsOpen,
-        onPassRightsSettingsOpenChange: setIsPassRightsSettingsOpen,
         reviewMode,
         reviewLeftContent,
         reviewPrimaryAction,

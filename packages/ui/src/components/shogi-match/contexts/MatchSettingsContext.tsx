@@ -69,7 +69,6 @@ interface MatchSettingsProviderProps {
     // ダイアログ制御
     onOpenNnueManager: () => void;
     onOpenDisplaySettings: () => void;
-    onOpenPassRightsSettings: () => void;
 
     children: ReactNode;
 }
@@ -105,7 +104,6 @@ export function MatchSettingsProvider({
     onOpenEngineSettings,
     onOpenNnueManager,
     onOpenDisplaySettings,
-    onOpenPassRightsSettings,
     children,
 }: MatchSettingsProviderProps): ReactNode {
     const value: MatchSettingsContextValue = {
@@ -136,7 +134,6 @@ export function MatchSettingsProvider({
         onOpenEngineSettings,
         onOpenNnueManager,
         onOpenDisplaySettings,
-        onOpenPassRightsSettings,
     };
 
     return <MatchSettingsContext.Provider value={value}>{children}</MatchSettingsContext.Provider>;

@@ -116,7 +116,6 @@ export function ShogiMatchLayout({
         onOpenEngineManager,
         onOpenEngineSettings,
         setIsDisplaySettingsOpen,
-        setIsPassRightsSettingsOpen,
     } = matchSettings;
 
     const analysisEngine =
@@ -233,7 +232,6 @@ export function ShogiMatchLayout({
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
         isDraggingPiece,
         boardSectionRef,
     } = boardHandlers;
@@ -254,8 +252,6 @@ export function ShogiMatchLayout({
         isRetrying,
         isDisplaySettingsOpen,
         onDisplaySettingsOpenChange,
-        isPassRightsSettingsOpen,
-        onPassRightsSettingsOpenChange,
         reviewMode,
         reviewLeftContent,
         reviewPrimaryAction,
@@ -404,7 +400,6 @@ export function ShogiMatchLayout({
                     onOpenEngineSettings={onOpenEngineSettings}
                     onOpenNnueManager={openNnueManager}
                     onOpenDisplaySettings={() => setIsDisplaySettingsOpen(true)}
-                    onOpenPassRightsSettings={() => setIsPassRightsSettingsOpen(true)}
                 >
                     <AnalysisProvider
                         analysisSettings={analysisSettings}
@@ -471,7 +466,6 @@ export function ShogiMatchLayout({
                             canMakePassMove={canMakePassMove}
                             passButtonDisabledReason={passButtonDisabledReason}
                             handlePassMove={handlePassMove}
-                            shouldShowPassConfirm={shouldShowPassConfirm}
                             isDraggingPiece={isDraggingPiece}
                             boardSectionRef={boardSectionRef}
                         >
@@ -547,7 +541,6 @@ export function ShogiMatchLayout({
                     onOpenEngineSettings={onOpenEngineSettings}
                     onOpenNnueManager={openNnueManager}
                     onOpenDisplaySettings={() => setIsDisplaySettingsOpen(true)}
-                    onOpenPassRightsSettings={() => setIsPassRightsSettingsOpen(true)}
                 >
                     <AnalysisProvider
                         analysisSettings={analysisSettings}
@@ -614,7 +607,6 @@ export function ShogiMatchLayout({
                             canMakePassMove={canMakePassMove}
                             passButtonDisabledReason={passButtonDisabledReason}
                             handlePassMove={handlePassMove}
-                            shouldShowPassConfirm={shouldShowPassConfirm}
                             isDraggingPiece={isDraggingPiece}
                             boardSectionRef={boardSectionRef}
                         >
@@ -665,13 +657,6 @@ export function ShogiMatchLayout({
                                         isRetrying={isRetrying}
                                         isDisplaySettingsOpen={isDisplaySettingsOpen}
                                         onDisplaySettingsOpenChange={onDisplaySettingsOpenChange}
-                                        isPassRightsSettingsOpen={isPassRightsSettingsOpen}
-                                        onPassRightsSettingsOpenChange={
-                                            onPassRightsSettingsOpenChange
-                                        }
-                                        handlePassRightsSettingsChange={
-                                            handlePassRightsSettingsChange
-                                        }
                                         reviewMode={reviewMode}
                                         reviewLeftContent={reviewLeftContent}
                                         reviewPrimaryAction={reviewPrimaryAction}

@@ -99,7 +99,6 @@ interface MatchStateProviderProps {
     canMakePassMove: boolean;
     passButtonDisabledReason?: PassDisabledReason;
     handlePassMove: () => void;
-    shouldShowPassConfirm: boolean;
 
     // DnD
     isDraggingPiece: boolean;
@@ -158,7 +157,6 @@ export function MatchStateProvider({
     canMakePassMove,
     passButtonDisabledReason,
     handlePassMove,
-    shouldShowPassConfirm,
     isDraggingPiece,
     boardSectionRef,
     children,
@@ -208,7 +206,6 @@ export function MatchStateProvider({
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
         isDraggingPiece,
         boardSectionRef,
     };

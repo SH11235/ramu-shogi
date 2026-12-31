@@ -90,7 +90,6 @@ export function PCBoardSection({
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
     } = useMatchState();
 
     const topHandInfo = getHandInfo("top");
@@ -246,9 +245,6 @@ export function PCBoardSection({
                                       canPass: canMakePassMove,
                                       disabledReason: passButtonDisabledReason,
                                       onPass: handlePassMove,
-                                      remainingPassRights:
-                                          position.passRights?.[position.turn] ?? 0,
-                                      showConfirmDialog: shouldShowPassConfirm,
                                   }
                                 : undefined
                         }

@@ -1,6 +1,6 @@
 /**
  * 対局画面の詳細設定。ふだんは触らないものをここに集める:
- * 先後それぞれの時間（端数のある時間も。AI は読む量とスレッド数も）、AI の読みの表示、変則ルール、評価関数、
+ * 先後それぞれの時間（端数のある時間も。AI は読む量とスレッド数も）、AI の読みの表示、パス権、評価関数、
  * 盤の表示。1 画面で全部に届くよう、タブで分ける。
  *
  * PC ではダイアログ、スマホでは下から出るシートの中に置く。ここで変えた内容は、設定の欄にもそのまま出る。
@@ -10,11 +10,11 @@ import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { BOARD_PATTERN_OPTIONS, type BoardPattern } from "../../board-appearance";
 import { NativeSelect } from "../../native-select";
 import { MoveNotationSelect } from "../components/MoveNotationSelect";
-import { PassRightsSettingsDialog } from "../components/PassRightsSettingsDialog";
+import { PassRightsFields } from "../components/PassRightsFields";
 import { TabHeader } from "../components/TabHeader";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
@@ -77,10 +77,12 @@ type SettingsTab = Player | "engine" | "board" | "developer";
 function Panel({
     label,
     selected,
+    className,
     children,
 }: {
     label: string;
     selected: boolean;
+    className?: string;
     children: ReactNode;
 }): ReactElement {
     return (
@@ -90,6 +92,7 @@ function Panel({
             className={cn(
                 "col-start-1 row-start-1 grid grid-cols-[max-content_minmax(0,1fr)] content-start gap-x-3 gap-y-2 [@media(max-height:600px)]:gap-y-1 landscape-phone:grid-cols-[max-content_minmax(0,1fr)_max-content_minmax(0,1fr)]",
                 !selected && "invisible",
+                className,
             )}
         >
             {children}
@@ -262,8 +265,6 @@ export function PlayAdvancedSettings({
     const settingsLocked = matchLocked || play?.busy === true;
     // スマホ幅では右の列に「Auto (recommended: 8)」が入らないので、設定の欄と同じ短い書き方にする。
     const compactThreadOptions = useMediaQuery("(max-width: 439px)");
-    const passRightsButtonRef = useRef<HTMLButtonElement>(null);
-    const [isPassRightsOpen, setIsPassRightsOpen] = useState(false);
 
     const sideName = (side: Player): string => {
         const mark =
@@ -580,7 +581,18 @@ export function PlayAdvancedSettings({
                     );
                 })}
 
-                <Panel label={labelOf("engine")} selected={tab === "engine"}>
+                <Panel
+                    label={labelOf("engine")}
+                    selected={tab === "engine"}
+                    // 左の組は「ラベル | 入力欄」の行が無く狭くなるので、パス権の回数のボタンが縮まない幅まで広げる。
+                    className="landscape-phone:grid-cols-[max-content_minmax(0,2fr)_max-content_minmax(0,1fr)]"
+                >
+                    <PassRightsFields
+                        settings={passRightsSettings}
+                        onChange={onPassRightsSettingsChange}
+                        disabled={settingsLocked}
+                        className="col-span-2 border-b border-border pb-2 landscape-phone:row-span-3 landscape-phone:border-b-0 landscape-phone:pb-0"
+                    />
                     {(sides.sente.role === "engine" || sides.gote.role === "engine") && (
                         <label className="col-span-2 flex min-h-10 cursor-pointer items-center gap-2.5 text-sm">
                             <input
@@ -598,24 +610,6 @@ export function PlayAdvancedSettings({
                         </label>
                     )}
 
-                    <button
-                        data-usage-action="play.pass_rights"
-                        ref={passRightsButtonRef}
-                        type="button"
-                        disabled={settingsLocked}
-                        onClick={() => setIsPassRightsOpen(true)}
-                        className={ROW_BUTTON_CLASS}
-                    >
-                        <span>{t("match.advancedSettings.passRightsLabel")}</span>
-                        <span className="text-xs text-wafuu-sumi-light">
-                            {passRightsSettings.enabled
-                                ? t("match.advancedSettings.passRightsEnabledLabel", {
-                                      sente: passRightsSettings.senteInitialCount,
-                                      gote: passRightsSettings.goteInitialCount,
-                                  })
-                                : t("match.advancedSettings.passRightsDisabledLabel")}
-                        </span>
-                    </button>
                     <button
                         data-usage-action="play.nnue_manager"
                         type="button"
@@ -767,18 +761,6 @@ export function PlayAdvancedSettings({
                     </Panel>
                 )}
             </div>
-
-            <PassRightsSettingsDialog
-                open={isPassRightsOpen}
-                onOpenChange={(open) => {
-                    setIsPassRightsOpen(open);
-                    // 閉じたら、開いたボタンへフォーカスを戻す（ダイアログの中のダイアログ）。
-                    if (!open) requestAnimationFrame(() => passRightsButtonRef.current?.focus());
-                }}
-                passRightsSettings={passRightsSettings}
-                onChange={onPassRightsSettingsChange}
-                settingsLocked={settingsLocked}
-            />
         </div>
     );
 }

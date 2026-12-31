@@ -119,7 +119,6 @@ export interface MatchStateContextValue {
     canMakePassMove: boolean;
     passButtonDisabledReason?: PassDisabledReason;
     handlePassMove: () => void;
-    shouldShowPassConfirm: boolean;
 
     // DnD
     isDraggingPiece: boolean;

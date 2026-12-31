@@ -145,7 +145,6 @@ export function MobileLayout({
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
         sides,
     } = matchState;
 
@@ -634,8 +633,6 @@ export function MobileLayout({
                                     canPass={canMakePassMove}
                                     disabledReason={passButtonDisabledReason}
                                     onPass={handlePassMove}
-                                    remainingPassRights={position.passRights[position.turn]}
-                                    showConfirmDialog={shouldShowPassConfirm}
                                     compact
                                 />
                             )}

@@ -21,7 +21,6 @@ function renderSheet(overrides: Partial<Props> = {}) {
             enabled: true,
             senteInitialCount: 1,
             goteInitialCount: 1,
-            confirmDialogThresholdMs: 0,
         },
         onPassRightsSettingsChange: vi.fn(),
         internalEngineId: "builtin",
@@ -61,9 +60,7 @@ const MATCH_ONLY_TEXTS = [
     "秒読み(秒)",
     "時間制限",
     "スレッド数",
-    "変則ルール",
-    "パス権を有効にする",
-    "初期パス権数",
+    "パス権",
     "対局を開始",
     "対局を停止",
     "平手に戻す",
@@ -77,7 +74,7 @@ describe("MobileSettingsSheet", () => {
         expect(screen.getAllByText("持ち時間(秒)")).toHaveLength(2);
         expect(screen.getAllByText("秒読み(秒)")).toHaveLength(2);
         expect(screen.getByTitle("先手と後手の設定を入れ替える")).toBeTruthy();
-        expect(screen.getByText("変則ルール")).toBeTruthy();
+        expect(screen.getByRole("switch", { name: "パス権" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "対局を開始" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "平手に戻す" })).toBeTruthy();
         expect(screen.getByText("解析エンジン")).toBeTruthy();
@@ -118,17 +115,6 @@ describe("MobileSettingsSheet", () => {
         unmount();
         renderSheet();
         for (const label of matchOnly) expect(screen.getByLabelText(label), label).toBeTruthy();
-    });
-
-    it("パスの前に確認する残り時間は、秒で入れてミリ秒で残す", () => {
-        const onPassRightsSettingsChange = vi.fn();
-        renderSheet({ onPassRightsSettingsChange });
-        fireEvent.change(screen.getByLabelText("パスの前に確認する残り時間"), {
-            target: { value: "10" },
-        });
-        expect(onPassRightsSettingsChange).toHaveBeenLastCalledWith(
-            expect.objectContaining({ confirmDialogThresholdMs: 10_000 }),
-        );
     });
 
     it("棋譜ビューアで表示設定だけが残るとき、先頭に空の枠や区切りだけの要素を残さない", () => {

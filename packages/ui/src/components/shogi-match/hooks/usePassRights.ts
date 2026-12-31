@@ -16,7 +16,6 @@ export interface UsePassRightsResult {
     canMakePassMove: boolean;
     shouldRenderPassButton: boolean;
     passButtonDisabledReason: PassDisabledReason | undefined;
-    shouldShowPassConfirm: boolean;
 
     // アクション
     setCanPassLegal: (canPass: boolean) => void;
@@ -47,8 +46,6 @@ export function usePassRights(deps: {
     legalCache: LegalMoveCache;
     /** 現在の手番のプレイヤー設定 */
     currentTurnRole: "human" | "engine";
-    /** 残り時間を取得する関数 */
-    getRemainingTimeMs: (player: "sente" | "gote") => number;
 }): UsePassRightsResult {
     const {
         passRightsSettings,
@@ -59,7 +56,6 @@ export function usePassRights(deps: {
         startSfen,
         legalCache,
         currentTurnRole,
-        getRemainingTimeMs,
     } = deps;
 
     // パスが合法かどうかのキャッシュ状態
@@ -137,13 +133,6 @@ export function usePassRights(deps: {
         return undefined;
     })();
 
-    // パス確認ダイアログを表示するかどうか
-    const shouldShowPassConfirm =
-        passButtonDisabledReason === undefined &&
-        position &&
-        getRemainingTimeMs(position.turn) <
-            (passRightsSettings?.confirmDialogThresholdMs ?? Infinity);
-
     return {
         // 状態
         canPassLegal,
@@ -152,7 +141,6 @@ export function usePassRights(deps: {
         canMakePassMove,
         shouldRenderPassButton,
         passButtonDisabledReason,
-        shouldShowPassConfirm,
 
         // アクション
         setCanPassLegal,

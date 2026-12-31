@@ -758,37 +758,12 @@ export function MobileSettingsSheet({
 
             {/* パス権設定（オプション） */}
             {!viewerMode && passRightsSettings && onPassRightsSettingsChange && (
-                <div className="space-y-3 pt-3 border-t border-border">
-                    <div className="font-medium text-sm">
-                        {t("match.matchSettings.variantRulesHeading")}
-                    </div>
-                    <div className="flex items-center justify-between">
-                        <label htmlFor="mobile-pass-rights-toggle" className="text-sm">
-                            {t("match.matchSettings.enablePassRightsLabel")}
-                        </label>
-                        <Switch
-                            id="mobile-pass-rights-toggle"
-                            checked={passRightsSettings.enabled}
-                            onCheckedChange={(checked) =>
-                                onPassRightsSettingsChange({
-                                    ...passRightsSettings,
-                                    enabled: checked,
-                                })
-                            }
-                            disabled={settingsLocked}
-                        />
-                    </div>
-                    {passRightsSettings.enabled && (
-                        <PassRightsFields
-                            settings={passRightsSettings}
-                            onChange={onPassRightsSettingsChange}
-                            disabled={settingsLocked}
-                        />
-                    )}
-                    <p className="text-xs text-wafuu-sumi-light">
-                        {t("match.matchSettings.passRightsDescription")}
-                    </p>
-                </div>
+                <PassRightsFields
+                    settings={passRightsSettings}
+                    onChange={onPassRightsSettingsChange}
+                    disabled={settingsLocked}
+                    className="border-t border-border pt-3"
+                />
             )}
 
             {/* アクションボタン（頻繁に使うので上部に配置）。出すボタンが無いときは枠ごと出さない */}

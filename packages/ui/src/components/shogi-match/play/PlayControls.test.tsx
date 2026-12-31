@@ -11,6 +11,7 @@ let currentPly = 2;
 let phase: "playing" | "paused" | "finished" = "playing";
 let play: Record<string, unknown> = {};
 let gote: { role: string } = { role: "engine" };
+let passState: Record<string, unknown> = {};
 const newGame = vi.fn();
 const handleUndo = vi.fn<() => Promise<void>>();
 
@@ -19,10 +20,14 @@ vi.mock("../contexts/NavigationContext", () => ({
 }));
 vi.mock("../contexts/MatchStateContext", () => ({
     useMatchState: () => ({
-        position: { turn: currentPly % 2 === 0 ? "sente" : "gote" },
+        position: {
+            turn: currentPly % 2 === 0 ? "sente" : "gote",
+            passRights: { sente: 2, gote: 1 },
+        },
         sides: { sente: { role: "human" }, gote },
         moves: kifMoves.slice(0, currentPly).map((move) => move.usiMove),
         handleUndo,
+        ...passState,
     }),
 }));
 vi.mock("../contexts/MatchSettingsContext", () => ({
@@ -50,6 +55,7 @@ afterEach(() => {
     phase = "playing";
     play = {};
     gote = { role: "engine" };
+    passState = {};
 });
 
 /** 画面に見えている文（読み上げだけの文は除く）。 */
@@ -203,6 +209,29 @@ describe("PlayMatchActions", () => {
         expect(handleUndo).toHaveBeenCalledOnce();
         await act(async () => finish());
         expect(undo().getAttribute("aria-busy")).toBe("false");
+    });
+
+    it.each([
+        ["PC", false, "パス"],
+        ["スマホ", true, "パス2"],
+    ])("残り 1 秒でも、パスは確かめのダイアログを出さずにすぐ指す（%s）", (_, compact, text) => {
+        const handlePassMove = vi.fn();
+        passState = {
+            shouldRenderPassButton: true,
+            canMakePassMove: true,
+            handlePassMove,
+            clocks: {
+                sente: { mainMs: 0, byoyomiMs: 1_000 },
+                gote: { mainMs: 0, byoyomiMs: 10_000 },
+                ticking: "sente",
+            },
+        };
+        render(<PlayMatchActions compact={compact} />);
+        const pass = screen.getByRole("button", { name: "パスする" });
+        expect(pass.textContent).toBe(text);
+        fireEvent.click(pass);
+        expect(handlePassMove).toHaveBeenCalledOnce();
+        expect(screen.queryByRole("alertdialog")).toBeNull();
     });
 
     it("PC では一時停止中も待ったを押せないまま残し、再開を一時停止と同じ場所に出す", () => {

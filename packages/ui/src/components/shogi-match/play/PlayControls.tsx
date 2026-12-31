@@ -326,7 +326,6 @@ export function PlayMatchActions({
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
     } = useMatchState();
     const [undoing, setUndoing] = useState(false);
     if (!play) return null;
@@ -424,9 +423,7 @@ export function PlayMatchActions({
                     canPass={canMakePassMove}
                     disabledReason={passButtonDisabledReason}
                     onPass={handlePassMove}
-                    remainingPassRights={position.passRights[passOwner]}
-                    showRemaining={compact}
-                    showConfirmDialog={shouldShowPassConfirm}
+                    shownRemaining={compact ? position.passRights[passOwner] : undefined}
                     compact={compact}
                     className={
                         crowded

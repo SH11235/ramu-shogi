@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -43,6 +43,7 @@ function Harness({
     const [current, setLimits] = useState(snapshot.limits);
     snapshot.limits = current;
     snapshot.setLimits = setLimits;
+    const [passRights, setPassRights] = useState(DEFAULT_PASS_RIGHTS_SETTINGS);
     return (
         <ShogiMatchProvider config={{ play }}>
             <MatchSettingsProvider
@@ -50,8 +51,8 @@ function Harness({
                 onSidesChange={() => {}}
                 timeSettings={time}
                 onTimeSettingsChange={setTime}
-                passRightsSettings={DEFAULT_PASS_RIGHTS_SETTINGS}
-                onPassRightsSettingsChange={() => {}}
+                passRightsSettings={passRights}
+                onPassRightsSettingsChange={setPassRights}
                 settingsLocked={locked}
                 isDevMode={false}
                 engineThreads={{ sente: 0, gote: 0 }}
@@ -77,7 +78,6 @@ function Harness({
                 ]}
                 onOpenNnueManager={() => {}}
                 onOpenDisplaySettings={() => {}}
-                onOpenPassRightsSettings={() => {}}
             >
                 <PlayAdvancedSettings
                     onDisplaySettingsChange={() => {}}
@@ -279,5 +279,14 @@ describe("PlayAdvancedSettings（タブ）", () => {
         renderSettings({ sides: { sente: HUMAN, gote: AI }, onOpenAbout });
         fireEvent.click(screen.getByRole("button", { name: "このアプリについて" }));
         expect(onOpenAbout).toHaveBeenCalledOnce();
+    });
+
+    it("パス権は、別のダイアログを開かずにタブの中で変えられる", () => {
+        renderSettings({ sides: { sente: HUMAN, gote: AI } });
+        const panel = within(screen.getByRole("tabpanel", { name: "AI・ルール" }));
+        fireEvent.click(panel.getByRole("switch", { name: "パス権" }));
+        fireEvent.click(panel.getByRole("button", { name: "後手のパス権の回数を増やす" }));
+        expect(panel.getByText("3", { selector: "span" })).toBeTruthy();
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
 });

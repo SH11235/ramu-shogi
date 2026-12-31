@@ -14,15 +14,6 @@ function normalizePassRightsCount(value: unknown, fallback: number): number {
 }
 
 /**
- * パス権確認ダイアログしきい値を正規化
- */
-function normalizePassRightsThreshold(value: unknown, fallback: number): number {
-    if (typeof value !== "number" || Number.isNaN(value)) return fallback;
-    if (value < 0) return fallback;
-    return value;
-}
-
-/**
  * パス権設定を正規化
  *
  * localStorage から読み込んだ値を正規化し、
@@ -50,10 +41,6 @@ export function normalizePassRightsSettings(
             settings.goteInitialCount,
             defaults.goteInitialCount,
         ),
-        confirmDialogThresholdMs: normalizePassRightsThreshold(
-            settings.confirmDialogThresholdMs,
-            defaults.confirmDialogThresholdMs,
-        ),
     };
 }
 
@@ -72,8 +59,7 @@ export function isSamePassRightsSettings(
     return (
         a.enabled === b.enabled &&
         a.senteInitialCount === b.senteInitialCount &&
-        a.goteInitialCount === b.goteInitialCount &&
-        a.confirmDialogThresholdMs === b.confirmDialogThresholdMs
+        a.goteInitialCount === b.goteInitialCount
     );
 }
 

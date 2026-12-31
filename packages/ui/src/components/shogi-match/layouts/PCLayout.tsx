@@ -23,13 +23,10 @@ import { EngineLogsPanel } from "../components/EngineLogsPanel";
 import { ImportDialog } from "../components/ImportDialog";
 import { KifuImportPanel } from "../components/KifuImportPanel";
 import { LeftSidebar } from "../components/LeftSidebar";
-import { PassRightsSettingsDialog } from "../components/PassRightsSettingsDialog";
 import { PCBoardSection } from "../components/PCBoardSection";
 import { PCKifuSection } from "../components/PCKifuSection";
 import { VIEWER_LAYOUT_CLASSES, VIEWER_SCOREBOARD_LAYOUT_CLASSES } from "../constants";
-import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
-import type { PassRightsSettings } from "../types";
 import type { ImportKifHandler, ImportSfenHandler } from "../utils/kifuImport";
 import { ReviewColumns } from "./ReviewColumns";
 
@@ -72,10 +69,6 @@ interface PCLayoutProps {
     isDisplaySettingsOpen: boolean;
     onDisplaySettingsOpenChange: (open: boolean) => void;
 
-    /** パス権設定ダイアログ */
-    isPassRightsSettingsOpen: boolean;
-    onPassRightsSettingsOpenChange: (open: boolean) => void;
-    handlePassRightsSettingsChange: (settings: PassRightsSettings) => void;
     /** 棋譜検討モード: 対局設定サイドバーを非表示にする */
     reviewMode?: boolean;
     /** 棋譜検討モード時に左サイドバー位置に表示するコンテンツ */
@@ -108,9 +101,6 @@ export function PCLayout({
     isRetrying,
     isDisplaySettingsOpen,
     onDisplaySettingsOpenChange,
-    isPassRightsSettingsOpen,
-    onPassRightsSettingsOpenChange,
-    handlePassRightsSettingsChange,
     reviewMode,
     reviewLeftContent,
     reviewPrimaryAction,
@@ -118,12 +108,6 @@ export function PCLayout({
     reviewTopContent,
     onOpenAbout,
 }: PCLayoutProps): ReactElement {
-    // Context から状態を取得
-    const matchSettings = useMatchSettings();
-
-    // MatchSettingsContext から取得
-    const { passRightsSettings, settingsLocked } = matchSettings;
-
     const { displaySettings, onDisplaySettingsChange } = useMatchState();
 
     return (
@@ -192,17 +176,6 @@ export function PCLayout({
                     )}
                 </div>
             </ImportDialog>
-
-            {/* 変則ルールダイアログ */}
-            {passRightsSettings && (
-                <PassRightsSettingsDialog
-                    open={isPassRightsSettingsOpen}
-                    onOpenChange={onPassRightsSettingsOpenChange}
-                    passRightsSettings={passRightsSettings}
-                    onChange={handlePassRightsSettingsChange}
-                    settingsLocked={settingsLocked}
-                />
-            )}
         </section>
     );
 }

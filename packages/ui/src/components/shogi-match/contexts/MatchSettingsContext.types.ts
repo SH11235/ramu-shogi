@@ -72,5 +72,4 @@ export interface MatchSettingsContextValue {
     // ダイアログ制御
     onOpenNnueManager: () => void;
     onOpenDisplaySettings: () => void;
-    onOpenPassRightsSettings: () => void;
 }

@@ -136,7 +136,6 @@ function Harness({
                 ]}
                 onOpenNnueManager={() => {}}
                 onOpenDisplaySettings={() => {}}
-                onOpenPassRightsSettings={() => {}}
             >
                 <PlaySetupPanel renderAdvancedSettings={(button) => button} />
             </MatchSettingsProvider>

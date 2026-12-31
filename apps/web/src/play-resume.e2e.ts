@@ -65,7 +65,6 @@ test("パス権ありの設定でも、残した対局の続きをパス権な�
                 enabled: true,
                 senteInitialCount: 2,
                 goteInitialCount: 2,
-                confirmDialogThresholdMs: 0,
             }),
         ),
     );

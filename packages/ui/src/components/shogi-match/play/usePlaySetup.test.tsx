@@ -98,7 +98,6 @@ function SettingsWrapper({
             ]}
             onOpenNnueManager={() => {}}
             onOpenDisplaySettings={() => {}}
-            onOpenPassRightsSettings={() => {}}
         >
             {children}
         </MatchSettingsProvider>
