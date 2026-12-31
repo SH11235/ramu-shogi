@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const useLoaderData = vi.fn();
 const useEntryKey = vi.fn<() => string | undefined>();
+let pathname = "/games";
 const useSearch = vi.fn<() => { from?: "account" | "local" }>();
 const navigate = vi.fn();
 const invalidate = vi.fn();
@@ -12,7 +13,7 @@ const useLocalGames = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
     useLocation: (options?: { select: (location: unknown) => unknown }) => {
-        const location = { state: { __TSR_key: useEntryKey(), __TSR_index: 0 } };
+        const location = { pathname, state: { __TSR_key: useEntryKey(), __TSR_index: 0 } };
         return options ? options.select(location) : location;
     },
     useRouter: () => ({ invalidate }),
@@ -69,6 +70,7 @@ describe("GamesPage keyset pagination", () => {
         vi.restoreAllMocks();
         useLoaderData.mockReset();
         useEntryKey.mockReset();
+        pathname = "/games";
         useSearch.mockReset().mockReturnValue({});
         useLocalGames.mockReset().mockReturnValue({ games: [], inPlay: null });
         navigate.mockReset();
@@ -198,6 +200,28 @@ describe("GamesPage keyset pagination", () => {
         expect(screen.queryByRole("alert")).toBeNull();
         expect(screen.queryByRole("button", { name: "もっと見る" })).toBeNull();
         expect(screen.queryByText("0件を表示中")).toBeNull();
+    });
+
+    it("対局の詳細へ移り始めて履歴のキーが先に変わっても、戻ると追加のページを読み直す", async () => {
+        useEntryKey.mockReturnValue("list-entry");
+        const fetch = vi
+            .spyOn(globalThis, "fetch")
+            .mockImplementation(async () =>
+                Response.json({ games: [game("second", "続きの棋譜")], nextCursor: null }),
+            );
+        const { rerender, unmount } = render(<GamesPage />);
+        fireEvent.click(moreButton());
+        await screen.findByText("続きの棋譜");
+        useEntryKey.mockReturnValue("detail-entry");
+        pathname = "/games/second";
+        rerender(<GamesPage />);
+        unmount();
+
+        useEntryKey.mockReturnValue("list-entry");
+        pathname = "/games";
+        render(<GamesPage />);
+        await screen.findByText("続きの棋譜");
+        expect(fetch).toHaveBeenCalledTimes(2);
     });
 
     it("loader再検証時に一覧を置換し、古い追加取得結果を混ぜない", async () => {

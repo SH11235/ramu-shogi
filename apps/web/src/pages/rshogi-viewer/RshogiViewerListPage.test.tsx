@@ -9,6 +9,7 @@ const fetchRshogiLiveGameList = vi.fn();
 const navigate = vi.fn();
 let currentSearch: Record<string, unknown> = {};
 let entryKey = "";
+let pathname = "/rshogi-viewer";
 
 vi.mock("@shogi/match-client", () => ({
     fetchRshogiGameList,
@@ -25,7 +26,7 @@ vi.mock("@tanstack/react-router", () => ({
             href: `/rshogi-viewer/${params.gameId}`,
         }),
     }),
-    useLocation: () => ({ state: { __TSR_key: entryKey, __TSR_index: 0 } }),
+    useLocation: () => ({ pathname, state: { __TSR_key: entryKey, __TSR_index: 0 } }),
     getRouteApi: () => ({ useSearch: () => currentSearch }),
 }));
 
@@ -61,6 +62,7 @@ describe("RshogiViewerListPage", () => {
         vi.clearAllMocks();
         currentSearch = {};
         entryKey = crypto.randomUUID();
+        pathname = "/rshogi-viewer";
         fetchRshogiGameList.mockResolvedValue({
             games: [game("recent-1", { source: "upload", event: "WCSC36" })],
         });
@@ -192,6 +194,26 @@ describe("RshogiViewerListPage", () => {
         render(<RshogiViewerListPage />);
         await screen.findByRole("link", { name: /recent-1-sente/ });
         expect(screen.queryByRole("link", { name: /second-sente/ })).toBeNull();
+    });
+
+    it("棋譜へ移り始めて履歴のキーが先に変わっても、戻ると追加で読んだ棋譜が残る", async () => {
+        fetchRshogiGameList
+            .mockResolvedValueOnce({ games: [game("first")], nextCursor: "c2" })
+            .mockResolvedValueOnce({ games: [game("second")], nextCursor: "c3" });
+        const listKey = entryKey;
+        const { rerender, unmount } = render(<RshogiViewerListPage />);
+        fireEvent.click(await screen.findByRole("button", { name: "もっと読み込む" }));
+        await screen.findByRole("link", { name: /second-sente/ });
+        entryKey = crypto.randomUUID();
+        pathname = "/rshogi-viewer/second";
+        rerender(<RshogiViewerListPage />);
+        unmount();
+
+        entryKey = listKey;
+        pathname = "/rshogi-viewer";
+        render(<RshogiViewerListPage />);
+        expect(await screen.findByRole("link", { name: /second-sente/ })).toBeTruthy();
+        expect(fetchRshogiGameList).toHaveBeenCalledTimes(2);
     });
 
     it("進行中一覧ページへのリンクは無く、一覧の上に説明文やレーティングへのリンクを置かない", async () => {

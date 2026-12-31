@@ -8,11 +8,12 @@
 import { STUDY_HIRATE_SFEN } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import type { DragEvent, ReactElement } from "react";
+import type { DragEvent, FormEvent, ReactElement, ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import { useUsageTracker } from "../../providers/UsageContext";
 import { Button } from "../button";
 import { KIFU_FILE_ACCEPT, MAX_KIFU_FILE_BYTES } from "../shogi-match/utils/kifuImport";
+import { SteadyLabel } from "../steady-label";
 import { isStudyKifuRejection } from "./studyEntry";
 import { studyErrorText } from "./studyErrorText";
 import { parseKifuTextForStudy, type StudyKifuSource } from "./studyImport";
@@ -25,11 +26,15 @@ const STUDY_FILE_ACCEPT = `${KIFU_FILE_ACCEPT},.json,.jsonl`;
  */
 const MAX_JSON_FILE_BYTES = 16 * 1024 * 1024;
 
-interface StudyImportFormProps {
+export type StudyImportOperation = "paste" | "pick" | "drop";
+
+/** 取り込みの操作と状態。画面に置くフォームと、重ねて開く取り込みで共通。 */
+export interface StudyImportOptions {
     /** 取り込んだ棋譜で研究ノートを作る。失敗時は例外を投げると、その文言を表示する。 */
     onImport: (source: StudyKifuSource) => Promise<void>;
-    /** 取り込んだ棋譜がどこに保存されるかの 1 行（画面の他の場所で伝えていないときに渡す）。 */
-    storageNote?: string;
+    /** 貼り付けた文を呼び出し側で持つとき（閉じて開き直しても残すため）に渡す。渡さなければ中で持つ。 */
+    text?: string;
+    onTextChange?: (text: string) => void;
     /** フォームを開き直したときに引き継ぐ取り込み操作。 */
     activeOperation?: StudyImportOperation | null;
     /** 取り込みの開始と終了を呼び出し側へ知らせる。 */
@@ -45,30 +50,34 @@ interface StudyImportFormProps {
      */
     error?: string | null;
     onErrorChange?: (error: string | null) => void;
-    /** 貼り付けた棋譜で作るボタンの文言。 */
-    submitLabel?: string;
-    className?: string;
 }
 
-export type StudyImportOperation = "paste" | "pick" | "drop";
+interface StudyImportFormProps extends StudyImportOptions {
+    /** 取り込んだ棋譜がどこに保存されるかの 1 行（画面の他の場所で伝えていないときに渡す）。 */
+    storageNote?: string;
+    /** 決定の操作の下に置く、ほかの作り方への入口。 */
+    children?: ReactNode;
+    className?: string;
+}
 
 /** 文字だけのドラッグ（外から棋譜の文字を落とす・欄の中で動かす）は、貼り付けの欄の既定の動作に任せる。 */
 function carriesFiles(event: DragEvent): boolean {
     return Array.from(event.dataTransfer.types).includes("Files");
 }
 
-export function StudyImportForm({
+/** 取り込みの状態と操作。`StudyImportField` などの部品へそのまま渡す。 */
+export function useStudyKifuImport({
     onImport,
-    storageNote,
+    text: textProp,
+    onTextChange,
     activeOperation,
     onOperationChange,
     busy = false,
     error: errorProp,
     onErrorChange,
-    submitLabel = t("study.importForm.submitButton"),
-    className,
-}: StudyImportFormProps): ReactElement {
-    const [text, setText] = useState("");
+}: StudyImportOptions) {
+    const [ownText, setOwnText] = useState("");
+    const text = textProp ?? ownText;
     const track = useUsageTracker();
     const [ownError, setOwnError] = useState<string | null>(null);
     const error = errorProp !== undefined ? errorProp : ownError;
@@ -155,104 +164,200 @@ export function StudyImportForm({
         if (file) void readFile(file, "drop");
     };
 
-    const emptyHintId = useId();
-    const needsText = !isBusy && !text.trim();
+    return {
+        text,
+        error,
+        operation,
+        isBusy,
+        isDragOver,
+        fileInputRef,
+        hintId: useId(),
+        needsText: !isBusy && !text.trim(),
+        changeText: (next: string): void => {
+            setOwnText(next);
+            onTextChange?.(next);
+            setError(null);
+        },
+        pickFile: (file: File): void => void readFile(file, "pick"),
+        dropFile,
+        setIsDragOver,
+        submit: (event: FormEvent<HTMLFormElement>): void => {
+            event.preventDefault();
+            void submit(text);
+        },
+    };
+}
 
+type StudyKifuImport = ReturnType<typeof useStudyKifuImport>;
+
+/** 棋譜を貼る欄。ファイルを落としても読み込む。 */
+export function StudyImportField({
+    control,
+    className,
+    textClassName,
+}: {
+    control: StudyKifuImport;
+    className?: string;
+    textClassName?: string;
+}): ReactElement {
+    const { setIsDragOver } = control;
     return (
-        <form
-            className={cn("flex flex-col gap-3", className)}
-            onSubmit={(event) => {
+        // 落とした時点で読む（貼り付けと違い、読む前に中身を直すことが無いので）。
+        <fieldset
+            onDragEnter={(event) => {
+                if (!carriesFiles(event)) return;
                 event.preventDefault();
-                void submit(text);
+                setIsDragOver(true);
             }}
+            onDragOver={(event) => {
+                if (!carriesFiles(event)) return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "copy";
+            }}
+            onDragLeave={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                    setIsDragOver(false);
+                }
+            }}
+            onDrop={control.dropFile}
+            className={cn("relative m-0 flex min-w-0 flex-col border-0 p-0", className)}
         >
-            {/* 貼り付けの欄にファイルを落としても読み込む。落とした時点で読む（貼り付けと違い、読む前に中身を直すことが無いので）。 */}
-            <fieldset
-                onDragEnter={(event) => {
-                    if (!carriesFiles(event)) return;
-                    event.preventDefault();
-                    setIsDragOver(true);
+            <legend className="sr-only">{t("study.importForm.fileLabel")}</legend>
+            <textarea
+                aria-label={t("study.importForm.textLabel")}
+                value={control.text}
+                onChange={(event) => control.changeText(event.target.value)}
+                placeholder={t("study.importForm.placeholder")}
+                className={cn(
+                    "w-full rounded-md border bg-background p-2 font-mono text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 transition-colors focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",
+                    control.isDragOver ? "border-wafuu-kin bg-wafuu-kin/10" : "border-border",
+                    textClassName,
+                )}
+            />
+            <input
+                ref={control.fileInputRef}
+                type="file"
+                accept={STUDY_FILE_ACCEPT}
+                onChange={(event) => {
+                    const input = event.target;
+                    const file = input.files?.[0];
+                    // 同じファイルを続けて選び直しても change が発火するよう、選択を消しておく。
+                    input.value = "";
+                    if (file) control.pickFile(file);
                 }}
-                onDragOver={(event) => {
-                    if (!carriesFiles(event)) return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "copy";
-                }}
-                onDragLeave={(event) => {
-                    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-                        setIsDragOver(false);
-                    }
-                }}
-                onDrop={dropFile}
-                className="m-0 min-w-0 border-0 p-0"
-            >
-                <legend className="sr-only">{t("study.importForm.fileLabel")}</legend>
-                <textarea
-                    aria-label={t("study.importForm.textLabel")}
-                    value={text}
-                    onChange={(event) => {
-                        setText(event.target.value);
-                        setError(null);
-                    }}
-                    rows={5}
-                    placeholder={t("study.importForm.placeholder")}
-                    className={cn(
-                        "w-full resize-y rounded-md border bg-background p-2 font-mono text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 transition-colors focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",
-                        isDragOver ? "border-wafuu-kin bg-wafuu-kin/10" : "border-border",
-                    )}
-                />
-                <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept={STUDY_FILE_ACCEPT}
-                    onChange={(event) => {
-                        const input = event.target;
-                        const file = input.files?.[0];
-                        // 同じファイルを続けて選び直しても change が発火するよう、選択を消しておく。
-                        input.value = "";
-                        if (file) void readFile(file, "pick");
-                    }}
-                    className="sr-only"
-                    aria-label={t("study.importForm.fileFormatsLabel", {
-                        formats: STUDY_FILE_ACCEPT.split(",").join(" / "),
-                    })}
-                    tabIndex={-1}
-                />
-            </fieldset>
+                className="sr-only"
+                aria-label={t("study.importForm.fileFormatsLabel", {
+                    formats: STUDY_FILE_ACCEPT.split(",").join(" / "),
+                })}
+                tabIndex={-1}
+            />
+        </fieldset>
+    );
+}
+
+export function StudyImportSubmitButton({
+    control,
+    label = t("study.importForm.submitButton"),
+    form,
+}: {
+    control: StudyKifuImport;
+    label?: string;
+    /** フォームの外に置くときの、フォームの ID。 */
+    form?: string;
+}): ReactElement {
+    return (
+        <Button
+            type="submit"
+            form={form}
+            disabled={control.isBusy || !control.text.trim()}
+            aria-describedby={control.needsText ? control.hintId : undefined}
+        >
+            <SteadyLabel label={label}>
+                {control.operation === "paste" && t("study.importForm.importingLabel")}
+            </SteadyLabel>
+        </Button>
+    );
+}
+
+export function StudyImportFileButton({
+    control,
+    className,
+}: {
+    control: StudyKifuImport;
+    className?: string;
+}): ReactElement {
+    return (
+        <Button
+            type="button"
+            variant="outline"
+            disabled={control.isBusy}
+            onClick={() => control.fileInputRef.current?.click()}
+            className={className}
+        >
+            <SteadyLabel label={t("study.importForm.chooseFileButton")}>
+                {(control.operation === "pick" || control.operation === "drop") &&
+                    t("study.importForm.importingLabel")}
+            </SteadyLabel>
+        </Button>
+    );
+}
+
+/**
+ * 取り込めなかった理由と、押せない理由を出す場所。どちらも無い間も 2 行分の高さを取り、出入りしても周りの操作を
+ * 動かさない。
+ */
+export function StudyImportMessage({ control }: { control: StudyKifuImport }): ReactElement {
+    const { error, needsText, hintId } = control;
+    return (
+        <div className="relative min-h-8 text-xs text-wafuu-sumi-light">
             {error && (
-                <p role="alert" className="text-sm text-destructive">
+                <p role="alert" title={error} className="line-clamp-2 text-destructive">
                     {error}
                 </p>
             )}
-            <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
-                <div className="flex flex-wrap gap-2">
-                    <Button
-                        type="submit"
-                        disabled={isBusy || !text.trim()}
-                        aria-describedby={needsText ? emptyHintId : undefined}
-                    >
-                        {operation === "paste" ? t("study.importForm.importingLabel") : submitLabel}
-                    </Button>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        disabled={isBusy}
-                        onClick={() => fileInputRef.current?.click()}
-                    >
-                        {operation === "pick" || operation === "drop"
-                            ? t("study.importForm.importingLabel")
-                            : t("study.importForm.chooseFileButton")}
-                    </Button>
+            <p
+                id={hintId}
+                className={cn(
+                    error ? (needsText ? "sr-only" : "hidden") : !needsText && "invisible",
+                )}
+            >
+                {t("study.importForm.pasteToEnableHint")}
+            </p>
+        </div>
+    );
+}
+
+/** 画面の中に置く取り込みのフォーム。 */
+export function StudyImportForm({
+    storageNote,
+    children,
+    className,
+    ...options
+}: StudyImportFormProps): ReactElement {
+    const control = useStudyKifuImport(options);
+    return (
+        <form
+            className={cn(
+                "flex flex-col gap-3 landscape-phone:grid landscape-phone:grid-cols-2",
+                className,
+            )}
+            onSubmit={control.submit}
+        >
+            <StudyImportField
+                control={control}
+                textClassName="h-24 resize-y landscape-phone:h-full landscape-phone:resize-none md:h-32"
+            />
+            <div className="flex min-w-0 flex-col gap-3">
+                <div className="flex flex-col gap-1">
+                    <div className="flex flex-wrap gap-2">
+                        <StudyImportSubmitButton control={control} />
+                        <StudyImportFileButton control={control} />
+                    </div>
+                    <StudyImportMessage control={control} />
                 </div>
-                {/* 押せない理由を、押せるようになっても場所ごと残し、下の行が上下に動かないようにする。 */}
-                <p
-                    id={emptyHintId}
-                    className={cn("text-xs text-wafuu-sumi-light", !needsText && "invisible")}
-                >
-                    {t("study.importForm.pasteToEnableHint")}
-                </p>
+                {children}
+                {storageNote && <p className="text-xs text-wafuu-sumi-light">{storageNote}</p>}
             </div>
-            {storageNote && <p className="text-xs text-wafuu-sumi-light">{storageNote}</p>}
         </form>
     );
 }
@@ -262,44 +367,40 @@ export function StudyImportForm({
  */
 export function StudyStartFromHirateButton({
     onImport,
+    onErrorChange,
     busy = false,
     className,
 }: {
     onImport: (source: StudyKifuSource) => Promise<void>;
+    /** 作れなかった理由。ボタンの近くに差し込むと下の操作が動くので、出す場所は呼び出し側が決める。 */
+    onErrorChange: (error: string | null) => void;
     busy?: boolean;
     className?: string;
 }): ReactElement {
-    const [error, setError] = useState<string | null>(null);
     const [isBusy, setIsBusy] = useState(false);
     const start = async (): Promise<void> => {
         if (isBusy || busy) return;
         setIsBusy(true);
-        setError(null);
+        onErrorChange(null);
         try {
             await onImport({ kind: "moves", startSfen: STUDY_HIRATE_SFEN, moves: [] });
         } catch (failure) {
-            setError(studyErrorText(failure, t("study.importForm.createError")));
+            onErrorChange(studyErrorText(failure, t("study.importForm.createError")));
         } finally {
             setIsBusy(false);
         }
     };
     return (
-        <div className={cn("flex flex-col gap-1", className)}>
-            <Button
-                type="button"
-                variant="outline"
-                disabled={isBusy || busy}
-                onClick={() => void start()}
-            >
-                {isBusy
-                    ? t("study.importForm.creatingLabel")
-                    : t("study.importForm.createFromStartButton")}
-            </Button>
-            {error && (
-                <p role="alert" className="text-sm text-destructive">
-                    {error}
-                </p>
-            )}
-        </div>
+        <Button
+            type="button"
+            variant="outline"
+            disabled={isBusy || busy}
+            onClick={() => void start()}
+            className={className}
+        >
+            <SteadyLabel label={t("study.importForm.createFromStartButton")}>
+                {isBusy && t("study.importForm.creatingLabel")}
+            </SteadyLabel>
+        </Button>
     );
 }

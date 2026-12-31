@@ -12,7 +12,9 @@ interface GameListPage {
 const previousDepth = new Map<Endpoint, { key: string; pages: number }>();
 
 export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
-    const entryKey = useLocation({ select: (location) => location.state.__TSR_key });
+    const { pathname, state } = useLocation();
+    const entryKey = state.__TSR_key;
+    const [listPathname] = useState(pathname);
     const [page, setPage] = useState(firstPage);
     const [isLoadingMore, setLoading] = useState(false);
     const [loadFailed, setFailed] = useState(false);
@@ -86,10 +88,11 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
     }, [endpoint, firstPage]);
 
     // 一覧の切り替えは履歴の同じ場所を置き換え、キーだけが変わる。読んだページ数を新しいキーで持ち直す。
+    // 行を開くと、一覧が消える前に行き先のキーに変わるので、この一覧の間だけ書く。
     useEffect(() => {
-        if (entryKey && loadedPages.current > 1)
+        if (entryKey && pathname === listPathname && loadedPages.current > 1)
             previousDepth.set(endpoint, { key: entryKey, pages: loadedPages.current });
-    }, [endpoint, entryKey]);
+    }, [endpoint, entryKey, pathname, listPathname]);
 
     return {
         ...page,

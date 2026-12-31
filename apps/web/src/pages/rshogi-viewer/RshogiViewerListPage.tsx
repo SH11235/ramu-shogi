@@ -43,7 +43,9 @@ export default function RshogiViewerListPage(): ReactElement {
     const router = useRouter();
     const search = routeApi.useSearch();
     const apiBaseUrl = resolveApiBaseUrl();
-    const entryKey = useLocation().state.__TSR_key;
+    const { pathname, state } = useLocation();
+    const entryKey = state.__TSR_key;
+    const [listPathname] = useState(pathname);
     const { selectedId, remember, restore } = useListReturn();
     const [initialRecentGames] = useState(() =>
         expandedRecent?.entryKey === entryKey && expandedRecent?.apiBaseUrl === apiBaseUrl
@@ -52,10 +54,11 @@ export default function RshogiViewerListPage(): ReactElement {
     );
     const recentPage = useRef(initialRecentGames);
     // 進行中の対局との切り替えは履歴の同じ場所を置き換え、キーだけが変わる。追加取得済みの棋譜を新しいキーで持ち直す。
+    // 行を開くと、一覧が消える前に行き先のキーに変わるので、この一覧の間だけ書く。
     useEffect(() => {
-        if (entryKey && recentPage.current)
+        if (entryKey && pathname === listPathname && recentPage.current)
             expandedRecent = { entryKey, apiBaseUrl, page: recentPage.current };
-    }, [entryKey, apiBaseUrl]);
+    }, [entryKey, apiBaseUrl, pathname, listPathname]);
     const openGame = (gameId: string, live: boolean, element: HTMLElement) => {
         remember(live ? `${LIVE_ROW_PREFIX}${gameId}` : gameId, element);
         void navigate({
