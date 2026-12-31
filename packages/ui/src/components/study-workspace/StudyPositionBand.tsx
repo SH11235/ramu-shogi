@@ -24,6 +24,10 @@ export function studyBandScoreColor(line?: StudyBandLine | null): string {
           : "text-wafuu-sumi";
 }
 
+// 半角の表記（R-38 など）は全角の約 6 割の幅で入る。
+const fullWidthCount = (text: string): number =>
+    [...text].reduce((sum, char) => sum + (char <= "~" ? 0.6 : 1), 0);
+
 const hasValue = (line: StudyBandLine | null): line is StudyBandLine =>
     line !== null && (line.score !== null || line.bestMove !== null);
 
@@ -132,7 +136,7 @@ export function StudyPositionBand({
                                 aria-hidden="true"
                                 className={cn(
                                     "me-1 flex w-11 shrink-0",
-                                    compact ? "@max-[11rem]:w-[22px]" : "@max-[15rem]:w-[22px]",
+                                    compact ? "@max-[11rem]:w-[22px]" : "@max-[17rem]:w-[22px]",
                                 )}
                             >
                                 {showsRam && (
@@ -142,7 +146,7 @@ export function StudyPositionBand({
                                                 "flex",
                                                 compact
                                                     ? "@max-[11rem]:hidden"
-                                                    : "@max-[15rem]:hidden",
+                                                    : "@max-[17rem]:hidden",
                                             )}
                                         >
                                             <RamRunningIcon running={running} />
@@ -150,7 +154,7 @@ export function StudyPositionBand({
                                         <span
                                             className={cn(
                                                 "hidden",
-                                                compact ? "@max-[11rem]:flex" : "@max-[15rem]:flex",
+                                                compact ? "@max-[11rem]:flex" : "@max-[17rem]:flex",
                                             )}
                                         >
                                             <RamRunningIcon dotSize={1} running={running} />
@@ -230,15 +234,37 @@ function BandRow({
     const origin = move?.match(/\(\d\d\)$/)?.[0];
     const shortMove = origin ? move?.slice(0, -origin.length) : move;
     // 狭幅では同じ局面の手番印・出発地点よりも、移動先と「成」「打」までを優先する。
-    const side = compact ? shortMove?.match(/^[☗☖]/)?.[0] : null;
+    const side = compact || !single ? shortMove?.match(/^[☗☖]/)?.[0] : null;
     const mate = line?.score?.kind === "mate" ? line.score : null;
     // 「左上不成」などが切れると別の手に見えるので、入らない最長の手に限り、一意な USI を出す。
     const notation = side ? shortMove?.slice(1).replace("　", "") : shortMove;
-    const longMove = compact && notation && notation.length > 4;
+    const longNotation = !!notation && fullWidthCount(notation) > 4;
+    const longMove = compact && !!notation && notation.length > 4;
     const fallback = longMove && notation.length > 6 ? line?.usi : null;
+    // 2 段に並べるときは、どちらが記録でどちらが今の読みかを見分けられるよう、手番の印を先に省く。
+    // 詰めても名前と手が入らない幅でだけ、名前を省く。
+    const longLabel = !!label && label.length > 2;
+    const hideSideBelow = !single
+        ? compact
+            ? longNotation
+                ? "@max-[7.5rem]/move:sr-only"
+                : longLabel
+                  ? "@max-[7rem]/move:sr-only"
+                  : "@max-[5.25rem]/move:sr-only"
+            : "@max-[17rem]:sr-only"
+        : longMove
+          ? "@max-[7rem]/move:sr-only"
+          : "@max-[4.25rem]/move:sr-only";
+    const hideSplitLabelBelow = compact
+        ? longNotation
+            ? "@max-[6.75rem]/move:sr-only"
+            : longLabel
+              ? "@max-[5.5rem]/move:sr-only"
+              : "@max-[4.5rem]/move:sr-only"
+        : longNotation && "@max-[17rem]:sr-only";
     const hideLabelBelow = longMove
         ? "@max-[9rem]/move:sr-only"
-        : label && label.length > 2
+        : longLabel
           ? "@max-[7rem]/move:sr-only"
           : "@max-[5.875rem]/move:sr-only";
     const depth = isStudySolved(line)
@@ -263,7 +289,12 @@ function BandRow({
                         className={cn(
                             "pe-1 text-wafuu-sumi-light",
                             single && "text-xs",
-                            move && (compact ? hideLabelBelow : "@max-[17rem]:sr-only"),
+                            move &&
+                                (!single
+                                    ? hideSplitLabelBelow
+                                    : compact
+                                      ? hideLabelBelow
+                                      : "@max-[17rem]:sr-only"),
                         )}
                     >
                         {label}
@@ -278,17 +309,7 @@ function BandRow({
                         )}
                         title={move}
                     >
-                        {side && (
-                            <span
-                                className={
-                                    longMove
-                                        ? "@max-[7rem]/move:sr-only"
-                                        : "@max-[4.25rem]/move:sr-only"
-                                }
-                            >
-                                {side}
-                            </span>
-                        )}
+                        {side && <span className={hideSideBelow}>{side}</span>}
                         {fallback ? (
                             <>
                                 <span className="@max-[5.5rem]/move:sr-only">{notation}</span>

@@ -3291,7 +3291,7 @@
     "study.mate.threatAfterMoveCaption": "{move} is a mate threat. If {side} does not defend, the following sequence mates.",
     "study.mate.threatCaption": "If {side} does not defend, this line mates",
     "study.mate.threatDefinition": ": A state where failing to defend leads to checkmate on the next turn. Searches whether the side to move would be checkmated by consecutive checks if they passed the turn. The threatened side must either defend or checkmate the opposing king first.",
-    "study.mate.threatResultLabel": "Mate threat: {king}",
+    "study.mate.threatResultLabel": "Threat: {king}",
     "study.mate.threatTerm": "Mate threat",
     "study.mate.timeoutLabel": "Could not finish within {count, plural, one {# second} other {# seconds}}",
     "study.mate.unsupportedError": "Engine does not support mate search",

@@ -43,7 +43,7 @@ const sameMoves = (a: readonly string[], b: readonly string[]): boolean =>
 // 名前と操作で約 11rem を取るので、枠が 28rem 未満（PC の候補手の列・スマホ・タブレット）で名前の
 // 列に手順を置くと結論や説明が細かく折れる。その幅では結論を操作の上へ、手順と説明を名前の下へ広げる。
 const RESULT_ROW_CLASS =
-    "grid grid-cols-[5rem_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5";
+    "grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5";
 const RESULT_HEADLINE_CLASS = "col-span-2 col-start-2 row-start-1 min-w-0 @md:col-span-1";
 // 名前の無い行（最短手順の段）の 1 段目。狭い枠では名前の列から使う
 const RESULT_UNLABELED_HEADLINE_CLASS =
@@ -124,7 +124,9 @@ function MateLine({
 }): ReactElement {
     return (
         <div className={cn(RESULT_ROW_CLASS, "px-1 py-1")}>
-            <span className="col-start-1 row-start-1 text-xs text-wafuu-sumi-light">{label}</span>
+            <span className="col-start-1 row-start-1 whitespace-nowrap text-xs text-wafuu-sumi-light">
+                {label}
+            </span>
             <div className={RESULT_HEADLINE_CLASS}>
                 {result.kind === "mate" ? (
                     // 見つけた手順は最短とも、受けの最善とも限らないので「N 手詰め」とは言わない
