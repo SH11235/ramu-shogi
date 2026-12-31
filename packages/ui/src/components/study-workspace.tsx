@@ -164,6 +164,7 @@ import {
     visibleStudyPv,
     visibleStudyTree,
 } from "./study-workspace/studyPassVisibility";
+import { playableStudyLive, playableStudySource } from "./study-workspace/studyPlayable";
 import {
     deriveStudyPositionInsights,
     deriveStudyVisibleReading,
@@ -176,8 +177,8 @@ import {
     formatStudyScore,
     resolveStudyLine,
     type StudyStructureTree,
-    studyArrowsOverlap,
     studyBestCandidate,
+    studyBoardArrowKind,
     studyCandidateArrowPlan,
     studyDisplayResults,
     studyFirstMoveLabel,
@@ -806,8 +807,8 @@ function StudyWorkspaceContent({
 
     // --- 悪手・疑問手・解析の状態 ---
     const displayLayer = doc.layers.find((layer) => layer.id === displayLayerId);
-    const results = studyDisplayResults(doc, displayLayerId);
-    const live = analysis.live ?? undefined;
+    const results = studyDisplayResults(doc, displayLayerId, fullTree);
+    const live = analysis.live ? playableStudyLive(fullTree, analysis.live) : undefined;
     const liveHere = live?.nodeId === currentNodeId ? live : undefined;
     const { belongsToDisplay, displayLive, displayedAi, livePreview, liveRead } =
         deriveStudyVisibleReading({
@@ -937,7 +938,7 @@ function StudyWorkspaceContent({
     const liveScore = liveRead
         ? { nodeId: liveRead.nodeId, score: studyBestCandidate(liveRead.result)?.score ?? null }
         : undefined;
-    const comparison = useStudyAiComparison(doc, displayLayerId, !isMobile, {
+    const comparison = useStudyAiComparison(doc, fullTree, displayLayerId, !isMobile, {
         key: JSON.stringify([analysis.form.engineId, analysis.form.nnueSelection]),
         name: displayedAi ? studyLayerAiName(displayedAi) : analysis.settingsSummary.aiName,
     });
@@ -1179,6 +1180,8 @@ function StudyWorkspaceContent({
     const [passNodeId, setPassNodeId] = useState<string | null>(null);
     /** 「パス」を押して、パスできるかを確かめている局面。この間も「パス」と出し、選び直せば取りやめる。 */
     const [passPendingNodeId, setPassPendingNodeId] = useState<string | null>(null);
+    /** 「解析」を入れているか。 */
+    const followEnabled = autoAnalyze || mateMode || passPendingNodeId === currentNodeId;
     /** このタブで最後に書いた「読む」の値。別のタブで書き換えられたのを見分けるのに使う。 */
     const localAutoAnalyzeRef = useRef<boolean | null>(null);
     const setAutoAnalyzeHere = (enabled: boolean): void => {
@@ -2038,8 +2041,7 @@ function StudyWorkspaceContent({
                   moves: [...movesToCurrent, answeredUsi],
                   lastUsi: answeredUsi,
                   ply: currentNode.ply + 1,
-                  label:
-                      studyFirstMoveLabel(currentNode, [answeredUsi], moveNotation) ?? answeredUsi,
+                  label: studyFirstMoveLabel(currentNode, [answeredUsi], moveNotation) ?? "",
               }
             : {
                   position,
@@ -2235,29 +2237,37 @@ function StudyWorkspaceContent({
           : shownVerdict;
     const boardVerdict =
         displaySettings.showMoveVerdict && !retrying ? highlightKinds.get(currentNodeId) : null;
-    const verdictArrow = (boardVerdict && verdict?.best?.arrow) || null;
-    // 代わりの最善手の矢印を出している間は、次の手の候補を、その矢印に重ならない第一候補だけにする。
-    const candidateArrowCount = verdictArrow ? 1 : displaySettings.candidateArrowCount;
-    const allCandidateArrows =
-        displaySettings.showCandidateArrows && !retrying
+    const arrowKind = studyBoardArrowKind({
+        marksVerdict: Boolean(boardVerdict),
+        following: followEnabled,
+        showsCandidates: displaySettings.showCandidateArrows && !retrying,
+    });
+    const verdictArrow = (arrowKind === "verdict" && verdict?.best?.arrow) || null;
+    const candidateArrows =
+        arrowKind === "candidates"
             ? studyCandidateArrowPlan(
                   currentNode,
                   currentResult?.candidates ?? [],
-                  candidateArrowCount,
+                  displaySettings.candidateArrowCount,
               )
             : [];
-    const candidateArrows = allCandidateArrows.filter(
-        ({ arrow }) => !verdictArrow || !studyArrowsOverlap(arrow, verdictArrow),
-    );
     const verdictSquare = lastMoveOf(currentNode.usiMove)?.to;
     const playVerdictBest = (): void => {
         if (verdict?.best) previewPv(verdict.best);
     };
+    // 判定と最善だった手を同じ段に並べる幅が無いときは、移動元を先に省く。
+    const boardTitleOrigin = verdict ? (/\(\d\d\)$/.exec(boardTitle)?.[0] ?? "") : "";
     const boardStatus = (
         <div className="@container flex w-full items-center gap-2">
             <output className="min-w-0 shrink-0">
-                <span className="block truncate text-sm font-semibold text-wafuu-sumi">
-                    {boardTitle}
+                <span
+                    className="block truncate text-sm font-semibold text-wafuu-sumi"
+                    title={boardTitle}
+                >
+                    {boardTitle.slice(0, boardTitle.length - boardTitleOrigin.length)}
+                    {boardTitleOrigin && (
+                        <span className="@max-[36rem]:sr-only">{boardTitleOrigin}</span>
+                    )}
                 </span>
             </output>
             {verdict && (
@@ -2272,7 +2282,7 @@ function StudyWorkspaceContent({
                 <span
                     className={cn(
                         "shrink-0 pe-1 text-xs text-wafuu-sumi-light",
-                        verdict && "@max-[26rem]:sr-only",
+                        verdict && "@max-[36rem]:sr-only",
                     )}
                 >
                     {shown.position.turn === "sente"
@@ -2468,7 +2478,6 @@ function StudyWorkspaceContent({
         const pv = visibleStudyPv(currentNodeId, best.pv, visibleMainLine);
         return {
             bestMove: studyFirstMoveLabel(currentNode, pv, moveNotation),
-            usi: pv[0],
             score: best.score,
             depth: result.depth,
         };
@@ -2515,7 +2524,6 @@ function StudyWorkspaceContent({
         mate?.supported === true && (storedReadMode === "mate" || storedReadMode === "stop-mate")
             ? "mate"
             : "read";
-    const followEnabled = autoAnalyze || mateMode || passPendingNodeId === currentNodeId;
     const chooseReadKind = (kind: StudyReadKind): void => {
         if (modeLocked || kind === selectedReadKind) return;
         if (followEnabled) selectReadMode(kind);
@@ -2675,17 +2683,17 @@ function StudyWorkspaceContent({
                         visibleMainLine={visibleMainLine}
                         node={currentNode}
                         positionResult={insights.positionResult}
-                        source={storedNode?.source ?? null}
+                        source={
+                            storedNode?.source
+                                ? playableStudySource(fullTree, currentNodeId, storedNode.source)
+                                : null
+                        }
                         analysisMode={analysis.mode}
                         isPreparing={analysis.isPreparing}
                         live={liveHere}
                         showLivePreview={currentPreview !== null}
                         autoAnalyze={editingDisabled ? undefined : { enabled: autoAnalyze }}
-                        arrows={{
-                            enabled:
-                                displaySettings.showCandidateArrows && candidateArrows.length > 0,
-                            count: candidateArrowCount,
-                        }}
+                        boardArrows={candidateArrows}
                         readingSoon={waitsForReading}
                         readingStopped={readMode === "stop" || readingPaused}
                         lastLive={lastLive && belongsToDisplay(lastLive.live) ? lastLive : null}

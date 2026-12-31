@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseStudySfen } from "../study/sfen";
-import { listLegalMoves } from "./legal-moves";
+import { getAllSquares } from "./board";
+import { isLegalMove, listLegalMoves } from "./legal-moves";
 
 const legal = (sfen: string) => listLegalMoves(parseStudySfen(sfen));
 
@@ -47,5 +48,33 @@ describe("listLegalMoves", () => {
 
     it("王手を放置する手を除く", () => {
         expect(legal("k3r4/9/9/9/9/9/9/4G4/4K4 b - 1")).not.toContain("5h4h");
+    });
+});
+
+describe("isLegalMove", () => {
+    const squares = getAllSquares();
+    const everyMove = squares.flatMap((to) => [
+        ...squares.flatMap((from) => [`${from}${to}`, `${from}${to}+`]),
+        ...["R", "B", "G", "S", "N", "L", "P"].map((type) => `${type}*${to}`),
+    ]);
+
+    it.each([
+        ["平手の開始局面", "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1"],
+        ["駒の多い局面", "l6nl/5+P1gk/2np1S3/p1p4Pp/3P2Sp1/1PPb2P1P/P5GS1/R8/LN4bKL w GR5pnsg 1"],
+        ["行き所のない段", "k8/6P2/9/9/9/9/9/9/8K b - 1"],
+        ["打ち歩詰めと二歩", "8k/7R1/8G/9/9/9/9/9/9 b P2b3g4s4n4l17pr 1"],
+        ["後手の打ち歩詰め", "9/9/9/9/9/9/g8/1r7/K8 w p 1"],
+        ["王手を受ける局面", "k3r4/9/9/9/9/9/9/9/4K4 b BGP 1"],
+        ["動かすと玉を取られる駒", "k3r4/9/9/9/9/9/9/4G4/4K4 b - 1"],
+        ["攻め方の玉が無い局面", "7k1/9/7G1/9/9/9/9/9/9 b G2r2b2g4s4n4l18p 1"],
+    ])("%s で、合法手の一覧と同じ答えになる", (_, sfen) => {
+        const position = parseStudySfen(sfen);
+        const accepted = everyMove.filter((move) => isLegalMove(position, move));
+        expect(new Set(accepted)).toEqual(new Set(listLegalMoves(position)));
+    });
+
+    it.each(["", "pass", "7g", "resign", "K*5e"])("手として読めない %j は指せない", (move) => {
+        const position = parseStudySfen("4k4/9/9/9/9/9/9/9/4K4 b - 1");
+        expect(isLegalMove(position, move)).toBe(false);
     });
 });

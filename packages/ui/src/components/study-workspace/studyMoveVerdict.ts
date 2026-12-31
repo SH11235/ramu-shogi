@@ -5,6 +5,7 @@ import {
     type StudyHighlightKind,
     type StudyScore,
 } from "@shogi/app-core";
+import { t } from "@shogi/i18n";
 import type { ShogiBoardArrow } from "../shogi-board-arrows";
 import type { MoveDisplayNotation } from "../shogi-match/moveDisplayNotation";
 import type { StudyReviewItem } from "./StudyReviewList";
@@ -66,6 +67,7 @@ export function studyMoveVerdict({
     const pv = visibleStudyPv(parent.id, parentBest.pv, visibleMainLine);
     const usi: string | undefined = pv[0];
     const playedBest = usi === node.usiMove;
+    const arrow = usi ? studyMoveArrow(usi, parent.positionAfter.turn, "review") : null;
     const kind = highlightKinds.get(nodeId) ?? (playedBest ? "best" : null);
     // 読み筋の無い記録からは最善手が分からないので、悪手・疑問手でなければ言えることが無い。
     if (kind === null && usi === undefined) return null;
@@ -82,7 +84,7 @@ export function studyMoveVerdict({
                       usi,
                       pv,
                       score: parentBest.score,
-                      arrow: studyMoveArrow(usi, parent.positionAfter.turn, "review"),
+                      arrow: arrow && { ...arrow, label: t("study.playedVerdict.bestLabel") },
                   },
     };
 }

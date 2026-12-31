@@ -162,6 +162,8 @@ const candidateButtons = (page: Page, rank: number) => ({
 });
 const readOption = (page: Page, mode: "read" | "mate") =>
     page.locator(`[data-study-read-option="${mode}"]:visible`);
+/** これより狭いマスの盤（幅 344px 未満）では、矢印の札を出さない。 */
+const LABELED_SQUARE_WIDTH = 39;
 const square = (page: Page) => page.locator("[data-square='5i']:visible").first();
 
 // 候補手の欄にあるボタンのうち、候補手の行・読み方・今の評価のどれでもないもの。
@@ -406,7 +408,7 @@ for (const [name, size] of Object.entries({
 }
 
 for (const [name, size] of Object.entries({ pc: SIZES.pc, hd: SIZES.hd })) {
-    test(`いちばん上の段へ向かう「最善」の札が、盤の端で切れない ${name}`, async ({
+    test(`いちばん上の段へ向かう「次の最善」の札が、盤の端で切れない ${name}`, async ({
         page,
         baseURL,
     }) => {
@@ -451,6 +453,92 @@ for (const [name, size] of Object.entries({ ...DESKTOPS, ...PHONES, se: SIZES.se
         expect(Math.min(11, ...sizes)).toBe(11);
         if (name === "pc") expect(sizes.length).toBeGreaterThan(0);
     });
+}
+
+/** 矢印の札を出す大きさの盤では、札が盤の中に収まっていることを確かめる。 */
+async function expectLabelInsideBoard(page: Page, emphasis: string): Promise<void> {
+    const label = page.locator(`[data-arrow-label="${emphasis}"]:visible`);
+    if ((await label.count()) === 0) {
+        expect((await square(page).boundingBox())?.width ?? 0, "札を省く盤の大きさ").toBeLessThan(
+            LABELED_SQUARE_WIDTH,
+        );
+        return;
+    }
+    const corners = await Promise.all(
+        ["9a", "1i"].map((name) =>
+            page.locator(`[data-square='${name}']:visible`).first().boundingBox(),
+        ),
+    );
+    const box = await label.first().boundingBox();
+    const [topLeft, bottomRight] = corners;
+    if (!box || !topLeft || !bottomRight) throw new Error("盤か札が画面に無い");
+    expect.soft(box.x).toBeGreaterThanOrEqual(topLeft.x - 1);
+    expect.soft(box.y).toBeGreaterThanOrEqual(topLeft.y - 1);
+    expect.soft(box.x + box.width).toBeLessThanOrEqual(bottomRight.x + bottomRight.width + 1);
+    expect.soft(box.y + box.height).toBeLessThanOrEqual(bottomRight.y + bottomRight.height + 1);
+}
+
+for (const [name, size] of Object.entries({
+    ...DESKTOPS,
+    "820x1180": { width: 820, height: 1180 },
+    ...PHONES,
+    se: SIZES.se,
+})) {
+    for (const locale of ["ja", "en"] as const) {
+        test(`悪手の局面の矢印は、解析を切れば最善だった手だけ、入れれば次の手だけになる ${locale} ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(size);
+            await openNote(page, baseURL, {
+                kifu: BISHOP_KIFU,
+                locale,
+                ply: 3,
+                positions: [
+                    { candidates: [cp(50, ["7g7f"])] },
+                    { candidates: [cp(60, ["3c3d"])] },
+                    { candidates: [cp(40, ["2g2f", "8c8d"])] },
+                    // 今の読みで置き換わらない深さの記録にする。
+                    { depth: 60, candidates: [cp(-2100, ["2a3c"]), cp(-1900, ["2b3c"])] },
+                ],
+            });
+            const missed = page.locator('[data-arrow="review"]:visible');
+            const next = page.locator(
+                '[data-arrow="primary"]:visible, [data-arrow="secondary"]:visible',
+            );
+            const analyze = page.getByRole("switch").first();
+            await expect(missed).toHaveCount(1);
+            await expect(next).toHaveCount(0);
+
+            // 盤に札が出ない大きさでも、見出しか帯の同じ色の言葉が矢印の意味を伝える。
+            const words = page.locator(
+                "[data-study-verdict]:visible, [data-study-band-verdict]:visible",
+            );
+            await expect(words.locator(".text-study-best:visible").first()).toBeInViewport();
+            const cut = await words.evaluateAll((elements) =>
+                elements.flatMap((element) =>
+                    Array.from(element.querySelectorAll<HTMLElement>(".truncate"))
+                        .filter((move) => move.scrollWidth > move.clientWidth)
+                        .map((move) => move.textContent),
+                ),
+            );
+            expect.soft(cut, "切れた手").toEqual([]);
+
+            await expectLabelInsideBoard(page, "review");
+            const parts = { 盤: square(page), 候補手の欄: panel(page), 解析: analyze };
+            await expectStill(parts, async () => {
+                await analyze.click();
+                await expect(next.first()).toBeVisible();
+            });
+            await expect(missed).toHaveCount(0);
+            await expectLabelInsideBoard(page, "primary");
+            await expectStill(parts, async () => {
+                await analyze.click();
+                await expect(missed).toHaveCount(1);
+            });
+            await expect(next).toHaveCount(0);
+        });
+    }
 }
 
 const VARIATION_KIFU = [

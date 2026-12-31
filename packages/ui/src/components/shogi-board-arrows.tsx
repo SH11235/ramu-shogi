@@ -115,7 +115,8 @@ function labelSize(label: string, cellPx: number): { width: number; height: numb
 
 /**
  * 札の中心を決める。駒の字に重ねないよう、行き先のマスの上下の辺のうち矢印の来ない側にまたがらせ、
- * 先に置いた札・判定の印と重なるときは、同じ辺の左右、反対の辺の順にずらす。
+ * 先に置いた札・判定の印と重なるときは、同じ辺の左右、反対の辺の順にずらす。空きが無い札は出ないので、
+ * 上に重ねる矢印（最善だった手・第一候補）の札から置く。
  */
 function placeLabels(
     arrows: readonly ShogiBoardArrow[],
@@ -130,7 +131,10 @@ function placeLabels(
         halfHeight: VERDICT_RADIUS,
     }));
     const placed: Array<{ arrow: ShogiBoardArrow; label: string; center: Point }> = [];
-    for (const arrow of arrows) {
+    const strongestFirst = [...arrows].sort(
+        (a, b) => DRAW_ORDER.indexOf(b.emphasis) - DRAW_ORDER.indexOf(a.emphasis),
+    );
+    for (const arrow of strongestFirst) {
         const to = centerOf(arrow.to, flipBoard);
         if (!to || !arrow.label) continue;
         const from = arrow.from === null ? null : centerOf(arrow.from, flipBoard);

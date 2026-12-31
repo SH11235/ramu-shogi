@@ -68,6 +68,33 @@ describe("ShogiBoardArrows", () => {
         expect(best.left - second.left).toBeGreaterThan(0.6);
     });
 
+    it("同じマスへ向かう札は、描く順によらず、強い矢印の札を先に置く", () => {
+        const best: ShogiBoardArrow = {
+            from: "8f",
+            to: "6d",
+            side: "sente",
+            emphasis: "primary",
+            label: "次の最善",
+        };
+        const other: ShogiBoardArrow = {
+            from: "3g",
+            to: "6d",
+            side: "sente",
+            emphasis: "faint",
+            label: "差−362",
+        };
+        const place = (arrows: ShogiBoardArrow[], emphasis: string) => {
+            const label = renderArrows(arrows).querySelector<HTMLElement>(
+                `[data-arrow-label="${emphasis}"]`,
+            );
+            return [label?.style.left, label?.style.top];
+        };
+        const alone = place([best], "primary");
+        expect(alone[0]).toBeTruthy();
+        expect(place([other, best], "primary")).toEqual(alone);
+        expect(place([other, best], "faint")).not.toEqual(place([other], "faint"));
+    });
+
     it("同じ段の隣り合う 3 マスへ向かう差の札は、重ならない", () => {
         const container = renderArrows([
             { from: "6h", to: "6g", side: "sente", emphasis: "primary", label: "最善" },

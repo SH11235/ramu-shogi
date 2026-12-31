@@ -36,7 +36,7 @@ describe("buildStudyReviewItems", () => {
             ...deriveStudyPositionInsights({
                 doc,
                 currentNodeId: nodeId,
-                results: studyDisplayResults(doc, TEST_LAYER_ID),
+                results: studyDisplayResults(doc, TEST_LAYER_ID, buildStudyStructureTree(doc).tree),
                 live: { nodeId, result: putScoreOp(nodeId, cp(50), { pv: ["8c8d"] }).result },
             }),
         });
@@ -54,7 +54,7 @@ describe("buildStudyReviewItems", () => {
         const insights = deriveStudyPositionInsights({
             doc,
             currentNodeId: branch,
-            results: studyDisplayResults(doc, TEST_LAYER_ID),
+            results: studyDisplayResults(doc, TEST_LAYER_ID, buildStudyStructureTree(doc).tree),
         });
         expect(insights.highlights.filter((h) => h.ply === 2 && h.kind)).toHaveLength(2);
         for (const id of [ids[2], branch]) {
@@ -94,7 +94,7 @@ describe("buildStudyReviewItems", () => {
             ...deriveStudyPositionInsights({
                 doc,
                 currentNodeId: base.ids[2],
-                results: studyDisplayResults(doc, TEST_LAYER_ID),
+                results: studyDisplayResults(doc, TEST_LAYER_ID, buildStudyStructureTree(doc).tree),
             }),
         });
 
@@ -118,7 +118,7 @@ describe("buildStudyReviewItems", () => {
             ...deriveStudyPositionInsights({
                 doc,
                 currentNodeId: base.ids[2],
-                results: studyDisplayResults(doc, TEST_LAYER_ID),
+                results: studyDisplayResults(doc, TEST_LAYER_ID, buildStudyStructureTree(doc).tree),
             }),
         };
         expect(
@@ -142,7 +142,7 @@ describe("buildStudyReviewItems", () => {
             ...deriveStudyPositionInsights({
                 doc,
                 currentNodeId: base.ids[2],
-                results: studyDisplayResults(doc, TEST_LAYER_ID),
+                results: studyDisplayResults(doc, TEST_LAYER_ID, buildStudyStructureTree(doc).tree),
             }),
         });
 
@@ -164,7 +164,7 @@ describe("buildStudyReviewItems", () => {
             ...deriveStudyPositionInsights({
                 doc,
                 currentNodeId: base.ids[2],
-                results: studyDisplayResults(doc, TEST_LAYER_ID),
+                results: studyDisplayResults(doc, TEST_LAYER_ID, buildStudyStructureTree(doc).tree),
             }),
             visibleMainLine: null,
         });
@@ -187,7 +187,7 @@ describe("StudyReviewList の読み上げ", () => {
             ...deriveStudyPositionInsights({
                 doc,
                 currentNodeId: ids[1],
-                results: studyDisplayResults(doc, TEST_LAYER_ID),
+                results: studyDisplayResults(doc, TEST_LAYER_ID, buildStudyStructureTree(doc).tree),
             }),
         });
         expect(items.slice(1).map((item) => item.kind)).toEqual(["blunder", "blunder"]);

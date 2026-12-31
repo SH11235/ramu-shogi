@@ -3383,6 +3383,7 @@ export interface MessageArgs {
     "study.playFromPosition.title": undefined;
     "study.playedVerdict.bestLabel": undefined;
     "study.playedVerdict.bestMoveLabel": undefined;
+    "study.playedVerdict.bestShortLabel": undefined;
     "study.playedVerdict.playedLabel": undefined;
     "study.playedVerdict.regionLabel": undefined;
     "study.position.goteLabel": undefined;
@@ -3450,6 +3451,7 @@ export interface MessageArgs {
     "study.retry.sideLegend": undefined;
     "study.retry.skipButton": undefined;
     "study.retry.startButton": undefined;
+    "study.retry.triedLabel": undefined;
     "study.retry.unknownStatus": { "move": string | number };
     "study.reviewList.beforeAnalysisLabel": undefined;
     "study.reviewList.bestMoveLabel": { "move": string | number };

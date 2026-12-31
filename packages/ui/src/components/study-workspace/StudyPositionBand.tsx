@@ -6,11 +6,10 @@ import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
 import { PlayIcon } from "./StudyIcons";
 import { StudyReadModeGroup } from "./StudyReadModeGroup";
-import { formatStudyScore, isStudySolved, studyScoreSide } from "./studyView";
+import { formatStudyScore, fullWidthCount, isStudySolved, studyScoreSide } from "./studyView";
 
 export interface StudyBandLine {
     bestMove: string | null;
-    usi?: string;
     score: StudyScore | null;
     depth: number | null;
 }
@@ -24,9 +23,14 @@ export function studyBandScoreColor(line?: StudyBandLine | null): string {
           : "text-wafuu-sumi";
 }
 
-// 半角の表記（R-38 など）は全角の約 6 割の幅で入る。
-const fullWidthCount = (text: string): number =>
-    [...text].reduce((sum, char) => sum + (char <= "~" ? 0.6 : 1), 0);
+/**
+ * 「7五銀左上不成」や「S84-75=」を、駒名を省いた「7五(84)不成」「84-75=」にする。移動元と移動先が残るので、
+ * どの駒の手かは 1 つに決まる。
+ */
+const squaresOnly = (notation: string, origin: string | undefined): string =>
+    origin
+        ? `${notation.slice(0, 2)}${origin}${/不?成$/.exec(notation)?.[0] ?? ""}`
+        : notation.replace(/^\s*\+?[A-Z]/, "");
 
 const hasValue = (line: StudyBandLine | null): line is StudyBandLine =>
     line !== null && (line.score !== null || line.bestMove !== null);
@@ -236,11 +240,11 @@ function BandRow({
     // 狭幅では同じ局面の手番印・出発地点よりも、移動先と「成」「打」までを優先する。
     const side = compact || !single ? shortMove?.match(/^[☗☖]/)?.[0] : null;
     const mate = line?.score?.kind === "mate" ? line.score : null;
-    // 「左上不成」などが切れると別の手に見えるので、入らない最長の手に限り、一意な USI を出す。
+    // 「左上不成」などが切れると別の手に見えるので、入らない最長の手に限り、移動先と移動元で示す。
     const notation = side ? shortMove?.slice(1).replace("　", "") : shortMove;
     const longNotation = !!notation && fullWidthCount(notation) > 4;
     const longMove = compact && !!notation && notation.length > 4;
-    const fallback = longMove && notation.length > 6 ? line?.usi : null;
+    const fallback = longMove && notation.length > 6 ? squaresOnly(notation, origin) : null;
     // 2 段に並べるときは、どちらが記録でどちらが今の読みかを見分けられるよう、手番の印を先に省く。
     // 詰めても名前と手が入らない幅でだけ、名前を省く。
     const longLabel = !!label && label.length > 2;

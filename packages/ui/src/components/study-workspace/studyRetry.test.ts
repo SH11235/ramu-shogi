@@ -42,7 +42,7 @@ const setup = (
         putScoreOp(branch, cp(60)),
     ]);
     const { tree } = buildStudyStructureTree(analyzed);
-    const results = studyDisplayResults(analyzed, TEST_LAYER_ID);
+    const results = studyDisplayResults(analyzed, TEST_LAYER_ID, tree);
     const { highlights } = deriveStudyPositionInsights({
         doc: analyzed,
         currentNodeId: ids[1],
@@ -134,7 +134,17 @@ describe("judgeStudyRetryMove の詰みと成り・打つ手", () => {
     });
 
     it("成りと不成、打つ手は、別の手として見分ける", () => {
-        const { judge } = setup([candidate(1, "8c8d+", cp(20)), candidate(2, "P*5e", cp(40))]);
+        const { ids, tree, items } = setup();
+        const candidates = [candidate(1, "8c8d+", cp(20)), candidate(2, "P*5e", cp(40))];
+        const { result } = putScoreOp(ids[1], cp(20));
+        const judge = (usi: string) =>
+            judgeStudyRetryMove({
+                item: items[0] as StudyRetryItem,
+                usi,
+                tree,
+                results: new Map([[ids[1], { result: { ...result, candidates } }]]),
+                visibleMainLine: null,
+            });
         expect(judge("8c8d+").outcome).toBe("best");
         expect(judge("8c8d").outcome).toBe("unknown");
         expect(judge("P*5e").outcome).toBe("good");
@@ -142,22 +152,29 @@ describe("judgeStudyRetryMove の詰みと成り・打つ手", () => {
 });
 
 describe("studyRetryMarks", () => {
-    it("答える前は実際に指した手だけを薄く示し、答えを開くと最善手を足す", () => {
+    it("答える前は実際に指した手を薄く示し、答えを開くと、最善だった手の矢印だけにする", () => {
         const { items, tree } = setup();
         const base = { item: items[0], attempt: null, best: { usi: "8c8d" } };
         const summary = (marks: ReturnType<typeof studyRetryMarks>) =>
-            marks.map((mark) => ("emphasis" in mark ? [mark.emphasis, mark.to] : mark.verdict));
-        expect(summary(studyRetryMarks({ ...base, revealed: false }, tree))).toEqual([
-            ["faint", "3d"],
-        ]);
-        expect(summary(studyRetryMarks({ ...base, revealed: true }, tree))).toEqual([
-            ["faint", "3d"],
-            ["review", "8d"],
-        ]);
+            marks.map((mark) =>
+                "emphasis" in mark ? [mark.emphasis, mark.to, mark.label] : mark.verdict,
+            );
+        const played = ["faint", "3d", "実戦"];
+        const answer = ["review", "8d", "最善だった手"];
+        expect(summary(studyRetryMarks({ ...base, revealed: false }, tree))).toEqual([played]);
+        expect(summary(studyRetryMarks({ ...base, revealed: true }, tree))).toEqual([answer]);
         const wrong = { usi: "9c9d", outcome: "dubious", score: cp(500) } as const;
         expect(
             summary(studyRetryMarks({ ...base, attempt: wrong, revealed: false }, tree)),
-        ).toEqual([["faint", "3d"], ["secondary", "9d"], "dubious"]);
+        ).toEqual([played, ["secondary", "9d", "答えた手"], "dubious"]);
+        expect(summary(studyRetryMarks({ ...base, attempt: wrong, revealed: true }, tree))).toEqual(
+            [answer],
+        );
+        const same = { usi: "3c3d", outcome: "blunder", score: cp(900) } as const;
+        expect(summary(studyRetryMarks({ ...base, attempt: same, revealed: true }, tree))).toEqual([
+            answer,
+            "blunder",
+        ]);
         const right = { usi: "8c8d", outcome: "best", score: cp(20) } as const;
         expect(studyRetryMarks({ ...base, attempt: right, revealed: false }, tree)).toEqual([]);
     });

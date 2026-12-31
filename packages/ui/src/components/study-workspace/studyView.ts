@@ -52,6 +52,7 @@ import { translateSavedGameEndReason } from "../online-game-view/gameResultText"
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
 import type { ShogiBoardArrow, ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
 import { type EvalHistory, formatEval } from "../shogi-match/utils/kifFormat";
+import { playableStudyResult } from "./studyPlayable";
 
 /** どのレイヤーにも無い ID。「レイヤーの結果だけを評価値にする（対局時の評価値は載せない）」指定に使う。 */
 const STUDY_NO_LAYER_ID = "none";
@@ -99,7 +100,7 @@ export function applyStudyLayerToTree(
     doc: StudyDocument,
     displayLayerId: string | null,
 ): KifuTree {
-    const picked = studyDisplayResults(doc, displayLayerId);
+    const picked = studyDisplayResults(doc, displayLayerId, structure);
     if (picked.size === 0) return structure;
     const nodes = new Map(structure.nodes);
     for (const [nodeId, { result }] of picked) {
@@ -202,7 +203,7 @@ export function studyMoveLabel(
     if (!node || node.usiMove === null || node.parentId === null)
         return t("study.position.startLabel");
     const parent = tree.nodes.get(node.parentId);
-    if (!parent) return node.usiMove;
+    if (!parent) return "";
     const prevTo: Square | undefined = parent.usiMove ? parseToSquare(parent.usiMove) : undefined;
     const turn = parent.positionAfter.turn;
     const { boardBefore, usiMove: move } = node;
@@ -337,6 +338,10 @@ export function studyFirstMoveLabel(
 export const unbrokenMoveText = (move: { displayText: string }): string =>
     move.displayText.replace(" ", "\u00a0");
 
+/** 全角に換算した字数。半角の表記（R-38 など）は、全角の約 6 割の幅で入る。 */
+export const fullWidthCount = (text: string): number =>
+    [...text].reduce((sum, char) => sum + (char <= "~" ? 0.6 : 1), 0);
+
 /** 1 手を盤の矢印にする。パス・読めない手・移動元と移動先が同じ手は描けないので null。 */
 export function studyMoveArrow(
     usi: string,
@@ -347,24 +352,6 @@ export function studyMoveArrow(
     if (drop) return { from: null, to: drop[2], side, emphasis, dropPiece: drop[1] as PieceType };
     const board = /^([1-9][a-i])([1-9][a-i])\+?$/.exec(usi);
     return board && board[1] !== board[2] ? { from: board[1], to: board[2], side, emphasis } : null;
-}
-
-/** 2 つの手の矢印（駒打ちは行き先の輪）が、同じ線の上で重なるか。交わるだけなら重ならない。 */
-export function studyArrowsOverlap(a: ShogiBoardArrow, b: ShogiBoardArrow): boolean {
-    if (a.from === null || b.from === null) return a.to === b.to;
-    const at = (square: string) => [Number(square[0]), square.charCodeAt(1)] as const;
-    const [ax, ay] = at(a.from);
-    const [bx, by] = at(a.to);
-    const [dx, dy] = [bx - ax, by - ay];
-    const lengthSquared = dx * dx + dy * dy;
-    // b の両端を a の向きに射影し、どちらも a と同じ直線の上にあるときだけ区間の重なりを見る。
-    const spans = [b.from, b.to].map((square) => {
-        const [x, y] = at(square);
-        return { off: dx * (y - ay) - dy * (x - ax), along: dx * (x - ax) + dy * (y - ay) };
-    });
-    if (spans.some(({ off }) => off !== 0)) return false;
-    const [low, high] = spans.map(({ along }) => along).sort((x, y) => x - y);
-    return low < lengthSquared && high > 0;
 }
 
 /** 第一候補との差がこれ以上の候補は、矢印をさらに細く薄くする。 */
@@ -388,23 +375,45 @@ function candidateEmphasis(
 }
 
 /**
- * 候補手の欄に並べている順の上から `count` 個の候補について、最初の手を盤の矢印にする。
- * 盤の矢印と候補の行の見本は、どちらもこの結果から作る（ずれないように）。描けない手は飛ばす。
- * 2 本以上並ぶときだけ、第一候補（順位が 1）に「最善」、ほかに第一候補との評価値の差の札を付ける。
+ * 盤に出す矢印の種類。「指すべきだった手」と「次に指す手」を一緒に出すと、どちらの手番の話か分からなく
+ * なるので、1 種類だけにする。悪手・疑問手の局面では指すべきだった手を出し、利用者が解析を入れて次の手を
+ * 調べている間だけ候補手に替える（候補手の矢印を出さない設定なら替えない）。
+ * 読みの進み具合では決めない（読み始めと結果が届くたびに矢印が入れ替わってしまう）。
+ */
+export function studyBoardArrowKind({
+    marksVerdict,
+    following,
+    showsCandidates,
+}: {
+    /** 悪手・疑問手の印を付けている局面か。 */
+    marksVerdict: boolean;
+    /** 「解析」を入れているか。 */
+    following: boolean;
+    /** 候補手の矢印を出す設定か。 */
+    showsCandidates: boolean;
+}): "verdict" | "candidates" | null {
+    if (marksVerdict && !(following && showsCandidates)) return "verdict";
+    return showsCandidates ? "candidates" : null;
+}
+
+/**
+ * 候補の上から `count` 個について、最初の手 (`usi`) を盤の矢印にする。描けない手は飛ばす。
+ * 第一候補（順位が 1）には次の手だと分かる言葉を、ほかには第一候補との評価値の差を札に付ける。
  * 前の深さのまま残っている候補は、値を比べられないので札を付けない。
  */
 export function studyCandidateArrowPlan(
     node: KifuNode,
     candidates: readonly StudyCandidate[],
     count: number,
-): Array<{ rank: number; arrow: ShogiBoardArrow }> {
+): Array<{ usi: string; arrow: ShogiBoardArrow }> {
     const side = node.positionAfter.turn;
     const top = candidates.find((candidate) => candidate.rank === 1) ?? candidates[0];
     const best = top?.score ?? null;
     const drawable = candidates.slice(0, count).flatMap((candidate, index) => {
+        const usi: string | undefined = candidate.pv[0];
         const emphasis = index === 0 ? "primary" : candidateEmphasis(best, candidate.score);
-        const arrow = candidate.pv[0] ? studyMoveArrow(candidate.pv[0], side, emphasis) : null;
-        return arrow ? [{ candidate, arrow }] : [];
+        const arrow = usi ? studyMoveArrow(usi, side, emphasis) : null;
+        return arrow ? [{ candidate, usi, arrow }] : [];
     });
     // 成と不成、同じマスへの別の駒打ちは絵が重なって読めないので、上の候補だけを描く。
     const plan = drawable.filter(
@@ -413,18 +422,16 @@ export function studyCandidateArrowPlan(
                 .slice(0, index)
                 .some((above) => above.arrow.from === arrow.from && above.arrow.to === arrow.to),
     );
-    return plan.map(({ candidate, arrow }) => {
-        const { rank } = candidate;
-        if (plan.length < 2 || candidate.depth < top.depth) return { rank, arrow };
+    return plan.map(({ candidate, usi, arrow }) => {
         if (candidate === top) {
-            return { rank, arrow: { ...arrow, label: t("study.boardArrow.bestLabel") } };
+            return { usi, arrow: { ...arrow, label: t("study.boardArrow.bestLabel") } };
         }
         const gap = candidateGap(best, candidate.score);
-        if (gap === null) return { rank, arrow };
+        if (candidate.depth < top.depth || gap === null) return { usi, arrow };
         const label = t("study.boardArrow.gapLabel", {
             gap: gap === 0 ? "±0" : formatEval(gap),
         });
-        return { rank, arrow: { ...arrow, label } };
+        return { usi, arrow: { ...arrow, label } };
     });
 }
 
@@ -541,9 +548,14 @@ const mergedByDocument = new WeakMap<
     Map<string, Map<string, StudyPositionResult>>
 >();
 
+/**
+ * 表示中の AI の、局面ごとの解析結果。候補は、その局面で指せるものだけにする（`playableStudyResult`）。
+ * `tree` は、文書の全部の局面を持つツリーを渡す（隠した変化を除いたツリーでは、確かめられない）。
+ */
 export function studyDisplayResults(
     doc: StudyDocument,
     displayLayerId: string | null,
+    tree: KifuTree,
 ): ReadonlyMap<string, StudyPositionResult> {
     const display = doc.layers.find((layer) => layer.id === displayLayerId);
     const key = display ? studyAiKey(display) : "";
@@ -567,6 +579,10 @@ export function studyDisplayResults(
                 results.set(nodeId, { layer, result });
             }
         }
+    }
+    for (const [nodeId, picked] of results) {
+        const result = playableStudyResult(tree, nodeId, picked.result);
+        if (result !== picked.result) results.set(nodeId, { ...picked, result });
     }
     groups.set(key, results);
     mergedByDocument.set(doc, groups);
