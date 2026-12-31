@@ -1,6 +1,6 @@
 import type { GameRecordSummary, ListGamesResponse } from "@shogi/api-contract";
 import { useLocation } from "@tanstack/react-router";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { normalizePath } from "../../seo/route-meta";
 
 type Endpoint = "/api/games" | "/api/public/games";
@@ -97,7 +97,7 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
 
     // 一覧の切り替えは履歴の同じ場所を置き換え、キーだけが変わる。読んだページ数を新しいキーで持ち直す。
     // 行を開くと、一覧が消える前に行き先のキーに変わるので、この一覧の間だけ書く。
-    useEffect(() => {
+    useLayoutEffect(() => {
         const previous = entry.current;
         if (!entryKey || pathname !== listPathname || previous.entryKey === entryKey) return;
         entry.current = { entryKey, index };
@@ -106,7 +106,9 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
             previousDepth.set(index, { entryKey, pages: saved.pages });
     }, [entryKey, index, pathname, listPathname]);
 
-    useEffect(() => {
+    // 前の一覧の読み込みは、新しい一覧を画面に出す前に打ち切る。出した後では、すぐに押された「もっと見る」まで
+    // 打ち切り、読み込み中のまま戻らない。
+    useLayoutEffect(() => {
         loadedPages.current = 1;
         restorePages();
         return () => {
