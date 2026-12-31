@@ -5,6 +5,7 @@
     "loadingMessage": "読み込み中...",
     "copyButton": "コピー",
     "loadMoreButton": "もっと見る",
+    "loadMoreError": "続きを読み込めませんでした",
     "senteLabel": "先手",
     "goteLabel": "後手",
     "loadingEllipsisMessage": "読み込み中…",

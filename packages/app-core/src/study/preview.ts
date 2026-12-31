@@ -10,9 +10,15 @@ export interface StudyPreview {
     finalSfen: string;
     /** 本譜の手数。 */
     plies: number;
+    /** 開始局面（SFEN）。`firstMoves` を棋譜の書き方にするのに使う。 */
+    startSfen: string;
+    /** 本譜の最初の 3 手（USI）。 */
+    firstMoves: string[];
     /** 本譜の序盤から決めた戦型（平手から始まるノートだけ）。 */
     openings: StudyOpening[];
 }
+
+const PREVIEW_FIRST_MOVES = 3;
 
 const sfenFields = (sfen: string): string => sfen.trim().split(/\s+/).slice(0, 3).join(" ");
 
@@ -57,6 +63,8 @@ function previewFromMoves(startSfen: string, moves: readonly string[]): StudyPre
     return {
         finalSfen: positionToSfen(position),
         plies: played.length,
+        startSfen,
+        firstMoves: played.slice(0, PREVIEW_FIRST_MOVES),
         openings: fromHirate ? classifyStudyOpening(startSfen, played, early) : [],
     };
 }
