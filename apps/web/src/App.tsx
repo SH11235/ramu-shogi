@@ -37,7 +37,7 @@ function App() {
     // 対局中（一時停止を含む）にページを離れる前に確かめる（ヘッダーのリンクの押し間違いで対局を
     // 止めないようにする）。端末に残せていれば、再読み込みでは確かめない（続きから指せる）。
     const [isInMatch, setIsInMatch] = useState(false);
-    const { saves, onLeaveMatch, onStudyCreated } = usePlaySaves();
+    const { saves, onPhaseChange, finishedGame } = usePlaySaves();
     useBlocker({
         shouldBlockFn: async () =>
             isInMatch &&
@@ -89,7 +89,7 @@ function App() {
                     screen="play"
                     onPlayPhaseChange={(phase) => {
                         setIsInMatch(phase === "playing" || phase === "paused");
-                        if (phase === "setup") onLeaveMatch();
+                        onPhaseChange(phase);
                         if (phase === "playing") clearEditedStart();
                     }}
                     onPlayReady={clearPlayHandoff}
@@ -128,16 +128,22 @@ function App() {
                     // 研究ノートの保存層は使うときだけ読み込む（対局だけの人には要らない）。
                     onOpenAsStudy={(tree, info) => {
                         void import("./lib/studyEntry")
-                            .then(async ({ createStudyFromKifuTree, openStudyAtLastMove }) => {
-                                const created = await createStudyFromKifuTree(tree, info);
-                                // 指した対局の振り返りは、終局の局面から見始める。
-                                await openStudyAtLastMove(created.studyId);
-                                onStudyCreated(created.studyId);
-                                return created;
+                            .then(async (entry) => {
+                                const game = finishedGame();
+                                const { studyId } = game
+                                    ? await entry.openStudyFromLocalGame(game)
+                                    : await entry.createStudyFromKifuTree(tree, info);
+                                if (!game) await entry.openStudyAtLastMove(studyId);
+                                // 戻ってきたときに、設定でなく結果の画面を開けるようにする。
+                                if (game) {
+                                    await navigate({
+                                        to: "/play",
+                                        replace: true,
+                                        state: { finishedGameId: game.record.id },
+                                    });
+                                }
+                                await navigate({ to: "/studies/$studyId", params: { studyId } });
                             })
-                            .then(({ studyId }) =>
-                                navigate({ to: "/studies/$studyId", params: { studyId } }),
-                            )
                             .catch((error: unknown) => {
                                 console.error("[study] 研究ノートを作れませんでした", error);
                                 void alertDialog({

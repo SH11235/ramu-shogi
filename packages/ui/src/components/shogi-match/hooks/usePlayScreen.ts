@@ -378,6 +378,17 @@ export function usePlayScreen({
     useEffect(() => {
         if (rematch === "starting" && (isMatchRunning || !isPlayStarting)) setRematch(null);
     }, [rematch, isMatchRunning, isPlayStarting]);
+    // 開いたときに結果の画面へ戻す、終えた対局。戻し終えるまで、設定の画面を挟まない。
+    const [restoringFinished, setRestoringFinished] = useState(() =>
+        isPlayScreen && recorder.saves?.finished?.result ? recorder.saves.finished : null,
+    );
+    const keepRecordedStart = (record: PlayRecord) => {
+        playStartRef.current = {
+            sfen: record.startSfen,
+            moves: record.moves.slice(0, record.startPly).map((move) => move.usi),
+        };
+        setPlayStartPly(record.startPly);
+    };
     // 指しかけの対局を読み込む。設定と棋譜が行き渡ってから、残り時間を戻して一時停止からの再開と同じ道を通す。
     const [pendingResume, setPendingResume] = useState<PlayRecord | null>(null);
     const resumeSaved = async () => {
@@ -395,11 +406,7 @@ export function usePlayScreen({
             setPlayStartNotice(null);
             playHint.reset();
             setHintCount(record.hintCount);
-            playStartRef.current = {
-                sfen: record.startSfen,
-                moves: record.moves.slice(0, record.startPly).map((move) => move.usi),
-            };
-            setPlayStartPly(record.startPly);
+            keepRecordedStart(record);
             setIsPaused(true);
             setPendingResume(record);
         } finally {
@@ -444,6 +451,7 @@ export function usePlayScreen({
     const canReportStart =
         isPlayReady &&
         !isPlayResetting &&
+        !restoringFinished &&
         rematch === null &&
         (isEditingStart || playPhase === "setup");
     useEffect(() => {
@@ -452,6 +460,34 @@ export function usePlayScreen({
             editedStartSfen === null ? null : { sfen: editedStartSfen, editing: isEditingStart },
         );
     }, [canReportStart, editedStartSfen, isEditingStart]);
+    const restoreFinished = useEffectEvent(async (record: PlayRecord) => {
+        const result = record.result && {
+            ...record.result,
+            startSfen: record.startSfen,
+            moves: record.moves.map((move) => move.usi),
+        };
+        setIsPlayResetting(true);
+        setIsPlayLoadingStart(true);
+        try {
+            await recording.loadRecord(record);
+            matchEndedRef.current = true;
+            setHintCount(record.hintCount);
+            keepRecordedStart(record);
+            setGameResult(result);
+            // 結果は一度見ているので、判子とダイアログは出し直さない。
+            setReopenedResult(result);
+            setShowResultDialog(false);
+        } catch (error) {
+            console.error("終えた対局を読み込めませんでした", error);
+        } finally {
+            setRestoringFinished(null);
+            setIsPlayResetting(false);
+            setIsPlayLoadingStart(false);
+        }
+    });
+    useEffect(() => {
+        if (isPlayReady && restoringFinished) void restoreFinished(restoringFinished);
+    }, [isPlayReady, restoringFinished]);
     const autoResume = useEffectEvent(() => void resumeSaved());
     const shouldAutoResume = isPlayReady && recording.autoResume;
     useEffect(() => {
@@ -490,7 +526,7 @@ export function usePlayScreen({
     }, [pendingPlayStartCapture, isPlayStarting, isMatchRunning]);
     return isPlayScreen
         ? {
-              phase: rematch ? "playing" : playPhase,
+              phase: rematch ? "playing" : restoringFinished ? "finished" : playPhase,
               preparingRematch: rematch !== null && !isMatchRunning,
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),

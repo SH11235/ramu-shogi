@@ -80,6 +80,7 @@ function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}, reactStric
         applyEditedPosition: vi.fn(),
         editOriginal: null,
         importSfen: vi.fn(() => imported.promise),
+        recorder: {},
         ...overrides,
     } as unknown as PlayScreenOptions;
     const hook = renderHook(usePlayScreen, { initialProps: options, reactStrictMode });
@@ -412,6 +413,70 @@ describe("usePlayScreen の対局の記録", () => {
         expect(new Set(onChange.mock.calls.map(([record]) => record.id))).toEqual(
             new Set(["saved-game"]),
         );
+    });
+
+    it("終えた対局へ戻すときは、設定の画面を挟まずに読み込み、記録し直さない", async () => {
+        const { onChange, recorder } = recorderOf(true);
+        const result = {
+            winner: "gote" as const,
+            reason: { kind: "resignation" as const, loser: "sente" as const },
+            totalMoves: 1,
+        };
+        const finished = { ...saved, moves: [{ usi: "7g7f" }], hintCount: 2, result };
+        const onPlayPhaseChange = vi.fn();
+        const { hook, options } = renderPlayScreen({
+            recorder: { ...recorder, saves: { ...recorder.saves, finished } } as typeof recorder,
+            timeSettings: saved.timeSettings,
+            onPlayPhaseChange,
+            positionReady: false,
+        });
+        expect(hook.result.current?.phase).toBe("finished");
+        expect(recorder.importTree).not.toHaveBeenCalled();
+
+        await act(async () => hook.rerender({ ...options, positionReady: true }));
+        expect(recorder.applySettings).toHaveBeenCalledExactlyOnceWith(finished);
+        expect(recorder.importTree).toHaveBeenCalledOnce();
+        const restored = { ...result, startSfen: saved.startSfen, moves: ["7g7f"] };
+        expect(options.setGameResult).toHaveBeenCalledExactlyOnceWith(restored);
+        expect(options.setShowResultDialog).toHaveBeenLastCalledWith(false);
+        expect(options.setPlayStartPly).toHaveBeenLastCalledWith(0);
+
+        await act(async () =>
+            hook.rerender({
+                ...options,
+                playPhase: "finished",
+                moves: ["7g7f"],
+                gameResult: restored,
+            }),
+        );
+        expect(hook.result.current?.phase).toBe("finished");
+        expect(hook.result.current?.hintCount).toBe(2);
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("終えた対局を読み込めなければ、設定の画面から始める", async () => {
+        const { recorder } = recorderOf(true);
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const finished = {
+            ...saved,
+            result: { winner: null, reason: { kind: "repetition" as const }, totalMoves: 1 },
+        };
+        const { hook, options } = renderPlayScreen({
+            recorder: {
+                ...recorder,
+                saves: { ...recorder.saves, finished },
+                importTree: () => {
+                    throw new Error("broken record");
+                },
+            } as unknown as typeof recorder,
+            timeSettings: saved.timeSettings,
+        });
+        await act(async () => {});
+        expect(hook.result.current?.phase).toBe("setup");
+        expect(hook.result.current?.busy).toBe(false);
+        expect(options.setGameResult).not.toHaveBeenCalled();
+        expect(error).toHaveBeenCalledOnce();
+        error.mockRestore();
     });
 
     it("記録しない設定で始めた対局は、途中で設定が変わっても記録しない", async () => {

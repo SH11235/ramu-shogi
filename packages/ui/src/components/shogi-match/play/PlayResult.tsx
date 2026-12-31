@@ -121,12 +121,19 @@ export function PlayResultCard({
 }: PlayResultCardProps): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const result = play?.gameResult;
+    if (play?.phase === "finished" && !result && play.busyReason === "loading") {
+        return (
+            <p role="status" className={cn("text-sm text-wafuu-sumi-light", className)}>
+                {t("match.setup.loadingPositionMessage")}
+            </p>
+        );
+    }
     if (!play || !result) return null;
 
     if (singleRow) {
         const rowButton = "h-10 whitespace-nowrap px-2 text-sm";
         return (
-            <section className={cn("flex flex-wrap gap-2", className)}>
+            <section className={cn("flex flex-wrap gap-2 landscape-phone:gap-1", className)}>
                 <Button
                     data-usage-action="play.reopen_result"
                     type="button"
