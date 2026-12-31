@@ -128,6 +128,7 @@ export interface MessageArgs {
     "common.goteLabel": undefined;
     "common.internalEngineLabel": undefined;
     "common.loadMoreButton": undefined;
+    "common.loadMoreError": undefined;
     "common.loadingEllipsisMessage": undefined;
     "common.loadingMessage": undefined;
     "common.privateVisibilityLabel": undefined;
@@ -1494,7 +1495,8 @@ export interface MessageArgs {
     "games.local.moveCount": { "count": number };
     "games.local.notFoundHeading": undefined;
     "games.local.unfinishedLabel": { "count": number };
-    "games.pagination.loadError": undefined;
+    "games.pagination.sessionExpiredError": undefined;
+    "games.pagination.signInAgainLink": undefined;
     "games.publicList.emptyMessage": undefined;
     "games.result.declarationLabel": undefined;
     "games.result.disconnectedLabel": undefined;
@@ -2866,7 +2868,6 @@ export interface MessageArgs {
     "studiesPage.fromGame.emptyRecordError": undefined;
     "studiesPage.fromGame.heading": undefined;
     "studiesPage.fromGame.loadListError": undefined;
-    "studiesPage.fromGame.loadMoreError": undefined;
     "studiesPage.fromGame.loadRecordError": undefined;
     "studiesPage.fromGame.openRecordButton": { "players": string | number };
     "studiesPage.fromGame.preparingMessage": undefined;
@@ -2918,7 +2919,6 @@ export interface MessageArgs {
     "studiesPage.list.importButton": undefined;
     "studiesPage.list.importInProgressError": undefined;
     "studiesPage.list.loadLocalError": { "detail": string | number };
-    "studiesPage.list.loadMoreError": undefined;
     "studiesPage.list.localOnlyMessage": undefined;
     "studiesPage.list.localSavedStatus": undefined;
     "studiesPage.list.noteCount": { "count": number };
@@ -3252,6 +3252,7 @@ export interface MessageArgs {
     "study.importForm.fileTooLargeError": { "maxMegabytes": string | number };
     "study.importForm.importError": undefined;
     "study.importForm.importingLabel": undefined;
+    "study.importForm.mobilePlaceholder": undefined;
     "study.importForm.multipleFilesError": undefined;
     "study.importForm.pasteToEnableHint": undefined;
     "study.importForm.placeholder": undefined;
@@ -3384,6 +3385,7 @@ export interface MessageArgs {
     "study.newNote.contentsLegend": undefined;
     "study.newNote.contentsSummary": { "contents": string | number };
     "study.newNote.copyTab": undefined;
+    "study.newNote.copyTitleSuffix": undefined;
     "study.newNote.createError": undefined;
     "study.newNote.creatingLabel": undefined;
     "study.newNote.description": undefined;
@@ -3395,6 +3397,8 @@ export interface MessageArgs {
     "study.newNote.excludeAnalysisSummary": undefined;
     "study.newNote.excludeVariationsSummary": undefined;
     "study.newNote.extentLegend": undefined;
+    "study.newNote.fromMoveTitleSuffix": { "ply": string | number };
+    "study.newNote.fromStartTitleSuffix": undefined;
     "study.newNote.importTab": undefined;
     "study.newNote.includeAnalysisLabel": undefined;
     "study.newNote.includeAnalysisSummary": undefined;
@@ -3411,9 +3415,11 @@ export interface MessageArgs {
     "study.newNote.rootMarker": undefined;
     "study.newNote.rootSummary": { "position": string | number };
     "study.newNote.selectedPositionLabel": undefined;
+    "study.newNote.startTitleSuffix": undefined;
     "study.newNote.submitButton": undefined;
     "study.newNote.summarySentence": { "contents": string | number };
     "study.newNote.summarySeparator": undefined;
+    "study.newNote.throughMoveTitleSuffix": { "ply": string | number };
     "study.newNote.throughPositionDescription": { "position": string | number };
     "study.newNote.throughPositionOption": undefined;
     "study.newNote.throughRootDescription": undefined;
@@ -3729,7 +3735,6 @@ export interface MessageArgs {
     "viewer.liveSection.staleMessage": undefined;
     "viewer.metadata.unknownLabel": undefined;
     "viewer.metadata.unknownTimeControlLabel": undefined;
-    "viewer.navigation.loadMoreButton": undefined;
     "viewer.playFromPosition.playButton": undefined;
     "viewer.playFromPosition.playHint": undefined;
     "viewer.record.downloadCsaButton": undefined;
@@ -3792,6 +3797,7 @@ export interface MessageArgs {
     "viewer.search.formLabel": undefined;
     "viewer.search.fromDateLabel": undefined;
     "viewer.search.fromFilterLabel": { "date": string | number };
+    "viewer.search.fromFilterShortLabel": { "date": string | number };
     "viewer.search.heading": undefined;
     "viewer.search.invalidDateRangeError": undefined;
     "viewer.search.latestCountMessage": { "count": number };
@@ -3817,6 +3823,7 @@ export interface MessageArgs {
     "viewer.search.submitButton": undefined;
     "viewer.search.toDateLabel": undefined;
     "viewer.search.toFilterLabel": { "date": string | number };
+    "viewer.search.toFilterShortLabel": { "date": string | number };
     "viewer.search.venueFilterLabel": { "venue": string | number };
     "viewer.search.venueSelectLabel": undefined;
     "viewer.venue.badgeLabel": { "venue": string | number };

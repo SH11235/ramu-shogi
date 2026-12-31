@@ -18,7 +18,6 @@
     "list.loginHeading": "Online game records",
     "list.loginDescription": "Sign in to view them on any device.",
     "list.emptyMessage": "No saved game records yet.",
-    "pagination.loadError": "Failed to load more game records",
     "result.noContestLabel": "No contest",
     "publicList.emptyMessage": "No public game records yet.",
     "visibility.unlistedLabel": "Unlisted",
@@ -42,9 +41,9 @@
     "detail.startedAt": "Started: {date}",
     "detail.finishedAt": "Ended: {date}",
     "list.visibleCount": "Showing {count, plural, one {# record} other {# records}}",
-    "local.heading": "Games on this device",
+    "local.heading": "On this device",
     "local.limitNote": "Kept only on this device, up to the {count} most recent games.",
-    "local.accountHeading": "Games in your account",
+    "local.accountHeading": "In your account",
     "local.unfinishedLabel": "Unfinished · {count, plural, one {# move} other {# moves}}",
     "local.inPlayLabel": "Being played in another tab",
     "local.moveCount": "{count, plural, one {# move} other {# moves}}",
@@ -55,5 +54,7 @@
     "result.declarationLabel": "entering-king declaration",
     "detail.shareLinkHint": "Choose Unlisted or Public to get a share link",
     "detail.showKifButton": "Show record",
-    "list.accountLoginHint": "Sign in to see your online game records here."
+    "list.accountLoginHint": "Sign in to see your online game records here.",
+    "pagination.sessionExpiredError": "Your session has expired",
+    "pagination.signInAgainLink": "Sign in again"
 }

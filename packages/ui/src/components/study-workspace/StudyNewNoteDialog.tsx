@@ -298,9 +298,15 @@ function defaultTitle(title: string, suffix: string): string {
 }
 
 const RANGE_TITLE_SUFFIX: Record<StudyCopyRange, (ply: number) => string> = {
-    upto: (ply) => (ply === 0 ? "（開始局面）" : `（${ply} 手目まで）`),
-    all: () => "（写し）",
-    here: (ply) => (ply === 0 ? "（開始局面から）" : `（${ply} 手目から）`),
+    upto: (ply) =>
+        ply === 0
+            ? t("study.newNote.startTitleSuffix")
+            : t("study.newNote.throughMoveTitleSuffix", { ply }),
+    all: () => t("study.newNote.copyTitleSuffix"),
+    here: (ply) =>
+        ply === 0
+            ? t("study.newNote.fromStartTitleSuffix")
+            : t("study.newNote.fromMoveTitleSuffix", { ply }),
 };
 
 function FromNoteForm({
@@ -522,13 +528,15 @@ function FromNoteForm({
                 }
                 message={
                     // 失敗の理由が出入りしても「ノートを作る」が動かないよう、場所を取っておく。
-                    <p
-                        role={error ? "alert" : undefined}
-                        title={error ?? undefined}
-                        className="line-clamp-2 min-h-8 text-xs text-destructive"
-                    >
-                        {error}
-                    </p>
+                    <div className="grid min-h-8 content-center">
+                        <p
+                            role={error ? "alert" : undefined}
+                            title={error ?? undefined}
+                            className="line-clamp-2 text-xs text-destructive"
+                        >
+                            {error}
+                        </p>
+                    </div>
                 }
                 submit={
                     <Button type="submit" disabled={busy || title.trim() === ""}>
@@ -628,6 +636,9 @@ function describeCopy(
 /**
  * 入る手順の図。本譜を開始局面・いまの局面・表示中の手順の末端の 3 点で描き、いまの局面より手前・先で
  * 分かれる変化を枝で描く。入るところを金、入らないところを薄い線にする。
+ *
+ * 文字が実寸に近い大きさで出るよう、描く幅を置き場所の幅（約 300px）に合わせる。2 つの枝は、文言が長くても
+ * 重ならないよう段を変える。
  */
 function CopyDiagram({
     summary,
@@ -637,36 +648,57 @@ function CopyDiagram({
     range: StudyCopyRange;
 }): ReactElement {
     const { currentPly, linePlies, variationsBefore, variationsAfter } = summary;
-    const startX = 36;
-    const endX = 484;
-    const mainY = 44;
-    const branchY = 104;
+    const width = 300;
+    const startX = 12;
+    const endX = width - startX;
+    const mainY = 32;
+    const showsBefore = currentPly > 0 && variationsBefore.total > 0;
+    const showsAfter = variationsAfter.total > 0;
+    const laterY = 66;
+    const earlierY = showsAfter ? laterY + 36 : laterY;
+    const height = showsBefore ? earlierY + 28 : showsAfter ? laterY + 28 : 60;
     const hasBefore = currentPly > 0;
     const hasAfter = linePlies > currentPly;
-    const currentX = !hasBefore ? startX : hasAfter ? 260 : endX;
+    const currentX = !hasBefore ? startX : hasAfter ? width / 2 : endX;
     const on = "stroke-wafuu-kin";
     const off = "stroke-border";
     const dot = (included: boolean) => (included ? "fill-wafuu-kin" : "fill-muted");
     const beforeIn = range !== "here";
     const afterIn = range === "all";
-    const branch = (fromX: number, count: number, included: boolean, label: string) => (
+    const branch = (
+        fromX: number,
+        y: number,
+        anchor: "start" | "end",
+        count: number,
+        included: boolean,
+        label: string,
+    ) => (
         <g>
             <path
-                d={`M${fromX} ${mainY} L${fromX + 28} ${branchY} H${fromX + 120}`}
+                d={`M${fromX} ${mainY} L${fromX + 20} ${y} H${fromX + 80}`}
                 className={cn("fill-none", included ? on : off)}
-                strokeWidth={included ? 5 : 3}
+                strokeWidth={included ? 4 : 2}
                 strokeLinecap="round"
                 strokeLinejoin="round"
             />
-            <circle cx={fromX + 120} cy={branchY} r={6} className={dot(included)} />
-            <text x={fromX + 34} y={branchY + 22} className="fill-wafuu-sumi-light text-sm">
+            <circle cx={fromX + 80} cy={y} r={5} className={dot(included)} />
+            <text
+                x={anchor === "start" ? startX : endX}
+                y={y + 20}
+                textAnchor={anchor}
+                className="fill-wafuu-sumi-light text-sm"
+            >
                 {t("study.newNote.branchCountLabel", { count, location: label })}
             </text>
         </g>
     );
     return (
         <figure className="m-0 max-sm:hidden landscape-phone:hidden rounded-md border border-wafuu-border bg-background p-2">
-            <svg viewBox="0 0 520 140" className="block h-auto w-full" aria-hidden="true">
+            <svg
+                viewBox={`0 0 ${width} ${height}`}
+                className="block h-auto w-full"
+                aria-hidden="true"
+            >
                 {hasBefore && (
                     <line
                         x1={startX}
@@ -674,7 +706,7 @@ function CopyDiagram({
                         x2={currentX}
                         y2={mainY}
                         className={beforeIn ? on : off}
-                        strokeWidth={beforeIn ? 5 : 3}
+                        strokeWidth={beforeIn ? 4 : 2}
                         strokeLinecap="round"
                     />
                 )}
@@ -685,37 +717,42 @@ function CopyDiagram({
                         x2={endX}
                         y2={mainY}
                         className={afterIn ? on : off}
-                        strokeWidth={afterIn ? 5 : 3}
+                        strokeWidth={afterIn ? 4 : 2}
                         strokeLinecap="round"
                     />
                 )}
-                {hasBefore &&
-                    variationsBefore.total > 0 &&
+                {showsBefore &&
                     branch(
-                        (startX + currentX) / 2 - 40,
+                        (startX + Math.min(currentX, width / 2)) / 2 - 24,
+                        earlierY,
+                        "start",
                         variationsBefore.total,
                         variationsBefore.included > 0,
                         t("study.newNote.earlierBranchesLabel"),
                     )}
-                {variationsAfter.total > 0 &&
+                {showsAfter &&
                     branch(
-                        hasAfter ? (currentX + endX) / 2 - 40 : currentX - 80,
+                        hasAfter
+                            ? (Math.max(currentX, width / 2) + endX) / 2 - 24
+                            : Math.max(currentX - 80, startX),
+                        laterY,
+                        "end",
                         variationsAfter.total,
                         variationsAfter.included > 0,
                         t("study.newNote.laterBranchesLabel"),
                     )}
-                {hasBefore && <circle cx={startX} cy={mainY} r={7} className={dot(beforeIn)} />}
-                {hasAfter && <circle cx={endX} cy={mainY} r={7} className={dot(afterIn)} />}
+                {hasBefore && <circle cx={startX} cy={mainY} r={6} className={dot(beforeIn)} />}
+                {hasAfter && <circle cx={endX} cy={mainY} r={6} className={dot(afterIn)} />}
                 <circle
                     cx={currentX}
                     cy={mainY}
-                    r={8}
+                    r={7}
                     className={cn(dot(true), "stroke-wafuu-sumi")}
                     strokeWidth={2.5}
                 />
                 <text
                     x={currentX}
-                    y={mainY - 18}
+                    y={mainY - 16}
                     textAnchor={
                         currentX === startX ? "start" : currentX === endX ? "end" : "middle"
                     }
@@ -725,9 +762,9 @@ function CopyDiagram({
                 </text>
                 {hasBefore && (
                     <text
-                        x={startX}
-                        y={mainY + 26}
-                        textAnchor="middle"
+                        x={startX - 6}
+                        y={mainY + 22}
+                        textAnchor="start"
                         className="fill-wafuu-sumi-light text-sm"
                     >
                         {t("study.newNote.rootMarker")}
@@ -736,7 +773,7 @@ function CopyDiagram({
                 {hasAfter && (
                     <text
                         x={endX}
-                        y={mainY + 26}
+                        y={mainY + 22}
                         textAnchor="end"
                         className="fill-wafuu-sumi-light text-sm"
                     >

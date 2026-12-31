@@ -12,6 +12,7 @@ import type { DragEvent, FormEvent, ReactElement, ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import { useUsageTracker } from "../../providers/UsageContext";
 import { Button } from "../button";
+import { useIsMobile } from "../shogi-match/hooks/useMediaQuery";
 import { KIFU_FILE_ACCEPT, MAX_KIFU_FILE_BYTES } from "../shogi-match/utils/kifuImport";
 import { SteadyLabel } from "../steady-label";
 import { isStudyKifuRejection } from "./studyEntry";
@@ -201,6 +202,7 @@ export function StudyImportField({
     textClassName?: string;
 }): ReactElement {
     const { setIsDragOver } = control;
+    const isMobile = useIsMobile();
     return (
         // 落とした時点で読む（貼り付けと違い、読む前に中身を直すことが無いので）。
         <fieldset
@@ -227,7 +229,11 @@ export function StudyImportField({
                 aria-label={t("study.importForm.textLabel")}
                 value={control.text}
                 onChange={(event) => control.changeText(event.target.value)}
-                placeholder={t("study.importForm.placeholder")}
+                placeholder={t(
+                    isMobile
+                        ? "study.importForm.mobilePlaceholder"
+                        : "study.importForm.placeholder",
+                )}
                 className={cn(
                     "w-full rounded-md border bg-background p-2 font-mono text-base text-wafuu-sumi placeholder:text-wafuu-sumi-light/70 transition-colors focus:outline-none focus:ring-2 focus:ring-ring md:text-sm",
                     control.isDragOver ? "border-wafuu-kin bg-wafuu-kin/10" : "border-border",
@@ -306,10 +312,16 @@ export function StudyImportFileButton({
  * 取り込めなかった理由と、押せない理由を出す場所。どちらも無い間も 2 行分の高さを取り、出入りしても周りの操作を
  * 動かさない。
  */
-export function StudyImportMessage({ control }: { control: StudyKifuImport }): ReactElement {
+export function StudyImportMessage({
+    control,
+    className,
+}: {
+    control: StudyKifuImport;
+    className?: string;
+}): ReactElement {
     const { error, needsText, hintId } = control;
     return (
-        <div className="relative min-h-8 text-xs text-wafuu-sumi-light">
+        <div className={cn("relative min-h-8 text-xs text-wafuu-sumi-light", className)}>
             {error && (
                 <p role="alert" title={error} className="line-clamp-2 text-destructive">
                     {error}
@@ -345,7 +357,7 @@ export function StudyImportForm({
         >
             <StudyImportField
                 control={control}
-                textClassName="h-24 resize-y landscape-phone:h-full landscape-phone:resize-none md:h-32"
+                textClassName="h-24 resize-y max-md:[@media(min-height:650px)]:h-40 max-md:[@media(min-height:700px)]:h-56 landscape-phone:h-full landscape-phone:resize-none md:h-32"
             />
             <div className="flex min-w-0 flex-col gap-3">
                 <div className="flex flex-col gap-1">
