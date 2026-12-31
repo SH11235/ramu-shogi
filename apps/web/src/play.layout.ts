@@ -103,7 +103,10 @@ async function chooseTime(page: Page, setup: Setup, minutes: string, seconds: st
     await dialog.getByRole("textbox").nth(1).fill(seconds);
     await dialog.locator("button[type='submit']").click();
     await expect(dialog).toHaveCount(0);
-    await expect(setup.times.last()).toContainText(minutes === "0" ? seconds : minutes);
+    // 札に入らない長さは「指定」とだけ出て、値は読み上げの名前にある。
+    await expect(setup.times.last()).toHaveAccessibleName(
+        new RegExp(minutes === "0" ? seconds : minutes),
+    );
 }
 
 const closeDialogs = (page: Page) =>
