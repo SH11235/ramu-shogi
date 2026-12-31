@@ -74,6 +74,7 @@ function SettingsWrapper({
             passRightsSettings={DEFAULT_PASS_RIGHTS_SETTINGS}
             onPassRightsSettingsChange={() => {}}
             settingsLocked={false}
+            passRightsLocked={false}
             isDevMode={false}
             engineThreads={threads}
             onEngineThreadsChange={setThreads}
@@ -98,7 +99,6 @@ function SettingsWrapper({
             ]}
             onOpenNnueManager={() => {}}
             onOpenDisplaySettings={() => {}}
-            onOpenPassRightsSettings={() => {}}
         >
             {children}
         </MatchSettingsProvider>

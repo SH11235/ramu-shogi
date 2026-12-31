@@ -104,7 +104,7 @@ async function chooseTime(page: Page, setup: Setup, minutes: string, seconds: st
     await dialog.getByRole("textbox").nth(1).fill(seconds);
     await dialog.locator("button[type='submit']").click();
     await expect(dialog).toHaveCount(0);
-    await expect(setup.times.last()).toContainText(minutes);
+    await expect(setup.times.last()).toContainText(minutes === "0" ? seconds : minutes);
 }
 
 const closeDialogs = (page: Page) =>
@@ -113,11 +113,19 @@ const closeDialogs = (page: Page) =>
         await expect(page.getByRole("dialog")).toHaveCount(0, { timeout: 500 });
     }).toPass();
 
-async function enablePassRights(page: Page, setup: Setup) {
+/** パス権を使うにして、先手・後手の回数を初めの 2 回から増減する。 */
+async function enablePassRights(page: Page, setup: Setup, change = { sente: 0, gote: 0 }) {
     await setup.advanced.click();
-    await page.getByRole("dialog").getByRole("tab").nth(2).click();
-    await page.locator("[data-usage-action='play.pass_rights']").click();
-    await page.getByRole("dialog").last().getByRole("switch").click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("tab").nth(2).click();
+    const steps = dialog.locator("[role='tabpanel']:not(.invisible) button[aria-label]");
+    await dialog.getByRole("switch").click();
+    for (const [first, by] of [
+        [0, change.sente],
+        [2, change.gote],
+    ]) {
+        for (let i = 0; i < Math.abs(by); i++) await steps.nth(by < 0 ? first : first + 1).click();
+    }
     await closeDialogs(page);
 }
 
@@ -253,8 +261,13 @@ for (const locale of LOCALES) {
             await expectStill(rows, () => chooseTime(page, setup, "15", "30"));
             await expectStill(rows, () => chooseTime(page, setup, "999", "60"));
             await expectStill(rows, () => setup.startPosition.selectOption({ index: 3 }));
-            await enablePassRights(page, setup);
+            await expectStill(rows, () => enablePassRights(page, setup, { sente: 8, gote: 8 }));
             await settled({ ...vsAi, 簡易AIと指す: setup.quickStart });
+            const summary = setup.section.locator("h1 + span:not(.ml-auto)");
+            if (await summary.count()) {
+                const overflow = await summary.evaluate((e) => e.scrollWidth - e.clientWidth);
+                expect.soft(overflow, "隣のボタンへ重なるパス権の回数").toBeLessThanOrEqual(0);
+            }
 
             await setup.kinds.humans.click();
             await settled({ 時間の指定: setup.times.last() });
@@ -313,6 +326,7 @@ for (const locale of LOCALES) {
     for (const size of [
         "pc",
         "pc-low",
+        "hd",
         "laptop",
         "short",
         "se",
@@ -320,6 +334,7 @@ for (const locale of LOCALES) {
         "small",
         "landscape-667",
         "landscape-740",
+        "landscape-812",
     ] as const) {
         test(`詳細設定は、どのタブも送らずに届き、タブを替えても動かない ${locale} ${size}`, async ({
             page,
@@ -347,55 +362,30 @@ for (const locale of LOCALES) {
                     ...Object.fromEntries(controls.map((control, i) => [`${index}-${i}`, control])),
                 });
             }
+
+            // パス権は同じタブの中で変えられ、使うにしても、どの行も動かない。
+            await tabs.nth(2).click();
+            const panel = dialog.locator("[role='tabpanel']:not(.invisible)");
+            const toggle = panel.getByRole("switch");
+            const steps = panel.locator("button[aria-label]");
+            await expect(steps).toHaveCount(4);
+            await expect(steps.first()).toBeDisabled();
+            const rows = {
+                ...still,
+                パス権: toggle,
+                ...Object.fromEntries((await steps.all()).map((step, i) => [`回数 ${i}`, step])),
+                説明: panel.locator("p"),
+                次の行: panel.locator("select"),
+            };
+            await expectStill(rows, async () => {
+                await toggle.click();
+                for (let i = 0; i < 8; i++) await steps.nth(3).click();
+                await expect(steps.nth(3)).toBeDisabled();
+            });
+            await expectReachable(rows);
+            await expectWholeText({ パス権の行: steps.first().locator("xpath=../../..") });
         });
     }
-}
-
-for (const locale of LOCALES) {
-    test(`変則ルールのダイアログは、全部の操作が送らずに見え、下端のボタンで閉じられる ${locale} se`, async ({
-        page,
-        baseURL,
-    }) => {
-        await page.setViewportSize(SIZES.se);
-        const setup = await openSetup(page, baseURL, { locale });
-        await setup.advanced.click();
-        await page.getByRole("dialog").getByRole("tab").nth(2).click();
-        await page.locator("[data-usage-action='play.pass_rights']").click();
-        const dialog = page.getByRole("dialog").last();
-        await dialog.getByRole("switch").click();
-        const controls = await dialog.locator("button, input").all();
-        expect(controls).toHaveLength(7);
-        await expectReachable({
-            見出し: dialog.getByRole("heading"),
-            説明: dialog.locator("p").last(),
-            ...Object.fromEntries(controls.map((control, i) => [`操作 ${i}`, control])),
-        });
-        await dialog.locator("button").last().click();
-        await expect(page.getByRole("dialog")).toHaveCount(1);
-    });
-}
-
-for (const [size, viewport] of Object.entries(LANDSCAPE_SIZES)) {
-    test(`変則ルールのダイアログは、横に倒した低い画面でも見出しと「閉じる」が見えたまま中身だけを送れる ${size}`, async ({
-        page,
-        baseURL,
-    }) => {
-        await page.setViewportSize(viewport);
-        const setup = await openSetup(page, baseURL);
-        await setup.advanced.click();
-        await page.getByRole("dialog").getByRole("tab").nth(2).click();
-        await page.locator("[data-usage-action='play.pass_rights']").click();
-        const dialog = page.getByRole("dialog").last();
-        await dialog.getByRole("switch").click();
-        const fixed = {
-            見出し: dialog.getByRole("heading"),
-            閉じる: dialog.getByRole("button", { name: "閉じる" }),
-        };
-        await expectReachable(fixed);
-        const lastField = dialog.locator("input").last();
-        await expectStill(fixed, () => lastField.scrollIntoViewIfNeeded());
-        await expectReachable({ ...fixed, 最後の欄: lastField });
-    });
 }
 
 test("英語のスマホで、始めた直後の札の「Start position」が切れない small", async ({
@@ -733,6 +723,123 @@ for (const locale of LOCALES) {
             await expectNoPageScroll(page);
         });
     }
+}
+
+for (const size of ["pc", "se", "landscape-812"] as const) {
+    test(`残り時間が少なくても、パスは押したらすぐ指し、待ったで残りの回数ごと戻る ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+        const setup = await openSetup(page, baseURL);
+        await setup.kinds.humans.click();
+        await chooseTime(page, setup, "0", "9");
+        await enablePassRights(page, setup);
+        await setup.start.click();
+        const match = matchParts(page);
+        await expect(match.pause).toBeEnabled({ timeout: 40_000 });
+        const pass = page.getByRole("button", { name: /^パス\d*$/ });
+        const still = {
+            盤の左上: match.square("9a"),
+            待った: match.undo,
+            パス: pass,
+            投了: match.last,
+        };
+        // PC は対局者の帯、スマホは手番の側の残りをボタンに出す。
+        const spent = page.getByText("パス残り1").filter({ visible: true });
+        await expectReachable(still);
+        await expectStill(still, async () => {
+            await pass.click();
+            await expect(match.turn).toContainText("後手の番");
+        });
+        await expect(page.getByRole("alertdialog")).toHaveCount(0);
+        if (size === "pc") await expect(spent.first()).toBeVisible();
+        await expectStill(still, async () => {
+            await match.undo.click();
+            await expect(match.turn).toContainText("先手の番");
+        });
+        await expect(spent).toHaveCount(0);
+        if (size !== "pc") await expect(pass).toHaveText("パス2");
+    });
+}
+
+for (const [size, viewport] of Object.entries({
+    small: SIZES.small,
+    se: SIZES.se,
+    ...LANDSCAPE_SIZES,
+})) {
+    test(`パス権があっても、AI の読みが出た後まで相手の名前が切れない ${size}`, async ({
+        page,
+        baseURL,
+        hasTouch,
+    }) => {
+        test.skip(!hasTouch, "幅がちょうどなので、スクロールバーが幅を取らないスマホで確かめる");
+        await page.setViewportSize(viewport);
+        const setup = await openSetup(page, baseURL);
+        await setup.opponent.selectOption(SIMPLE_AI);
+        await setup.aiTime.selectOption({ index: 0 });
+        await enablePassRights(page, setup);
+        await setup.start.click();
+        const match = matchParts(page);
+        await waitForMyTurn(match);
+        const name = page.getByText("簡易AI", { exact: true }).locator("visible=true");
+        await expectWholeText({ 名前: name });
+        await page.getByRole("button", { name: /^パス\d*$/ }).click();
+        await waitForMyTurn(match);
+        await expect(page.getByRole("button", { name: /^パス\d*$/ })).toHaveText(/^パス1?$/);
+        await expectWholeText({ 名前: name });
+    });
+}
+
+for (const size of ["pc", "se"] as const) {
+    test(`使うにしてから変えたパス権の回数で対局が始まり、押せないときは理由を知らせる ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(SIZES[size]);
+        const setup = await openSetup(page, baseURL);
+        await setup.kinds.humans.click();
+        await enablePassRights(page, setup, { sente: -2, gote: 1 });
+        const match = matchParts(page);
+        const pass = page.getByRole("button", { name: /^パス\d*$/ });
+        const noRights = page.getByRole("button", { name: "パス権がありません" });
+        const reason = page.getByRole("alert").filter({ hasText: "パス権がありません" });
+        const bars = page.locator("span[aria-hidden]:visible", { hasText: /^パス残り\d/ });
+        const expectLeft = async (sente: number, gote: number) => {
+            if (size === "pc") {
+                await expect(bars).toHaveText([
+                    new RegExp(`パス残り${gote}`),
+                    new RegExp(`パス残り${sente}`),
+                ]);
+            }
+        };
+        await expectLeft(0, 3);
+
+        await setup.start.click();
+        await expect(match.pause).toBeEnabled({ timeout: 40_000 });
+        await expectLeft(0, 3);
+        if (size === "se") await expect(noRights).toHaveText("パス0");
+        // 押せない見た目のボタンは、指で押しても動かず、理由だけを出す。
+        await expectStill({ パス: noRights, 盤: match.square("9a") }, async () => {
+            await noRights.click({ force: true });
+            await expect(reason).toBeVisible();
+        });
+        await expect(reason).toHaveCount(0);
+        await expect(match.turn).toContainText("先手の番");
+
+        await match.square("7g").click();
+        await match.square("7f").click();
+        await expect(match.turn).toContainText("後手の番");
+        if (size === "se") await expect(pass).toHaveText("パス3");
+        // 後手がパスしても先手の残りは 0 のまま。待ったで、変えた回数へ戻る。
+        await pass.dblclick();
+        await expect(match.turn).toContainText("先手の番");
+        await expectLeft(0, 2);
+        await match.undo.click();
+        await expect(match.turn).toContainText("後手の番");
+        await expectLeft(0, 3);
+        if (size === "se") await expect(pass).toHaveText("パス3");
+    });
 }
 
 for (const locale of LOCALES) {

@@ -116,7 +116,6 @@ export function ShogiMatchLayout({
         onOpenEngineManager,
         onOpenEngineSettings,
         setIsDisplaySettingsOpen,
-        setIsPassRightsSettingsOpen,
     } = matchSettings;
 
     const analysisEngine =
@@ -135,6 +134,7 @@ export function ShogiMatchLayout({
         promotionSelection,
         lastMove,
         moves,
+        canUndo,
         editFromSquare,
         flipBoard,
         displaySettings,
@@ -233,7 +233,6 @@ export function ShogiMatchLayout({
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
         isDraggingPiece,
         boardSectionRef,
     } = boardHandlers;
@@ -254,8 +253,6 @@ export function ShogiMatchLayout({
         isRetrying,
         isDisplaySettingsOpen,
         onDisplaySettingsOpenChange,
-        isPassRightsSettingsOpen,
-        onPassRightsSettingsOpenChange,
         reviewMode,
         reviewLeftContent,
         reviewPrimaryAction,
@@ -386,6 +383,7 @@ export function ShogiMatchLayout({
                     passRightsSettings={passRightsSettings}
                     onPassRightsSettingsChange={handlePassRightsSettingsChange}
                     settingsLocked={settingsLocked}
+                    passRightsLocked={settingsLocked || isPaused}
                     isDevMode={matchSettings.isDevMode}
                     engineThreads={matchSettings.engineThreads}
                     onEngineThreadsChange={matchSettings.setEngineThreads}
@@ -404,7 +402,6 @@ export function ShogiMatchLayout({
                     onOpenEngineSettings={onOpenEngineSettings}
                     onOpenNnueManager={openNnueManager}
                     onOpenDisplaySettings={() => setIsDisplaySettingsOpen(true)}
-                    onOpenPassRightsSettings={() => setIsPassRightsSettingsOpen(true)}
                 >
                     <AnalysisProvider
                         analysisSettings={analysisSettings}
@@ -446,6 +443,7 @@ export function ShogiMatchLayout({
                             passRightsSettings={passRightsSettings}
                             sides={sides}
                             moves={moves}
+                            canUndo={canUndo}
                             editFromSquare={editFromSquare}
                             hideEmptyHandPieces={hideEmptyHandPieces}
                             getHandInfo={getHandInfo}
@@ -471,7 +469,6 @@ export function ShogiMatchLayout({
                             canMakePassMove={canMakePassMove}
                             passButtonDisabledReason={passButtonDisabledReason}
                             handlePassMove={handlePassMove}
-                            shouldShowPassConfirm={shouldShowPassConfirm}
                             isDraggingPiece={isDraggingPiece}
                             boardSectionRef={boardSectionRef}
                         >
@@ -529,6 +526,7 @@ export function ShogiMatchLayout({
                     passRightsSettings={passRightsSettings}
                     onPassRightsSettingsChange={handlePassRightsSettingsChange}
                     settingsLocked={settingsLocked}
+                    passRightsLocked={settingsLocked || isPaused}
                     isDevMode={matchSettings.isDevMode}
                     engineThreads={matchSettings.engineThreads}
                     onEngineThreadsChange={matchSettings.setEngineThreads}
@@ -547,7 +545,6 @@ export function ShogiMatchLayout({
                     onOpenEngineSettings={onOpenEngineSettings}
                     onOpenNnueManager={openNnueManager}
                     onOpenDisplaySettings={() => setIsDisplaySettingsOpen(true)}
-                    onOpenPassRightsSettings={() => setIsPassRightsSettingsOpen(true)}
                 >
                     <AnalysisProvider
                         analysisSettings={analysisSettings}
@@ -589,6 +586,7 @@ export function ShogiMatchLayout({
                             passRightsSettings={passRightsSettings}
                             sides={sides}
                             moves={moves}
+                            canUndo={canUndo}
                             editFromSquare={editFromSquare}
                             hideEmptyHandPieces={hideEmptyHandPieces}
                             getHandInfo={getHandInfo}
@@ -614,7 +612,6 @@ export function ShogiMatchLayout({
                             canMakePassMove={canMakePassMove}
                             passButtonDisabledReason={passButtonDisabledReason}
                             handlePassMove={handlePassMove}
-                            shouldShowPassConfirm={shouldShowPassConfirm}
                             isDraggingPiece={isDraggingPiece}
                             boardSectionRef={boardSectionRef}
                         >
@@ -665,13 +662,6 @@ export function ShogiMatchLayout({
                                         isRetrying={isRetrying}
                                         isDisplaySettingsOpen={isDisplaySettingsOpen}
                                         onDisplaySettingsOpenChange={onDisplaySettingsOpenChange}
-                                        isPassRightsSettingsOpen={isPassRightsSettingsOpen}
-                                        onPassRightsSettingsOpenChange={
-                                            onPassRightsSettingsOpenChange
-                                        }
-                                        handlePassRightsSettingsChange={
-                                            handlePassRightsSettingsChange
-                                        }
                                         reviewMode={reviewMode}
                                         reviewLeftContent={reviewLeftContent}
                                         reviewPrimaryAction={reviewPrimaryAction}

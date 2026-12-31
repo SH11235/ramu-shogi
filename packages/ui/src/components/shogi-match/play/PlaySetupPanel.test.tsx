@@ -112,6 +112,7 @@ function Harness({
                 passRightsSettings={DEFAULT_PASS_RIGHTS_SETTINGS}
                 onPassRightsSettingsChange={() => {}}
                 settingsLocked={false}
+                passRightsLocked={false}
                 isDevMode={false}
                 engineThreads={{ sente: 0, gote: 0 }}
                 onEngineThreadsChange={() => {}}
@@ -136,7 +137,6 @@ function Harness({
                 ]}
                 onOpenNnueManager={() => {}}
                 onOpenDisplaySettings={() => {}}
-                onOpenPassRightsSettings={() => {}}
             >
                 <PlaySetupPanel renderAdvancedSettings={(button) => button} />
             </MatchSettingsProvider>

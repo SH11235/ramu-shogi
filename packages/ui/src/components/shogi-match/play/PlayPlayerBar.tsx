@@ -15,6 +15,7 @@ import { PlayerIcon } from "../components/PlayerIcon";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { remainingPassRights } from "../utils/passRightsSettings";
 import { formatSearchLimit } from "../utils/searchLimits";
 import { formatTimeRule } from "../utils/timeSettings";
 import { PlayBarReading } from "./PlayEngineReading";
@@ -84,11 +85,7 @@ function usePassRightsText(owner: Player): { full: string; short: string } | nul
     const { passRightsSettings } = useMatchSettings();
     const { position } = useMatchState();
     if (!passRightsSettings.enabled) return null;
-    const remaining =
-        position.passRights?.[owner] ??
-        (owner === "sente"
-            ? passRightsSettings.senteInitialCount
-            : passRightsSettings.goteInitialCount);
+    const remaining = remainingPassRights(position, passRightsSettings)[owner];
     return {
         full: t("match.playerBar.passRightsLabel", { remaining }),
         short: t("match.playerBar.passRightsShortLabel", { remaining }),
@@ -197,14 +194,25 @@ export function PlayPlayerBar({
                 )
             )}
             {showReading && (
-                <span className="ml-auto flex shrink-0">
+                // パス権も書く対局では、幅が足りないときは読みを省いて名前を残す。
+                <span
+                    className={cn(
+                        "ml-auto flex shrink-0",
+                        passText &&
+                            "@max-[16rem]/player-bar:hidden @max-[20rem]/player-bar:[&:lang(en)]:hidden",
+                    )}
+                >
                     <PlayBarReading owner={owner} fitPlayerBar />
                 </span>
             )}
             <span
                 className={cn(
                     "shrink-0 whitespace-nowrap text-sm tabular-nums",
+                    passText && "@max-[12rem]/player-bar:tracking-tight",
                     !showReading && "ml-auto",
+                    showReading &&
+                        passText &&
+                        "@max-[16rem]/player-bar:ml-auto @max-[20rem]/player-bar:[&:lang(en)]:ml-auto",
                     isTurn ? "font-semibold text-wafuu-sumi" : "text-wafuu-sumi-light",
                 )}
             >

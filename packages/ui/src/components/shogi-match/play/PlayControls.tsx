@@ -31,6 +31,7 @@ import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { Message } from "../types";
 import { matchStartProblem } from "../utils/boardUtils";
+import { undoMoveCount } from "../utils/undoMoveCount";
 import { PlayLastMoveText, useShownLastMove } from "./PlayLastMove";
 import { PieceBoxButton, PieceBoxStatus, UndoEditButton } from "./PlayPieceBox";
 import { PLAY_HEADING, PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
@@ -326,19 +327,15 @@ export function PlayMatchActions({
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
     } = useMatchState();
     const [undoing, setUndoing] = useState(false);
     if (!play) return null;
     const bothEngines = sides.sente.role === "engine" && sides.gote.role === "engine";
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-    // 待ったは「自分の指した手」を取り消す操作。自分がまだ指していない（相手の初手だけ）なら使えない。
-    // 数えるのは、この対局で指した手だけ（引き継いだ棋譜の手は戻さない）。相手が考えている間は、直前の手が
-    // 自分の手なので 1 手あればよい。
-    const playedMoves = moves.length - play.startPly;
-    const isAiTurn = sides[position.turn].role === "engine";
+    // 数えるのは、この対局で指した手だけ（引き継いだ棋譜の手は戻さない）。
     const canUndo =
-        playedMoves >= (bothHumans || isAiTurn ? 1 : 2) && !bothEngines && !play.preparingRematch;
+        undoMoveCount(sides, position.turn, moves.length - play.startPly) > 0 &&
+        !play.preparingRematch;
     // スマホでは等幅で 1 段に収める（狭い幅で投了だけ 2 段目に落ちないように）。
     const itemClass = compact ? "min-w-0 flex-1 px-2" : "";
     // 文字を大きくする設定で 1 行に入らなければ折り返し、画面を横に広げない。
@@ -424,9 +421,7 @@ export function PlayMatchActions({
                     canPass={canMakePassMove}
                     disabledReason={passButtonDisabledReason}
                     onPass={handlePassMove}
-                    remainingPassRights={position.passRights[passOwner]}
-                    showRemaining={compact}
-                    showConfirmDialog={shouldShowPassConfirm}
+                    shownRemaining={compact ? position.passRights[passOwner] : undefined}
                     compact={compact}
                     className={
                         crowded

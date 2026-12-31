@@ -24,6 +24,7 @@ import { TsumeSteps } from "./TsumeSteps";
 import { TSUME_BOARD_CLASS, TSUME_HAND_ROW_CLASS, TSUME_NOTE_ROW_CLASS } from "./tsumeLayout";
 import {
     attack,
+    givesCheck,
     respond,
     solutionStates,
     startTsume,
@@ -82,6 +83,10 @@ export function TsumeBoard({
     const [play, setPlay] = useState(() => startTsume(problem));
     const [selection, setSelection] = useState<Selection | null>(null);
     const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
+    /** 王手でない手を指そうとしたか。次に盤か持ち駒を押すまで理由を出す */
+    const [refused, setRefused] = useState(false);
+    /** 盤に出ているのが、「1手戻す」で戻った局面か */
+    const [rewound, setRewound] = useState(false);
     const [solution] = useState(() => solutionStates(problem));
     /** 解き終えるか答えを見るまでは null */
     const [review, setReview] = useState<Review | null>(null);
@@ -95,7 +100,7 @@ export function TsumeBoard({
     const mated = review?.ply === lastPly;
     const moveNotation = useMoveDisplayNotation();
     const placedRef = useRef(false);
-    useMoveSlide(boardRef, lastMove, review?.forward ?? true, placedRef);
+    useMoveSlide(boardRef, lastMove, review?.forward ?? !rewound, placedRef);
 
     useEffect(() => {
         if (phase === "defend") {
@@ -119,27 +124,40 @@ export function TsumeBoard({
 
     const canMove = phase === "attack" && !review;
     const legalMoves = canMove ? listLegalMoves(position) : [];
+    const movesOf = (picked: Selection | null) =>
+        legalMoves.filter((move) => picked && matchesSelection(move, picked));
     const targets = new Set(
-        legalMoves
-            .filter((move) => selection && matchesSelection(move, selection))
+        movesOf(selection)
+            .filter((move) => givesCheck(position, move))
             .map((move) => move.slice(2, 4)),
     );
     const shadowPiece =
         selection?.kind === "hand"
             ? { owner: "sente" as const, type: selection.piece }
             : selection && position.board[selection.square as Square];
-    // 初めて外れた手は、受け方が応じてから知らせる。その後は、応じるのを待つ間も出したままにして行を動かさない
-    const missed = !review && (phase !== "defend" || play.past.length > 1) ? play.missed : null;
+    // 外れたことは、王手が尽きるまで知らせない。知らせると、考える前に答えの手がかりになる
+    const outOfChecks =
+        play.missed && canMove && !legalMoves.some((move) => givesCheck(position, move));
 
     const clearSelection = () => {
         setSelection(null);
         setPromotion(null);
+        setRefused(false);
     };
-    const playMove = (move: string) => {
+    /** `placed` は、駒を掴んで行き先まで運んだか */
+    const playMove = (move: string, placed = false) => {
+        if (!givesCheck(position, move)) {
+            // 駒は選んだままにして、続けて別のマスを押せるようにする
+            setPromotion(null);
+            setRefused(true);
+            return;
+        }
+        placedRef.current = placed;
         const after = attack(problem, play, move);
         onTry("move");
         if (after.missed && !play.missed) onMiss();
         clearSelection();
+        setRewound(false);
         setPlay(after);
         if (after.phase === "solved") {
             setReview({ ply: lastPly, playing: false, forward: true });
@@ -164,8 +182,9 @@ export function TsumeBoard({
     const undo = () => {
         const before = takeBack(play);
         clearSelection();
+        setRewound(true);
         setPlay(before);
-        if (before.missed) return;
+        if (before.past.length > 0) return;
         // 押したボタンが消えるので、隣に残る「答え」へフォーカスを移す
         solutionRef.current?.focus({ preventScroll: true });
         changedAtRef.current = performance.now();
@@ -183,17 +202,18 @@ export function TsumeBoard({
         const square = id as Square;
         if (!canMove) return;
         if (promotion) return clearSelection();
+        setRefused(false);
         const picked = grabbed ?? selection;
-        const moves = legalMoves.filter(
-            (move) => picked && matchesSelection(move, picked) && move.slice(2, 4) === square,
-        );
+        const moves = movesOf(picked).filter((move) => move.slice(2, 4) === square);
         if (picked && moves.length > 0) {
             const promoting = moves.find((move) => move.endsWith("+"));
-            if (moves.length > 1 && !shiftKey && picked.kind === "square") {
+            const placed = grabbed !== undefined;
+            if (promoting && shiftKey) return playMove(promoting, placed);
+            const checks = moves.some((move) => givesCheck(position, move));
+            if (checks && moves.length > 1 && picked.kind === "square") {
                 return setPromotion({ from: picked.square as Square, to: square });
             }
-            placedRef.current = grabbed !== undefined;
-            return playMove((shiftKey && promoting) || moves[0]);
+            return playMove(moves[0], placed);
         }
         const isSelected = picked?.kind === "square" && picked.square === square;
         setSelection(
@@ -206,20 +226,22 @@ export function TsumeBoard({
         enabled: canMove && !promotion,
         position,
         positionKey: `${play.ply}:${play.past.length}`,
-        setSelection,
+        setSelection: (picked) => {
+            setRefused(false);
+            setSelection(picked);
+        },
         onSquareSelect: selectSquare,
         flipBoard: false,
     });
     const { onPiecePointerDown, onHandPiecePointerDown } = moveDrag.handlers;
 
-    const status =
-        phase === "strayMate"
-            ? t("tsume.strayMateResult")
-            : missed === "noMate"
-              ? t("tsume.noMateResult")
-              : missed === "notCheck"
-                ? t("tsume.notCheckResult")
-                : "";
+    const status = refused
+        ? t("tsume.notCheckResult")
+        : phase === "strayMate"
+          ? t("tsume.strayMateResult")
+          : outOfChecks
+            ? t("tsume.noMoreChecksResult")
+            : "";
 
     const movedTo = lastMove?.to;
     const moved = movedTo && position.board[movedTo];
@@ -297,6 +319,7 @@ export function TsumeBoard({
                                 }
                                 onClick={() => {
                                     setPromotion(null);
+                                    setRefused(false);
                                     setSelection(selected ? null : { kind: "hand", piece });
                                 }}
                                 className={cn(
@@ -380,7 +403,7 @@ export function TsumeBoard({
                     </>
                 ) : (
                     <>
-                        {missed && (
+                        {!review && play.past.length > 0 && (
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -406,7 +429,7 @@ export function TsumeBoard({
             </div>
             {/* 手順を出す前から場所を取り、解く前後で下の並びを動かさない */}
             <div className={cn(TSUME_NOTE_ROW_CLASS, "@container")}>
-                {missed && (
+                {status && (
                     <p
                         aria-hidden
                         className="flex h-full items-center text-balance text-sm font-semibold leading-tight text-wafuu-sumi"
@@ -414,7 +437,7 @@ export function TsumeBoard({
                         {status}
                     </p>
                 )}
-                {!review && !play.missed && phase === "attack" && play.ply === 0 && (
+                {!review && !status && play.past.length === 0 && (
                     <p className="flex h-full items-center text-sm text-wafuu-sumi-light">
                         {t("tsume.hint")}
                     </p>

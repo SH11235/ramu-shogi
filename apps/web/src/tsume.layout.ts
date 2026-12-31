@@ -3,6 +3,8 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { createTranslator, LOCALES, type Locale, localizePath } from "@shogi/i18n";
 import en from "../../../packages/i18n/src/generated/catalog.en.json" with { type: "json" };
 import ja from "../../../packages/i18n/src/generated/catalog.ja.json" with { type: "json" };
+import zhCN from "../../../packages/i18n/src/generated/catalog.zh-CN.json" with { type: "json" };
+import zhTW from "../../../packages/i18n/src/generated/catalog.zh-TW.json" with { type: "json" };
 import { dragByMouse, dragByTouch, expectNoSideScroll, heldPiece } from "./layout-drag";
 import {
     expectNoPageScroll,
@@ -37,7 +39,12 @@ const POPOVER_SIZES = {
 };
 const PC_SIZES = { pc: SIZES.pc, hd: SIZES.hd, laptop: SIZES.laptop };
 
-const translators = { ja: createTranslator("ja", ja), en: createTranslator("en", en) };
+const translators = {
+    ja: createTranslator("ja", ja),
+    en: createTranslator("en", en),
+    "zh-CN": createTranslator("zh-CN", zhCN),
+    "zh-TW": createTranslator("zh-TW", zhTW),
+};
 
 /** 持ち駒が 4 種類ある 7 手詰 */
 const FOUR_PIECES = "/tsume?date=2026-12-16&moves=7";
@@ -181,29 +188,32 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                 await expectStill({ ...still, 答え: answer(page) }, async () => {
                     await hand(page).first().click();
                     await square(page, "1i").click();
+                    await expect(square(page, "1a").locator("img")).toHaveCount(0);
                     await expect(takeBack).toBeVisible();
                 });
-                const reason = page.locator("main p", { hasText: t("tsume.noMateResult") });
-                await expectReachable({ 答え: answer(page), "1手戻す": takeBack, 理由: reason });
+                await expectReachable({ 答え: answer(page), "1手戻す": takeBack });
                 await expectNoPageScroll(page);
                 expect(await clipped(page)).toEqual([]);
 
-                // 手を戻さずに指し続けても、受け方が応じる間もその後も、操作の場所が変わらない
+                // 王手でないマスを押しても、手を戻さずに王手を続けても、操作の場所が変わらない
+                const notCheck = page.locator("main p", { hasText: t("tsume.notCheckResult") });
                 await expectStill(
                     { 盤: board(page), 答え: answer(page), "1手戻す": takeBack, ...entries },
                     async () => {
                         await hand(page).last().click();
                         await square(page, "5e").click();
-                        await expect(
-                            page.locator("main p", { hasText: t("tsume.notCheckResult") }),
-                        ).toBeVisible();
-                        await expect(square(page, "5e").locator("img")).toBeVisible();
+                        await expect(notCheck).toBeVisible();
+                        await expectReachable({ 理由: notCheck });
+                        await expect(square(page, "5e").locator("img")).toHaveCount(0);
+                        await square(page, "3b").click();
+                        await expect(notCheck).toHaveCount(0);
+                        await expect(square(page, "3b").locator("img")).toBeVisible();
                     },
                 );
                 expect(await clipped(page)).toEqual([]);
                 await expectNoPageScroll(page);
                 await takeBack.click();
-                await expect(square(page, "5e").locator("img")).toHaveCount(0);
+                await expect(hand(page)).toHaveCount(2);
 
                 await expectStill({ ...still, 答え: answer(page) }, async () => {
                     await takeBack.click();
@@ -264,17 +274,18 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                     桂: hand(page).nth(2),
                     歩: hand(page).nth(3),
                 };
+                const notCheck = page.locator("main p", { hasText: t("tsume.notCheckResult") });
                 await expectStill(still, async () => {
                     await hand(page).first().click();
                     await square(page, "9i").click();
+                    await expect(notCheck).toBeVisible();
+                    await expectReachable({ ...always, 答え: answer(page), 理由: notCheck });
+                    await square(page, "2b").click();
+                    // 玉が角を取り、攻め方の番に戻るまで待つ
+                    await expect(square(page, "1a").locator("img")).toHaveCount(0);
                     await expect(takeBack).toBeVisible();
                 });
-                await expectReachable({
-                    ...always,
-                    "1手戻す": takeBack,
-                    答え: answer(page),
-                    理由: page.locator("main p", { hasText: t("tsume.notCheckResult") }),
-                });
+                await expectReachable({ ...always, "1手戻す": takeBack, 答え: answer(page) });
 
                 // 手を戻さなくても、そのまま答えを見られる
                 await expectStill({ 盤: board(page) }, () => playAnswer(page));
@@ -365,6 +376,53 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
     });
 }
 
+for (const locale of LOCALES) {
+    for (const size of ["pc", "small", "landscape-568"] as const) {
+        test.describe(size, () => {
+            test.use({ viewport: ALL_SIZES[size] });
+
+            test(`王手が尽きた知らせも、王手でない知らせも、決まった行に収まる ${locale} ${size}`, async ({
+                page,
+            }) => {
+                await page.route(PROBLEM_FILE, (route) =>
+                    route.fulfill({
+                        json: Array.from({ length: 30 }, () =>
+                            Array.from(
+                                { length: 3 },
+                                () => "8k/9/9/9/9/9/9/9/9 b Rr2b4g4s4n4l18p 1|R*1c 1a2a|R*1b:1a1b",
+                            ),
+                        ),
+                    }),
+                );
+                await open(page, "/tsume", locale);
+                const parts = { 盤: board(page), 答え: answer(page) };
+                const { t } = translators[locale];
+                const expectFits = async (text: string) => {
+                    const note = page.locator("main p", { hasText: text });
+                    await expectReachable({ 知らせ: note });
+                    expect(
+                        await note.evaluate((p) => [
+                            p.scrollWidth - p.clientWidth,
+                            p.scrollHeight - p.clientHeight,
+                        ]),
+                    ).toEqual([0, 0]);
+                };
+                await expectStill(parts, async () => {
+                    await hand(page).first().click();
+                    await square(page, "9i").click();
+                    await expectFits(t("tsume.notCheckResult"));
+                });
+                await expectStill(parts, async () => {
+                    await square(page, "1b").click();
+                    await expect(square(page, "1a").locator("img")).toHaveCount(0);
+                    await expectFits(t("tsume.noMoreChecksResult"));
+                });
+                await expect(hand(page)).toHaveCount(0);
+            });
+        });
+    }
+}
+
 for (const locale of ["ja", "en"] as const) {
     test(`2 枚ある持ち駒を 1 枚使っても、隣の駒が動かない ${locale}`, async ({ page }) => {
         await page.setViewportSize(SIZES.sp);
@@ -433,7 +491,10 @@ test("指を滑らせると画面が送られ、長押しで駒を掴むと送�
             expect(await scrolled()).toBe(0);
         },
     });
-    await expect(square(page, "5c")).toHaveAccessibleName(/先手の金/);
+    await expect(
+        page.locator("main p", { hasText: translators.ja.t("tsume.notCheckResult") }),
+    ).toBeVisible();
+    await expect(square(page, "5c").locator("img")).toHaveCount(0);
     await page.reload();
     await expect(square(page, "1a")).toBeVisible();
     await dragByTouch(page, { ...drag, hold: false });
