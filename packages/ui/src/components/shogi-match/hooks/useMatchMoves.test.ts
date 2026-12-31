@@ -191,6 +191,7 @@ describe("パスの待った", () => {
         const positionRef = { current: start };
         const handleMoveFromEngineRef = { current: (_move: string) => {} };
         const settled = { current: async () => {} };
+        const lastPassAtRef = { current: 0 };
         const noop = vi.fn();
         const { result } = renderHook(() => {
             const navigation = useKifuNavigation({
@@ -206,7 +207,7 @@ describe("パスの待った", () => {
                 matchEndedRef: { current: false },
                 positionRef,
                 turnStartTimeRef: { current: 0 },
-                lastPassAtRef: { current: 0 },
+                lastPassAtRef,
                 stopAllEnginesRef: settled,
                 prepareEnginesRef: { current: async () => true },
                 isPausedRef: { current: false },
@@ -237,6 +238,8 @@ describe("パスの待った", () => {
         });
 
         await act(() => result.current.handlePassMove());
+        // 人 対 人で続けて押しても、相手のパスにはしない。
+        if (gote === human) await act(() => result.current.handlePassMove());
         for (const reply of replies) act(() => handleMoveFromEngineRef.current(reply));
         expect(result.current.moves).toEqual(["pass", ...replies]);
         expect(positionRef.current.passRights).toEqual(after);
@@ -247,6 +250,7 @@ describe("パスの待った", () => {
             turn: "sente",
             passRights: { sente: 2, gote: 2 },
         });
+        expect(lastPassAtRef.current).toBe(0);
     });
 });
 

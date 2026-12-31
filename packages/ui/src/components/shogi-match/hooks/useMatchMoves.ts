@@ -5,6 +5,7 @@ import { isCpuLosing } from "../../../hooks/moveSoundScene";
 import { getDisabledReasonMessage, type PassDisabledReason } from "../components/PassButton";
 import type { Message, PassRightsSettings, SideSetting } from "../types";
 import { buildLegalCacheKey, type LegalMoveCache } from "../utils/legalMoveCache";
+import { undoMoveCount } from "../utils/undoMoveCount";
 import type { ClockTurnOptions } from "./useClockManager";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 import type { useLiveSearchInfo } from "./useLiveSearchInfo";
@@ -100,11 +101,14 @@ export function useMatchMoves({
         // 処理中なら無視（連打・競合防止）
         if (moveProcessingRef.current) return;
 
-        const moveCount = moves.length;
-        if (moveCount === 0) return;
         // 対局画面では、この対局で指した手だけを戻す（引き継いだ棋譜の手は戻さない）。戻せる手が
         // 無ければ、時計やエンジンを止める前に何もせず戻る。
-        if (isPlayScreen && moveCount - playStartPly <= 0) return;
+        const undoCount = undoMoveCount(
+            sides,
+            positionRef.current.turn,
+            isPlayScreen ? moves.length - playStartPly : moves.length,
+        );
+        if (undoCount === 0) return;
 
         moveProcessingRef.current = true;
         setSelection(null);
@@ -121,16 +125,6 @@ export function useMatchMoves({
             // 戻した盤が見えた時点で次の着手を受け取れるよう、エンジンの準備を先に終える。
             const enginesReady = await prepareEnginesRef.current();
             if (matchEndedRef.current) return;
-
-            // 自分の前の手まで 2 手戻す。
-            // 人 対 人と、AI が考えている間は、直前の手が取り消したい手なので 1 手だけ戻す。
-            const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-            const isAiTurn = sides[positionRef.current.turn].role === "engine";
-            const wantedUndoCount = bothHumans || isAiTurn || moveCount < 2 ? 1 : 2;
-            // 対局画面では、この対局で指した手だけを戻す（引き継いだ棋譜の手は戻さない）。
-            const undoCount = isPlayScreen
-                ? Math.min(wantedUndoCount, moveCount - playStartPly)
-                : wantedUndoCount;
 
             // 待った後の手番を明示的に計算
             // React のバッチ処理により navigation.goBack() 後の positionRef.current は

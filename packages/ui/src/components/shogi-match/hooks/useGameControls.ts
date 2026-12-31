@@ -271,6 +271,7 @@ export function useGameControls({
      * 一時停止中から編集モードに移行する
      */
     const enterEditModeFromPaused = () => {
+        startAttemptRef.current?.controller.abort();
         setIsPaused(false);
         setIsEditMode(true);
     };

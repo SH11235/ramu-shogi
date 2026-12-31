@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ShogiMatchProvider } from "../ShogiMatchContext";
 import { PCBoardSection } from "./PCBoardSection";
 
+const match = vi.hoisted(() => ({ gote: "human", turn: "sente", moves: [] as string[] }));
 const side = { mainMs: 0, byoyomiMs: 0, enabled: false };
 
 vi.mock("../contexts/MatchSettingsContext", () => ({
@@ -16,9 +17,9 @@ vi.mock("../contexts/MatchStateContext", () => ({
         isDraggingPiece: false,
         clocks: { sente: side, gote: side, ticking: null, lastUpdatedAt: 0 },
         isMatchRunning: false,
-        moves: [],
-        position: { turn: "sente" },
-        sides: { sente: { role: "human" }, gote: { role: "human" } },
+        moves: match.moves,
+        position: { turn: match.turn },
+        sides: { sente: { role: "human" }, gote: { role: match.gote } },
         flipBoard: false,
         onFlipBoardChange: () => {},
         gameMode: "reviewing",
@@ -26,7 +27,9 @@ vi.mock("../contexts/MatchStateContext", () => ({
     }),
 }));
 vi.mock("./PCBoardContent", () => ({ PCBoardContent: () => <div data-testid="board" /> }));
-vi.mock("./MatchControls", () => ({ MatchControls: () => null }));
+vi.mock("./MatchControls", () => ({
+    MatchControls: ({ canUndo }: { canUndo: boolean }) => <output>{`待った ${canUndo}`}</output>,
+}));
 vi.mock("./SoundToggle", () => ({ SoundToggle: () => null }));
 
 afterEach(cleanup);
@@ -63,4 +66,10 @@ describe("PCBoardSection: 盤の上の対局時計", () => {
             players.compareDocumentPosition(board) & Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
     });
+});
+
+it("自分が指した直後、AI が考えている間も待ったを押せる", () => {
+    Object.assign(match, { gote: "engine", turn: "gote", moves: ["7g7f"] });
+    renderSection({});
+    expect(screen.getByText("待った true")).toBeTruthy();
 });

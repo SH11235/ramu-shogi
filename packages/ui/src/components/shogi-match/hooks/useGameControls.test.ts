@@ -373,6 +373,18 @@ describe("starting a match", () => {
         expect(c.startTicking).not.toHaveBeenCalled();
     });
 
+    it("drops a pending resume when the position is opened for editing", async () => {
+        const c = renderControls({ isPaused: true });
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
+        act(() => c.hook.result.current.enterEditModeFromPaused());
+        await c.settle(() => c.engines.resolve(true));
+        await started();
+        expect(c.props.setIsEditMode).toHaveBeenCalledWith(true);
+        expect(c.setIsMatchRunning).not.toHaveBeenCalled();
+        expect(c.startTicking).not.toHaveBeenCalled();
+    });
+
     it("lets quitting wait for a pending resume and keeps it from restarting the old game", async () => {
         const c = renderControls({ isPaused: true });
         const started = await c.start();
