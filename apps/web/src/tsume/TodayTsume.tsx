@@ -4,6 +4,7 @@ import { Button } from "@shogi/ui/components/button";
 import { SECTION_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
 import { Link } from "@tanstack/react-router";
 import { type ReactElement, useState } from "react";
+import { tsumeDateKey } from "./dailyTsume";
 import { TsumePractice } from "./TsumePractice";
 import { TSUME_FRAME_CLASS } from "./tsumeLayout";
 import type { TsumeLength } from "./tsumeLengths";
@@ -27,11 +28,15 @@ export function TodayTsume({ className }: { className?: string }): ReactElement 
                 usage={{ place: "home", day: "today" }}
                 markOf={(n) => markOf(day, n)}
                 onMark={(n, reached) => mark(day, n, reached)}
-                finished={(variant) => (
-                    <Button asChild size="sm" variant={variant} className="max-lg:px-2">
-                        <Link to="/tsume">{t("tsume.archive")}</Link>
-                    </Button>
-                )}
+                finished={(variant) =>
+                    day > 0 && (
+                        <Button asChild size="sm" variant={variant} className="max-lg:px-2">
+                            <Link to="/tsume" search={{ date: tsumeDateKey(day - 1) }}>
+                                {t("tsume.previousDay")}
+                            </Link>
+                        </Button>
+                    )
+                }
                 heading={
                     <div className="relative flex shrink-0 flex-col justify-center lg:flex-row lg:items-baseline lg:justify-between lg:gap-3">
                         <h2
