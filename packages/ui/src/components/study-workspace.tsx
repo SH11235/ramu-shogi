@@ -1366,15 +1366,15 @@ function StudyWorkspaceContent({
     /** `fullStartingRef` と同じ期間。始められずに終わると読みの状態は変わらないので、描き直して読みへ戻る。 */
     const [fullStarting, setFullStarting] = useState(false);
     /** 始めている途中の全体の解析。始め直したときに、前の開始の後始末で新しい開始の印を消さない。 */
-    const fullRequestRef = useRef<{ draft: StudyFullStartOptions["draft"] } | null>(null);
-    const startFullAnalysis = (draft: StudyFullStartOptions["draft"]): void => {
-        const request = { draft };
+    const fullRequestRef = useRef<Pick<StudyFullStartOptions, "draft" | "resumed"> | null>(null);
+    const startFullAnalysis = (draft: StudyFullStartOptions["draft"], resumed = false): void => {
+        const request = { draft, resumed };
         fullRequestRef.current = request;
         fullStartingRef.current = true;
         setFullStarting(true);
         // 始められずに終わったら、止めた読みの続きへ戻る。
         if (autoFinishedNodeId !== currentNodeId) autoStartedNodeRef.current = null;
-        void analysis.startFull({ ...fullStartOptions(), draft }).finally(() => {
+        void analysis.startFull({ ...fullStartOptions(), ...request }).finally(() => {
             if (fullRequestRef.current !== request) return;
             fullRequestRef.current = null;
             fullStartingRef.current = false;
@@ -1643,14 +1643,18 @@ function StudyWorkspaceContent({
     };
     /** 分岐を足すかを確かめる間だけ止めた、全体の解析か最短手順の探索。 */
     const heldRunRef = useRef<
-        | { kind: "full"; draft: StudyFullStartOptions["draft"] }
+        | { kind: "full"; draft: StudyFullStartOptions["draft"]; resumed: boolean }
         | { kind: "shortest"; nodeId: string; asked: { nodeId: string; leaveCount: number } }
         | null
     >(null);
     const holdRunForVariation = (): void => {
         if (fullStartingRef.current || fullAnalysisActive) {
             // 始めている途中なら、確認で選んだ設定はまだ解析の設定に入っていない。
-            heldRunRef.current = { kind: "full", draft: fullRequestRef.current?.draft };
+            heldRunRef.current = {
+                kind: "full",
+                draft: fullRequestRef.current?.draft,
+                resumed: analysis.mode === "full" || fullRequestRef.current?.resumed === true,
+            };
             cancelAnalysis();
             return;
         }
@@ -1672,7 +1676,7 @@ function StudyWorkspaceContent({
         heldRunRef.current = null;
         if (held === null || editingDisabled) return;
         if (held.kind === "full") {
-            startFullAnalysis(held.draft);
+            startFullAnalysis(held.draft, held.resumed);
             return;
         }
         // 局面を移ったら、読み方の「読む」「詰み」が移った先を調べる。

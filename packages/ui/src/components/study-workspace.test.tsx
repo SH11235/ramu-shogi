@@ -1107,9 +1107,32 @@ describe("StudyWorkspaceView の読み筋", () => {
             fireEvent.click(screen.getByRole("button", { name: answer }));
             await runReadingDecision();
             expect(analysis.startFull).toHaveBeenCalledTimes(1);
+            expect(analysis.startFull).toHaveBeenLastCalledWith(
+                expect.objectContaining({ resumed: true }),
+            );
             expect(analysis.startDeep).not.toHaveBeenCalled();
         },
     );
+
+    it("続けた全体の解析の準備中にもう一度確かめても、続きとして始める", async () => {
+        const { doc } = pvStudy();
+        const startFull = vi.fn((_options?: StudyFullStartOptions) => new Promise<void>(() => {}));
+        const analysis = createAnalysis({ startFull });
+        const view = (overrides: Partial<StudyAnalysisController>) => (
+            <Harness initialDoc={doc} analysis={{ ...analysis, ...overrides }} />
+        );
+        const { rerender } = render(view({ mode: "full", progress: { completed: 1, total: 5 } }));
+        for (const count of [1, 2]) {
+            fireEvent.click(
+                screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }),
+            );
+            rerender(view({}));
+            fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+            expect(startFull).toHaveBeenCalledTimes(count);
+            expect(startFull.mock.lastCall?.[0]?.resumed).toBe(true);
+            rerender(view({ isPreparing: true, isPreparingFull: true }));
+        }
+    });
 
     it("足せない読み筋の知らせが出ている間に読み終えても、読み終えたと出す", async () => {
         vi.useFakeTimers();
@@ -1168,6 +1191,7 @@ describe("StudyWorkspaceView の読み筋", () => {
         fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
         expect(startFull).toHaveBeenCalledTimes(2);
         expect(startFull.mock.calls[1][0]?.draft).toEqual(first?.draft);
+        expect(startFull.mock.calls[1][0]?.resumed).toBeFalsy();
         // 取りやめた開始が後から終わっても、始め直した方の準備中に読みを始めない。
         await act(async () => finish[0]());
         await runReadingDecision();

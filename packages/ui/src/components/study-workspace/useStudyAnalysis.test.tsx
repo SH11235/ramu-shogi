@@ -24,8 +24,9 @@ import { toEngineCommandError } from "@shogi/engine-client";
 import { createTranslator, loadCatalog, setActiveTranslator, t } from "@shogi/i18n";
 import { installSourceTranslatorForTests } from "@shogi/i18n/testing";
 import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UsageTrackingProvider } from "../../providers/UsageContext";
 import * as nnueDownload from "../shogi-match/hooks/useMatchNnueDownload";
 import type { EngineOption, Message } from "../shogi-match/types";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_SPEC } from "./study-test-support";
@@ -1921,6 +1922,28 @@ describe("useStudyAnalysis", () => {
         await act(async () => {
             await result.current.controller.cancel();
         });
+    });
+
+    it("止めた全体の解析の続きは、利用状況の「解析を始めた」に数えない", async () => {
+        const track = vi.fn();
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <UsageTrackingProvider track={track}>{children}</UsageTrackingProvider>
+        );
+        const { doc } = createTestStudy();
+        const engine = createEngineOption(1000);
+        const { result } = renderHook(() => useHarness(doc, [engine.option]), { wrapper });
+        const searched: number[] = [];
+        for (const options of [undefined, { resumed: true }]) {
+            await act(async () => {
+                await result.current.controller.startFull(options);
+            });
+            await waitFor(() => expect(engine.searches()).toBeGreaterThan(searched.at(-1) ?? 0));
+            searched.push(engine.searches());
+            await act(async () => {
+                await result.current.controller.cancel();
+            });
+        }
+        expect(track.mock.calls).toEqual([["analysis_start", { kind: "batch" }]]);
     });
 
     it("全体解析の最終保存に失敗したら読了と保存失敗を区別する", async () => {

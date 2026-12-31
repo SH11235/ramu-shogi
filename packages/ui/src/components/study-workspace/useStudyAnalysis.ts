@@ -194,6 +194,8 @@ export interface StudyFullStartOptions {
      * 読みを止め終え、準備を終えたあとも始めてよいか。待つ間に別の操作があれば false を返す。
      */
     isWanted?: () => boolean;
+    /** 止めた全体の解析の続きか。利用状況の記録では、新しく始めた解析として数えない。 */
+    resumed?: boolean;
 }
 
 /** 開いている局面を読み始めるときの指定。 */
@@ -1064,6 +1066,7 @@ export function useStudyAnalysis({
         prepared: { layer: StudyLayerRef; resolved: ResolvedNnue | null },
         multiPv: number,
         nextMode: "full" | "deep",
+        resumed = false,
     ): void => {
         // 画面側の無効化だけに頼らず、ここでも確かめる（結果を保存できない解析は始めない）。
         if (lockedRef.current) return;
@@ -1076,7 +1079,7 @@ export function useStudyAnalysis({
         }
         setMode(nextMode);
         // 全体解析は一括、深い解析（続きから読めないときの、止めるまで読み続ける読み）は 1 局面として数える
-        track("analysis_start", { kind: nextMode === "full" ? "batch" : "single" });
+        if (!resumed) track("analysis_start", { kind: nextMode === "full" ? "batch" : "single" });
         runErrorRef.current = null;
         unscoredRef.current = 0;
         const id = nextMode === "full" ? Symbol() : null;
@@ -1225,7 +1228,7 @@ export function useStudyAnalysis({
                             form.onEngineIdChange(option.id, true);
                     });
                 }
-                runRef.current(jobs, prepared, fullMultiPv, "full");
+                runRef.current(jobs, prepared, fullMultiPv, "full", options?.resumed);
             },
             afterCancel,
         );
