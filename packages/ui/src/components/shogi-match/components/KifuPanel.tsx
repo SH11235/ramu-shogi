@@ -9,6 +9,7 @@ import type {
     PositionState,
     PresetConfig,
 } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
@@ -36,13 +37,6 @@ import { KifuNavigationToolbar } from "./KifuNavigationToolbar";
 import { KifuViewModeTabs } from "./KifuViewModeTabs";
 
 export type { KifuViewMode };
-
-/**
- * 評価値データが存在するかチェック
- */
-function hasEvalData(kifMoves: KifMove[]): boolean {
-    return kifMoves.some((m) => m.evalCp !== undefined || m.evalMate !== undefined);
-}
 
 interface BranchInfo {
     hasBranches: boolean;
@@ -287,7 +281,6 @@ export function KifuPanel({
         selectBranch(branch);
     };
 
-    const evalDataExists = hasEvalData(kifMoves);
     const movesWithoutPv = kifMoves.filter((m) => !m.pv || m.pv.length === 0).length;
 
     return (
@@ -295,7 +288,9 @@ export function KifuPanel({
             <Card elevation="raised" className="w-[var(--panel-width)] p-3">
                 <div className="mb-1.5 grid grid-cols-[1fr_auto_auto] items-center gap-2">
                     <div className="flex items-baseline gap-2">
-                        <span className={SECTION_TITLE_CLASS}>{t("match.kifuPanel.heading")}</span>
+                        <span className={cn(SECTION_TITLE_CLASS, "whitespace-nowrap")}>
+                            {t("match.kifuPanel.heading")}
+                        </span>
                         {!hideMoveCount && (
                             <span className="text-sm text-wafuu-sumi-light">
                                 {kifMoves.length === 0
@@ -311,7 +306,6 @@ export function KifuPanel({
                         {onShowEvalChange && (
                             <KifuEvalToggle
                                 showEval={showEval}
-                                evalDataExists={evalDataExists}
                                 onShowEvalChange={onShowEvalChange}
                             />
                         )}
