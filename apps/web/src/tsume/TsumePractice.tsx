@@ -92,9 +92,12 @@ export function TsumePractice({
 
     return (
         <div className="flex flex-col gap-1.5 lg:gap-2 landscape-phone:contents">
-            <div className="flex gap-2 lg:flex-col lg:gap-3 landscape-phone:col-start-2">
+            <div className="flex gap-2 lg:flex-col lg:gap-3 landscape-phone:col-start-2 landscape-phone:max-[659px]:flex-wrap">
                 {heading}
-                <div ref={lengths} className="@container/lengths flex min-w-0 flex-1 gap-1.5">
+                <div
+                    ref={lengths}
+                    className="@container/lengths flex min-w-0 flex-1 gap-1.5 max-[359px]:gap-1 landscape-phone:max-[659px]:basis-full"
+                >
                     {TSUME_LENGTHS.map((n) => (
                         <button
                             key={n}
@@ -103,7 +106,7 @@ export function TsumePractice({
                             aria-label={lengthLabel(n, markOf(n))}
                             onClick={() => onLengthChange(n)}
                             className={cn(
-                                "relative flex min-h-9 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-md border text-sm text-wafuu-sumi transition-colors @max-[10rem]/lengths:text-xs",
+                                "relative flex min-h-9 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-md border text-sm text-wafuu-sumi transition-colors @max-[10rem]/lengths:text-xs @max-[12.25rem]/lengths:[&:lang(en)]:text-xs @max-[12.25rem]/lengths:[&:lang(en)]:tracking-tight",
                                 n === length
                                     ? "border-wafuu-sumi bg-wafuu-washi-warm font-semibold @max-[10rem]/lengths:font-medium"
                                     : "border-border hover:bg-wafuu-washi-warm",
