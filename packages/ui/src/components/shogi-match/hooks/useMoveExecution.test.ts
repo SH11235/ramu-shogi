@@ -44,14 +44,13 @@ interface SetupOptions {
     endIfFlaggedBeforeMove?: (mover: "sente" | "gote") => boolean;
 }
 
-function setup(mode: Mode, options: SetupOptions = {}) {
+function setup(mode: Mode, options: SetupOptions = {}, position = createPosition()) {
     const addMove = vi.fn();
     const onHumanMoveApplied = vi.fn();
     const legalCache = new LegalMoveCache();
     if (!options.fetchLegalMoves) {
         legalCache.set(buildLegalCacheKey(START_SFEN, [], {}), new Set(LEGAL_MOVES));
     }
-    const position = createPosition();
 
     const hook = renderHook(
         ({ startSfen }: { startSfen: string }) => {
@@ -177,13 +176,14 @@ describe.each<Mode>(["review", "match"])("useMoveExecution: 持ち駒の選択�
         t.selectHand("P");
         await t.selectSquare("7e");
         expect(t.addMove).not.toHaveBeenCalled();
-        expect(t.current().message).toEqual({ text: "合法手ではありません", type: "error" });
+        expect(t.current().message).toEqual({ text: "二歩になります", type: "error" });
         expect(t.current().selection).toEqual({ kind: "hand", piece: "P" });
 
         // 相手の駒があるマス
         t.selectHand("G");
         await t.selectSquare("3c");
         expect(t.addMove).not.toHaveBeenCalled();
+        expect(t.current().message).toEqual({ text: "そこには打てません", type: "error" });
         expect(t.current().selection).toEqual({ kind: "hand", piece: "G" });
 
         // 残った選択は、もう一度押せば外れる。
@@ -196,7 +196,7 @@ describe.each<Mode>(["review", "match"])("useMoveExecution: 持ち駒の選択�
         await t.selectSquare("2h");
         await t.selectSquare("9a");
         expect(t.addMove).not.toHaveBeenCalled();
-        expect(t.current().message).toEqual({ text: "合法手ではありません", type: "error" });
+        expect(t.current().message).toEqual({ text: "そこには動かせません", type: "error" });
         expect(t.current().selection).toEqual({ kind: "square", square: "2h" });
 
         await t.selectSquare("2h");
@@ -210,6 +210,33 @@ describe.each<Mode>(["review", "match"])("useMoveExecution: 持ち駒の選択�
 
         expect(t.addMove).toHaveBeenCalledTimes(1);
         expect(t.addMove.mock.calls[0]?.[0]).toBe("P*5e");
+        expect(t.current().selection).toBeNull();
+    });
+});
+
+describe.each<Mode>(["review", "match"])("useMoveExecution: 王手を受けている局面（%s）", (mode) => {
+    it("王手を放置する手は、王手を受けるよう知らせる", async () => {
+        const position = createPosition();
+        position.board["5e" as Square] = { owner: "gote", type: "R" };
+        const t = setup(mode, {}, position);
+        t.selectHand("G");
+        await t.selectSquare("9e");
+        expect(t.current().message?.text).toBe("王手を受けてください");
+        await t.selectSquare("2h");
+        await t.selectSquare("2f");
+        expect(t.current().message?.text).toBe("王手を受けてください");
+        expect(t.addMove).not.toHaveBeenCalled();
+    });
+});
+
+describe("useMoveExecution: 掴んで離した駒", () => {
+    it("いまの選択によらず、渡した駒で指す", async () => {
+        const t = setup("match");
+        t.selectHand("G");
+        await act(async () =>
+            t.current().handleSquareSelect("7f", false, { kind: "square", square: "7g" }),
+        );
+        expect(t.addMove.mock.calls[0]?.[0]).toBe("7g7f");
         expect(t.current().selection).toBeNull();
     });
 });

@@ -29,6 +29,7 @@ import { PCBoardContent } from "../components/PCBoardContent";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
 import { PLAY_STACKED_QUERY, useMediaQuery } from "../hooks/useMediaQuery";
+import { canDragPlayMove } from "../hooks/usePlayMoveDnd";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { remainingInBox } from "../utils/pieceBox";
 import { PlayAdvancedSettings } from "./PlayAdvancedSettings";
@@ -37,6 +38,7 @@ import {
     PlayMatchActions,
     PlayMessage,
     PlayPositionEditorPanel,
+    PlayResumeLaterNote,
     PlayTurnStatus,
     usePlayPhaseFocus,
 } from "./PlayControls";
@@ -73,6 +75,7 @@ export function PlayPCLayout({
         selection,
         moveShadow,
         displaySettings,
+        message,
         onDisplaySettingsChange,
         grid,
         editFromSquare,
@@ -104,6 +107,14 @@ export function PlayPCLayout({
     const isLowWindow = useMediaQuery("(max-height: 799px)");
     const editsBesideBoard = isEditing && stacked && isLandscape;
     const editsBelowBoard = isEditing && stacked && !isLandscape;
+    // 盤の隣に置く間は、欄を盤の列と同じ高さの箱にし、棋譜の欄に残りの高さを渡す。
+    const besideBoard = inGame && !stacked;
+    // 受け口を渡した駒だけを、つかめるように見せる。
+    const canDrag =
+        isEditing ||
+        canDragPlayMove({ isMatchRunning, sides, turn: position.turn, promotionSelection });
+    // 縦に積む間は、棋譜の欄をヒントか結果の欄と横に並べる。
+    const hasPairedCard = phase === "finished" || hasHumanPlayer;
     const boardColumn = (
         <div
             key="board"
@@ -142,9 +153,11 @@ export function PlayPCLayout({
                             }}
                             onPromotionChoice={handlePromotionChoice}
                             onHandSelect={handleHandSelect}
-                            onPiecePointerDown={handlePiecePointerDown}
+                            onPiecePointerDown={canDrag ? handlePiecePointerDown : undefined}
                             onPieceTogglePromote={handlePieceTogglePromote}
-                            onHandPiecePointerDown={handleHandPiecePointerDown}
+                            onHandPiecePointerDown={
+                                canDrag ? handleHandPiecePointerDown : undefined
+                            }
                             onIncrementHand={handleIncrementHand}
                             onDecrementHand={handleDecrementHand}
                             getBoxRemaining={(owner, piece) =>
@@ -212,76 +225,104 @@ export function PlayPCLayout({
         <div
             key="panel"
             className={cn(
-                "flex shrink-0 flex-col gap-4 pt-1",
+                "relative shrink-0",
+                besideBoard && "self-stretch",
                 editsBesideBoard
                     ? "w-[300px]"
-                    : "w-full max-w-[var(--panel-width)] min-[1000px]:w-[var(--panel-width)]",
+                    : inGame && stacked
+                      ? "w-full max-w-3xl"
+                      : "w-full max-w-[var(--panel-width)] min-[1000px]:w-[var(--panel-width)]",
             )}
         >
-            {phase === "finished" && <PlayResultDialog variant="center" />}
-            {phase === "setup" && (
-                <PlaySetupPanel
-                    // 盤を隣に置けない低い窓では、スマホと同じ詰めた並びにして 1 画面に収める。
-                    rows={stacked && isLowWindow}
-                    boardVisible={!stacked}
-                    renderAdvancedSettings={(trigger) => (
-                        <Dialog>
-                            <DialogTrigger asChild>{trigger}</DialogTrigger>
-                            <DialogContent
-                                className="max-h-[calc(100dvh-32px)] w-[min(460px,calc(100%-24px))]"
-                                hasDescription
-                            >
-                                <DialogHeader>
-                                    <DialogTitle>
-                                        {t("match.playLayout.advancedSettingsButton")}
-                                    </DialogTitle>
-                                    <DialogDescription>
-                                        {t("match.playLayout.advancedSettingsDescription")}
-                                    </DialogDescription>
-                                </DialogHeader>
-                                <DialogBody>
-                                    <PlayAdvancedSettings
-                                        onDisplaySettingsChange={onDisplaySettingsChange}
-                                        onOpenAbout={onOpenAbout}
-                                        devTools={devTools}
-                                    />
-                                </DialogBody>
-                                <DialogFooter>
-                                    <DialogClose asChild>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            className={PLAY_OUTLINE_BUTTON}
-                                        >
-                                            {t("common.closeButton")}
-                                        </Button>
-                                    </DialogClose>
-                                </DialogFooter>
-                            </DialogContent>
-                        </Dialog>
-                    )}
-                />
-            )}
-            {isEditing && !editsBelowBoard && <PlayPositionEditorPanel />}
-            {/* 結果はダイアログを閉じてからこの欄に出す（同じ結果を 2 か所に並べない）。開いている間も
-                場所は取っておき、閉じたときに下の棋譜の欄を動かさない。 */}
-            {phase === "finished" && (
-                <PlayResultCard className={play?.resultDialogOpen ? "invisible" : undefined} />
-            )}
-            {(phase === "playing" || phase === "paused") && (
-                <div className="flex flex-col">
-                    <h1 data-play-heading tabIndex={-1} className="sr-only">
-                        {t("match.playLayout.inProgressHeading")}
-                    </h1>
-                    <PlayTurnStatus plies="lastMove" className="min-h-9 text-lg" />
-                    {/* 知らせ（指せない手など）は手番のそばに出す。高さを確保して下を動かさない。 */}
-                    <div className="min-h-5 text-left [&>p]:text-left">
-                        <PlayMessage />
+            <div
+                className={cn(
+                    "flex flex-col gap-4 pt-1",
+                    // 送れる箱は端で切れるので、フォーカスの枠の分だけ左右へ広げる。
+                    besideBoard && "absolute inset-y-0 -inset-x-1 overflow-y-auto px-1",
+                )}
+            >
+                {phase === "finished" && <PlayResultDialog variant="center" />}
+                {phase === "setup" && (
+                    <PlaySetupPanel
+                        // 盤を隣に置けない低い窓では、スマホと同じ詰めた並びにして 1 画面に収める。
+                        rows={stacked && isLowWindow}
+                        boardVisible={!stacked}
+                        renderAdvancedSettings={(trigger) => (
+                            <Dialog>
+                                <DialogTrigger asChild>{trigger}</DialogTrigger>
+                                <DialogContent
+                                    className="max-h-[calc(100dvh-32px)] w-[min(460px,calc(100%-24px))]"
+                                    hasDescription
+                                >
+                                    <DialogHeader>
+                                        <DialogTitle>
+                                            {t("match.playLayout.advancedSettingsButton")}
+                                        </DialogTitle>
+                                        <DialogDescription>
+                                            {t("match.playLayout.advancedSettingsDescription")}
+                                        </DialogDescription>
+                                    </DialogHeader>
+                                    <DialogBody>
+                                        <PlayAdvancedSettings
+                                            onDisplaySettingsChange={onDisplaySettingsChange}
+                                            onOpenAbout={onOpenAbout}
+                                            devTools={devTools}
+                                        />
+                                    </DialogBody>
+                                    <DialogFooter>
+                                        <DialogClose asChild>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                className={PLAY_OUTLINE_BUTTON}
+                                            >
+                                                {t("common.closeButton")}
+                                            </Button>
+                                        </DialogClose>
+                                    </DialogFooter>
+                                </DialogContent>
+                            </Dialog>
+                        )}
+                    />
+                )}
+                {isEditing && !editsBelowBoard && <PlayPositionEditorPanel />}
+                {(phase === "playing" || phase === "paused") && (
+                    <div className="flex flex-col">
+                        <h1 data-play-heading tabIndex={-1} className="sr-only">
+                            {t("match.playLayout.inProgressHeading")}
+                        </h1>
+                        <PlayTurnStatus plies="lastMove" className="min-h-9 text-lg" />
+                        {/* 知らせ（指せない手など）は手番のそばに出す。高さを確保して下を動かさない。 */}
+                        <div className="flex min-h-5 items-center text-left [&>p]:text-left">
+                            {message ? <PlayMessage /> : <PlayResumeLaterNote />}
+                        </div>
                     </div>
-                </div>
-            )}
-            {(phase === "playing" || phase === "paused") && hasHumanPlayer && <PlayHintCard />}
-            {inGame && <PlayPCRecord phase={phase} hasEngine={hasEngine} />}
+                )}
+                {inGame && (
+                    <div
+                        className={cn(
+                            stacked ? "grid gap-4" : "contents",
+                            hasPairedCard && "grid-cols-2",
+                        )}
+                    >
+                        {/* 結果はダイアログを閉じてからこの欄に出す（同じ結果を 2 か所に並べない）。開いている間も
+                場所は取っておき、閉じたときに下の棋譜の欄を動かさない。 */}
+                        {phase === "finished" && (
+                            <PlayResultCard
+                                className={cn("shrink-0", play?.resultDialogOpen && "invisible")}
+                            />
+                        )}
+                        {phase !== "finished" && hasHumanPlayer && (
+                            <PlayHintCard className="min-w-0" />
+                        )}
+                        <PlayPCRecord
+                            phase={phase}
+                            hasEngine={hasEngine}
+                            className={stacked ? "h-[252px] min-w-0" : "flex-1"}
+                        />
+                    </div>
+                )}
+            </div>
         </div>
     );
     return (
@@ -298,7 +339,12 @@ export function PlayPCLayout({
                     ? "[--shogi-cell-size:clamp(26px,min(calc((100dvh-300px)/9),calc((100vw-458px)/10.6)),72px)]"
                     : editsBelowBoard
                       ? "[--shogi-cell-size:clamp(34px,min(calc((100dvh-440px)/9),calc((100vw-250px)/9)),72px)]"
-                      : "[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)]"
+                      : cn(
+                            "[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)]",
+                            // 背の高い窓では、盤の下に積む欄（手番・ヒント・棋譜）まで送らずに見える大きさにする。
+                            inGame &&
+                                "[@media(min-height:1000px)]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-650px)/9),calc((100vw-250px)/9)),72px)]",
+                        )
             } min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-590px)/10.6)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-650px)/10.6)),72px)]`}
         >
             {/* overflow を付けると、設定の開始ボタンを画面の下端に留める sticky が効かなくなる。 */}
