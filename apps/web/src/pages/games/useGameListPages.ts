@@ -1,6 +1,7 @@
 import type { GameRecordSummary, ListGamesResponse } from "@shogi/api-contract";
 import { useLocation } from "@tanstack/react-router";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { normalizePath } from "../../seo/route-meta";
 
 type Endpoint = "/api/games" | "/api/public/games";
 interface GameListPage {
@@ -16,7 +17,9 @@ export type LoadMoreFailure = "failed" | "expired";
 const previousDepth = new Map<number, { entryKey: string; pages: number }>();
 
 export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
-    const { pathname, state } = useLocation();
+    const { pathname: currentPathname, state } = useLocation();
+    // 切り替えると、末尾の / などを落とした URL に変わる。
+    const pathname = normalizePath(currentPathname);
     const { __TSR_key: entryKey, __TSR_index: index } = state;
     const [listPathname] = useState(pathname);
     const [source, setSource] = useState(firstPage);

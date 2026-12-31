@@ -7,7 +7,10 @@ const useLoaderData = vi.fn();
 const invalidate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
     useLocation: (options?: { select: (location: unknown) => unknown }) => {
-        const location = { state: { __TSR_key: undefined, __TSR_index: 0 } };
+        const location = {
+            pathname: "/public/games",
+            state: { __TSR_key: undefined, __TSR_index: 0 },
+        };
         return options ? options.select(location) : location;
     },
     getRouteApi: () => ({ useLoaderData }),

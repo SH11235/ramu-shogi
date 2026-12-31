@@ -12,13 +12,18 @@ import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PUBLIC_LIST_FRAMES } from "../../components/pageFrame";
 import { useListReturn } from "../../hooks/useListReturn";
+import { normalizePath } from "../../seo/route-meta";
 
 const resolveApiBaseUrl = (): string | undefined => {
     const raw = import.meta.env.VITE_RSHOGI_API_BASE as string | undefined;
     return raw?.trim() || undefined;
 };
 
-const routeApi = getRouteApi("/rshogi-viewer");
+const LIST_PATH = "/rshogi-viewer";
+const routeApi = getRouteApi(LIST_PATH);
+
+/** 行を開き始めると、一覧が消える前に行き先の URL に変わる。まだこの一覧にいるか。 */
+const isListPath = (pathname: string): boolean => normalizePath(pathname) === LIST_PATH;
 
 // 進行中の対局と終局済みの棋譜は同じ ID を持ち得るので、戻る行を分けて覚える。
 const LIVE_ROW_PREFIX = "live/";
@@ -40,7 +45,6 @@ export default function RshogiViewerListPage(): ReactElement {
     const apiBaseUrl = resolveApiBaseUrl();
     const { pathname, state } = useLocation();
     const { __TSR_key: entryKey, __TSR_index: index } = state;
-    const [listPathname] = useState(pathname);
     const { selectedId, remember, restore } = useListReturn();
     const [initialLists] = useState<RshogiReadGameLists>(() => {
         const previous = previousLists.get(index);
@@ -48,11 +52,10 @@ export default function RshogiViewerListPage(): ReactElement {
     });
     const lists = useRef({ ...initialLists });
     // 進行中の対局との切り替えは履歴の同じ場所を置き換え、キーだけが変わるので、新しいキーで持ち直す。
-    // 行を開くと、一覧が消える前に行き先のキーに変わるので、この一覧の間だけ書く。
     useEffect(() => {
-        if (entryKey && pathname === listPathname)
+        if (entryKey && isListPath(pathname))
             previousLists.set(index, { entryKey, lists: lists.current });
-    }, [entryKey, index, pathname, listPathname]);
+    }, [entryKey, index, pathname]);
     const openGame = (gameId: string, live: boolean, element: HTMLElement) => {
         remember(live ? `${LIVE_ROW_PREFIX}${gameId}` : gameId, element);
         void navigate({
@@ -67,9 +70,9 @@ export default function RshogiViewerListPage(): ReactElement {
         options?: RshogiGameBrowserChangeOptions,
     ): void => {
         // 検索の応答によるページの直しは、行を開き始めた後にも届く。開くのを取り消さない。
-        if (options?.replace && router.latestLocation.pathname !== listPathname) return;
+        if (options?.replace && !isListPath(router.latestLocation.pathname)) return;
         void navigate({
-            to: "/rshogi-viewer",
+            to: LIST_PATH,
             search: next,
             ...(options?.replace ? { replace: true } : {}),
             // 一覧の中の操作では、一覧側が表示位置を決める。ルーターに先頭へ戻させない。

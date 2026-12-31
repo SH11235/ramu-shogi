@@ -32,6 +32,7 @@ import {
     openStudyFromLocalGame,
     openStudyFromRshogiGame,
 } from "../../lib/studyEntry";
+import { normalizePath } from "../../seo/route-meta";
 import { GameListFooter } from "../games/GameListFooter";
 import { GameRecordSummaryContent } from "../games/GameRecordSummaryContent";
 import { LocalGameRowText } from "../games/LocalGamesSection";
@@ -87,7 +88,7 @@ export default function NewStudyFromGamePage(): ReactElement {
     // タブの切り替えは履歴の同じ場所を置き換え、キーだけが変わるので、新しいキーで持ち直す。ノートへ
     // 移り始めると行き先のキーに変わるので、この画面の間だけ書く。
     useEffect(() => {
-        if (entryKey && pathname === "/studies/new")
+        if (entryKey && normalizePath(pathname) === "/studies/new")
             previousPickers.set(index, {
                 entryKey,
                 search: rshogiSearch,

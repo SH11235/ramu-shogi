@@ -221,7 +221,7 @@ export function formatDocumentTitle(label: string, tr: Translator): string {
 }
 
 /** アプリのルーターに合わせ、大文字・小文字と末尾スラッシュの違いは同じページとみなす */
-function normalizePath(pathname: string): string {
+export function normalizePath(pathname: string): string {
     const lower = pathname.toLowerCase();
     return lower.length > 1 ? lower.replace(/\/+$/, "") || "/" : lower;
 }

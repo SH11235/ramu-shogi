@@ -8,6 +8,7 @@ let search: { from?: "games" } = {};
 let isLoadingSession = false;
 let session: { authenticated: true; user: { id: string } } | null = null;
 const navigate = vi.fn();
+let pathname = "/studies/new";
 let historyState: { __TSR_key: string; __TSR_index: number };
 const fetchRshogiGame = vi.fn();
 const openStudyFromRshogiGame = vi.fn();
@@ -16,7 +17,7 @@ const openStudyFromLocalGame = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useSearch: () => search }),
-    useLocation: () => ({ pathname: "/studies/new", state: historyState }),
+    useLocation: () => ({ pathname, state: historyState }),
     useNavigate: () => navigate,
 }));
 vi.mock("@shogi/match-client", () => ({
@@ -335,6 +336,15 @@ describe("NewStudyFromGamePage", () => {
             switchTo({ from: "games" }, rerender);
             expect(screen.queryByLabelText("名前")).toBeNull();
             switchTo({}, rerender);
+            expect(screen.getByLabelText<HTMLInputElement>("名前").value).toBe("RA");
+        });
+
+        it("末尾に / の付いた URL で開いても、棋譜を開いて戻ると入力が残る", () => {
+            pathname = "/studies/new/";
+            const { unmount } = render(<NewStudyFromGamePage />);
+            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RA" } });
+            unmount();
+            render(<NewStudyFromGamePage />);
             expect(screen.getByLabelText<HTMLInputElement>("名前").value).toBe("RA");
         });
 

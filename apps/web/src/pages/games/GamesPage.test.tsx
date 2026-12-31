@@ -228,6 +228,24 @@ describe("GamesPage keyset pagination", () => {
         expect(fetch).toHaveBeenCalledTimes(2);
     });
 
+    it("末尾に / の付いた URL で開いても、切り替えて URL が整った後に、読んだページ数を持ち直す", async () => {
+        useEntryKey.mockReturnValue("slash-entry");
+        pathname = "/games/";
+        vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+            Response.json({ games: [game("second", "続きの棋譜")], nextCursor: null }),
+        );
+        const { rerender, unmount } = render(<GamesPage />);
+        fireEvent.click(moreButton());
+        await screen.findByText("続きの棋譜");
+        useEntryKey.mockReturnValue("switched-entry");
+        pathname = "/games";
+        rerender(<GamesPage />);
+        unmount();
+
+        render(<GamesPage />);
+        expect(await screen.findByText("続きの棋譜")).toBeTruthy();
+    });
+
     it("loader再検証時に一覧を置換し、古い追加取得結果を混ぜない", async () => {
         let resolveRequest: ((response: Response) => void) | undefined;
         const pendingRequest = new Promise<Response>((resolve) => {
