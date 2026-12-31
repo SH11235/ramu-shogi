@@ -722,9 +722,36 @@ for (const [name, size] of studySizes) {
         const top = (await row.boundingBox())?.y ?? Number.NaN;
         await row.click();
         await expect(page).toHaveURL(/\/studies\/5555/);
+        await expect(page.locator("[data-list-scroll] li")).toHaveCount(0, { timeout: 15_000 });
         await page.goBack();
         await expect(row).toBeFocused();
         expect(Math.abs(((await row.boundingBox())?.y ?? Number.NaN) - top)).toBeLessThanOrEqual(1);
+    });
+
+    test(`続きから開いた研究ノートへ戻ったときに続きを読めなければ、足の再試行でその行まで読む ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepareStudies(page, baseURL);
+        const failing = new Set<"list" | "more">();
+        await routeStudies(page, failing);
+        await page.goto("/studies");
+        await firstRow(page).waitFor();
+        const more = footerButtons(page);
+        const rows = page.locator("[data-list-scroll] li");
+        await more.click();
+        await rows.nth(59).getByRole("link").click();
+        await expect(rows).toHaveCount(0, { timeout: 15_000 });
+        failing.add("more");
+        await page.goBack();
+        await expect(page.getByText("続きを読み込めませんでした")).toBeVisible();
+        await expect(rows).toHaveCount(40);
+        await expectReachable({ 再試行: more });
+        failing.clear();
+        await expectStill({ 再試行: more, 一覧の1行目: firstRow(page) }, async () => {
+            await more.click();
+            await expect(rows).toHaveCount(80);
+        });
     });
 
     test(`ノートが無いときの取り込みは、クラウドを読めなくても、エラーが出ても送らずに使える ${name}`, async ({
@@ -923,6 +950,22 @@ for (const [name, size] of studySizes) {
                     await kif.waitFor();
                 });
                 await expectReachable({ 閉じる: main.getByRole("button", { name: "閉じる" }) });
+                // 本文に隠れた公開設定へは、キー操作でも移れない。
+                await page.keyboard.press("Shift+Tab");
+                await expect(controls.棋譜をコピー).toBeFocused();
+                await page.keyboard.press("Shift+Tab");
+                const covered = await kif.evaluate((text) => {
+                    const box = text.getBoundingClientRect();
+                    const focused = document.activeElement?.getBoundingClientRect();
+                    return (
+                        !!focused &&
+                        focused.bottom > box.top &&
+                        focused.top < box.bottom &&
+                        focused.right > box.left &&
+                        focused.left < box.right
+                    );
+                });
+                expect(covered, "隠れた操作へフォーカスが移る").toBe(false);
             } else {
                 await expectReachable({ ...controls, 棋譜: kif });
             }
@@ -1211,6 +1254,70 @@ for (const name of ["laptop", "short"] as const) {
         await page.locator("#new-study-tab-rshogi").click();
         await expect(rows).toHaveCount(100);
     });
+}
+
+for (const name of sizeNames) {
+    test(`マイ棋譜と観戦の棋譜を行き来しても、続きの行と、検索していない入力が残る ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepare(page, name, baseURL);
+        await routeStudies(page, new Set());
+        await page.route(/\/api\/games(\?|$)/, (route) => {
+            const start = route.request().url().includes("cursor=") ? 20 : 0;
+            return route.fulfill({
+                json: {
+                    games: Array.from({ length: 20 }, (_, index) => summary(start + index)),
+                    nextCursor: `after-${start}`,
+                },
+            });
+        });
+        await page.goto("/studies/new");
+        const player = page.getByRole("textbox", { name: "名前" });
+        await player.fill("RA");
+        const rows = page.locator("[data-list-scroll] li");
+        await page.locator("#new-study-tab-games").click();
+        await expect(rows).toHaveCount(20);
+        await footerButtons(page).click();
+        await expect(rows).toHaveCount(40);
+        await page.locator("#new-study-tab-rshogi").click();
+        await expect(player).toHaveValue("RA");
+        await page.locator("#new-study-tab-games").click();
+        await expect(rows).toHaveCount(40);
+    });
+}
+
+for (const [path, held] of [
+    ["/games", /\/api\/games(\?|$)/],
+    ["/public/games", /\/api\/public\/games(\?|$)/],
+    ["/studies", /\/StudiesPage(-[^/]+\.js|\.tsx)(\?|$)/],
+] as const) {
+    for (const name of ["pc", "laptop"] as const) {
+        test(`読み込みを待つ画面から一覧に替わっても、見出しが動かない ${path} ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await prepare(page, name, baseURL);
+            await routeStudies(page, new Set());
+            const { wait, release } = hold();
+            await page.route(held, async (route) => {
+                await wait;
+                await (path === "/studies"
+                    ? route.fallback()
+                    : route.fulfill({ json: { games: [summary(0)], nextCursor: null } }));
+            });
+            await page.goto(path, { waitUntil: "commit" });
+            await page.locator("main [role=status]").waitFor();
+            await page.waitForFunction(() => getComputedStyle(document.body).marginLeft === "0px");
+            const heading = page.getByRole("heading", { level: 1 });
+            const before = await heading.boundingBox();
+            release();
+            await firstRow(page).waitFor();
+            const after = await heading.boundingBox();
+            expect(Math.abs((after?.x ?? Number.NaN) - (before?.x ?? 0))).toBeLessThanOrEqual(2);
+            expect(Math.abs((after?.y ?? Number.NaN) - (before?.y ?? 0))).toBeLessThanOrEqual(2);
+        });
+    }
 }
 
 test("英語の研究ノートの一覧は、行の項目を途中で切らない short", async ({ page, baseURL }) => {
