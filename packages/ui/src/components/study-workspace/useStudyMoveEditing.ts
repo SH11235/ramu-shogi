@@ -35,6 +35,19 @@ export type StudyFetchLegalMoves = (
     options?: { passRights?: { sente: number; gote: number } },
 ) => Promise<string[]>;
 
+/** 手順の局面の合法手。`fetchLegalMoves` を渡さなければ共通の PositionService に聞く。 */
+export async function fetchStudyLegalMoves(
+    startSfen: string,
+    moves: string[],
+    fetchLegalMoves: StudyFetchLegalMoves | undefined,
+): Promise<string[]> {
+    const passRights = studyPassRightsForLine(startSfen, moves);
+    const options = passRights ? { passRights } : undefined;
+    return fetchLegalMoves
+        ? fetchLegalMoves(startSfen, moves, options)
+        : getPositionService().getLegalMoves(startSfen, moves, options);
+}
+
 const noop = (): void => {};
 
 /**

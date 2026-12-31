@@ -41,6 +41,7 @@ import {
     studyLayerAiName,
     useStudyAnalysis,
 } from "./useStudyAnalysis";
+import type { StudyFetchLegalMoves } from "./useStudyMoveEditing";
 
 /** 探索のたびに評価値つきの info を 1 回流してから bestmove を返すエンジン。 */
 function createEngineOption(
@@ -337,6 +338,7 @@ function useHarness(
         rejectAfter?: Promise<void>;
         onOps?: (ops: StudyOp[], applyOptions?: StudyApplyOpsOptions) => void;
         locked?: boolean;
+        fetchLegalMoves?: StudyFetchLegalMoves;
         onMessage?: (message: { text: string } | null) => void;
     } = {},
 ) {
@@ -378,6 +380,7 @@ function useHarness(
             options.onMessage?.(messageRef.current);
         },
         locked: options.locked,
+        fetchLegalMoves: options.fetchLegalMoves,
         saveBookReading: options.saveBookReading,
     });
     return { controller, doc, ops, flushCount, setDoc, messageRef };
@@ -2288,17 +2291,54 @@ describe("useStudyAnalysis", () => {
         expect(result.current.controller.fullOutcome?.kind).toBe("completed");
     });
 
-    it("指す手の無い局面は評価値が届かなくても、読めなかった局面に数えない", async () => {
-        const { doc } = createTestStudy();
+    it.each([
+        { name: "詰んだ局面の投了は読めた", isMated: true, move: "resign", kind: "completed" },
+        { name: "入玉の宣言は読めた", isMated: false, move: "win", kind: "completed" },
+        {
+            name: "合法手のある局面の投了は読めなかった",
+            isMated: false,
+            move: "resign",
+            kind: "failed",
+        },
+    ])("評価値が届かなくても、$name と数える", async ({ isMated, move, kind }) => {
+        const mated = "4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1";
+        const doc = createStudyDocumentFromMoves({
+            id: "33333333-3333-4333-8333-333333333333",
+            title: "投了",
+            origin: { kind: "paste", ref: null },
+            startSfen: isMated ? mated : "startpos",
+            moves: [],
+        });
         const engine = createEngineOption();
         const { result } = renderHook(() =>
-            useHarness(doc, [withoutScore(engine.option, "resign", 1)]),
+            useHarness(doc, [withoutScore(engine.option, move, 1)], {
+                fetchLegalMoves: async (sfen) => (sfen === mated ? [] : ["7g7f"]),
+            }),
         );
         await act(async () => {
             await result.current.controller.startFull();
         });
-        await waitFor(() => expect(result.current.controller.completedRuns).toBe(1));
-        expect(result.current.controller.fullOutcome?.kind).toBe("completed");
+        await waitFor(() => expect(result.current.flushCount).toBe(1));
+        expect(result.current.controller.fullOutcome?.kind).toBe(kind);
+        expect(result.current.controller.completedRuns).toBe(kind === "completed" ? 1 : 0);
+    });
+
+    it("合法手を調べられないときの投了は、読めなかった局面に数える", async () => {
+        const { doc } = createTestStudy();
+        const engine = createEngineOption();
+        const { result } = renderHook(() =>
+            useHarness(doc, [withoutScore(engine.option, "resign", 1)], {
+                fetchLegalMoves: () => Promise.reject(new Error("未準備")),
+            }),
+        );
+        await act(async () => {
+            await result.current.controller.startFull();
+        });
+        await waitFor(() => expect(result.current.flushCount).toBe(1));
+        expect(result.current.controller.fullOutcome).toMatchObject({
+            kind: "failed",
+            detail: t("study.analysis.unscoredPositionsError", { count: 1 }),
+        });
     });
 
     it("続きから読めないエンジンの 1 局面の読みに評価値が届かなければ、読めなかったと知らせる", async () => {

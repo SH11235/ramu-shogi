@@ -3635,6 +3635,7 @@ export function StudyWorkspace({
         engine,
         defaultNnuePresetKey,
         onApplyOps,
+        fetchLegalMoves: viewProps.fetchLegalMoves,
         onFlush,
         locked: locked || readOnly,
         setMessage,

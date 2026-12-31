@@ -16,6 +16,7 @@ import {
     DEFAULT_PRESET_KEY,
     isStudyPassMove,
     isStudyResultUnset,
+    isStudyUsiMove,
     type KifuTree,
     latestPresetMeta,
     legacyStudyMode,
@@ -82,6 +83,7 @@ import {
     progressKeyOf,
     useStudyDeepSearch,
 } from "./useStudyDeepSearch";
+import { fetchStudyLegalMoves, type StudyFetchLegalMoves } from "./useStudyMoveEditing";
 
 /**
  * 続きから読めないエンジンで「読む」ときの探索時間。止めるか局面を移るまで 1 回の探索で読み続けるが、
@@ -341,6 +343,8 @@ interface UseStudyAnalysisOptions {
     engine: StudyEngineIdentity;
     defaultNnuePresetKey?: string;
     onApplyOps: (ops: StudyOp[], options?: StudyApplyOpsOptions) => StudyApplyOpsResult;
+    /** 合法手の取得の差し替え。省略時は共通の PositionService。 */
+    fetchLegalMoves?: StudyFetchLegalMoves;
     /** 解析の区切り（完了・中止）。送信待ちをすぐ流すのに使う。 */
     onFlush?: () => void;
     setMessage: Dispatch<SetStateAction<Message | null>>;
@@ -522,6 +526,7 @@ export function useStudyAnalysis({
     engine,
     defaultNnuePresetKey,
     onApplyOps,
+    fetchLegalMoves,
     onFlush,
     setMessage: showMessage,
     locked = false,
@@ -595,7 +600,7 @@ export function useStudyAnalysis({
     /** いまの解析で、読めなかった局面があったか（あれば、最後まで進んでも読み終えたことにしない）。 */
     const runErrorRef = useRef<string | null>(null);
     /** いまの解析で、評価値が 1 つも届かなかった局面の数。 */
-    const unscoredRef = useRef(0);
+    const unscoredRef = useRef({ count: 0 });
     // 読み終えたあとに保存結果が届く。次の解析の通知には反映しない。
     const fullRunRef = useRef<symbol | null>(null);
     const [lastFull, setLastFull] = useState<{
@@ -885,12 +890,12 @@ export function useStudyAnalysis({
             // 保存を待たずに終えるので、そのあとに始めた解析は、この保存の失敗で止めない。
             const generation = generationRef.current;
             flushResults(() => generationRef.current === generation);
-            if (runErrorRef.current === null && unscoredRef.current > 0) {
+            if (runErrorRef.current === null && unscoredRef.current.count > 0) {
                 const text =
                     fullRunRef.current === null
                         ? t("study.analysis.positionFailedError")
                         : t("study.analysis.unscoredPositionsError", {
-                              count: unscoredRef.current,
+                              count: unscoredRef.current.count,
                           });
                 runErrorRef.current = text;
                 setMessage({ text, type: "error" });
@@ -901,8 +906,23 @@ export function useStudyAnalysis({
             setLive(null);
             latestRef.current.onFlush?.();
         },
-        onPositionUnscored: () => {
-            unscoredRef.current += 1;
+        onPositionUnscored: async (job, bestmove) => {
+            // 調べている間に始まった別の解析に数えない。
+            const run = unscoredRef.current;
+            // 指す手の無い局面と入玉の宣言は、評価値を返さないエンジンがある。投了は合法手があっても返せる。
+            if (bestmove === "win") return;
+            if (!isStudyUsiMove(bestmove)) {
+                const legal = await fetchStudyLegalMoves(
+                    job.sfen,
+                    job.moves,
+                    fetchLegalMoves,
+                ).catch((error: unknown) => {
+                    console.error("[study] 合法手を調べられませんでした:", error);
+                    return null;
+                });
+                if (legal?.length === 0) return;
+            }
+            run.count += 1;
         },
         onError: (ply, error) => {
             const text = isEngineCommandError(error, "evaluatorInUse")
@@ -1095,7 +1115,7 @@ export function useStudyAnalysis({
         // 全体解析は一括、深い解析（続きから読めないときの、止めるまで読み続ける読み）は 1 局面として数える
         if (!resumed) track("analysis_start", { kind: nextMode === "full" ? "batch" : "single" });
         runErrorRef.current = null;
-        unscoredRef.current = 0;
+        unscoredRef.current = { count: 0 };
         const id = nextMode === "full" ? Symbol() : null;
         fullRunRef.current = id;
         if (id !== null) {

@@ -2,7 +2,6 @@ import { prepareEngine, setEngineMultiPv } from "@shogi/app-controller";
 import {
     createStudyAnalysisCollector,
     isStudyPassMove,
-    isStudyUsiMove,
     type Player,
     type StudyAnalysisCollector,
     type StudyAnalysisCompletion,
@@ -96,9 +95,9 @@ interface UseEnginePoolOptions {
     onPositionAnalyzed?: (completion: StudyAnalysisCompletion) => void;
     /**
      * 最後まで進んだ探索から評価値が 1 つも届かなかったときに呼ぶ（この局面の `onPositionAnalyzed` は
-     * 呼ばない）。指す手の無い局面は、評価値を返さないエンジンがあるので呼ばない。
+     * 呼ばない）。Promise を返すと、それが済むまで `onComplete` を待たせる。
      */
-    onPositionUnscored?: () => void;
+    onPositionUnscored?: (job: AnalysisJob, bestmove: string) => Promise<void> | void;
     /** 使用する NNUE の ID（null = NNUEなし（Material評価）） */
     nnueId?: string | null;
 }
@@ -227,6 +226,8 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         completed: number;
         total: number;
         inProgress: Set<QueuedJob>;
+        /** `onPositionUnscored` が返した、完了を知らせる前に待つ処理。 */
+        unscoredReports: Promise<void>[];
         /**
          * 実行の世代。start() と cancel() のたびに進む。
          * 初期化・局面読込・探索開始・結果通知の各段階で、自分の世代がまだ現在のものかを確かめる
@@ -258,6 +259,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         completed: 0,
         total: 0,
         inProgress: new Set(),
+        unscoredReports: [],
         runId: 0,
         running: false,
         staleReleasePending: false,
@@ -297,8 +299,9 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
     ) => {
         const result = run.collector.finish(completion);
         if (!result) {
-            if (completion === "completed" && bestmove !== undefined && isStudyUsiMove(bestmove)) {
-                callbacksRef.current.onPositionUnscored?.();
+            if (completion === "completed" && bestmove !== undefined) {
+                const pending = callbacksRef.current.onPositionUnscored?.(run.job, bestmove);
+                if (pending) stateRef.current.unscoredReports.push(pending);
             }
             return;
         }
@@ -392,7 +395,12 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         if (!job) {
             // ジョブがない場合、全ワーカーがアイドルかチェック
             const allIdle = state.workers.every((w) => w.currentPly === null);
-            if (allIdle && state.completed === state.total) completeRun(runId);
+            if (!allIdle || state.completed !== state.total) return;
+            if (state.unscoredReports.length > 0) {
+                await Promise.allSettled(state.unscoredReports);
+                if (!isCurrent()) return;
+            }
+            completeRun(runId);
             return;
         }
 
@@ -714,6 +722,7 @@ export function useEnginePool(options: UseEnginePoolOptions): EnginePoolHandle {
         state.completed = 0;
         state.total = jobs.length;
         state.inProgress.clear();
+        state.unscoredReports = [];
         // 前の実行が持っていたワーカーの状態を外す（前の実行は、もう触らない）
         for (const worker of state.workers) {
             if (worker.run?.stopping) continue;
