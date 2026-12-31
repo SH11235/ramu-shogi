@@ -744,6 +744,34 @@ for (const size of ["pc", "se", "landscape-812"] as const) {
     });
 }
 
+for (const [size, viewport] of Object.entries({
+    small: SIZES.small,
+    se: SIZES.se,
+    ...LANDSCAPE_SIZES,
+})) {
+    test(`パス権があっても、AI の読みが出た後まで相手の名前が切れない ${size}`, async ({
+        page,
+        baseURL,
+        hasTouch,
+    }) => {
+        test.skip(!hasTouch, "幅がちょうどなので、スクロールバーが幅を取らないスマホで確かめる");
+        await page.setViewportSize(viewport);
+        const setup = await openSetup(page, baseURL);
+        await setup.opponent.selectOption(SIMPLE_AI);
+        await setup.aiTime.selectOption({ index: 0 });
+        await enablePassRights(page, setup);
+        await setup.start.click();
+        const match = matchParts(page);
+        await waitForMyTurn(match);
+        const name = page.getByText("簡易AI", { exact: true }).locator("visible=true");
+        await expectWholeText({ 名前: name });
+        await page.getByRole("button", { name: "パスする" }).click();
+        await waitForMyTurn(match);
+        await expect(page.getByRole("button", { name: "パスする" })).toHaveText(/^パス1?$/);
+        await expectWholeText({ 名前: name });
+    });
+}
+
 for (const size of ["pc", "se"] as const) {
     test(`使うにしてから変えたパス権の回数で対局が始まり、押せないときは理由を知らせる ${size}`, async ({
         page,

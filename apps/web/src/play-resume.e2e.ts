@@ -105,6 +105,6 @@ test("終局後に開いた研究ノートから戻ると、同じ結果の画�
     await expect(page.getByText("あなたの番です").first()).toBeVisible({ timeout: 20_000 });
     await expect(square(page, "7g")).toHaveAccessibleName(/歩/);
     await page.goto("/games");
-    const list = page.getByRole("region", { name: "この端末の対局" });
+    const list = page.getByRole("list", { name: "この端末の対局" });
     await expect(list.getByText("簡易AI 勝ち (投了)")).toHaveCount(1);
 });
