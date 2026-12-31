@@ -7,8 +7,9 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useEffect, useRef } from "react";
+import { useRef } from "react";
 import { useNavigation } from "../contexts/NavigationContext";
+import { useFollowCurrentMove } from "../hooks/useFollowCurrentMove";
 import { formatEval, type KifMove } from "../utils/kifFormat";
 import { evalTextColor } from "../utils/kifuEvalClassName";
 import { formatNodeCount } from "../utils/searchLimits";
@@ -74,24 +75,11 @@ export function MoveList({
 
     const visibleMoveCount = kifMoves.length;
 
-    // 見ている手が見える位置へ送る。開始局面には指し手の行がないので、先頭に戻す。
-    useEffect(() => {
-        const list = listRef.current;
-        if (!list || visibleMoveCount === 0) return;
-        const current =
-            currentPly === 0 ? null : list.querySelector<HTMLElement>('[aria-current="true"]');
-        if (current) {
-            // scrollIntoView は、一覧が画面の下にはみ出しているとページごと送って盤を隠す。
-            const { top, bottom } = list.getBoundingClientRect();
-            const row = current.getBoundingClientRect();
-            const above = row.top - (top + HEADER_HEIGHT_PX);
-            const below = row.bottom - bottom;
-            if (above < 0) list.scrollTop += above;
-            else if (below > 0) list.scrollTop += below;
-        } else {
-            list.scrollTop = 0;
-        }
-    }, [currentPly, visibleMoveCount]);
+    useFollowCurrentMove(listRef, {
+        currentPly,
+        moveCount: visibleMoveCount,
+        headerHeight: HEADER_HEIGHT_PX,
+    });
 
     if (visibleMoveCount === 0) {
         return (

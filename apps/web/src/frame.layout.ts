@@ -8,7 +8,7 @@ import {
     LANDSCAPE_SIZES,
     SIZES,
 } from "./layout-fit";
-import { installLayoutHooks, routeApi } from "./layout-setup";
+import { installLayoutHooks, routeApi, setOffline } from "./layout-setup";
 
 installLayoutHooks();
 
@@ -42,18 +42,66 @@ async function visibleControls(root: Locator): Promise<Record<string, Locator>> 
     return targets;
 }
 
-/** 枠からはみ出して切れている文字を返す。 */
+/** 自分や親の枠からはみ出している文字を返す。切れずに隣へ重なる文字も含む。 */
 const clippedText = (texts: Locator): Promise<(string | null)[]> =>
-    texts.evaluateAll((elements) =>
-        elements
+    texts.evaluateAll((elements) => {
+        const sticksOut = (element: Element): boolean => {
+            const range = document.createRange();
+            const rects = [...element.childNodes]
+                .filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim())
+                .flatMap((node) => {
+                    range.selectNodeContents(node);
+                    return [...range.getClientRects()];
+                });
+            if (rects.length === 0) return false;
+            for (let box: Element | null = element; box; box = box.parentElement) {
+                const { display, overflowX, overflowY } = getComputedStyle(box);
+                // 欄の中を送れば読める文字は、その欄より外の枠と比べない
+                if (/auto|scroll/.test(overflowX + overflowY)) return false;
+                if (display === "inline" || display === "contents") continue;
+                const { left, right, top, bottom } = box.getBoundingClientRect();
+                if (
+                    rects.some(
+                        (rect) =>
+                            rect.left < left - 1 ||
+                            rect.right > right + 1 ||
+                            rect.top < top - 1 ||
+                            rect.bottom > bottom + 1,
+                    )
+                )
+                    return true;
+            }
+            return false;
+        };
+        return elements
             .filter(
                 (element) =>
                     element.checkVisibility() &&
-                    getComputedStyle(element).overflowX !== "visible" &&
-                    element.scrollWidth > element.clientWidth + 1,
+                    ((getComputedStyle(element).overflowX !== "visible" &&
+                        element.scrollWidth > element.clientWidth + 1) ||
+                        sticksOut(element)),
             )
-            .map((element) => element.textContent),
-    );
+            .map((element) => element.textContent);
+    });
+
+test("文字のはみ出しは、切り取られずに親の枠の外へ出たものも見つける", async ({ page }) => {
+    const box = (text: string, style = "") =>
+        `<div style="width:80px;${style}"><b><span class="text">${text}</span></b></div>`;
+    await page.setContent(`<body style="font:16px/24px monospace;white-space:nowrap">
+        ${box("収まる")}
+        ${box("右へ出る長い文字")}
+        ${box("左へ出る長い文字", "direction:rtl")}
+        ${box("下へ出る<br>文字", "height:24px")}
+        ${box("切れる長い文字", "overflow:hidden")}
+        ${box("送れば読める長い文字", "overflow:auto")}
+    </body>`);
+    expect(await clippedText(page.locator(".text"))).toEqual([
+        "右へ出る長い文字",
+        "左へ出る長い文字",
+        "下へ出る文字",
+        "切れる長い文字",
+    ]);
+});
 
 const menuButton = (page: Page) => page.locator("header button").first();
 
@@ -170,8 +218,31 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                 await save.click();
                 await saved.waitFor();
             });
+            await expect(save).toBeFocused();
             await expectReachable({ 保存の結果: saved });
             await expectNoPageScroll(page);
+
+            // ログインを確かめ直している間も、書きかけの名前と部品の位置を変えない
+            const input = page.getByRole("textbox", { name: "ユーザー名" });
+            const reload = page.getByRole("button", { name: "再読み込み" });
+            await input.fill("編集中");
+            let respond = () => {};
+            const waiting = new Promise<void>((resolve) => {
+                respond = resolve;
+            });
+            await page.route("**/api/auth/session", async (route) => {
+                await waiting;
+                await route.fallback();
+            });
+            await expectStill(controls, async () => {
+                await reload.click();
+                await expect(reload).toHaveAttribute("aria-disabled", "true");
+            });
+            await expect(input).toHaveValue("編集中");
+            respond();
+            await expect(reload).toHaveAttribute("aria-disabled", "false");
+            await expect(reload).toBeFocused();
+            await expect(input).toHaveValue("編集中");
         });
 
         test(`設定の同期が止まっても、画面が縦に伸びず、理由と再確認が見える ${size}`, async ({
@@ -317,6 +388,8 @@ for (const [size, viewport] of Object.entries({
             await page.goto(localizePath("/dog-sounds", locale));
             const tabs = page.getByRole("tab");
             await expect(tabs).toHaveText(["1", "2", "3", "4"]);
+            expect(await clippedText(tabs)).toEqual([]);
+            expect(await clippedText(page.locator("#dog-sounds-tablist-label"))).toEqual([]);
             expect(await clippedText(page.locator("header nav a, header nav span"))).toEqual([]);
             for (const tab of await tabs.all()) {
                 await tab.click();
@@ -332,13 +405,12 @@ for (const [size, viewport] of Object.entries({
 for (const [size, viewport] of Object.entries({ laptop: SIZES.laptop, sp: SIZES.sp })) {
     test(`圏外で開けなかった画面は、通信が戻ると動かずに再読み込みを押せるようになる ${size}`, async ({
         page,
-        context,
     }) => {
         await page.setViewportSize(viewport);
         await page.goto(NO_PAGE);
         await page.getByRole("heading", { name: "ページが見つかりません" }).waitFor();
         await page.route(/\/StudiesPage[^/]*$/, (route) => route.abort());
-        await context.setOffline(true);
+        await setOffline(page, true);
         const menu = await openMenu(page);
         await menu.getByRole("link", { name: "研究ノート" }).click();
         const heading = page.getByRole("heading", { name: "読み込みエラー" });
@@ -348,7 +420,7 @@ for (const [size, viewport] of Object.entries({ laptop: SIZES.laptop, sp: SIZES.
         await expect(reload).toBeDisabled();
         await expect(page.getByRole("dialog")).toHaveCount(0);
         await expectStill({ 見出し: heading, 再読み込み: reload }, async () => {
-            await context.setOffline(false);
+            await setOffline(page, false);
             await expect(reload).toBeEnabled();
         });
         await page.unroute(/\/StudiesPage[^/]*$/);
@@ -356,3 +428,21 @@ for (const [size, viewport] of Object.entries({ laptop: SIZES.laptop, sp: SIZES.
         await page.getByRole("heading", { name: "研究ノート", exact: true }).waitFor();
     });
 }
+
+test("つながっているのに圏外と答え続けるブラウザでも、エラー画面の再読み込みを押せる", async ({
+    page,
+}) => {
+    await page.addInitScript(() =>
+        Object.defineProperty(navigator, "onLine", { get: () => false }),
+    );
+    await page.goto(NO_PAGE);
+    await page.getByRole("heading", { name: "ページが見つかりません" }).waitFor();
+    await page.route(/\/StudiesPage[^/]*$/, (route) => route.abort());
+    const menu = await openMenu(page);
+    await menu.getByRole("link", { name: "研究ノート" }).click();
+    await page.getByRole("heading", { name: "読み込みエラー" }).waitFor();
+    await expect(page.getByText("オフラインです")).toBeHidden();
+    await page.unroute(/\/StudiesPage[^/]*$/);
+    await page.getByRole("button", { name: "再読み込み" }).click();
+    await page.getByRole("heading", { name: "研究ノート", exact: true }).waitFor();
+});

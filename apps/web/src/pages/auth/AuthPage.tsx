@@ -20,6 +20,7 @@ import { readReturnPathFromSearch } from "../../lib/loginReturn";
 
 function AuthenticatedProfileSection({
     sessionUser,
+    isSessionUnconfirmed,
     isLoadingSession,
     isSubmitting,
     onRefreshSession,
@@ -27,13 +28,27 @@ function AuthenticatedProfileSection({
     onLogout,
 }: {
     sessionUser: SessionUser;
+    /** 最後の取り直しに失敗していて、今ログインしているのが `sessionUser` か分からない */
+    isSessionUnconfirmed: boolean;
     isLoadingSession: boolean;
     isSubmitting: boolean;
     onRefreshSession: () => Promise<void>;
     onSaveDisplayName: (displayName: string) => Promise<void>;
     onLogout: () => Promise<void>;
 }): ReactElement {
-    const [profileDisplayName, setProfileDisplayName] = useState(sessionUser.displayName);
+    const { displayName } = sessionUser;
+    const [savedDisplayName, setSavedDisplayName] = useState(displayName);
+    const [profileDisplayName, setProfileDisplayName] = useState(displayName);
+    if (savedDisplayName !== displayName) {
+        // 書きかけの欄は残し、編集していない欄だけを新しい名前に合わせる
+        if (profileDisplayName === savedDisplayName) setProfileDisplayName(displayName);
+        setSavedDisplayName(displayName);
+    }
+    const isBusy = isLoadingSession || isSubmitting;
+    // 保存とログアウトは今の Cookie の利用者に効く。画面の利用者と同じと確かめられるまでは、別の利用者の
+    // 名前を書き換えかねない。disabled にすると焦点が外れるので、押せないことだけを伝える
+    const cannotChange = isBusy || isSessionUnconfirmed;
+    const busyClass = "aria-disabled:cursor-default aria-disabled:opacity-50";
 
     return (
         <Section>
@@ -49,9 +64,9 @@ function AuthenticatedProfileSection({
                 <Button
                     type="button"
                     variant="outline"
-                    onClick={() => void onRefreshSession()}
-                    disabled={isLoadingSession || isSubmitting}
-                    className="shrink-0 px-3"
+                    onClick={isBusy ? undefined : () => void onRefreshSession()}
+                    aria-disabled={isBusy}
+                    className={cn("shrink-0 px-3", busyClass)}
                 >
                     {t("common.reloadButton")}
                 </Button>
@@ -60,7 +75,11 @@ function AuthenticatedProfileSection({
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
-                    void onSaveDisplayName(profileDisplayName);
+                    if (cannotChange) return;
+                    // サーバーは前後の空白を除いて保存する。欄も揃えないと、保存した後も編集中とみなされる
+                    const trimmedDisplayName = profileDisplayName.trim();
+                    setProfileDisplayName(trimmedDisplayName);
+                    void onSaveDisplayName(trimmedDisplayName);
                 }}
                 className="flex flex-col gap-3 landscape-phone:flex-row landscape-phone:items-end"
             >
@@ -81,17 +100,18 @@ function AuthenticatedProfileSection({
                 <div className="flex gap-2 *:grow sm:*:grow-0">
                     <Button
                         type="submit"
-                        disabled={isSubmitting || !profileDisplayName.trim()}
-                        className="px-3 sm:px-4"
+                        disabled={!profileDisplayName.trim()}
+                        aria-disabled={cannotChange}
+                        className={cn("px-3 sm:px-4", busyClass)}
                     >
                         {t("auth.page.saveDisplayNameButton")}
                     </Button>
                     <Button
                         type="button"
                         variant="outline"
-                        onClick={() => void onLogout()}
-                        disabled={isSubmitting}
-                        className="px-3 sm:px-4"
+                        onClick={cannotChange ? undefined : () => void onLogout()}
+                        aria-disabled={cannotChange}
+                        className={cn("px-3 sm:px-4", busyClass)}
                     >
                         {t("auth.page.logoutButton")}
                     </Button>
@@ -288,23 +308,24 @@ export default function AuthPage(): ReactElement {
                     </Section>
                 )}
 
-                {isLoadingSession ? (
-                    <Section>
-                        <p className="text-sm text-wafuu-sumi-light">
-                            {t("common.loadingMessage")}
-                        </p>
-                    </Section>
+                {session?.authenticated ? (
+                    <AuthenticatedProfileSection
+                        key={session.user.id}
+                        sessionUser={session.user}
+                        isSessionUnconfirmed={sessionError !== null}
+                        isLoadingSession={isLoadingSession}
+                        isSubmitting={isSubmitting}
+                        onRefreshSession={refreshSession}
+                        onSaveDisplayName={handleUpdateProfile}
+                        onLogout={handleLogout}
+                    />
                 ) : (
-                    session?.authenticated && (
-                        <AuthenticatedProfileSection
-                            key={`${session.user.id}:${session.user.displayName}`}
-                            sessionUser={session.user}
-                            isLoadingSession={isLoadingSession}
-                            isSubmitting={isSubmitting}
-                            onRefreshSession={refreshSession}
-                            onSaveDisplayName={handleUpdateProfile}
-                            onLogout={handleLogout}
-                        />
+                    isLoadingSession && (
+                        <Section>
+                            <p className="text-sm text-wafuu-sumi-light">
+                                {t("common.loadingMessage")}
+                            </p>
+                        </Section>
                     )
                 )}
 

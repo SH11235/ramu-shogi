@@ -51,7 +51,14 @@ export const ONLINE_THREE_COLUMNS_QUERY = "(min-width: 1160px)";
 
 /** オンライン対局で、盤の横に 1 つの列が入る大きさ（横に倒したスマートフォンを含む）。 */
 export const ONLINE_TWO_COLUMNS_QUERY =
-    "(min-width: 768px) and (max-width: 1159px), (max-height: 480px) and (orientation: landscape) and (min-width: 560px) and (max-width: 1159px)";
+    "(min-width: 768px) and (max-width: 1159px) and (orientation: landscape), (max-height: 480px) and (orientation: landscape) and (min-width: 560px) and (max-width: 1159px)";
+
+/** オンライン対局で、駒台を左右に置いた盤を幅いっぱいに出し、その上下に対局者と操作を積む大きさ。 */
+export const ONLINE_TALL_QUERY =
+    "(min-width: 768px) and (max-width: 1159px) and (orientation: portrait)";
+
+/** ルームを作る画面で、設定の全部を 2 列に並べて送らずに入る大きさ。 */
+export const ROOM_FORM_TWO_COLUMNS_QUERY = "(min-width: 960px) and (min-height: 481px)";
 
 /** スマートフォンの並びにするか。横に倒したスマートフォンも含む。 */
 export function useIsMobile(): boolean {

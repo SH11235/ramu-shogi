@@ -13,7 +13,8 @@ interface UIState {
 }
 
 type UIAction =
-    | { type: "move_received" } // selectedSquare, selectedHand, legalMoves を一括リセット
+    | { type: "move_received" } // 選択・成り選択・合法手を一括リセット
+    | { type: "game_ended" } // 盤で選びかけた手を捨てる
     | { type: "resync_received" } // 選択・成り選択・合法手・navIndex を一括リセット
     | { type: "clear_selection" }
     | { type: "select_square"; squareId: string | null }
@@ -39,7 +40,14 @@ export const INITIAL_UI_STATE: UIState = {
 export function uiReducer(state: UIState, action: UIAction): UIState {
     switch (action.type) {
         case "move_received":
-            return { ...state, selectedSquare: null, selectedHand: null, legalMoves: [] };
+        case "game_ended":
+            return {
+                ...state,
+                selectedSquare: null,
+                selectedHand: null,
+                legalMoves: [],
+                promoteDialog: null,
+            };
         case "resync_received":
             return {
                 ...state,

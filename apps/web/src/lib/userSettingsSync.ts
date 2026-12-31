@@ -201,6 +201,8 @@ export function createUserSettingsSync(
                 : failed
                   ? t("app.settingsSync.syncError")
                   : null;
+        // 止まっている間は送れないので、編集で失敗の印が外れても直ったことにはならない。
+        if (user && !generation && !user.initialError && !message) return;
         if (shownError !== null && isSyncing()) show(shownError, true);
         else show(user?.initialError ?? message);
     }

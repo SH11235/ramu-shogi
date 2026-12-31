@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { NnueProvider } from "../../providers/NnueContext";
 import { NnueLibrary } from "./NnueLibrary";
 
+const COMPATIBLE = { isCompatible: true };
+
 function deferred<T>() {
     let reject!: (reason: unknown) => void;
     const promise = new Promise<T>((_resolve, onReject) => {
@@ -54,20 +56,24 @@ async function submitDraft(fvScale = "24") {
 }
 
 describe("ブラウザの AI 追加中の画面を閉じる", () => {
-    it("事前確認を待たずに Esc で閉じ、遅いエラーは一覧にだけ出す", async () => {
+    it("追加のときの確認を待たずに Esc で閉じ、遅いエラーは一覧にだけ出す", async () => {
         const preflight = deferred<{ isCompatible: boolean }>();
-        const validate = vi.fn(() => preflight.promise);
+        // 選んだときの確かめは通し、追加のときの確かめを待たせる。
+        const validate = vi
+            .fn(async () => COMPATIBLE)
+            .mockImplementationOnce(async () => COMPATIBLE)
+            .mockImplementationOnce(() => preflight.promise);
         const { listMeta, pick, save } = renderLibrary(validate);
         await waitFor(() => expect(listMeta).toHaveBeenCalledOnce());
         pick(fixtureFile("first-preflight.bin"));
         const dialog = await submitDraft();
 
-        await waitFor(() => expect(validate).toHaveBeenCalledOnce());
+        await waitFor(() => expect(validate).toHaveBeenCalledTimes(2));
         expect(dialog.getAttribute("aria-busy")).toBe("true");
         expect(within(dialog).getByRole("button", { name: "閉じる" })).toBeTruthy();
         fireEvent.keyDown(dialog, { key: "Escape" });
         expect(screen.queryByRole("alertdialog")).toBeNull();
-        expect(screen.getByRole("button", { name: "ファイルを選ぶ" })).toHaveProperty(
+        expect(screen.getByRole("button", { name: "ファイルから追加" })).toHaveProperty(
             "disabled",
             true,
         );
@@ -89,14 +95,18 @@ describe("ブラウザの AI 追加中の画面を閉じる", () => {
         expect(within(later).queryByRole("alert")).toBeNull();
     });
 
-    it("事前確認中に画面を開き直しても、前の失敗で次の入力を失わない", async () => {
+    it("追加のときの確認中に画面を開き直しても、前の失敗で次の入力を失わない", async () => {
         const preflight = deferred<{ isCompatible: boolean }>();
-        const validate = vi.fn(() => preflight.promise);
+        // 選んだときの確かめは通し、追加のときの確かめを待たせる。
+        const validate = vi
+            .fn(async () => COMPATIBLE)
+            .mockImplementationOnce(async () => COMPATIBLE)
+            .mockImplementationOnce(() => preflight.promise);
         const { listMeta, pick, remountLibrary, save } = renderLibrary(validate);
         await waitFor(() => expect(listMeta).toHaveBeenCalledOnce());
         pick(fixtureFile("abandoned-preflight.bin"));
         const oldDialog = await submitDraft();
-        await waitFor(() => expect(validate).toHaveBeenCalledOnce());
+        await waitFor(() => expect(validate).toHaveBeenCalledTimes(2));
         fireEvent.click(within(oldDialog).getByRole("button", { name: "閉じる" }));
         expect(screen.queryByRole("alertdialog")).toBeNull();
 
@@ -120,7 +130,7 @@ describe("ブラウザの AI 追加中の画面を閉じる", () => {
             "disabled",
             false,
         );
-        expect(validate).toHaveBeenCalledOnce();
+        expect(validate).toHaveBeenCalledTimes(3);
         expect(save).not.toHaveBeenCalled();
     });
 
@@ -146,9 +156,10 @@ describe("ブラウザの AI 追加中の画面を閉じる", () => {
         expect(
             within(await screen.findByRole("alertdialog")).getByText(/same-bytes-new-name\.bin/),
         ).toBeTruthy();
-        await submitDraft();
-        await screen.findByText("「first-save」を追加しました。");
-        expect(screen.queryByRole("alertdialog")).toBeNull();
+        await submitDraft("30");
+        await screen.findByText("同じファイルが「first-save」として追加済みです。");
+        const settings = screen.getByRole("alertdialog", { name: "AI の設定" });
+        expect((within(settings).getByRole("spinbutton") as HTMLInputElement).value).toBe("24");
         expect(save).toHaveBeenCalledOnce();
         expect(saved.size).toBe(1);
     });

@@ -5,7 +5,7 @@ import type * as SeoCatalogs from "@shogi/i18n/seo";
 import { createServer } from "vite";
 import { workspaceAliases } from "../../../tooling/workspace-aliases";
 import { SIZES } from "./layout-fit";
-import { routeApi } from "./layout-setup";
+import { answerOnline, routeApi, setOffline } from "./layout-setup";
 import type * as PrerenderHtml from "./seo/prerender-html";
 import type * as RouteMeta from "./seo/route-meta";
 
@@ -17,6 +17,7 @@ test.skip(
 
 // 配備した環境は、ブラウザの言語に合わせた表示を返す
 test.use({ locale: "ja-JP" });
+test.beforeEach(({ context }) => answerOnline(context));
 
 /** `misses` 回目までのページの読み込みで、`file` に当たるアセットを 404 にする */
 async function missAssets(page: Page, file: RegExp, misses: number): Promise<() => number> {
@@ -67,14 +68,21 @@ test("画面の JS がずっと 404 なら、読み直しを止めてエラー�
 test("読み直しを待つ間に移った先の JS も 404 なら、移った先を読み直して開く", async ({ page }) => {
     const loads = await missAssets(
         page,
-        /\/assets\/(PrivacyPage|RshogiViewerListPage)-[^/]+\.js$/,
+        /\/assets\/(DogSoundsPage|RshogiViewerListPage)-[^/]+\.js$/,
         4,
     );
-    await page.goto("/privacy");
+    const missedTarget: string[] = [];
+    page.on("response", (response) => {
+        if (response.status() === 404 && response.url().includes("RshogiViewerListPage"))
+            missedTarget.push(response.url());
+    });
+    // 配備した環境の公開ページは、待つ間 Worker の本文のままで「観戦」が無い。本文の無い画面から始める
+    await page.goto("/dog-sounds");
     // 4 回目の失敗のあとは次の読み直しまで 4 秒あり、その間に移る。移った先の失敗も 4 秒待つ
     await expect.poll(loads, { timeout: 15_000 }).toBe(4);
     await page.getByRole("link", { name: "観戦", exact: true }).first().click();
     await expect(page).toHaveURL(/\/rshogi-viewer/);
+    await expect.poll(() => missedTarget.length).toBeGreaterThan(0);
     await expect(page.getByText("読み込み中...")).toHaveCount(0, { timeout: 20_000 });
     await expect(page.getByRole("button", { name: "再読み込み" })).toHaveCount(0);
     expect(loads()).toBe(5);
@@ -216,6 +224,29 @@ for (const pending of [false, true]) {
     });
 }
 
+test("読み直しを待つ間に別の画面へ移りかけて、圏外で戻っても、通信が戻ると読み直して開く", async ({
+    page,
+}) => {
+    const loads = await missAssets(page, WASM, 4);
+    await page.route(/\/assets\/RshogiViewerListPage-[^/]+\.js$/, () => {});
+    await page.goto("/privacy");
+    await openPlay(page);
+    // 4 回目の失敗のあとは次の読み直しまで 4 秒ある
+    await expect.poll(loads, { timeout: 15_000 }).toBe(4);
+    await page.waitForFunction(() => document.documentElement.dataset.staleReload);
+    await page.getByRole("link", { name: "観戦", exact: true }).first().click();
+    await page.waitForFunction(() => !document.documentElement.dataset.staleReload);
+    await setOffline(page, true);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/play$/);
+    // 圏外の間は、読み直してブラウザのエラー画面にしない
+    await page.waitForTimeout(5_000);
+    expect(loads()).toBe(4);
+    await setOffline(page, false);
+    await expect.poll(loads, { timeout: 15_000 }).toBe(5);
+    await expect(startButton(page)).toBeEnabled({ timeout: 15_000 });
+});
+
 test("起動用の JS がずっと 404 なら、読み直しを止めて伝える", async ({ page }) => {
     await page.clock.install();
     const loads = await missAssets(page, /\/assets\/index-[^/]+\.js$/, Number.POSITIVE_INFINITY);
@@ -260,12 +291,18 @@ async function loadWorkerBody(): Promise<(shell: string, path: string) => string
     }
 }
 
+/** 配備した環境は Worker が本文を入れて返すので、その応答のまま確かめる */
+const servedByWorker =
+    process.env.LAYOUT_BASE_URL !== undefined &&
+    !["localhost", "127.0.0.1"].includes(new URL(process.env.LAYOUT_BASE_URL).hostname);
+
 let withWorkerBody: Awaited<ReturnType<typeof loadWorkerBody>>;
 test.beforeAll(async () => {
-    withWorkerBody = await loadWorkerBody();
+    if (!servedByWorker) withWorkerBody = await loadWorkerBody();
 });
 
 async function serveWorkerBody(page: Page, path: string): Promise<void> {
+    if (servedByWorker) return;
     await page.route(
         (url) => url.pathname === path,
         async (route) => {
@@ -325,8 +362,8 @@ for (const [path, file] of [
                 await page.evaluate(() => (window as unknown as { seen: unknown }).seen),
             ).toEqual({ empty: 0, loading: 0 });
 
-            // 対局の設定は見出しが盤の横にあり、スマートフォンでは読み上げだけになる
-            if (path === "/play") return;
+            // 対局の設定は見出しが盤の横にある。スマートフォンでは、どちらの画面も見出しが読み上げだけになる
+            if (path === "/play" || (path === "/nnue" && size === "sp")) return;
             const after = await headingBox(page);
             expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(2);
             expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(2);

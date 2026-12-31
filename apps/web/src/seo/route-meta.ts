@@ -180,7 +180,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/nnue",
-        frame: { width: "standard" },
+        frame: { width: "wide", className: "gap-2 py-3 page-fill:gap-3 page-fill:py-4" },
         label: "seo.feature.nnue.label",
         heading: "seo.feature.nnue.label",
         description: "seo.nnue.description",

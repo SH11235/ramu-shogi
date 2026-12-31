@@ -16,17 +16,20 @@ type PlayerSeat = "b" | "w";
 
 const useDevLogin = process.env.E2E_DEV_LOGIN === "true";
 
-const SEAT_LABEL: Record<PlayerSeat | "s", string> = {
-    b: "先手として参加する",
-    w: "後手として参加する",
-    s: "観戦者として参加する",
+const SEAT_LABEL: Record<PlayerSeat | "s", RegExp> = {
+    b: /^先手で参加/,
+    w: /^後手で参加/,
+    s: /^観戦する$/,
 };
 const NAMES: Record<PlayerSeat, string> = { b: "先手テスト", w: "後手テスト" };
 
 const LOST_CONNECTION_NOTICE = /^接続が切れました。再読み込みすると元の席に戻れます/;
 
-const SECOND_TAB_NOTICE =
-    "この画面からは操作できません。別のタブやウィンドウで対局中の場合は、そちらで続けてください。";
+const WAITING_NOTICE = "接続しました。対局開始を待っています...";
+
+const SECOND_TAB_NOTICE = "この画面では操作できません。対局中のタブかウィンドウで続けてください";
+
+type AiPlayerSettings = { mode: "limited"; limitCount: number };
 
 interface RoomSettings {
     startSfen: string;
@@ -34,7 +37,12 @@ interface RoomSettings {
         | { type: "byoyomi"; initialMs: number; byoyomiMs: number }
         | { type: "fischer"; initialMs: number; fischerIncrementMs: number };
     passRights: null;
-    aiSupport: null;
+    aiSupport: null | {
+        b: AiPlayerSettings;
+        w: AiPlayerSettings;
+        searchDepth: null;
+        searchTimeMs: number;
+    };
     takeback: boolean;
 }
 
@@ -174,8 +182,16 @@ async function expectSquare(page: Page, id: string, piece: string | null): Promi
     );
 }
 
+/** 見ている手と手数を棋譜の一覧で確かめる（対局中の対局者の画面に、手数の表示は無い） */
 async function expectPly(page: Page, current: number, total: number): Promise<void> {
-    await expect(page.getByText(`${current}/${total}手`, { exact: true })).toBeVisible();
+    const tab = page.getByRole("tab", { name: "棋譜", exact: true });
+    // 結果のダイアログが開いている間は押せないが、終局した対局者の欄は棋譜で開いている
+    if (await tab.isVisible()) await tab.click();
+    const rows = page.getByRole("button", { name: /^\d+\./, includeHidden: true });
+    await expect(rows).toHaveCount(total);
+    await expect(rows.and(page.locator("[aria-current]"))).toHaveText(
+        current === 0 ? [] : [new RegExp(`^${current}\\.`)],
+    );
 }
 
 /**
@@ -343,6 +359,8 @@ test.describe("オンライン対局", () => {
         await expect(b.getByPlaceholder(/^例: lnsgkgsnl/)).toBeVisible();
         await expect(b.getByText("接続しました。対局開始を待っています...")).toBeVisible();
 
+        // 一覧は閉じ終えてから欄へ焦点を戻すので、その前に打ち始めると途中から入らない
+        await expect(b.getByRole("combobox", { name: "開始局面を選択" })).toBeFocused();
         // 入力途中の不正な SFEN は無視されて接続は保たれ、入力し終えた局面で始まる
         await b
             .getByPlaceholder(/^例: lnsgkgsnl/)
@@ -479,6 +497,182 @@ test.describe("オンライン対局", () => {
         await closeAll(contextB, contextW);
     });
 
+    test("先手が画面を閉じている間に後手が参加しても時計は進まず、先手が戻ると始まる", async ({
+        browser,
+        request,
+    }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const contextW = await newContext(browser, 2);
+        const b = await contextB.newPage();
+        const w = await contextW.newPage();
+
+        await joinRoom(b, roomId, "b", NAMES.b);
+        await expect(b.getByText("接続しました。対局開始を待っています...")).toBeVisible();
+        await b.goto("about:blank");
+
+        await joinRoom(w, roomId, "w", NAMES.w);
+        const waiting = w.getByText("相手が戻るのを待っています。戻ると始まります");
+        await expectUnchangedFor(w, 2_000, () => expect(waiting).toBeVisible());
+
+        await b.goto(`/online/${roomId}`);
+        await expectBoard(b);
+        await expectBoard(w);
+        await expect(w.getByText(/^残り (10:00|09:5\d)$/).filter({ visible: true })).toHaveCount(2);
+
+        await closeAll(contextB, contextW);
+    });
+
+    test("画面を見ていないタブで席へ戻っても対局は始まらず、見ると始まる", async ({
+        browser,
+        request,
+    }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const contextW = await newContext(browser, 2);
+        const b = await contextB.newPage();
+        const w = await contextW.newPage();
+
+        await joinRoom(b, roomId, "b", NAMES.b);
+        await expect(b.getByText(WAITING_NOTICE)).toBeVisible();
+        await b.close();
+        await joinRoom(w, roomId, "w", NAMES.w);
+        const waiting = w.getByText("相手が戻るのを待っています。戻ると始まります");
+        await expect(waiting).toBeVisible();
+
+        const background = await contextB.newPage();
+        await background.addInitScript(() => {
+            let hidden = true;
+            Object.defineProperty(document, "hidden", { get: () => hidden });
+            window.addEventListener("test:show", () => {
+                hidden = false;
+                document.dispatchEvent(new Event("visibilitychange"));
+            });
+        });
+        await background.goto(`/online/${roomId}`);
+        await expectUnchangedFor(w, 3_000, () => expect(waiting).toBeVisible());
+
+        await background.evaluate(() => window.dispatchEvent(new Event("test:show")));
+        await expectBoard(background);
+        await expectBoard(w);
+
+        await closeAll(contextB, contextW);
+    });
+
+    test("参加の受理が届く前に切れても、つなぎ直して確保した席に着き、対局できる", async ({
+        browser,
+        request,
+    }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const contextW = await newContext(browser, 2);
+        const b = await contextB.newPage();
+        const w = await contextW.newPage();
+
+        let connections = 0;
+        await b.routeWebSocket(/\/api\/rooms\/[^/]+\/ws$/, (ws) => {
+            connections += 1;
+            const server = ws.connectToServer();
+            if (connections > 1) return;
+            server.onMessage((data) => {
+                if ((JSON.parse(String(data)) as { t: string }).t !== "joined") return;
+                void server.close();
+                void ws.close();
+            });
+        });
+
+        await joinRoom(b, roomId, "b", NAMES.b);
+        await expect(b.getByText(WAITING_NOTICE)).toBeVisible();
+        expect(connections).toBe(2);
+        await joinRoom(w, roomId, "w", NAMES.w);
+        await expectBoard(b);
+        await expectBoard(w);
+        const match: Match = { roomId, b, w, contexts: { b: contextB, w: contextW } };
+        await playMoveOnBoth(match, "b", "7g", "7f", "先手の歩");
+        await b.reload();
+        await expectSquare(b, "7f", "先手の歩");
+        await playMoveOnBoth(match, "w", "3c", "3d", "後手の歩");
+
+        await closeAll(contextB, contextW);
+    });
+
+    test("別のタブが席を操作していても、待機中に変えた開始局面がサーバーに届く", async ({
+        browser,
+        request,
+    }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const first = await contextB.newPage();
+        await joinRoom(first, roomId, "b", NAMES.b);
+        await expect(first.getByText(WAITING_NOTICE)).toBeVisible();
+        const second = await contextB.newPage();
+        await second.goto(`/online/${roomId}`);
+        await expect(second.getByText(WAITING_NOTICE)).toBeVisible();
+
+        await first.getByRole("combobox", { name: "開始局面を選択" }).click();
+        await first.getByRole("option", { name: "角落ち", exact: true }).click();
+        for (const page of [first, second]) {
+            await expect(page.getByRole("combobox", { name: "開始局面を選択" })).toHaveText(
+                "角落ち",
+            );
+            await expect(page.getByText(/^今の開始局面/)).toHaveCount(0);
+        }
+        const response = await request.get(`/api/rooms/${roomId}`);
+        const room = (await response.json()) as { settings: { startSfen: string } };
+        expect(room.settings.startSfen).toBe("handicap:bishop");
+
+        await closeAll(contextB);
+    });
+
+    test("待機中に席を離れると、反対の席で参加し直して対局できる", async ({ browser, request }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const contextW = await newContext(browser, 2);
+        const b = await contextB.newPage();
+        const w = await contextW.newPage();
+
+        await joinRoom(w, roomId, "b", NAMES.w);
+        await w.getByRole("button", { name: "席を離れる" }).click();
+        await w.getByRole("button", { name: SEAT_LABEL.w }).click();
+        await expect(w.getByText("接続しました。対局開始を待っています...")).toBeVisible();
+
+        await joinRoom(b, roomId, "b", NAMES.b);
+        await expectBoard(b);
+        await expectBoard(w);
+        const match: Match = { roomId, b, w, contexts: { b: contextB, w: contextW } };
+        await playMoveOnBoth(match, "b", "7g", "7f", "先手の歩");
+        await playMoveOnBoth(match, "w", "3c", "3d", "後手の歩");
+
+        await closeAll(contextB, contextW);
+    });
+
+    test("別のタブで席を離れると、残ったタブは席を取り返さずに参加前へ戻る", async ({
+        browser,
+        request,
+    }) => {
+        const roomId = await createRoom(request);
+        const contextB = await newContext(browser, 1);
+        const first = await contextB.newPage();
+        const second = await contextB.newPage();
+
+        await joinRoom(first, roomId, "b", NAMES.b);
+        await expect(first.getByText("接続しました。対局開始を待っています...")).toBeVisible();
+        await second.goto(`/online/${roomId}`);
+        await second.getByRole("button", { name: "席を離れる" }).click();
+        await expect(second.getByRole("button", { name: SEAT_LABEL.b })).toBeEnabled();
+
+        await expect(
+            first.getByText("別のタブで席を離れたため、参加前の画面に戻りました"),
+        ).toBeVisible();
+        await expectUnchangedFor(first, 2_000, async () => {
+            const response = await request.get(`/api/rooms/${roomId}`);
+            const room = (await response.json()) as { players: { b: unknown } };
+            expect(room.players.b).toBeNull();
+        });
+
+        await closeAll(contextB);
+    });
+
     test("待機中にサーバーがエラーを返して接続が切れても、再読み込みすると元の席に戻れる", async ({
         browser,
         request,
@@ -506,7 +700,7 @@ test.describe("オンライン対局", () => {
         await expect(b.getByRole("alert")).toHaveText(LOST_CONNECTION_NOTICE);
         await expect(b.getByText("接続しました。対局開始を待っています...")).toHaveCount(0);
         // 席は残っているので、参加し直す入口は出さない（相手の席に入れてしまう）
-        await expect(b.getByRole("button", { name: /参加する|満席です|接続中/ })).toHaveCount(0);
+        await expect(b.getByRole("button", { name: /で参加|観戦する|接続中/ })).toHaveCount(0);
 
         await b.getByRole("button", { name: "再読み込み" }).click();
         await expect(b.getByText("接続しました。対局開始を待っています...")).toBeVisible();
@@ -647,7 +841,7 @@ test.describe("オンライン対局", () => {
         await playMoveOnBoth(match, "b", "7g", "7f", "先手の歩");
 
         await match.b.getByRole("button", { name: "待った", exact: true }).click();
-        await expect(match.b.getByText("待った申請中... 相手の応答を待っています")).toBeVisible();
+        await expect(match.b.getByText("待った申請中。20 秒で取り下げます")).toBeVisible();
         await expect(match.w.getByText("待ったの申請", { exact: true })).toBeVisible();
         await match.w.getByRole("button", { name: "承認する" }).click();
 
@@ -657,7 +851,7 @@ test.describe("オンライン対局", () => {
             await expectPly(page, 0, 0);
             await expect(page.getByText("待ったの申請", { exact: true })).toHaveCount(0);
         }
-        await expect(match.b.getByText("待った申請中... 相手の応答を待っています")).toHaveCount(0);
+        await expect(match.b.getByText("待った申請中。20 秒で取り下げます")).toHaveCount(0);
 
         // 取り消した側の手番に戻り、別の手を指せる
         await playMoveOnBoth(match, "b", "2g", "2f", "先手の歩");
@@ -674,7 +868,7 @@ test.describe("オンライン対局", () => {
         await match.w.getByRole("button", { name: "拒否する" }).click();
 
         await expect(match.w.getByText("待ったの申請", { exact: true })).toHaveCount(0);
-        await expect(match.b.getByText("待った申請中... 相手の応答を待っています")).toHaveCount(0);
+        await expect(match.b.getByText("待った申請中。20 秒で取り下げます")).toHaveCount(0);
         for (const page of [match.b, match.w]) {
             await expectSquare(page, "7f", "先手の歩");
             await expectPly(page, 1, 1);
@@ -784,6 +978,25 @@ test.describe("オンライン対局", () => {
         await closeAll(match.contexts.b, match.contexts.w, contextS);
     });
 
+    test("観戦者が入ると人数が対局者に見え、観戦をやめると画面から出て人数が減る", async ({
+        browser,
+        request,
+    }) => {
+        const match = await startMatch(browser, request);
+        const contextS = await newContext(browser);
+        const s = await contextS.newPage();
+        await joinRoom(s, match.roomId, "s", "観戦者テスト");
+        await expectBoard(s);
+        const count = match.b.getByText("観戦 1 人").filter({ visible: true });
+        await expect(count).toHaveCount(1);
+
+        await s.getByRole("button", { name: "観戦をやめる" }).click();
+        await expect(s).toHaveURL(/\/$/);
+        await expect(count).toHaveCount(0);
+
+        await closeAll(match.contexts.b, match.contexts.w, contextS);
+    });
+
     test("同じ席を 2 つ目のタブで開いたときの操作権", async ({ browser, request }) => {
         const match = await startMatch(browser, request);
         await playMoveOnBoth(match, "b", "7g", "7f", "先手の歩");
@@ -803,6 +1016,36 @@ test.describe("オンライン対局", () => {
         await playMove(secondTab, "2g", "2f", "先手の歩");
         for (const page of [match.b, match.w, secondTab]) {
             await expectSquare(page, "2f", "先手の歩");
+        }
+
+        await closeAll(match.contexts.b, match.contexts.w);
+    });
+
+    test("回数を決めた解析は、操作権の無いタブでは始まらず、回数も減らない", async ({
+        browser,
+        request,
+    }) => {
+        const player = { mode: "limited", limitCount: 2 } as const;
+        const match = await startMatch(browser, request, {
+            aiSupport: { b: player, w: player, searchDepth: null, searchTimeMs: 1000 },
+        });
+        const secondTab = await match.contexts.b.newPage();
+        await secondTab.goto(`/online/${match.roomId}`);
+        await expectBoard(secondTab);
+
+        const analyze = async (page: Page) => {
+            await page.getByRole("tab", { name: /^AI/ }).click();
+            await page.getByRole("button", { name: "解析する (残り 2 回)" }).click();
+        };
+        await analyze(match.b);
+        await expect(match.b.getByRole("alert")).toHaveText(SECOND_TAB_NOTICE);
+        await expect(match.b.getByRole("button", { name: "解析する (残り 2 回)" })).toBeEnabled();
+
+        await analyze(secondTab);
+        for (const page of [match.b, secondTab]) {
+            await expect(page.getByRole("button", { name: /残り 1 回/ })).toBeVisible({
+                timeout: 30_000,
+            });
         }
 
         await closeAll(match.contexts.b, match.contexts.w);

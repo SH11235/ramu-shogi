@@ -152,7 +152,11 @@ function chunkName(id: string): string | undefined {
         // 棋譜のメタデータは app-shell に先読みさせず、対局の chunk に含める。
         normalizedId.endsWith("/packages/ui/src/record/kifEnding.ts") ||
         normalizedId.endsWith("/packages/ui/src/record/kifDates.ts") ||
-        normalizedId.endsWith("/packages/ui/src/record/playRecord.ts")
+        normalizedId.endsWith("/packages/ui/src/record/playRecord.ts") ||
+        // 盤のある画面だけが使う。放置すると、数 KB のファイルが別々にできて読み込みの回数が増える。
+        normalizedId.endsWith("/packages/ui/src/components/static-board-view.tsx") ||
+        normalizedId.endsWith("/packages/ui/src/components/KifuKeyboardHelp.tsx") ||
+        normalizedId.endsWith("/packages/app-controller/src/analysis-controller.ts")
     ) {
         return "shogi-match";
     }

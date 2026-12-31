@@ -21,6 +21,11 @@ const MESSAGES: Record<ConnectionLostNoticeProps["reason"], SimpleMessageId> = {
     finished: "onlineGame.connectionLost.finishedMessage",
 };
 
+/** 接続を失ったことの文。対局画面では、高さを固定した知らせの枠にこの文だけを出す */
+export function connectionLostText(reason: ConnectionLostNoticeProps["reason"]): string {
+    return t(MESSAGES[reason]);
+}
+
 const BUTTON_CLASS =
     "rounded-md bg-secondary px-3 py-2 text-sm font-medium text-secondary-foreground shadow-sm hover:bg-secondary/80 transition-colors";
 
@@ -33,7 +38,7 @@ export function ConnectionLostNotice(props: ConnectionLostNoticeProps): ReactEle
                 props.className,
             )}
         >
-            <p className="text-sm text-wafuu-sumi">{t(MESSAGES[props.reason])}</p>
+            <p className="text-sm text-wafuu-sumi">{connectionLostText(props.reason)}</p>
             {props.reason === "finished" ? (
                 <button type="button" onClick={props.onExit} className={BUTTON_CLASS}>
                     {t("onlineGame.navigation.homeButton")}

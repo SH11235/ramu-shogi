@@ -299,17 +299,35 @@ export interface PongMessage {
     };
 }
 
+/** leave への応答。席は空き、その席の resumeToken は使えなくなっている */
+export interface LeftMessage {
+    v: 1;
+    t: "left";
+}
+
+/** 観戦者が出入りした後の人数。イベントではないので番号を持たず、再接続時にも再送しない */
+export interface SpectatorsMessage {
+    v: 1;
+    t: "spectators";
+    payload: {
+        count: number;
+    };
+}
+
 export type ServerMessage =
     | JoinedMessage
     | SnapshotMessage
     | EventMessage
     | ErrorMessage
-    | PongMessage;
+    | PongMessage
+    | LeftMessage
+    | SpectatorsMessage;
 
 // ─── クライアント → サーバ メッセージ ───────────────────────────────────────
 export type ClientMessageType =
     | "join"
     | "resume"
+    | "leave"
     | "move"
     | "resign"
     | "checkmate"
@@ -321,6 +339,18 @@ export type ClientMessageType =
     | "takeback_request"
     | "takeback_response"
     | "takeback_cancel";
+
+export interface JoinPayload {
+    seat: Seat;
+    name: string;
+    /**
+     * 参加する席ごとに作る 1〜128 文字の秘密の値。joined が届くまでは同じ値で送り直すと、
+     * 埋まっている自分の席へ戻れる。旧サーバーは読まない
+     */
+    joinId?: string;
+    /** true なら joinId の席へ戻るだけで、席が空いていても新しく参加せず ROOM_FULL を返す */
+    returnOnly?: boolean;
+}
 
 export interface ClientMessage<T = unknown> {
     v: 1;

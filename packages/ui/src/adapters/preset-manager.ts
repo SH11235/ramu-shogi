@@ -1,7 +1,11 @@
 import {
+    comparePresetVersions,
+    deleteUnusedNnue,
     encodeProgressCoefficients,
+    findNnueMetaProblem,
     formatFileSize,
     generateNnueId,
+    latestPresetMeta,
     NNUE_MAX_SIZE_BYTES,
     NNUE_PROGRESS_THROTTLE_MS,
     type NnueDownloadProgress,
@@ -17,6 +21,7 @@ import {
     validateLayerStacks,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
+import { withWebLock } from "./web-lock";
 
 /**
  * プリセットダウンロード進捗ハンドラー
@@ -31,8 +36,6 @@ interface PresetManagerOptions {
     manifestUrl: string;
     /** NNUE ストレージ */
     storage: NnueStorage;
-    /** 進捗ハンドラー */
-    onProgress?: PresetProgressHandler;
 }
 
 /** manifest の取得をあきらめるまでの時間。応答が無いまま読み込み中の表示が続かないようにする。 */
@@ -138,7 +141,11 @@ export async function fetchPresetManifest(
             );
         }
         const manifest = (await response.json()) as PresetManifest;
-        return manifest;
+        const { updatedAt } = manifest;
+        return {
+            ...manifest,
+            presets: manifest.presets.map((preset) => ({ ...preset, listedAt: updatedAt })),
+        };
     } catch (error) {
         if (error instanceof NnueError) throw error;
         if (controller.signal.aborted) {
@@ -167,12 +174,42 @@ async function computeSha256(data: ArrayBuffer): Promise<string> {
     return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** 配布 AI の保存と旧版の整理は、開いているタブの間でも 1 つずつ行う。 */
+const presetLockName = (presetKey: string) => `shogi-nnue-preset:${presetKey}`;
+
+/**
+ * `kept` があれば要らないと分かる版を、エンジンが使っていなければ消す。新旧を決められない版は残す。
+ * AI はもう使えるので、消せなくても失敗にしない（残った分は次の整理でまた消す）。
+ */
+async function removeReplacedVersions(
+    kept: NnueMeta,
+    others: readonly NnueMeta[],
+    preset: PresetConfig,
+    storage: NnueStorage,
+): Promise<boolean> {
+    const replaced = others.filter(
+        (other) =>
+            other.source === "preset" &&
+            other.id !== kept.id &&
+            (isSameVersion(other, preset) || (comparePresetVersions(kept, other) ?? 0) > 0),
+    );
+    for (const { id } of replaced) {
+        try {
+            await deleteUnusedNnue(globalThis.navigator?.locks, id, () => storage.delete(id));
+        } catch (error) {
+            console.warn("[nnue] 古い版を消せませんでした", { id, error });
+        }
+    }
+    return replaced.length > 0;
+}
+
 /**
  * プリセットをダウンロード
  *
  * ダウンロード時の動作:
  * - recommendedFvScale が自動的に FV_SCALE として設定される
- * - 同じ presetKey で異なるバージョンが存在する場合、古いバージョンは自動的に削除される
+ * - 同じ presetKey の版のうち、これより古いと分かるものは保存の後で消す
+ * - ダウンロードの間に別のタブが同じ版か新しい版を保存していれば、重ねて保存せずにそれを返す
  * - `signal` で取り消すと、保存する前なら何も残さずに AbortError で終わる
  * - `stallMs` の間データが届かなければ、NNUE_DOWNLOAD_STALLED で終わる
  */
@@ -410,18 +447,6 @@ async function downloadPresetGuarded(
     }
     if (layerStacks) validateLayerStacks(layerStacks);
 
-    loaded = totalSize;
-    // 保存を始めたら取り消せない（途中で止めると古い版の削除と食い違う）。
-    if (guard.signal.aborted) throw guard.signal.reason;
-
-    // 進捗通知: 保存中
-    onProgress?.({
-        targetKey: preset.presetKey,
-        loaded,
-        total: totalSize,
-        phase: "saving",
-    });
-
     // ID を生成
     const id = generateNnueId();
 
@@ -440,6 +465,7 @@ async function downloadPresetGuarded(
         license: preset.license,
         licenseUrl: preset.licenseUrl,
         releasedAt: preset.releasedAt,
+        listedAt: preset.listedAt,
         format: preset.format
             ? {
                   architecture: preset.format.architecture ?? "unknown",
@@ -455,77 +481,116 @@ async function downloadPresetGuarded(
         progressCoefficientsSha256: preset.progressCoefficients?.sha256,
     };
 
-    // 先に新バージョンを保存する
-    await storage.save(id, data, meta);
+    const saveOnce = async (): Promise<NnueMeta> => {
+        // 整理する相手は、自分が保存する前にあった版だけにする。保存した後で数えると、同時に保存した 2 つの
+        // タブが互いの新しいファイルを旧版とみなし、両方とも消す。
+        const oldMetas = await storage.listByPresetKey(preset.presetKey);
+        const saved = findCurrentVersion(oldMetas, preset);
+        if (saved) return saved;
 
-    // 保存成功後に同じ presetKey の旧バージョンを削除
-    const oldMetas = await storage.listByPresetKey(preset.presetKey);
-    for (const old of oldMetas) {
-        if (old.id !== id) {
-            await storage.delete(old.id);
-        }
-    }
+        // 保存を始めたら取り消せない（途中で止めると古い版の削除と食い違う）。
+        if (guard.signal.aborted) throw guard.signal.reason;
+        onProgress?.({
+            targetKey: preset.presetKey,
+            loaded: totalSize,
+            total: totalSize,
+            phase: "saving",
+        });
 
-    return meta;
+        // 先に新バージョンを保存し、成功してから旧バージョンを削除する
+        await storage.save(id, data, meta);
+        await removeReplacedVersions(meta, oldMetas, preset, storage);
+        return meta;
+    };
+    return withWebLock(presetLockName(preset.presetKey), saveOnce, guard.signal);
+}
+
+/** 振り分けの係数が要る版で、係数が端末に無い（読めない）か */
+function isMissingCoefficients({ layerStacks }: NnueMeta): boolean {
+    return (
+        (layerStacks?.bucketMode === "progresskpabs" ||
+            layerStacks?.bucketMode === "progresskpabsq16") &&
+        (layerStacks.progressBuckets ?? 0) > 1 &&
+        !layerStacks.progressCoeffBase64
+    );
+}
+
+/** 端末に保存した配布 AI が、配布中のものと同じか（同じ中身の利用者のファイルは、配布 AI とみなさない） */
+function matchesPreset(meta: NnueMeta, preset: PresetConfig): boolean {
+    return !isMissingCoefficients(meta) && isSameVersion(meta, preset);
 }
 
 /**
- * プリセットの状態を取得
+ * 端末の版のうち、ダウンロードし直さなくてよいもの。配布中のものと同じ版か、それより新しいと分かる版
+ * （一覧を取ってから時間の経ったタブでは、端末の方が新しいことがある）。無ければ null
  */
-function matchesPreset(meta: NnueMeta, preset: PresetConfig): boolean {
-    if (
-        (meta.layerStacks?.bucketMode === "progresskpabs" ||
-            meta.layerStacks?.bucketMode === "progresskpabsq16") &&
-        (meta.layerStacks.progressBuckets ?? 0) > 1 &&
-        !meta.layerStacks.progressCoeffBase64
-    )
-        return false;
+function findCurrentVersion(metas: readonly NnueMeta[], preset: PresetConfig): NnueMeta | null {
+    return latestPresetMeta(
+        metas.filter(
+            (meta) =>
+                matchesPreset(meta, preset) ||
+                ((comparePresetVersions(meta, preset) ?? 0) > 0 &&
+                    !isMissingCoefficients(meta) &&
+                    findNnueMetaProblem(meta) === null),
+        ),
+        preset.presetKey,
+    );
+}
+
+/** 係数の本体が端末にあるかは問わずに、配布中のものと同じ版として保存したものか */
+function isSameVersion(meta: NnueMeta, preset: PresetConfig): boolean {
     return (
+        meta.source === "preset" &&
+        meta.presetKey === preset.presetKey &&
         meta.contentHashSha256 === preset.sha256 &&
         meta.layerStacks?.bucketMode === preset.layerStacks?.bucketMode &&
         meta.layerStacks?.progressBuckets === preset.layerStacks?.progressBuckets &&
         (preset.progressCoefficients
             ? meta.progressCoefficientsSha256 === preset.progressCoefficients.sha256
-            : meta.layerStacks?.progressCoeffBase64 === preset.layerStacks?.progressCoeffBase64)
+            : isMissingCoefficients(meta) ||
+              meta.layerStacks?.progressCoeffBase64 === preset.layerStacks?.progressCoeffBase64)
     );
 }
 
-export async function getPresetStatus(
+/** 端末にある評価関数の一覧から、配布 AI の状態を求める */
+export function getPresetStatus(
     preset: PresetConfig,
-    storage: NnueStorage,
-): Promise<{ status: PresetStatus; localMetas: NnueMeta[] }> {
-    // 同じ presetKey のローカル NNUE を検索
-    const localMetas = await storage.listByPresetKey(preset.presetKey);
-
-    if (localMetas.length === 0) {
-        return { status: "not-downloaded", localMetas: [] };
-    }
-
-    // SHA-256 が一致するものがあれば最新
-    const hasLatest = localMetas.some((m) => matchesPreset(m, preset));
-    if (hasLatest) {
-        return { status: "latest", localMetas };
-    }
-
-    // presetKey は存在するが SHA-256 が異なる = 更新あり
-    return { status: "update-available", localMetas };
+    metas: readonly NnueMeta[],
+): { status: PresetStatus; localMetas: NnueMeta[] } {
+    const localMetas = metas.filter((meta) => meta.presetKey === preset.presetKey);
+    if (localMetas.length === 0) return { status: "not-downloaded", localMetas };
+    // presetKey は同じでも、中身か設定が配布中のものと違えば更新がある
+    return {
+        status: findCurrentVersion(localMetas, preset) ? "latest" : "update-available",
+        localMetas,
+    };
 }
 
-/**
- * 全プリセットの状態を取得
- */
-export async function getAllPresetStatuses(
+/** 端末の版のうち、配布中のものと同じ版（同じものが 2 つあれば、対局に使う方） */
+function findListedVersion(metas: readonly NnueMeta[], preset: PresetConfig): NnueMeta | null {
+    return latestPresetMeta(
+        metas.filter((meta) => matchesPreset(meta, preset)),
+        preset.presetKey,
+    );
+}
+
+/** 端末に記録した一覧より、今の一覧の方が後のものか */
+function isListedLater(preset: PresetConfig, meta: NnueMeta): boolean {
+    if (!preset.listedAt || Number.isNaN(Date.parse(preset.listedAt))) return false;
+    return !meta.listedAt || Date.parse(preset.listedAt) > Date.parse(meta.listedAt);
+}
+
+function needsTidying(saved: readonly NnueMeta[], preset: PresetConfig): boolean {
+    const metas = saved.filter((meta) => meta.presetKey === preset.presetKey);
+    const current = findListedVersion(metas, preset);
+    return current !== null && (metas.length > 1 || isListedLater(preset, current));
+}
+
+export function getAllPresetStatuses(
     manifest: PresetManifest,
-    storage: NnueStorage,
-): Promise<PresetWithStatus[]> {
-    const results: PresetWithStatus[] = [];
-
-    for (const config of manifest.presets) {
-        const { status, localMetas } = await getPresetStatus(config, storage);
-        results.push({ config, status, localMetas });
-    }
-
-    return results;
+    metas: readonly NnueMeta[],
+): PresetWithStatus[] {
+    return manifest.presets.map((config) => ({ config, ...getPresetStatus(config, metas) }));
 }
 
 /**
@@ -534,7 +599,7 @@ export async function getAllPresetStatuses(
  * manifest 取得、ダウンロード、状態管理をまとめたオブジェクトを返す
  */
 export function createPresetManager(options: PresetManagerOptions) {
-    const { manifestUrl, storage, onProgress } = options;
+    const { manifestUrl, storage } = options;
 
     let cachedManifest: PresetManifest | null = null;
 
@@ -550,17 +615,13 @@ export function createPresetManager(options: PresetManagerOptions) {
         },
 
         /**
-         * 全プリセットの状態を取得
-         */
-        async getPresetStatuses(): Promise<PresetWithStatus[]> {
-            const manifest = await this.getManifest();
-            return getAllPresetStatuses(manifest, storage);
-        },
-
-        /**
          * プリセットをダウンロード
          */
-        async download(presetKey: string, signal?: AbortSignal): Promise<NnueMeta> {
+        async download(
+            presetKey: string,
+            signal?: AbortSignal,
+            onProgress?: PresetProgressHandler,
+        ): Promise<NnueMeta> {
             const manifest = await this.getManifest();
             const preset = manifest.presets.find((p) => p.presetKey === presetKey);
             if (!preset) {
@@ -572,16 +633,41 @@ export function createPresetManager(options: PresetManagerOptions) {
             return downloadPreset(preset, storage, onProgress, { signal });
         },
 
-        /**
-         * 重複チェック（同じハッシュが既に存在するか）
-         */
-        async isDuplicate(presetKey: string): Promise<boolean> {
+        /** 端末に保存してある、配布中のものと同じか、それより新しい版。無ければ null */
+        async findSaved(presetKey: string): Promise<NnueMeta | null> {
             const manifest = await this.getManifest();
             const preset = manifest.presets.find((p) => p.presetKey === presetKey);
-            if (!preset) return false;
+            if (!preset) return null;
+            const metas = await storage.listByPresetKey(presetKey);
+            return findCurrentVersion(metas, preset);
+        },
 
-            const existing = await storage.listByContentHash(preset.sha256);
-            return existing.some((meta) => matchesPreset(meta, preset));
+        /**
+         * 前の整理で残った古い版（使っている途中だった・消すのに失敗した）を消す。配布中のものと同じ版には、
+         * 今の一覧の日時を付ける（後の版と比べられるようにする）。端末の一覧を変えたら true
+         */
+        async tidy(): Promise<boolean> {
+            const { presets } = await this.getManifest();
+            const saved = await storage.listMeta();
+            let changed = false;
+            for (const preset of presets) {
+                const key = preset.presetKey;
+                if (!needsTidying(saved, preset)) continue;
+                const tidied = await withWebLock(presetLockName(key), async () => {
+                    const metas = await storage.listByPresetKey(key);
+                    const current = findListedVersion(metas, preset);
+                    if (!current) return false;
+                    const { listedAt } = preset;
+                    const dated = isListedLater(preset, current)
+                        ? { ...current, listedAt }
+                        : current;
+                    if (dated !== current) await storage.updateMeta(current.id, { listedAt });
+                    const removed = await removeReplacedVersions(dated, metas, preset, storage);
+                    return removed || dated !== current;
+                });
+                changed ||= tidied;
+            }
+            return changed;
         },
 
         /**
