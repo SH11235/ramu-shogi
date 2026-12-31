@@ -1009,7 +1009,7 @@ describe("OnlineGameView", () => {
             const board = screen.getByTestId("shogi-board");
             expect(board.dataset.lastMove).toBe("2b");
             fireEvent.click(screen.getByRole("button", { name: "1手戻る" }));
-            expect(screen.getByText("2/3手")).toBeTruthy();
+            expect(screen.getByText("2/3")).toBeTruthy();
             expect(board.dataset.lastMove).toBe("3d");
             fireEvent.click(screen.getByRole("button", { name: "最初へ戻る" }));
             expect(board.dataset.lastMove).toBe("");

@@ -767,23 +767,47 @@ for (const screen of SCREENS) {
     }
 }
 
-/** 表示中の手送りの行で、1 手送りがほかより大きく 10 手送りから離れ、行が 1 段に収まっていることを確かめる */
-async function expectStepsApart(page: Page): Promise<void> {
-    const boxes = await page
-        .locator("nav:visible", { has: page.locator("button", { hasText: /^10$/ }) })
+/**
+ * 表示中の手送りの行で、1 手送りがほかより大きく 10 手送りから離れ、行が 1 段に収まり、
+ * ボタンの外側 reach px までがそのボタンに当たることを確かめる
+ */
+async function expectStepsApart(page: Page, reach = 0): Promise<void> {
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const buttons = page
+        .locator("button:visible", { hasText: /^10$/ })
         .first()
-        .locator("button:has(svg)")
-        .evaluateAll((buttons) =>
-            buttons.map((button) => {
-                const { left, right, top, width } = button.getBoundingClientRect();
-                return { left, right, top, width };
-            }),
-        );
+        .locator("xpath=..")
+        .locator("button:has(svg)");
+    await buttons.first().scrollIntoViewIfNeeded();
+    const boxes = await buttons.evaluateAll((elements, outside) => {
+        const rects = elements.map((element) => element.getBoundingClientRect());
+        const hits = (index: number, x: number) => {
+            const { top, height } = rects[index];
+            return elements[index].contains(document.elementFromPoint(x, top + height / 2));
+        };
+        return rects.map(({ left, right, top, width }, index) => ({
+            left,
+            right,
+            top,
+            width,
+            // 大きく動くボタンの当たりは、最初と 10 手進むが左、10 手戻ると最後が右へ広がる。
+            reaches: [0, 4].includes(index)
+                ? hits(index, left - outside + 0.5)
+                : [1, 5].includes(index)
+                  ? hits(index, right + outside - 0.5)
+                  : hits(index, left + 0.5) && hits(index, right - 0.5),
+        }));
+    }, reach);
     expect(boxes).toHaveLength(6);
     const [first, backTen, back, forward, forwardTen, last] = boxes;
     const shown = JSON.stringify(boxes);
     expect(new Set(boxes.map(({ top }) => Math.round(top))).size, shown).toBe(1);
+    expect(first.left, shown).toBeGreaterThanOrEqual(0);
     expect(last.right, shown).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+    expect(
+        boxes.map(({ reaches }) => reaches),
+        shown,
+    ).toEqual(boxes.map(() => true));
     expect(Math.min(back.width, forward.width), shown).toBeGreaterThan(
         Math.max(first.width, backTen.width, forwardTen.width, last.width),
     );
@@ -793,44 +817,71 @@ async function expectStepsApart(page: Page): Promise<void> {
     ).toBeGreaterThan(Math.max(backTen.left - first.right, last.left - forwardTen.right));
 }
 
+async function openLongGame(page: Page, baseURL: string): Promise<void> {
+    await routeApi(page, baseURL);
+    await page.route("**/api/public/games/layout-steps", (route) =>
+        route.fulfill({
+            json: {
+                game: {
+                    ...gameListFixture(true).games[0],
+                    publicId: "layout-steps",
+                    initialSfen: "startpos",
+                    metadata: null,
+                    moves: Array.from(
+                        { length: 143 },
+                        (_, index) => ["2h3h", "8b7b", "3h2h", "7b8b"][index % 4],
+                    ),
+                    kifuText: "",
+                    startedAt: null,
+                },
+            },
+        }),
+    );
+    await page.goto("/public/games/layout-steps");
+    await page.getByText("143/143").waitFor();
+}
+
 test.describe("手送りの行", () => {
     // PC のスクロールバーは幅を取り、スマホの実際の行より狭くなる
     test.use({ hasTouch: true, isMobile: true });
     for (const width of [320, 375, 430]) {
         test(`棋譜の再生 ${width}`, async ({ page, baseURL }) => {
             await page.setViewportSize({ width, height: 812 });
-            await routeApi(page, baseURL ?? "");
-            await page.route("**/api/public/games/layout-steps", (route) =>
-                route.fulfill({
-                    json: {
-                        game: {
-                            ...gameListFixture(true).games[0],
-                            publicId: "layout-steps",
-                            initialSfen: "startpos",
-                            metadata: null,
-                            moves: Array.from(
-                                { length: 143 },
-                                (_, index) => ["2h3h", "8b7b", "3h2h", "7b8b"][index % 4],
-                            ),
-                            kifuText: "",
-                            startedAt: null,
-                        },
-                    },
-                }),
-            );
-            await page.goto("/public/games/layout-steps");
-            await page.getByText("143/143").waitFor();
+            await openLongGame(page, baseURL ?? "");
+            await expectStepsApart(page, 4);
+        });
+    }
+
+    // 1024 は棋譜の欄がいちばん狭くなる幅
+    for (const width of [768, 1024]) {
+        test(`棋譜の再生の棋譜欄 ${width}`, async ({ page, baseURL }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await openLongGame(page, baseURL ?? "");
             await expectStepsApart(page);
         });
+    }
 
-        test(`研究ノートの変化 ${width}`, async ({ page, baseURL }) => {
-            await page.setViewportSize({ width, height: 812 });
+    for (const [width, height] of [
+        [320, 812],
+        [375, 812],
+        [430, 812],
+        [800, 360],
+        [844, 390],
+    ]) {
+        test(`研究ノートの変化 ${width}x${height}`, async ({ page, baseURL }) => {
+            await page.setViewportSize({ width, height });
             await routeApi(page, baseURL ?? "");
             await page.goto("/studies");
             await page.locator("main textarea").first().waitFor();
             await openStudyWithVariations(page);
-            await page.locator("ol ul li:has(> button ~ button) > button").first().click();
-            await expectStepsApart(page);
+            // 横向きの低い画面では一覧がほとんど見えず、位置で押せない
+            await page
+                .locator("ol ul li:has(> button ~ button) > button")
+                .first()
+                .dispatchEvent("click");
+            if (width < 768) await page.getByRole("button", { name: "本譜に戻る" }).waitFor();
+            else await page.getByText("変化を表示中").waitFor();
+            await expectStepsApart(page, 4);
         });
     }
 });

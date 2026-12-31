@@ -24,11 +24,11 @@ function TenLabel(): ReactElement {
     return <span className="text-xs font-semibold leading-none tabular-nums">10</span>;
 }
 
-/** 10 手戻る。 */
-export function BackTenIcon(): ReactElement {
+/** 10 手戻る。className は山形の大きさ。 */
+export function BackTenIcon({ className = "h-3.5 w-3.5" }: IconProps): ReactElement {
     return (
         <span aria-hidden="true" className="inline-flex items-center">
-            <StrokeIcon className="h-3.5 w-3.5">
+            <StrokeIcon className={className}>
                 <path d="m12 5-7 7 7 7M19 5l-7 7 7 7" />
             </StrokeIcon>
             <TenLabel />
@@ -36,12 +36,12 @@ export function BackTenIcon(): ReactElement {
     );
 }
 
-/** 10 手進む。 */
-export function ForwardTenIcon(): ReactElement {
+/** 10 手進む。className は山形の大きさ。 */
+export function ForwardTenIcon({ className = "h-3.5 w-3.5" }: IconProps): ReactElement {
     return (
         <span aria-hidden="true" className="inline-flex items-center">
             <TenLabel />
-            <StrokeIcon className="h-3.5 w-3.5">
+            <StrokeIcon className={className}>
                 <path d="m5 5 7 7-7 7M12 5l7 7-7 7" />
             </StrokeIcon>
         </span>

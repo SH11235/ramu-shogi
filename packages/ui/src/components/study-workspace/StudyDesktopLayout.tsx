@@ -185,7 +185,11 @@ export function StudyDesktopLayout({
                 <Lockable
                     ref={boardSectionRef}
                     locked={locked}
-                    className="flex flex-col items-center gap-2"
+                    className={cn(
+                        "flex flex-col items-center gap-2",
+                        // 盤より広い手送りの行が列からはみ出さないよう、列の幅まで縮ませる。
+                        fitTablet && "w-full min-w-0",
+                    )}
                 >
                     {boardStatus}
                     {board}

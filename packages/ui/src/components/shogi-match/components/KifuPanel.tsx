@@ -349,6 +349,7 @@ export function KifuPanel({
                         onForwardTen={navigation.onForwardTen}
                         disabled={navigationDisabled}
                         branchInfo={navigation.branchInfo}
+                        reserveBranchRow={hasBranches}
                         isRewound={navigation.isRewound}
                         canGoForward={navigation.canGoForward}
                         className="mb-2"

@@ -34,12 +34,13 @@ interface MobileNavigationProps {
 }
 
 const buttonClass = {
-    // 幅の余りは、続けて押す 1 手送りだけに配る。10 手送りとの間は行の幅に合わせて 3〜20px 足す
-    // （余りの無い 320px の画面でも 1 行に収める）。
-    back: "min-w-9 max-w-[4.5rem] flex-1 ms-[clamp(3px,15%-40px,20px)]",
-    forward: "min-w-9 max-w-[4.5rem] flex-1 me-[clamp(3px,15%-40px,20px)]",
-    farExtendedLeft: cn("w-9", HIT_AREA_LEFT),
-    farExtendedRight: cn("w-9", HIT_AREA_RIGHT),
+    // 幅の余りは、大きく動くボタンを 36px まで広げたあと、続けて押す 1 手送りだけに配る。基準の幅を px に
+    // するのは、文字を大きくする設定でも 1 行に収め、1 手送りの方を大きく保つため。10 手送りとの間は
+    // 行の幅に合わせて 3〜20px 足す（余りの無い 320px の画面でも 1 行に収める）。
+    back: "max-w-[5rem] flex-[1_1_36px] ms-[clamp(3px,15%-40px,20px)]",
+    forward: "max-w-[5rem] flex-[1_1_36px] me-[clamp(3px,15%-40px,20px)]",
+    farExtendedLeft: cn("max-w-[36px] flex-[100_1_28px]", HIT_AREA_LEFT),
+    farExtendedRight: cn("max-w-[36px] flex-[100_1_28px]", HIT_AREA_RIGHT),
 } as const;
 
 // 見た目は研究ノートの手送り（StudyIconButton）と合わせている。変えるときは両方をそろえる。
@@ -64,7 +65,7 @@ function MobileNavButton({
             title={title}
             aria-label={title}
             className={cn(
-                "inline-flex h-10 shrink-0 touch-manipulation items-center justify-center rounded-md border border-border bg-background text-wafuu-sumi transition-colors",
+                "inline-flex h-10 min-w-0 touch-manipulation items-center justify-center rounded-md border border-border bg-background text-wafuu-sumi transition-colors",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 buttonClass[kind],
                 disabled ? "cursor-not-allowed opacity-40" : "hover:bg-muted/60 active:bg-muted",
@@ -102,7 +103,7 @@ export function MobileNavigation({
         <nav
             aria-label={t("match.mobileNavigation.navigationLabel")}
             className={cn(
-                "mx-auto flex w-full max-w-[26rem] flex-wrap items-center justify-center gap-0.5",
+                "mx-auto flex w-full max-w-[26rem] flex-wrap items-center justify-center gap-[2px]",
                 className,
             )}
         >
@@ -131,7 +132,7 @@ export function MobileNavigation({
                 <PrevIcon className="h-6 w-6" />
             </MobileNavButton>
             {/* 3 桁の手数（143/143）でも幅が増えないよう、空白を入れず、狭い画面では文字を小さくする。 */}
-            <div className="flex min-w-[3.25rem] justify-center min-[375px]:min-w-[3.75rem]">
+            <div className="mx-[clamp(0px,15%-50px,2px)] flex min-w-[3.25rem] justify-center min-[375px]:min-w-[3.75rem]">
                 {center ?? (
                     <output
                         className={cn(

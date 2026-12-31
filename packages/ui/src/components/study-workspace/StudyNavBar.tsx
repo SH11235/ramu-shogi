@@ -33,13 +33,15 @@ export function StudyNavBar({
     onForwardTen: () => void;
 }): ReactElement {
     const base = "shrink touch-manipulation border-border bg-background text-wafuu-sumi";
-    // 続けて押す 1 手送りを大きくし、大きく動くボタンから離して押し間違いを防ぐ。
-    const farClass = cn(base, "w-11 min-w-9");
-    const stepClass = cn(base, "w-[4.5rem] min-w-11");
+    // 続けて押す 1 手送りを大きくし、大きく動くボタンから離して押し間違いを防ぐ。最小の幅と間を px に
+    // するのは、文字を大きくする設定でも狭い盤の列に収めるため。
+    const farClass = cn(base, "w-11 min-w-[36px]");
+    const stepClass = cn(base, "w-[4.5rem] min-w-[40px]");
     return (
         <nav
             aria-label={t("study.navBar.regionLabel")}
-            className="flex w-full items-center justify-center gap-1"
+            // 幅は親から受け取るだけにし、盤の列の幅をこの行で広げない。
+            className="flex w-0 min-w-full items-center justify-center gap-[4px]"
         >
             <StudyIconButton
                 label={t("study.navBar.firstButton")}
@@ -59,7 +61,7 @@ export function StudyNavBar({
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.previousButton")}
-                className={cn(stepClass, "ms-3")}
+                className={cn(stepClass, "ms-[12px]")}
                 onClick={onBack}
                 disabled={index <= 0}
             >
@@ -70,7 +72,7 @@ export function StudyNavBar({
             </output>
             <StudyIconButton
                 label={t("study.navBar.nextButton")}
-                className={cn(stepClass, "me-3")}
+                className={cn(stepClass, "me-[12px]")}
                 onClick={onForward}
                 disabled={index >= total}
             >
