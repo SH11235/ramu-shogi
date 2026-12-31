@@ -1139,3 +1139,25 @@ for (const [size, viewport] of entriesOf(LIVE_SIZES)) {
         await expectNoPageScroll(page);
     });
 }
+
+test("観戦をつなぎ直した棋譜に評価値が無ければ、前の評価値と読み筋を残さない pc", async ({
+    page,
+    baseURL,
+}) => {
+    await page.setViewportSize(SIZES.pc);
+    const live = await openLive(page, baseURL);
+    const rows = page.getByRole("option");
+    live.send("+2726FU,T3", "'* 120 -8384FU +2625FU");
+    await expect(rows).toHaveText([/\+120/]);
+    await live.socket?.close({ code: 1011, reason: "drop" });
+    const closed = live.socket;
+    await expect(async () => {
+        await page.clock.runFor(2000);
+        expect(live.socket).not.toBe(closed);
+    }).toPass({ timeout: 20_000 });
+    await expect(rows).toHaveText([/^(?!.*\+120)/]);
+    await expect(rows.first().getByRole("button", { name: /読み筋/ })).toHaveCount(0);
+    // 着手の後に届く評価値は、つなぎ直した棋譜に足す。
+    live.send("-8384FU,T3", "'* 80 +2625FU");
+    await expect(rows).toHaveText([/^(?!.*\+120)/, /\+80/]);
+});

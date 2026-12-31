@@ -92,6 +92,7 @@ const setupInitialReviewSyncHarness = (
         sfen: string;
         moves: string[];
         moveData?: (ReviewMoveEval | undefined)[];
+        source?: object;
         openAt?: "start" | number;
     },
     harnessOptions?: {
@@ -147,6 +148,7 @@ const setupInitialReviewSyncHarness = (
                                       scoreCp: data.evalCp,
                                       scoreMate: data.evalMate,
                                       normalized: true,
+                                      pv: data.pv,
                                   }
                                 : undefined,
                     });
@@ -268,6 +270,51 @@ describe("useInitialReviewSync", () => {
             await waitFor(() => expect(result.current.kifMoves[0]?.pv).toEqual(pv));
         }
         expect(importCalls).toHaveLength(1);
+    });
+
+    it("同じ手順で棋譜が丸ごと替わったら、無くなった評価値と読み筋を残さず、見ている手に留まる", async () => {
+        const moves = ["7g7f", "3c3d"];
+        const { result, rerender, importCalls } = setupInitialReviewSyncHarness({
+            sfen: "startpos",
+            moves,
+            moveData: [{ evalCp: 30, elapsedMs: 1000, pv: ["3c3d"] }, { evalCp: -20 }],
+            source: {},
+        });
+        await waitFor(() => expect(result.current.kifMoves).toHaveLength(2));
+        act(() => result.current.goToPly(1));
+
+        const source = {};
+        const review = { sfen: "startpos", moves, source };
+        const moveData = [{ evalCp: 40, elapsedMs: 1000 }, undefined];
+        rerender({ review: { ...review, moveData } });
+        await waitFor(() => expect(result.current.kifMoves[1]?.evalCp).toBeUndefined());
+        expect(result.current.kifMoves[0]).toMatchObject({ evalCp: 40, elapsedMs: 1000 });
+        expect(result.current.kifMoves[0]?.pv).toBeUndefined();
+        expect(importCalls[1]?.gotoPly).toBe(1);
+
+        rerender({ review: { ...review, moveData: [moveData[0], { evalCp: -50 }] } });
+        await waitFor(() => expect(result.current.kifMoves[1]?.evalCp).toBe(-50));
+        expect(importCalls).toHaveLength(2);
+    });
+
+    it("丸ごと替わった棋譜を取り込む間に届いた評価値を、取り込んだ後の棋譜に残す", async () => {
+        let gate = Promise.resolve();
+        let release = (): void => {};
+        const review = { sfen: "startpos", moves: ["7g7f", "3c3d"] };
+        const { result, rerender } = setupInitialReviewSyncHarness(
+            { ...review, moveData: [{ evalCp: 30 }, { evalCp: 10 }], source: {} },
+            { beforeImportApply: () => gate },
+        );
+        await waitFor(() => expect(result.current.kifMoves).toHaveLength(2));
+        gate = new Promise((resolve) => {
+            release = resolve;
+        });
+        const source = {};
+        rerender({ review: { ...review, moveData: [undefined, undefined], source } });
+        rerender({ review: { ...review, moveData: [undefined, { evalCp: 70 }], source } });
+        await act(async () => release());
+        await waitFor(() => expect(result.current.kifMoves[0]?.evalCp).toBeUndefined());
+        await waitFor(() => expect(result.current.kifMoves[1]?.evalCp).toBe(70));
     });
 
     it("指し手とコメントが同時に到着した場合は import 経路で moveData を反映する", async () => {

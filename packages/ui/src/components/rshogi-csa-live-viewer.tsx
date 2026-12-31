@@ -1608,6 +1608,7 @@ function LiveViewer({
                         sfen: startSfen,
                         moves,
                         moveData,
+                        source: game,
                         record: rshogiReviewRecord(game.meta, startSfen, moves.length),
                     }}
                     reviewMode={true}
@@ -1756,6 +1757,7 @@ function LiveViewer({
                     moves: state.moves,
                     // 各手の評価値・消費秒。棋譜評価値カラム・評価値グラフを点灯させる。
                     moveData: state.moveEvals,
+                    source: state.snapshot,
                 }}
                 reviewMode={true}
                 // 観戦は表示設定を別名前空間で扱い、棋譜評価値カラムを既定 ON にする。

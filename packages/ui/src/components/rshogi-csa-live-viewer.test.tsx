@@ -33,6 +33,8 @@ import { formatEval, MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
 let mountedMatches = 0;
 /** ShogiMatch に最後に渡された、スマホの盤の上の表示。 */
 let mobileHeader: ReactNode;
+/** ShogiMatch に最後に渡された、棋譜を丸ごと受け取るたびに替わる印。 */
+let reviewSource: object | undefined;
 vi.mock("./shogi-match", () => ({
     ShogiMatch: ({
         initialReview,
@@ -42,7 +44,12 @@ vi.mock("./shogi-match", () => ({
         reviewLeftContent,
         reviewTopContent,
     }: {
-        initialReview?: { sfen?: string; moves?: string[]; moveData?: unknown[] };
+        initialReview?: {
+            sfen?: string;
+            moves?: string[];
+            moveData?: unknown[];
+            source?: object;
+        };
         mobileHeaderContent?: ReactNode;
         mobileReviewActions?: ReactNode;
         reviewEmptyNote?: ReactNode;
@@ -50,6 +57,7 @@ vi.mock("./shogi-match", () => ({
         reviewTopContent?: ReactNode;
     }) => {
         mobileHeader = mobileHeaderContent;
+        reviewSource = initialReview?.source;
         return (
             <div
                 data-testid="shogi-match"
@@ -789,6 +797,56 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
             { elapsedMs: 8000, evalCp: 45, pv: ["3c3d"] },
             { elapsedMs: 3000, evalCp: -120 },
         ]);
+    });
+
+    it("棋譜の印は、着手とコメントでは替わらず、つなぎ直しと保存済みの棋譜で替わる", async () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const { unmount } = render(
+            <RshogiCsaLiveViewer
+                gameId="game-1"
+                engineOptions={[]}
+                manifestUrl="/nnue/manifest.json"
+                apiBaseUrl="https://example.com/api/v1"
+                fetchOverride={createStaticGameFetch()}
+            />,
+        );
+        try {
+            const first = MockWebSocket.instances[0];
+            act(() => {
+                first.fireOpen();
+                first.fireLines(buildLiveSnapshot());
+            });
+            const opened = reviewSource;
+            expect(opened).toBeDefined();
+            act(() => first.fireLines(["+7776FU,T8", "'* 45 -3334FU"]));
+            expect(screen.getByTestId("shogi-match").dataset.moveData).toContain("45");
+            expect(reviewSource).toBe(opened);
+
+            act(() => first.fireClose(1006, "flap"));
+            await act(() => vi.advanceTimersByTimeAsync(2000));
+            const second = MockWebSocket.instances[1];
+            act(() => {
+                second.fireOpen();
+                second.fireLines(buildLiveSnapshot(["+7776FU,T8"]));
+            });
+            const reconnected = reviewSource;
+            expect(reconnected).toBeDefined();
+            expect(reconnected).not.toBe(opened);
+
+            act(() => second.fireClose(1006, "flap"));
+            await act(() => vi.advanceTimersByTimeAsync(4000));
+            const third = MockWebSocket.instances[2];
+            await act(async () => {
+                third.fireOpen();
+                third.fireLines(buildLiveSnapshot(["+7776FU,T8"], "#RESIGN"));
+            });
+            expect(savedRecordShown("ended")).toBe(true);
+            // 観戦中の通知ではなく、保存済みの棋譜を指す。
+            expect(reviewSource).toHaveProperty("csa");
+        } finally {
+            unmount();
+            vi.useRealTimers();
+        }
     });
 
     it("静的終局表示は保存済み棋譜の開始局面 (途中局面・後手番開始) から再生する", async () => {
