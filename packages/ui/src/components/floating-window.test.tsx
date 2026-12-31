@@ -52,6 +52,85 @@ describe("FloatingWindow", () => {
         expect(onClose).toHaveBeenCalledTimes(2);
     });
 
+    it("ほかの操作が受けた Esc と、手前のダイアログの Esc では閉じない", () => {
+        const onClose = vi.fn();
+        render(
+            <FloatingWindow title="詳細" onClose={onClose} {...GEOMETRY}>
+                本文
+            </FloatingWindow>,
+        );
+        const handled = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+        handled.preventDefault();
+        document.dispatchEvent(handled);
+        const dialog = document.createElement("div");
+        dialog.setAttribute("role", "dialog");
+        dialog.dataset.state = "open";
+        document.body.append(dialog);
+        fireEvent.keyDown(document, { key: "Escape" });
+        expect(onClose).not.toHaveBeenCalled();
+        dialog.remove();
+        fireEvent.keyDown(document, { key: "Escape" });
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("画面からはみ出す位置と大きさは、画面の中へ戻す", () => {
+        render(
+            <FloatingWindow
+                title="詳細"
+                onClose={() => {}}
+                {...GEOMETRY}
+                initialPosition={{ x: window.innerWidth - 50, y: window.innerHeight - 50 }}
+            >
+                本文
+            </FloatingWindow>,
+        );
+        expect(windowElement().style.left).toBe(`${window.innerWidth - 300}px`);
+        expect(windowElement().style.top).toBe(`${window.innerHeight - 200}px`);
+    });
+
+    it("列を渡すと、列の右端に合わせて列の幅から左へ広げて開く", () => {
+        const element = document.createElement("div");
+        element.getBoundingClientRect = () => new DOMRect(70, 65, 222, 508);
+        render(
+            <FloatingWindow
+                title="詳細"
+                onClose={() => {}}
+                {...GEOMETRY}
+                host={{ element, mode: "window" }}
+            >
+                本文
+            </FloatingWindow>,
+        );
+        const { left, top, width, height } = windowElement().style;
+        expect([left, top, width, height]).toEqual(["8px", "65px", "292px", "200px"]);
+    });
+
+    it("列いっぱいに出すときは列の中に描き、覆う側を操作の対象から外して、閉じると戻す", () => {
+        const element = document.createElement("div");
+        const covered = document.createElement("div");
+        document.body.append(element, covered);
+        const ui = (open: boolean) => (
+            <FloatingWindow
+                title="詳細"
+                onClose={() => {}}
+                {...GEOMETRY}
+                open={open}
+                host={{ element, mode: "sheet", covered }}
+            >
+                本文
+            </FloatingWindow>
+        );
+        const { rerender } = render(ui(true));
+        expect(element.textContent).toContain("本文");
+        expect(covered.inert).toBe(true);
+        expect(screen.queryByRole("toolbar")).toBeNull();
+        rerender(ui(false));
+        expect(element.textContent).toBe("");
+        expect(covered.inert).toBe(false);
+        element.remove();
+        covered.remove();
+    });
+
     it("見出しの帯をつかんで動かせる", () => {
         render(
             <FloatingWindow title="詳細" onClose={() => {}} {...GEOMETRY}>

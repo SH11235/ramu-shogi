@@ -105,7 +105,7 @@ export function PvCandidateItem({
                 <div className="flex flex-wrap gap-1 text-xs font-mono tabular-nums mb-2">
                     {pvDisplay.map((m, index) => (
                         <span
-                            key={m.usiMove}
+                            key={m.offset}
                             className={m.turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"}
                         >
                             {m.displayText}

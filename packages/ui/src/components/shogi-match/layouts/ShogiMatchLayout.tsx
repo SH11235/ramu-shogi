@@ -19,6 +19,7 @@ import { GameResultDialog } from "../components/GameResultDialog";
 import { MoveDetailWindow } from "../components/MoveDetailWindow";
 import { PvPreviewDialog } from "../components/PvPreviewDialog";
 import { AnalysisProvider } from "../contexts/AnalysisContext";
+import { DetailPanelHostProvider } from "../contexts/DetailPanelHostContext";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
 import { MatchStateProvider } from "../contexts/MatchStateContext";
 import { NavigationProvider } from "../contexts/NavigationContext";
@@ -274,7 +275,7 @@ export function ShogiMatchLayout({
     );
 
     return (
-        <>
+        <DetailPanelHostProvider>
             {/* DnD ゴースト */}
             <DragGhost
                 ref={dndController.ghostRef as React.RefObject<HTMLDivElement>}
@@ -635,6 +636,7 @@ export function ShogiMatchLayout({
                                 handlePlySelect={handlePlySelect}
                                 handleCopyKif={handleCopyKif}
                                 handleMoveDetailSelect={handleMoveDetailSelect}
+                                openDetailPly={selectedMoveDetail?.move.ply ?? null}
                                 isMatchRunning={isMatchRunning}
                             >
                                 {isPlayScreen ? (
@@ -690,6 +692,6 @@ export function ShogiMatchLayout({
             )}
 
             <AboutDialog open={isAboutOpen} onOpenChange={setIsAboutOpen} />
-        </>
+        </DetailPanelHostProvider>
     );
 }

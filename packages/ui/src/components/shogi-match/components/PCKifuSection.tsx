@@ -14,14 +14,15 @@ import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { useAnalysis } from "../contexts/AnalysisContext";
+import { useDetailPanelHost } from "../contexts/DetailPanelHostContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
+import { useToolbarNavigation } from "../hooks/useToolbarNavigation";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { ANALYSIS_TIME_OPTIONS, PARALLEL_WORKER_OPTIONS } from "../utils/threadOptions";
 import { BatchParallelismSelect } from "./BatchParallelismSelect";
 import { CurrentPositionAiHintPanel } from "./CurrentPositionAiHintPanel";
 import { EvalPanel } from "./EvalPanel";
-import { KIFU_NAV_STEP_TEN } from "./KifuNavigationToolbar";
 import { KifuPanel } from "./KifuPanel";
 import { TabHeader } from "./TabHeader";
 
@@ -62,7 +63,6 @@ export function PCKifuSection(): ReactElement {
         displayEvalHistory,
         positionHistory,
         kifuTree,
-        selectedBranchNodeId,
         onSelectedBranchChange,
         branchMarkers,
         analysisMarkers,
@@ -74,8 +74,12 @@ export function PCKifuSection(): ReactElement {
         handlePlySelect,
         handleCopyKif,
         handleMoveDetailSelect,
+        openDetailPly,
         isMatchRunning,
     } = useNavigation();
+    const toolbarNavigation = useToolbarNavigation();
+    // 拡大したグラフと読み筋は同じ場所に出るので、後から開いた方だけを残す。
+    const sharesDetailPlace = useDetailPanelHost() !== null;
 
     return (
         <div
@@ -109,6 +113,10 @@ export function PCKifuSection(): ReactElement {
                     onPlySelect={handlePlySelect}
                     initialOpen={!isInMatch}
                     collapsible={!evalGraphPinned}
+                    hideExpanded={sharesDetailPlace && openDetailPly !== null}
+                    onExpand={() => {
+                        if (sharesDetailPlace) handleMoveDetailSelect(null, null);
+                    }}
                 />
                 {/* 棋譜パネル + ドロワー（横並び） */}
                 <div className="relative flex items-start">
@@ -126,32 +134,7 @@ export function PCKifuSection(): ReactElement {
                         }
                         onPlySelect={handlePlySelect}
                         onCopyKif={handleCopyKif}
-                        navigation={{
-                            currentPly: navigationState.currentPly,
-                            totalPly: navigationState.totalPly,
-                            onBack: navigationHandlers.goBack,
-                            onForward: () =>
-                                navigationHandlers.goForward(selectedBranchNodeId ?? undefined),
-                            onToStart: navigationHandlers.goToStart,
-                            onToEnd: navigationHandlers.goToEnd,
-                            onBackTen: () => navigationHandlers.goBackBy(KIFU_NAV_STEP_TEN),
-                            onForwardTen: () =>
-                                navigationHandlers.goForwardBy(
-                                    KIFU_NAV_STEP_TEN,
-                                    selectedBranchNodeId ?? undefined,
-                                ),
-                            isRewound: navigationState.isRewound,
-                            canGoForward: navigationState.canGoForward,
-                            branchInfo: navigationState.hasBranches
-                                ? {
-                                      hasBranches: true,
-                                      currentIndex: navigationState.currentBranchIndex,
-                                      count: navigationState.branchCount,
-                                      onSwitch: navigationHandlers.switchBranch,
-                                      onPromoteToMain: navigationHandlers.promoteCurrentLine,
-                                  }
-                                : undefined,
-                        }}
+                        navigation={toolbarNavigation}
                         navigationDisabled={isMatchRunning}
                         // 棋譜を見るだけの画面では、手数は移動の欄の「現在/全体」だけで示す。
                         hideMoveCount={viewerMode}
@@ -211,6 +194,7 @@ export function PCKifuSection(): ReactElement {
                         }
                         isOnMainLine={navigationState.isOnMainLine}
                         onMoveDetailSelect={handleMoveDetailSelect}
+                        openDetailPly={openDetailPly}
                     />
                 </div>
             </div>

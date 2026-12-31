@@ -17,6 +17,7 @@ import type {
 } from "@shogi/app-core";
 import type { ReactElement } from "react";
 import { FloatingWindow } from "../../floating-window";
+import { useDetailPanelHost } from "../contexts/DetailPanelHostContext";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import {
     comparePvWithMainLine,
@@ -72,6 +73,7 @@ interface MoveDetailWindowProps {
 
 const DEFAULT_WIDTH = 320;
 const DEFAULT_HEIGHT = 400;
+const HOSTED_HEIGHT = 520;
 const MIN_WIDTH = 280;
 const MIN_HEIGHT = 200;
 
@@ -166,14 +168,24 @@ function PvCandidateItem({
                         {t("match.moveDetails.depthValue", { value: pv.depth })}
                     </span>
                 )}
+                {hasPv && onPreview && (
+                    <button
+                        type="button"
+                        onClick={() => onPreview(ply, pv.pv ?? [], pv.evalCp, pv.evalMate)}
+                        className="ml-auto shrink-0 cursor-pointer whitespace-nowrap rounded border border-border bg-muted px-2 py-1 text-xs transition-colors hover:bg-muted/80"
+                    >
+                        <span className="mr-1">▶</span>
+                        {t("match.moveDetails.previewButton")}
+                    </button>
+                )}
             </div>
 
             {/* 読み筋 */}
             {hasPv && (
-                <div className="flex flex-wrap gap-1 text-xs font-mono tabular-nums mb-2">
+                <div className="flex flex-wrap gap-1 text-xs font-mono tabular-nums">
                     {pvDisplay.map((m, index) => (
                         <span
-                            key={m.usiMove}
+                            key={m.offset}
                             className={m.turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"}
                         >
                             {m.displayText}
@@ -186,128 +198,109 @@ function PvCandidateItem({
             )}
 
             {/* アクションボタン */}
-            {hasPv && (onPreview || onAddBranch) && (
-                <div className="flex gap-2">
-                    {onPreview && (
-                        <button
-                            type="button"
-                            onClick={() => onPreview(ply, pv.pv ?? [], pv.evalCp, pv.evalMate)}
-                            className="
-                                flex-1 px-2 py-1 text-xs
-                                bg-muted hover:bg-muted/80
-                                rounded border border-border
-                                transition-colors cursor-pointer
-                            "
-                        >
-                            <span className="mr-1">▶</span>
-                            {t("match.moveDetails.previewButton")}
-                        </button>
-                    )}
-                    {onAddBranch &&
-                        (isOnMainLine ? (
-                            <>
-                                {/* 本譜と完全一致の場合 */}
-                                {pvComparison?.type === "identical" && (
-                                    <div
-                                        className="
+            {hasPv && onAddBranch && (
+                <div className="mt-2 flex gap-2">
+                    {isOnMainLine ? (
+                        <>
+                            {/* 本譜と完全一致の場合 */}
+                            {pvComparison?.type === "identical" && (
+                                <div
+                                    className="
                                             flex-1 px-2 py-1 text-xs text-center
                                             bg-muted/50 text-wafuu-sumi-light
                                             rounded border border-border
                                         "
-                                    >
-                                        <span className="mr-1">✓</span>
-                                        {t("match.moveDetails.matchesMainLineLabel")}
-                                    </div>
-                                )}
-                                {/* 途中から分岐する場合 */}
-                                {pvComparison?.type === "diverges_later" &&
-                                    pvComparison.divergePly !== undefined &&
-                                    pvComparison.divergeIndex !== undefined &&
-                                    (existingBranchNodeId ? (
-                                        <div
-                                            className="
+                                >
+                                    <span className="mr-1">✓</span>
+                                    {t("match.moveDetails.matchesMainLineLabel")}
+                                </div>
+                            )}
+                            {/* 途中から分岐する場合 */}
+                            {pvComparison?.type === "diverges_later" &&
+                                pvComparison.divergePly !== undefined &&
+                                pvComparison.divergeIndex !== undefined &&
+                                (existingBranchNodeId ? (
+                                    <div
+                                        className="
                                                 flex-1 px-2 py-1 text-xs text-center
                                                 bg-muted/50 text-wafuu-sumi-light
                                                 rounded border border-border
                                             "
-                                        >
-                                            <span className="mr-1">✓</span>
-                                            {t("match.moveDetails.branchAlreadyAddedLabel")}
-                                        </div>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            onClick={() => {
-                                                const pvFromDiverge = pv.pv?.slice(
-                                                    pvComparison.divergeIndex,
-                                                );
-                                                if (
-                                                    pvFromDiverge &&
-                                                    pvFromDiverge.length > 0 &&
-                                                    pvComparison.divergePly !== undefined
-                                                ) {
-                                                    onAddBranch(
-                                                        pvComparison.divergePly,
-                                                        pvFromDiverge,
-                                                    );
-                                                }
-                                            }}
-                                            className="
+                                    >
+                                        <span className="mr-1">✓</span>
+                                        {t("match.moveDetails.branchAlreadyAddedLabel")}
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            const pvFromDiverge = pv.pv?.slice(
+                                                pvComparison.divergeIndex,
+                                            );
+                                            if (
+                                                pvFromDiverge &&
+                                                pvFromDiverge.length > 0 &&
+                                                pvComparison.divergePly !== undefined
+                                            ) {
+                                                onAddBranch(pvComparison.divergePly, pvFromDiverge);
+                                            }
+                                        }}
+                                        className="
                                                 flex-1 px-2 py-1 text-xs
                                                 bg-wafuu-kin/10 hover:bg-wafuu-kin/20
                                                 text-wafuu-sumi
                                                 rounded border border-wafuu-kin/30
                                                 transition-colors cursor-pointer
                                             "
-                                        >
-                                            <span className="mr-1">📂</span>
-                                            {t("match.moveDetails.branchFromMoveButton", {
-                                                ply: pvComparison.divergePly + 1,
-                                            })}
-                                        </button>
-                                    ))}
-                                {/* 最初から異なる場合 */}
-                                {(pvComparison?.type === "diverges_first" || !pvComparison) &&
-                                    (existingBranchNodeId ? (
-                                        <div
-                                            className="
+                                    >
+                                        <span className="mr-1">📂</span>
+                                        {t("match.moveDetails.branchFromMoveButton", {
+                                            ply: pvComparison.divergePly + 1,
+                                        })}
+                                    </button>
+                                ))}
+                            {/* 最初から異なる場合 */}
+                            {(pvComparison?.type === "diverges_first" || !pvComparison) &&
+                                (existingBranchNodeId ? (
+                                    <div
+                                        className="
                                                 flex-1 px-2 py-1 text-xs text-center
                                                 bg-muted/50 text-wafuu-sumi-light
                                                 rounded border border-border
                                             "
-                                        >
-                                            <span className="mr-1">✓</span>
-                                            {t("match.moveDetails.branchAlreadyAddedLabel")}
-                                        </div>
-                                    ) : (
-                                        <button
-                                            type="button"
-                                            onClick={() => onAddBranch(ply, pv.pv ?? [])}
-                                            className="
+                                    >
+                                        <span className="mr-1">✓</span>
+                                        {t("match.moveDetails.branchAlreadyAddedLabel")}
+                                    </div>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => onAddBranch(ply, pv.pv ?? [])}
+                                        className="
                                                 flex-1 px-2 py-1 text-xs
                                                 bg-muted hover:bg-muted/80
                                                 rounded border border-border
                                                 transition-colors cursor-pointer
                                             "
-                                        >
-                                            <span className="mr-1">📂</span>
-                                            {t("match.moveDetails.saveBranchButton")}
-                                        </button>
-                                    ))}
-                            </>
-                        ) : (
-                            <div
-                                className="
+                                    >
+                                        <span className="mr-1">📂</span>
+                                        {t("match.moveDetails.saveBranchButton")}
+                                    </button>
+                                ))}
+                        </>
+                    ) : (
+                        <div
+                            className="
                                     flex-1 px-2 py-1 text-xs text-center
                                     bg-muted/30 text-wafuu-sumi-light
                                     rounded border border-border/50
                                 "
-                                title={t("match.moveDetails.cannotAddOnBranchMessage")}
-                            >
-                                <span className="mr-1 opacity-50">📂</span>
-                                {t("match.moveDetails.returnToMainLineMessage")}
-                            </div>
-                        ))}
+                            title={t("match.moveDetails.cannotAddOnBranchMessage")}
+                        >
+                            <span className="mr-1 opacity-50">📂</span>
+                            {t("match.moveDetails.returnToMainLineMessage")}
+                        </div>
+                    )}
                 </div>
             )}
         </div>
@@ -336,6 +329,7 @@ export function MoveDetailWindow({
     isOnMainLine = true,
     showSearchInfo = false,
 }: MoveDetailWindowProps): ReactElement {
+    const host = useDetailPanelHost();
     // 複数PVがある場合はリストで表示、なければ従来の単一PVを使用
     const pvList: PvEvalInfo[] = (() => {
         const multiPv = (move.multiPvEvals ?? []).filter((pv) => pv?.pv && pv.pv.length > 0);
@@ -402,20 +396,26 @@ export function MoveDetailWindow({
 
     return (
         <FloatingWindow
+            host={host}
             title={
-                <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm">{t("match.moveDetails.heading")}</span>
-                    <span className="text-xs text-wafuu-sumi-light">
-                        {t("match.moveDetails.plyLabel", { ply: move.ply })}
-                    </span>
-                    <span className="text-sm font-medium">{move.displayText}</span>
-                    {move.elapsedMs !== undefined && (
-                        <span className="text-xs text-wafuu-sumi-light">
-                            {t("match.moveDetails.elapsedValue", {
-                                value: formatElapsedTime(move.elapsedMs),
-                            })}
+                // 手ごとに見出しが 2 行になると中身が上下に動くので、狭い窓では「詳細」を省いて 1 行に保つ。
+                <div className="@container min-w-0 flex-1">
+                    <div className="flex items-center gap-2 whitespace-nowrap">
+                        <span className="font-semibold text-sm @max-[230px]:sr-only">
+                            {t("match.moveDetails.heading")}
                         </span>
-                    )}
+                        <span className="text-xs text-wafuu-sumi-light">
+                            {t("match.moveDetails.plyLabel", { ply: move.ply })}
+                        </span>
+                        <span className="text-sm font-medium">{move.displayText}</span>
+                        {move.elapsedMs !== undefined && (
+                            <span className="min-w-0 truncate text-xs text-wafuu-sumi-light">
+                                {t("match.moveDetails.elapsedValue", {
+                                    value: formatElapsedTime(move.elapsedMs),
+                                })}
+                            </span>
+                        )}
+                    </div>
                 </div>
             }
             onClose={onClose}
@@ -426,7 +426,10 @@ export function MoveDetailWindow({
                         : 100,
                 y: 100,
             }}
-            initialSize={{ width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT }}
+            initialSize={{
+                width: DEFAULT_WIDTH,
+                height: host ? HOSTED_HEIGHT : DEFAULT_HEIGHT,
+            }}
             minWidth={MIN_WIDTH}
             minHeight={MIN_HEIGHT}
             bodyClassName="overflow-auto p-3"

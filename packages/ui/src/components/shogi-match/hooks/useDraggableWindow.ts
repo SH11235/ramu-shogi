@@ -52,6 +52,19 @@ function geometryReducer(state: WindowGeometry, action: GeometryAction): WindowG
     }
 }
 
+/** 画面に収まる位置と大きさ。画面より大きい窓は縮め、外に出る分は内側へ戻す。 */
+function fitToViewport({ position, size }: WindowGeometry): WindowGeometry {
+    const width = Math.min(size.width, window.innerWidth);
+    const height = Math.min(size.height, window.innerHeight);
+    return {
+        position: {
+            x: Math.max(0, Math.min(position.x, window.innerWidth - width)),
+            y: Math.max(0, Math.min(position.y, window.innerHeight - height)),
+        },
+        size: { width, height },
+    };
+}
+
 interface DraggableWindowHandlers {
     onMoveStart: (e: React.MouseEvent) => void;
     createResizeHandler: (mode: DragMode) => (e: React.MouseEvent) => void;
@@ -71,10 +84,11 @@ export function useDraggableWindow(
 ): { geometry: WindowGeometry; handlers: DraggableWindowHandlers } {
     const { minWidth, minHeight, open = true } = options;
 
-    const [geometry, dispatch] = useReducer(geometryReducer, {
-        position: initialPosition,
-        size: initialSize,
-    });
+    const [geometry, dispatch] = useReducer(
+        geometryReducer,
+        { position: initialPosition, size: initialSize },
+        fitToViewport,
+    );
 
     const dragMode = useRef<DragMode>("none");
     const dragStart = useRef<Position>({ x: 0, y: 0 });
@@ -243,6 +257,15 @@ export function useDraggableWindow(
             document.removeEventListener("mouseup", handleMouseUp);
         };
     }, [open, minWidth, minHeight]);
+
+    // 開き直したときと、画面の大きさが変わったときに、画面の外へ出ていれば戻す。
+    useEffect(() => {
+        if (!open) return;
+        const fit = () => dispatch({ type: "RESIZE_BOTH", ...fitToViewport(geometryRef.current) });
+        fit();
+        window.addEventListener("resize", fit);
+        return () => window.removeEventListener("resize", fit);
+    }, [open]);
 
     return {
         geometry,

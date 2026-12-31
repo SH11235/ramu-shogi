@@ -493,7 +493,10 @@ export function MobileLayout({
                                     />
                                 )}
                                 {mobileReviewActions}
-                                {viewerMode && <KifuKeyboardHelpButton className="size-11" />}
+                                {/* 指で操作する端末ではキーが使えないので出さない。 */}
+                                {viewerMode && (
+                                    <KifuKeyboardHelpButton className="size-11 [@media(pointer:coarse)]:hidden" />
+                                )}
                                 {!viewerMode && onOpenNnueManager && (
                                     <MobileReviewActionButton
                                         onClick={onOpenNnueManager}

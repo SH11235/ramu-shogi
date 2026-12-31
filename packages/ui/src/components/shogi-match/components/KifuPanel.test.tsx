@@ -24,16 +24,23 @@ function renderPanel() {
     const onPlySelect = vi.fn();
     const onMoveDetailSelect = vi.fn();
     const position = createInitialPositionState();
-    render(
+    const ui = (props: { openDetailPly?: number } = {}) => (
         <KifuPanel
             kifMoves={MOVES}
             currentPly={0}
             onPlySelect={onPlySelect}
             positionHistory={[position, position]}
             onMoveDetailSelect={onMoveDetailSelect}
-        />,
+            {...props}
+        />
     );
-    return { onPlySelect, onMoveDetailSelect, position };
+    const { rerender } = render(ui());
+    return {
+        onPlySelect,
+        onMoveDetailSelect,
+        position,
+        rerenderWith: (props: { openDetailPly?: number }) => rerender(ui(props)),
+    };
 }
 
 it("棋譜の設定をインライン分岐・分岐一覧・分岐の手順に使う", () => {
@@ -214,6 +221,19 @@ describe("KifuPanel: 指し手の行と読み筋", () => {
         expect(onMoveDetailSelect).toHaveBeenCalledWith(MOVES[0], position);
         // 読み筋の無い手には、開くボタンを出さない。
         expect(screen.queryByRole("button", { name: "2手目の読み筋を開く" })).toBeNull();
+    });
+
+    it("読み筋を開いている手では、同じボタンが閉じるボタンになり、開閉の状態を伝える", () => {
+        const { onPlySelect, onMoveDetailSelect, rerenderWith } = renderPanel();
+        const button = (name: string) => screen.getByRole("button", { name });
+        expect(button("1手目の読み筋を開く").getAttribute("aria-expanded")).toBe("false");
+
+        rerenderWith({ openDetailPly: 1 });
+        expect(button("1手目の読み筋を閉じる").getAttribute("aria-expanded")).toBe("true");
+        fireEvent.click(button("1手目の読み筋を閉じる"));
+        expect(onMoveDetailSelect).toHaveBeenCalledWith(null, null);
+        // 閉じるだけで、見ている手は動かさない。
+        expect(onPlySelect).not.toHaveBeenCalled();
     });
 
     it("読み筋のボタンでのキー操作は、行の操作にせず、外（矢印キーでの手送りなど）へも伝える", () => {

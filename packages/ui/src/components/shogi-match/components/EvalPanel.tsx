@@ -31,6 +31,10 @@ interface EvalPanelProps {
      * （見出しのクリック、「（クリックで展開）」、シェブロン）を出さない。
      */
     collapsible?: boolean;
+    /** 拡大したグラフを出す場所をほかのものが使っている。true の間に拡大を閉じる */
+    hideExpanded?: boolean;
+    /** グラフを拡大したとき */
+    onExpand?: () => void;
 }
 
 /**
@@ -43,16 +47,20 @@ export function EvalPanel({
     onPlySelect,
     initialOpen = false,
     collapsible = true,
+    hideExpanded = false,
+    onExpand,
 }: EvalPanelProps): ReactElement {
     const [isOpenState, setIsOpen] = useState(initialOpen);
     const isOpen = !collapsible || isOpenState;
     const [showEvalModal, setShowEvalModal] = useState(false);
+    if (hideExpanded && showEvalModal) setShowEvalModal(false);
 
     const handleToggle = () => {
         setIsOpen(!isOpen);
     };
 
     const handleGraphClick = () => {
+        onExpand?.();
         setShowEvalModal(true);
     };
 
@@ -113,6 +121,7 @@ export function EvalPanel({
                 currentPly={currentPly}
                 open={showEvalModal}
                 onClose={handleModalClose}
+                onPlySelect={onPlySelect}
             />
         </Card>
     );

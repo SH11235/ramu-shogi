@@ -92,6 +92,8 @@ export interface NavigationContextValue {
     handlePlySelect: (ply: number) => void;
     handleCopyKif: () => string;
     handleMoveDetailSelect: (move: KifMove | null, position: PositionState | null) => void;
+    /** 読み筋の窓にいま出ている手。閉じていれば null */
+    openDetailPly: number | null;
 
     // 対局状態（ナビゲーション無効化用）
     isMatchRunning: boolean;

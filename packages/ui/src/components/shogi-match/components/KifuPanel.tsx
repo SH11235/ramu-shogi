@@ -168,6 +168,8 @@ interface KifuPanelProps {
     isOnMainLine?: boolean;
     /** 手の詳細を選択したときのコールバック（右パネル表示用） */
     onMoveDetailSelect?: (move: KifMove | null, position: PositionState | null) => void;
+    /** `onMoveDetailSelect` で開いた詳細に、いま出ている手 */
+    openDetailPly?: number | null;
 }
 
 export function KifuPanel({
@@ -214,6 +216,7 @@ export function KifuPanel({
     onViewModeChange,
     isOnMainLine = true,
     onMoveDetailSelect,
+    openDetailPly = null,
     analysisMarkers,
 }: KifuPanelProps): ReactElement {
     // _onBranchSwitch: 将来的に分岐切り替え機能で使用予定
@@ -441,16 +444,19 @@ export function KifuPanel({
                                     false;
                                 const hasPv = (move.pv && move.pv.length > 0) || hasMultiPv;
                                 const canExpand = Boolean(position && (hasPv || onAnalyzePly));
-                                // 外部のウィンドウに出すときは、開閉の状態を行で持たない
                                 const isDetailExpanded =
-                                    !onMoveDetailSelect && expandedMoveDetail === move.ply;
+                                    (onMoveDetailSelect ? openDetailPly : expandedMoveDetail) ===
+                                    move.ply;
 
-                                // 読み筋・解析の詳細を開く（行の右端の ▾）。その局面へも移る。
+                                // 読み筋・解析の詳細を開閉する（行の右端の ▾）。開くときはその局面へも移る。
                                 const handleDetailToggle = () => {
                                     if (!canExpand || !position) return;
+                                    if (onMoveDetailSelect && isDetailExpanded) {
+                                        onMoveDetailSelect(null, null);
+                                        return;
+                                    }
                                     onPlySelect?.(move.ply);
                                     if (onMoveDetailSelect) {
-                                        // 外部のウィンドウに出す。閉じるのはウィンドウ側で行う。
                                         onMoveDetailSelect(move, position);
                                         return;
                                     }
@@ -473,14 +479,13 @@ export function KifuPanel({
                                             analysisSeats={analysisMarkersByPly.get(move.ply)}
                                             canExpand={canExpand}
                                             isDetailExpanded={isDetailExpanded}
-                                            detailInWindow={!!onMoveDetailSelect}
                                             rowRef={isCurrent ? currentRowRef : undefined}
                                             // 行を押したら、その局面へ移るだけ（読み筋は開かない）
                                             onSelect={() => onPlySelect?.(move.ply)}
                                             onToggleBranches={() => togglePlyExpansion(move.ply)}
                                             onToggleDetail={handleDetailToggle}
                                         />
-                                        {isDetailExpanded && position && (
+                                        {!onMoveDetailSelect && isDetailExpanded && position && (
                                             <div>
                                                 <ExpandedMoveDetails
                                                     move={move}

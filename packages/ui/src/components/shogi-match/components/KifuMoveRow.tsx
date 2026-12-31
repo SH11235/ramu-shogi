@@ -58,8 +58,6 @@ interface KifuMoveRowProps {
     /** 読み筋・解析の詳細を開けるか */
     canExpand: boolean;
     isDetailExpanded: boolean;
-    /** 詳細を行の下ではなく外部のウィンドウに出すか（開閉の状態を行で持たない） */
-    detailInWindow: boolean;
     rowRef?: Ref<HTMLDivElement>;
     onSelect: () => void;
     onToggleBranches: () => void;
@@ -81,7 +79,6 @@ export function KifuMoveRow({
     analysisSeats,
     canExpand,
     isDetailExpanded,
-    detailInWindow,
     rowRef,
     onSelect,
     onToggleBranches,
@@ -194,7 +191,7 @@ export function KifuMoveRow({
                         onToggleDetail();
                     }}
                     aria-label={detailToggleLabel}
-                    aria-expanded={detailInWindow ? undefined : isDetailExpanded}
+                    aria-expanded={isDetailExpanded}
                     title={detailToggleLabel}
                 >
                     <span

@@ -118,7 +118,7 @@ function MobilePvCandidateItem({
                 <div className="flex flex-wrap gap-1 text-sm font-mono tabular-nums mb-3">
                     {pvDisplay.map((m, index) => (
                         <span
-                            key={m.usiMove}
+                            key={m.offset}
                             className={m.turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"}
                         >
                             {m.displayText}

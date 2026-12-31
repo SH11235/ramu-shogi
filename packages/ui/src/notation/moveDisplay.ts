@@ -254,6 +254,8 @@ function squareToSimple(sq: string): string {
 
 /** PV変換結果 */
 export interface PvDisplayMove {
+    /** 読み筋の中の順番（0 始まり）。同じ指し手が 2 回出ることがあるので、並べるときの key に使う */
+    offset: number;
     /** USI形式の指し手 */
     usiMove: string;
     /** 簡易表示用文字列（例: "☗7六歩"） */
@@ -289,6 +291,7 @@ export function convertPvToDisplay(
         const displayText = formatRecordMove(notation, usiMove, turn, board, prevTo);
 
         result.push({
+            offset: result.length,
             usiMove,
             displayText,
             turn,
