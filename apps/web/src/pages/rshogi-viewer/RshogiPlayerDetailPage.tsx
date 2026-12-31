@@ -40,7 +40,12 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const nnueLabBaseUrl = resolveNnueLabBaseUrl();
     const archiveRef = useRef<HTMLHeadingElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
-    const pendingPageFocusRef = useRef<{ playerId: string; page: number } | null>(null);
+    /** ページのボタンを押してから、結果が出るまで。`from` は押したときにフォーカスがあった要素。 */
+    const pendingPageFocusRef = useRef<{
+        playerId: string;
+        page: number;
+        from: Element | null;
+    } | null>(null);
     const [nnueLabExperiment, setNnueLabExperiment] = useState<NnueLabExperiment | null>(null);
 
     const {
@@ -113,19 +118,22 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const failedPage = failure && !isNotFound ? failure.page : null;
     const games = detail?.games ?? [];
     useEffect(() => {
-        if (
-            !detail ||
-            pendingPageFocusRef.current?.playerId !== playerId ||
-            detail.page !== pendingPageFocusRef.current.page
-        )
-            return;
+        const pending = pendingPageFocusRef.current;
+        if (!detail || pending?.playerId !== playerId || detail.page !== pending.page) return;
         pendingPageFocusRef.current = null;
+        // 待つ間に別の操作へ移っていたら、そこから動かさない。
+        const active = document.activeElement;
+        if (active && active !== document.body && active !== pending.from) return;
         archiveRef.current?.focus({ preventScroll: true });
     }, [detail, playerId]);
     useListTopOnChange(listRef, detail && `${detail.player.playerId}/${detail.page}`);
 
     const requestPage = (nextPage: number): void => {
-        pendingPageFocusRef.current = { playerId, page: nextPage };
+        pendingPageFocusRef.current = {
+            playerId,
+            page: nextPage,
+            from: document.activeElement,
+        };
         loadPage(nextPage);
     };
 

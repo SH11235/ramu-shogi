@@ -923,6 +923,29 @@ describe("RshogiCsaGameBrowser", () => {
             expect(onSearchChange.mock.calls.map(([search]) => search)).toEqual([{ live: 1 }, {}]);
             expect(from().value).toBe("2026-10-01");
             expect(screen.getByRole("alert").textContent).toBe("日付の入力が途中です。");
+
+            // 途中だと伝えている日付は、ほかの条件の操作では効かない。
+            fill(screen.getByLabelText("終わり方"), "resignation");
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { result: "resignation" },
+                { keepScroll: true },
+            );
+            fill(name(), "RAMU");
+            submitForm();
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { name: "RAMU", result: "resignation" },
+                { keepScroll: true },
+            );
+            expect(from().value).toBe("2026-10-01");
+            expect(screen.getByRole("alert").textContent).toBe("日付の入力が途中です。");
+
+            fill(to(), "2026-10-20");
+            await wait(700);
+            expect(screen.queryByRole("alert")).toBeNull();
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { name: "RAMU", result: "resignation", from: "2026-10-01", to: "2026-10-20" },
+                { keepScroll: true },
+            );
         });
 
         it.each([
@@ -1797,6 +1820,38 @@ describe("RshogiCsaGameBrowser", () => {
                     expect.objectContaining({ name: "OTHER", page: 1 }),
                 ),
             );
+        });
+
+        it("次のページを待つ間に対局者名を打ち始めたら、結果が届いてもフォーカスを移さず、打ちかけの名前で検索しない", async () => {
+            const result = {
+                games: [game("one")],
+                page: 1,
+                pageSize: 20,
+                hasNext: true,
+                totalCount: 43,
+            };
+            let respond: () => void = () => {};
+            fetchRshogiGameSearch.mockResolvedValueOnce(result).mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        respond = () => resolve({ ...result, games: [game("two")], page: 2 });
+                    }),
+            );
+            render(<Harness initial={{ result: "resignation" }} />);
+            await screen.findByText("43件中 1-20件");
+            press(screen.getByRole("button", { name: "次へ" }));
+            const input = screen.getByLabelText("対局者名");
+            act(() => input.focus());
+            fireEvent.change(input, { target: { value: "RA" } });
+            await act(async () => respond());
+            expect(await screen.findByText("43件中 21-40件")).toBeTruthy();
+            expect(document.activeElement).toBe(input);
+            expect((input as HTMLInputElement).value).toBe("RA");
+            expect(onSearchChange).toHaveBeenCalledExactlyOnceWith(
+                { result: "resignation", page: 2 },
+                { keepScroll: true, isResponse: true },
+            );
+            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2);
         });
 
         it("ページ取得に失敗しても前の結果から再試行できる", async () => {

@@ -342,10 +342,12 @@ export function RshogiCsaGameBrowser({
     const [status, setStatus] = useState("");
     const statusOperationRef = useRef<StatusOperation | null>(null);
     const statusOperationCountRef = useRef(0);
-    // ボタン操作に対応する取得結果だけでフォーカスする。
-    const pendingPageFocusRef = useRef<{ key: string; result: RshogiGameSearchPage | null } | null>(
-        null,
-    );
+    // ボタン操作に対応する取得結果だけでフォーカスする。`from` は押したときにフォーカスがあった要素。
+    const pendingPageFocusRef = useRef<{
+        key: string;
+        result: RshogiGameSearchPage | null;
+        from: Element | null;
+    } | null>(null);
     // 取得済みの結果に合わせて URL を直すときは再取得しない。
     const skipSearchKeyRef = useRef<string | null>(null);
     // 接続先が変わった場合は前の接続先の結果を破棄する。
@@ -437,6 +439,9 @@ export function RshogiCsaGameBrowser({
         if (!shownSearch || pending?.key !== searchKey || pending.result !== shownSearch.page)
             return;
         pendingPageFocusRef.current = null;
+        // 待つ間に別の欄や条件の面へ移っていたら、そこでの入力を中断させない。
+        const active = document.activeElement;
+        if (active && active !== document.body && active !== pending.from) return;
         resultsRef.current?.focus({ preventScroll: true });
     }, [shownSearch, searchKey]);
 
@@ -574,8 +579,9 @@ export function RshogiCsaGameBrowser({
                 else void runSearch(conditions, lastPage);
                 return;
             }
-            if (pendingPageFocusRef.current?.key === requestKey) {
-                pendingPageFocusRef.current = { key: destinationKey, result };
+            const pendingFocus = pendingPageFocusRef.current;
+            if (pendingFocus?.key === requestKey) {
+                pendingPageFocusRef.current = { ...pendingFocus, key: destinationKey, result };
             }
             setSearchFailure(null);
             setShownSearch({ page: result, conditionsKey });
@@ -702,7 +708,11 @@ export function RshogiCsaGameBrowser({
         field: RshogiGameFilterField,
         { isForced = false, inputs = dateInputsRef.current } = {},
     ): void => {
-        const { from, to, problem } = readDates(values, inputs, committed);
+        // 出し直した欄には途中の文字が残っていないので、途中だと伝えている間は、日付の欄の操作でだけ日付を効かせる。
+        const isDateHeld = field !== "dates" && dateProblem === "incomplete";
+        const { from, to, problem } = isDateHeld
+            ? { from: committed.from, to: committed.to, problem: dateProblem }
+            : readDates(values, inputs, committed);
         if (problem === "reversed" || isForced) setDateProblem(problem);
         const next = normalizeRshogiGameBrowserSearch({ ...values, from, to });
         const key = JSON.stringify(next);
@@ -894,7 +904,11 @@ export function RshogiCsaGameBrowser({
     const handleSearchPage = (page: number): void => {
         if (!isSearchMode || isSearchLoading) return;
         const destination = pageDestination(page);
-        pendingPageFocusRef.current = { key: JSON.stringify(destination), result: null };
+        pendingPageFocusRef.current = {
+            key: JSON.stringify(destination),
+            result: null,
+            from: document.activeElement,
+        };
         // 取得済みの結果に URL を合わせる変更では消えない。残すと、足の範囲と違うページの文になる。
         setStatus("");
         void runSearch(appliedConditions, page);
