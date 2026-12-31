@@ -126,11 +126,19 @@ async function expectNoClippedText(setup: Setup) {
         const context = document.createElement("canvas").getContext("2d");
         return [
             ...section.querySelectorAll<HTMLElement>(
-                "select, button[aria-pressed], button.underline",
+                "select, button[aria-pressed], button.underline, label, label > span:first-child",
             ),
         ]
             .filter((element) => element.checkVisibility())
             .filter((element) => {
+                // 項目名は、右の欄との余白（狭い画面で 4px）へは出てよい。
+                if (element.matches("label, label > span")) {
+                    return element.scrollWidth > element.clientWidth + 3;
+                }
+                // リンクは、押せる範囲を文字の上下へ広げている。
+                if (element.classList.contains("underline")) {
+                    return element.scrollWidth > element.clientWidth;
+                }
                 if (!(element instanceof HTMLSelectElement) || !context) {
                     return (
                         element.scrollWidth > element.clientWidth ||
@@ -260,7 +268,16 @@ for (const locale of LOCALES) {
 }
 
 for (const locale of LOCALES) {
-    for (const size of ["pc", "laptop", "se", "small", "landscape-667", "landscape-740"] as const) {
+    for (const size of [
+        "pc",
+        "laptop",
+        "short",
+        "se",
+        "android",
+        "small",
+        "landscape-667",
+        "landscape-740",
+    ] as const) {
         test(`詳細設定は、どのタブも送らずに届き、タブを替えても動かない ${locale} ${size}`, async ({
             page,
             baseURL,
@@ -320,6 +337,13 @@ const matchParts = (page: Page) => {
             .locator("visible=true"),
         stopHint: page
             .getByRole("button", { name: /^(読みを止める|Stop search|停止搜[索尋])$/ })
+            .locator("visible=true"),
+        continueHint: page
+            .getByRole("button", { name: /^(続けて読む|Search deeper|继续搜索|繼續搜尋)$/ })
+            .locator("visible=true"),
+        // スマホは盤の下の 1 行、PC は候補の一覧の先頭。
+        hintLine: page
+            .getByRole("button", { name: /^(ヒントの候補と|View hint moves|查看提示候)/ })
             .locator("visible=true"),
         pause,
         resume,
@@ -437,8 +461,22 @@ const matchSizes = {
     ...LANDSCAPE_SIZES,
     wide: { width: 1920, height: 1080 },
     "window-820": { width: 820, height: 1180 },
+    "window-960": WINDOWS["window-960"],
     "window-1000": WINDOWS["window-1000"],
 };
+
+/** 棋譜の一覧で、送らずに見えている手の数 */
+const shownMoves = (match: Match) =>
+    match.record.locator("ol > li").evaluateAll(async (rows) => {
+        const ratios = await new Promise<number[]>((resolve) => {
+            const observer = new IntersectionObserver((entries) => {
+                observer.disconnect();
+                resolve(entries.map((entry) => entry.intersectionRatio));
+            });
+            for (const row of rows) observer.observe(row);
+        });
+        return ratios.filter((ratio) => ratio > 0.95).length;
+    });
 
 for (const locale of LOCALES) {
     for (const [size, viewport] of Object.entries(matchSizes)) {
@@ -458,8 +496,8 @@ for (const locale of LOCALES) {
             };
             const landscape = size.startsWith("landscape");
             const phone = landscape || viewport.width < 768;
-            const wide = !phone && viewport.width >= 1000;
-            const record: Record<string, Locator> = wide ? { 棋譜: match.record } : {};
+            const beside = !phone && viewport.width > viewport.height;
+            const record: Record<string, Locator> = beside ? { 棋譜: match.record } : {};
             const settled = async (targets: Parameters<typeof expectReachable>[0]) => {
                 await expectNoPageScroll(page);
                 await expectReachable({ ...board, ...targets });
@@ -483,7 +521,7 @@ for (const locale of LOCALES) {
                 await expect(match.undo).toBeEnabled();
                 await waitForMyTurn(match);
             });
-            if (wide || landscape) {
+            if (beside || landscape) {
                 await expectCurrentMoveShown(match);
             }
             await expectStill({ ...board, ...record, 盤の向き: match.flip }, async () => {
@@ -521,7 +559,7 @@ for (const locale of LOCALES) {
                 研究ノート: match.openStudy,
                 ...(phone ? { 結果: match.reopenResult } : { 設定: match.changeSettings }),
             });
-            if (wide || landscape) {
+            if (beside || landscape) {
                 await expectCurrentMoveShown(match);
             }
         });
@@ -585,6 +623,102 @@ for (const locale of LOCALES) {
             await expectNoPageScroll(page);
         });
     }
+}
+
+for (const locale of LOCALES) {
+    for (const size of ["short", "se", "android", "small"] as const) {
+        test(`ヒントの手と評価値、読み足すボタンの文字が、盤の向きによらず切れない ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(SIZES[size]);
+            const match = await resumeMatch(page, baseURL, VS_AI_GAME, locale);
+            await waitForMyTurn(match);
+            await match.hint.click();
+            await match.hintLine.waitFor();
+            await match.stopHint.click();
+            const expectHintWhole = async () => {
+                const cut = await match.hintLine.evaluate((line) => {
+                    const items = line.children[1];
+                    const { right, bottom } = items.getBoundingClientRect();
+                    return [...items.children]
+                        .slice(0, 2)
+                        .filter((item) => {
+                            const box = item.getBoundingClientRect();
+                            return box.right > right + 1 || box.bottom > bottom + 1;
+                        })
+                        .map((item) => item.textContent);
+                });
+                expect.soft(cut, "ヒントの行で見えない手と評価値").toEqual([]);
+                await expectWholeText({ 続けて読む: match.continueHint });
+            };
+            await expectHintWhole();
+            await match.flip.click();
+            await expectHintWhole();
+            await expectNoPageScroll(page);
+        });
+
+        test(`AI 同士の対局で、手番の文が切れない ${locale} ${size}`, async ({ page, baseURL }) => {
+            await page.setViewportSize(SIZES[size]);
+            const thinking = { mainMs: 0, byoyomiMs: 600_000 };
+            const match = await resumeMatch(
+                page,
+                baseURL,
+                {
+                    ...VS_AI_GAME,
+                    sides: both({ role: "engine", engineId: "wasm" }),
+                    players: { sente: "簡易AI", gote: "簡易AI" },
+                    timeSettings: both({ ...thinking, incrementMs: 0, enabled: true }),
+                    clocks: both(thinking),
+                },
+                locale,
+            );
+            await expect(match.turn).not.toBeEmpty();
+            await expectWholeText({ 手番: match.turn, 投了: match.last });
+            await expectNoPageScroll(page);
+        });
+    }
+}
+
+for (const viewport of [
+    { width: 1280, height: 800 },
+    { width: 1680, height: 1050 },
+    { width: 1920, height: 1080 },
+]) {
+    test(`設定から対局、終局後まで、盤の場所と大きさが変わらない ${viewport.width}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(viewport);
+        const setup = await openSetup(page, baseURL, { unfinished: UNFINISHED_GAME });
+        const match = matchParts(page);
+        const board = { 盤の左上: match.square("9a"), 盤の右下: match.square("1i") };
+        await expectStill(board, async () => {
+            await setup.resume.click();
+            await expect(match.pause).toBeEnabled({ timeout: 40_000 });
+        });
+        await expectStill(board, async () => {
+            const dialog = await resign(page, match);
+            await dialog.getByRole("button").first().click();
+            await expect(dialog).toHaveCount(0);
+        });
+    });
+}
+
+for (const size of ["laptop", "window-960"] as const) {
+    test(`高さの低い窓でも、棋譜の手が送らずに 5 手以上見える ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize({ ...SIZES, ...WINDOWS }[size]);
+        const match = await resumeMatch(page, baseURL, VS_AI_GAME);
+        await waitForMyTurn(match);
+        expect(await shownMoves(match)).toBeGreaterThanOrEqual(5);
+        const dialog = await resign(page, match);
+        await dialog.getByRole("button").first().click();
+        await expect(dialog).toHaveCount(0);
+        expect(await shownMoves(match)).toBeGreaterThanOrEqual(5);
+    });
 }
 
 test("相手の読みは、対局者の帯の文字の外でも縦 40px の範囲で押せる se", async ({
@@ -663,6 +797,13 @@ test.describe("駒のドラッグ", () => {
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     };
     const empty = /空|[Ee]mpty/;
+    const dragByMouse = async (page: Page, match: Match, from: string, to: string) => {
+        const [start, end] = [await center(match.square(from)), await center(match.square(to))];
+        await page.mouse.move(start.x, start.y);
+        await page.mouse.down();
+        await page.mouse.move(end.x, end.y, { steps: 8 });
+        await page.mouse.up();
+    };
 
     test("自分の番は駒を引いて指せて、AI が考えている間は動かない pc", async ({
         page,
@@ -675,13 +816,7 @@ test.describe("駒のドラッグ", () => {
             timeSettings: { sente: clock(10_000, false), gote: clock(600_000) },
         });
         await waitForMyTurn(match);
-        const drag = async (from: string, to: string) => {
-            const [start, end] = [await center(match.square(from)), await center(match.square(to))];
-            await page.mouse.move(start.x, start.y);
-            await page.mouse.down();
-            await page.mouse.move(end.x, end.y, { steps: 8 });
-            await page.mouse.up();
-        };
+        const drag = (from: string, to: string) => dragByMouse(page, match, from, to);
         await drag("2g", "2d");
         await expect(page.getByRole("alert")).toBeVisible();
         await expect(match.square("2g")).not.toHaveAccessibleName(empty);
@@ -692,6 +827,27 @@ test.describe("駒のドラッグ", () => {
         await drag("9g", "9f");
         await expect(match.square("9g")).not.toHaveAccessibleName(empty);
         await expect(match.square("9f")).toHaveAccessibleName(empty);
+    });
+
+    test("成れる所へ引くと、成るかどうかを選ぶ札が残り、選んで指せる pc", async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(SIZES.pc);
+        const match = await resumeMatch(page, baseURL, {
+            moves: UNFINISHED_GAME.moves,
+            timeSettings: { sente: clock(10_000, false), gote: clock(600_000) },
+        });
+        await waitForMyTurn(match);
+        await dragByMouse(page, match, "8h", "2b");
+        const promote = page.getByRole("button", { name: "成る", exact: true });
+        await expectReachable({
+            成る: promote,
+            成らない: page.getByRole("button", { name: "成らない", exact: true }),
+        });
+        await promote.click();
+        await expect(match.square("2b")).toHaveAccessibleName(/先手の角成/);
+        await expect(match.square("8h")).toHaveAccessibleName(empty);
     });
 
     for (const size of ["short", "landscape-812"] as const) {

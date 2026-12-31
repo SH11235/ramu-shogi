@@ -26,6 +26,7 @@ const TEXTS = {
         confirm: "この局面に決める",
         study: "研究ノートで調べる",
         cancel: "編集をやめる",
+        cancelOrClear: /^(編集|駒の選択)をやめる$/,
         undo: "元に戻す",
         box: "駒箱",
         clear: "全部の駒を駒箱へ",
@@ -42,6 +43,7 @@ const TEXTS = {
         confirm: "Confirm position",
         study: "Open in Study",
         cancel: "Cancel editing",
+        cancelOrClear: /^(Cancel editing|Clear selection)$/,
         undo: "Undo",
         box: "Piece box",
         clear: "All pieces to box",
@@ -75,7 +77,8 @@ const parts = (page: Page, locale: TextLocale = "ja") => {
         元に戻す: button(page, text.undo),
         研究ノート: button(page, text.study),
         決める: button(page, text.confirm),
-        編集をやめる: button(page, text.cancel),
+        // スマホでは、駒を選んでいる間だけ選択をやめる操作に替わる。
+        編集をやめる: button(page, text.cancelOrClear),
     };
 };
 
@@ -216,6 +219,49 @@ for (const size of ["sp", "se", "pc"] as const) {
         await dialog.getByRole("button", { name: TEXTS.ja.cancel, exact: true }).click();
         await waitForSetup(page);
         await expect(page.getByLabel(TEXTS.ja.position, { exact: true })).toHaveValue("hirate");
+    });
+}
+
+for (const [size, viewport] of Object.entries({
+    se: SIZES.se,
+    "landscape-812": LANDSCAPE_SIZES["landscape-812"],
+})) {
+    test(`駒を選んでいる間は、操作の × で選択だけをやめられ、並べた駒は消えない ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(viewport);
+        await openEditor(page, baseURL);
+        const targets = parts(page);
+        const clear = button(page, "駒の選択をやめる");
+        await expectStill(targets, async () => {
+            await square(page, "7g").click();
+            await expectReachable({ 選択をやめる: clear });
+            await clear.click();
+            await expect(button(page, TEXTS.ja.cancel)).toBeVisible();
+        });
+        await expect(page.getByRole("alertdialog")).toHaveCount(0);
+        // 選択が残っていれば、7 七の歩がここへ動く。
+        await square(page, "7f").click();
+        await expect(square(page, "7f")).toHaveAccessibleName(/空/);
+        await expect(square(page, "7g")).toHaveAccessibleName(/先手の歩/);
+    });
+}
+
+for (const close of ["決める", "編集をやめる"] as const) {
+    test(`編集中に出た知らせは、「${close}」で閉じた後の設定に残らない`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(SIZES.pc);
+        await openEditor(page, baseURL);
+        await square(page, "5i").click();
+        await square(page, "5a").click();
+        const notice = page.getByText(/玉は取れません/).locator("visible=true");
+        await expect(notice).toBeVisible();
+        await button(page, TEXTS.ja[close === "決める" ? "confirm" : "cancel"]).click();
+        await waitForSetup(page);
+        await expect(notice).toHaveCount(0);
     });
 }
 
