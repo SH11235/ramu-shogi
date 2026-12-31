@@ -16,7 +16,6 @@ import {
     formatMateScore,
     formatMoveSimple,
     formatMoveToKif,
-    formatRejectedMove,
     formatUsiMateScore,
     getEvalTooltipInfo,
     getPieceName,
@@ -212,9 +211,15 @@ describe("formatMoveSimple", () => {
         expect(formatMoveSimple("5e4d", "sente", board)).toBe("☗4四馬(55)");
     });
 
-    it("盤面に駒がない場合はUSI形式をそのまま返す", () => {
+    it("移動元に駒が無ければ、移動先と移動元だけを示す", () => {
         const board = createEmptyBoard();
-        expect(formatMoveSimple("7g7f", "sente", board)).toBe("☗7g7f");
+        expect(formatMoveSimple("7g7f", "sente", board)).toBe("☗7六(77)");
+        expect(formatMoveSimple("5e5d+", "gote", board)).toBe("☖5四成(55)");
+        expect(formatMoveSimple("5e7f", "gote", board, "7f" as Square)).toBe("☖同　(55)");
+    });
+
+    it.each(["", "7g", "7z7f", "X*5e", "resign"])("読めない手 %j の綴りは見せない", (usi) => {
+        expect(formatMoveSimple(usi, "sente", createEmptyBoard())).toBe("☗？");
     });
 
     it("同じ移動先へ同じ駒が動けるときは、相対表記を移動元の前に付ける", () => {
@@ -880,19 +885,5 @@ describe("convertMovesToKif: 後手番から始まる棋譜", () => {
         const board = createInitialBoard();
         const result = convertMovesToKif(["7g7f"], [board]);
         expect(result[0]?.displayText).toBe("☗7六歩(77)");
-    });
-});
-
-describe("formatRejectedMove", () => {
-    const position = { board: createInitialBoard(), turn: "gote" as const };
-
-    it("移動元の駒で棋譜の表記にする", () => {
-        expect(formatRejectedMove("1a9i", position)).toBe("☖9九香不成(11)");
-    });
-
-    it("移動元に駒が無ければ、移動先と移動元だけを示す", () => {
-        expect(formatRejectedMove("5e5d+", position)).toBe("☖5四成(55)");
-        expect(formatRejectedMove("5e7f", position, "7f" as Square)).toBe("☖同　(55)");
-        expect(formatRejectedMove("P*5e", { ...position, turn: "sente" })).toBe("☗5五歩");
     });
 });

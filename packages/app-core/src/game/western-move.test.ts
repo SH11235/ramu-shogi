@@ -41,9 +41,11 @@ describe("formatWesternMove", () => {
         expect(formatWesternMove("7d7c", "sente", promoted)).toBe("+P-73");
     });
 
-    it("盤や駒が不明な場合はUSIを残す", () => {
-        expect(formatWesternMove("7g7f", "sente")).toBe("7g7f");
-        expect(formatWesternMove("7g7f", "gote", parseStudySfen(HIRATE).board)).toBe("7g7f");
+    it("盤や駒が不明な場合は、移動元と移動先を数字で示し、USIを出さない", () => {
+        expect(formatWesternMove("7g7f", "sente")).toBe("77-76");
+        expect(formatWesternMove("7g7f", "gote", parseStudySfen(HIRATE).board)).toBe("77-76");
+        expect(formatWesternMove("3h2b+", "sente", parseStudySfen(HIRATE).board)).toBe("38-22+");
+        expect(formatWesternMove("7z7f", "sente")).toBe("?");
         expect(formatWesternMove("pass", "sente")).toBe("pass");
         expect(numericSquare("7f")).toBe("76");
         expect(numericSquare("7z")).toBe("7z");

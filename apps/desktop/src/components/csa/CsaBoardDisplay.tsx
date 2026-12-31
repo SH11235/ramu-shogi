@@ -11,8 +11,7 @@ import { deriveLastMove, getPositionService, type PositionState } from "@shogi/a
 import { t } from "@shogi/i18n";
 import { StaticBoardView } from "@shogi/ui";
 import { type ReactElement, useEffect, useState } from "react";
-
-const STARTPOS_SFEN = "lnsgkgsnl/1r5b1/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL b - 1";
+import { STARTPOS_SFEN } from "./csaMoveText";
 
 interface CsaBoardDisplayProps {
     /** 表示対象 SFEN (null/未到着時は初期局面でフォールバック) */

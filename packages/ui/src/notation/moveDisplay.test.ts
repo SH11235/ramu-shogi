@@ -18,3 +18,12 @@ it("直前の手と同じマスへの手を、読み筋の最初でも「同」�
     expect(first.displayText).toBe("☗同　歩(77)");
     expect(convertPvToDisplay(["7g7f"], start)[0].displayText).toBe("☗7六歩(77)");
 });
+
+it("盤に当てはめられない手があれば、その手前までを読み筋にする", () => {
+    const start = createInitialPositionState();
+    const texts = (pv: string[], notation?: "japanese" | "western") =>
+        convertPvToDisplay(pv, start, notation).map((move) => move.displayText);
+    expect(texts(["7g7f", "5e5d", "2g2f"])).toEqual(["☗7六歩(77)"]);
+    expect(texts(["7g7f", "P*5e"], "western")).toEqual(["☗ P-76"]);
+    expect(texts(["5e5d"])).toEqual([]);
+});
