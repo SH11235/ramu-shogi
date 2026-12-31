@@ -25,7 +25,7 @@ export interface PlayMoveDndOptions {
     position: Pick<PositionState, "board" | "turn"> | null;
     /** 局面を表すキー。掴んでいる間に替わったら掴むのをやめる */
     positionKey: string;
-    setSelection: (selection: Selection) => void;
+    setSelection: (selection: Selection | null) => void;
     onSquareSelect: (square: string, shiftKey: boolean, picked: Selection) => void;
 }
 
@@ -51,6 +51,9 @@ export function usePlayMoveDnd({
         // 盤と駒台の外で離しても、駒は消さずに選んだままにする。
         config: { outsideAreaBehavior: "cancel" },
         onStart: (origin) => setSelection(selectionOf({ origin })),
+        onCancel: (_, reason) => {
+            if (reason === "escape") setSelection(null);
+        },
         onDrop: ({ origin, payload, target }) => {
             if (target.type !== "board") return;
             if (origin.type === "board" && origin.square === target.square) return;

@@ -85,6 +85,8 @@ export interface DndConfig {
     longPressMs: number;
     /** スロップ（移動量しきい値）(px) */
     slopPx: number;
+    /** ペンも指と同じく長押しで掴むか。画面を送れる盤では、すぐ動かすと送りが先に始まって掴めない */
+    penLongPress: boolean;
     /** エリア外をキャンセルにするか削除にするか */
     outsideAreaBehavior: "delete" | "cancel";
 }
@@ -92,5 +94,6 @@ export interface DndConfig {
 export const DEFAULT_DND_CONFIG: DndConfig = {
     longPressMs: 280,
     slopPx: 10,
+    penLongPress: true,
     outsideAreaBehavior: "delete",
 };

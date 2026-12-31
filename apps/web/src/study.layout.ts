@@ -595,6 +595,13 @@ for (const [name, size] of Object.entries({
         await dragByMouse(page, { from: at("8c"), to: at("8d") });
         await expect(at("8c").locator("img")).toHaveCount(1);
         const parts = { "9 一": at("9a"), "5 九": square(page) };
+        await move("2g", "2f", async () => {
+            await page.keyboard.press("Escape");
+            await expect(heldPiece(page)).toHaveCount(0);
+            await expect(page.locator("[data-move-target]")).toHaveCount(0);
+        });
+        await expect(at("2f").locator("img")).toHaveCount(0);
+        await expect(at("2g").locator("img")).toHaveCount(1);
         await expectStill(parts, async () => {
             await move("2g", "2f", async () => {
                 await expect(heldPiece(page)).toHaveAttribute("alt", "先手の歩");
@@ -624,6 +631,13 @@ test("「木で見る」の中の盤でも、駒を掴んで変化を足せる p
     // 開く動きの途中では、マスの位置がまだ決まらない
     await expect.poll(() => dialog.evaluate((element) => element.getAnimations().length)).toBe(0);
     const at = (id: string) => dialog.locator(`[data-square='${id}']`);
+    await dragByMouse(page, {
+        from: at("5g"),
+        to: at("5f"),
+        whileHolding: () => page.keyboard.press("Escape"),
+    });
+    await expect(dialog).toBeVisible();
+    await expect(at("5f").locator("img")).toHaveCount(0);
     await dragByMouse(page, { from: at("5g"), to: at("5f") });
     await expect(at("5f")).toHaveAccessibleName(/先手の歩/);
     await expect(page.locator("button[data-node]", { hasText: "5六歩" })).toBeVisible();

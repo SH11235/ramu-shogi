@@ -60,21 +60,27 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-function setup(options: { disabled?: boolean } = {}) {
-    const hook = renderHook(() => usePieceDnd({ disabled: options.disabled }));
+function setup(options: Parameters<typeof usePieceDnd>[0] = {}) {
+    const hook = renderHook(() => usePieceDnd(options));
     const source = addButton();
     const other = addButton();
 
-    /** 駒（ボタンの中の要素）を押して、スロップを超えるまで動かす＝ドラッグ開始 */
-    const startDrag = () => {
+    /** 駒（ボタンの中の要素）を押す */
+    const press = (pointerType = "mouse") => {
         act(() => {
             hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
-                pointerType: "mouse",
+                pointerType,
                 clientX: 0,
                 clientY: 0,
                 target: source.piece,
             } as unknown as PointerEvent);
+        });
+    };
+    /** 押して、スロップを超えるまで動かす＝ドラッグ開始 */
+    const startDrag = (pointerType?: string) => {
+        press(pointerType);
+        act(() => {
             document.dispatchEvent(pointerEvent("pointermove", 40, 40));
         });
     };
@@ -83,7 +89,7 @@ function setup(options: { disabled?: boolean } = {}) {
             document.dispatchEvent(pointerEvent("pointerup", 40, 40));
         });
     };
-    return { hook, source, other, startDrag, endDrag };
+    return { hook, source, other, press, startDrag, endDrag };
 }
 
 describe("usePieceDnd: ドラッグ直後の click", () => {
@@ -307,6 +313,77 @@ describe("usePieceDnd: 指の長押し", () => {
         t.press(2);
         t.hold();
         expect(t.isDragging()).toBe(false);
+    });
+});
+
+describe("usePieceDnd: ペン", () => {
+    it("画面を送れる盤では、すぐ動かしても掴まず、長押しで掴む", () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const t = setup();
+        t.startDrag("pen");
+        act(() => vi.advanceTimersByTime(300));
+        expect(t.hook.result.current.state.isDragging).toBe(false);
+        t.press("pen");
+        act(() => vi.advanceTimersByTime(300));
+        expect(t.hook.result.current.state.isDragging).toBe(true);
+    });
+
+    it("画面を送らせない盤では、動かすとすぐ掴む", () => {
+        const t = setup({ config: { penLongPress: false } });
+        t.startDrag("pen");
+        expect(t.hook.result.current.state.isDragging).toBe(true);
+    });
+});
+
+describe("usePieceDnd: Esc", () => {
+    const pressKey = (key: string) => {
+        const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        act(() => {
+            document.body.dispatchEvent(event);
+        });
+        return event;
+    };
+    /** document の capture で Esc を受けて閉じるダイアログ */
+    const openDialog = () => {
+        const close = vi.fn();
+        document.addEventListener("keydown", close, { capture: true, once: true });
+        return close;
+    };
+
+    it.each(["掴んだ後", "掴むのを待つ間"])(
+        "%sに押すと、離しても落とさず、離したときの click で駒を選ばない",
+        (when) => {
+            target = { type: "board", square: "7f" };
+            const [onDrop, onCancel, close] = [vi.fn(), vi.fn(), openDialog()];
+            const t = setup({ onDrop, onCancel });
+            (when === "掴んだ後" ? t.startDrag : t.press)();
+            expect(pressKey("Escape").defaultPrevented).toBe(true);
+            expect(t.hook.result.current.state.isDragging).toBe(false);
+            expect(onCancel).toHaveBeenCalledExactlyOnceWith(ORIGIN, "escape");
+            expect(close).not.toHaveBeenCalled();
+            act(() => {
+                document.dispatchEvent(pointerEvent("pointermove", 80, 80));
+            });
+            now += 5_000;
+            t.endDrag();
+            expect(onDrop).not.toHaveBeenCalled();
+            click(t.source.button);
+            expect(t.source.onClick).not.toHaveBeenCalled();
+            // やめた後の Esc は、ダイアログに届く
+            pressKey("Escape");
+            expect(close).toHaveBeenCalledOnce();
+        },
+    );
+
+    it("掴んでいる間のほかのキーと、クリックで終わった後の Esc は止めない", () => {
+        const t = setup();
+        t.startDrag();
+        expect(pressKey("Shift").defaultPrevented).toBe(false);
+        expect(t.hook.result.current.state.isDragging).toBe(true);
+        t.endDrag();
+        t.press();
+        t.endDrag();
+        expect(pressKey("Escape").defaultPrevented).toBe(false);
     });
 });
 

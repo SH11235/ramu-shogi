@@ -754,11 +754,11 @@ export function OnlineGameView({
         setSelection: (picked) => {
             dispatchUI({
                 type: "select_hand",
-                pieceType: picked.kind === "hand" ? picked.piece : null,
+                pieceType: picked?.kind === "hand" ? picked.piece : null,
             });
             dispatchUI({
                 type: "select_square",
-                squareId: picked.kind === "square" ? picked.square : null,
+                squareId: picked?.kind === "square" ? picked.square : null,
             });
         },
         onSquareSelect: handleBoardSelect,

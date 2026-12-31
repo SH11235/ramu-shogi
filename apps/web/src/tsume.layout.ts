@@ -386,6 +386,16 @@ for (const [size, viewport] of Object.entries({ pc: SIZES.pc, sp: SIZES.sp })) {
         await page.setViewportSize(viewport);
         await open(page, "/tsume?date=2026-12-03&moves=5", "ja");
         const drag = hasTouch ? dragByTouch : dragByMouse;
+        await drag(page, {
+            from: hand(page).first(),
+            to: square(page, "1b"),
+            whileHolding: async () => {
+                await page.keyboard.press("Escape");
+                await expect(heldPiece(page)).toHaveCount(0);
+                await expect(page.locator("[data-move-target]")).toHaveCount(0);
+            },
+        });
+        await expect(square(page, "1b").locator("img[alt*='金']")).toHaveCount(0);
         await expectStill({ 左上のマス: square(page, "9a"), 答え: answer(page) }, async () => {
             await drag(page, {
                 from: hand(page).first(),

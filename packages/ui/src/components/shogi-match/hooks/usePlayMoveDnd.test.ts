@@ -122,6 +122,17 @@ describe("usePlayMoveDnd", () => {
         expect(t.onSquareSelect).not.toHaveBeenCalled();
     });
 
+    it("掴んでいる間に Esc を押したら、選択を外し、離しても指さない", () => {
+        const t = setup();
+        t.drag(t.grabSquare("7g", pawn), { type: "board", square: "7f" }, () =>
+            act(() => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+            }),
+        );
+        expect(t.setSelection).toHaveBeenLastCalledWith(null);
+        expect(t.onSquareSelect).not.toHaveBeenCalled();
+    });
+
     it("相手の駒と、使えない間の自分の駒は掴めない", () => {
         const t = setup();
         t.drag(t.grabSquare("3c", { owner: "gote", type: "P" }), { type: "board", square: "3d" });
