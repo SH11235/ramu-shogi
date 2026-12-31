@@ -1197,12 +1197,8 @@ export function NnueLibrary({
                         clearStorageError();
                     }}
                     onCloseAutoFocus={handleCloseAutoFocus}
-                    onConfirm={async (fvScale, displayName, layerStacks) => {
-                        await updateSettings(editing.meta.id, {
-                            displayName,
-                            fvScale,
-                            layerStacks,
-                        });
+                    onConfirm={async (_fvScale, _displayName, _layerStacks, edited) => {
+                        await updateSettings(editing.meta.id, edited);
                         setEditing(null);
                         setNotice({
                             text: capabilities?.supportsPathImport

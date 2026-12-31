@@ -163,6 +163,13 @@ describe("useNnueStorage", () => {
         await act(async () => result.current.updateSettings("net", settings));
         expect(vi.mocked(storage.updateMeta).mock.calls).toEqual([["net", settings]]);
 
+        vi.mocked(storage.updateMeta).mockClear();
+        await act(async () => result.current.updateSettings("net", { displayName: "別の名前" }));
+        await act(async () => result.current.updateSettings("net", {}));
+        expect(vi.mocked(storage.updateMeta).mock.calls).toEqual([
+            ["net", { displayName: "別の名前" }],
+        ]);
+
         vi.mocked(storage.updateMeta).mockRejectedValueOnce(new Error("disk full"));
         await act(async () => {
             await expect(result.current.updateSettings("net", settings)).rejects.toMatchObject({

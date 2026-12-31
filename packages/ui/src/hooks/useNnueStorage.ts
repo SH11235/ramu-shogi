@@ -15,7 +15,7 @@ import { useNnueContextOptional } from "../providers/NnueContext";
 type NnueImportResult = NnueMeta & { alreadyExists?: true };
 
 /** 利用者が決める、AI の設定 */
-interface NnueSettings {
+export interface NnueSettings {
     displayName: string;
     fvScale: number;
     layerStacks: LayerStacksConfig | undefined;
@@ -54,8 +54,11 @@ interface UseNnueStorageReturn {
     ) => Promise<NnueImportResult>;
     /** NNUE を削除 */
     deleteNnue: (id: string) => Promise<void>;
-    /** 利用者が決める設定をまとめて保存する。失敗したら、どの項目も元のまま残る */
-    updateSettings: (id: string, settings: NnueSettings) => Promise<void>;
+    /**
+     * 利用者が変えた設定だけをまとめて保存する。渡さない項目は、ほかのタブで変えた値も含めてそのまま残る。
+     * 失敗したら、どの項目も元のまま残る
+     */
+    updateSettings: (id: string, edited: Partial<NnueSettings>) => Promise<void>;
     /** エラーをクリア */
     clearError: () => void;
     /** ストレージ使用量 */
@@ -346,7 +349,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
         }
     };
 
-    const updateSettings = async (id: string, settings: NnueSettings) => {
+    const updateSettings = async (id: string, edited: Partial<NnueSettings>) => {
         if (!storage) {
             throw new NnueError(
                 "NNUE_STORAGE_FAILED",
@@ -356,8 +359,7 @@ export function useNnueStorage(): UseNnueStorageReturn {
         }
         setLocalError(null);
         try {
-            const { displayName, fvScale, layerStacks } = settings;
-            await storage.updateMeta(id, { displayName, fvScale, layerStacks });
+            if (Object.keys(edited).length > 0) await storage.updateMeta(id, edited);
             await refreshList();
         } catch (e) {
             const err =

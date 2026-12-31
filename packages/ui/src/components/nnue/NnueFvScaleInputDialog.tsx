@@ -2,6 +2,7 @@ import { type LayerStacksConfig, validateLayerStacks } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
 import { useId, useRef, useState } from "react";
+import type { NnueSettings } from "../../hooks/useNnueStorage";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -30,14 +31,24 @@ interface NnueFvScaleInputDialogProps {
     notice?: ReactNode;
     /** 閉じた後のフォーカスの行き先を決める */
     onCloseAutoFocus?: (event: Event) => void;
-    /** 確定時のコールバック */
+    /** 確定時のコールバック。`edited` には、開いたときの値から変えた項目だけが入る */
     onConfirm: (
         fvScale: number,
         displayName: string,
-        layerStacks?: LayerStacksConfig,
+        layerStacks: LayerStacksConfig | undefined,
+        edited: Partial<NnueSettings>,
     ) => void | Promise<void>;
     /** キャンセル時のコールバック */
     onCancel: () => void;
+}
+
+/** 振り分け方式・バケット数・係数は組で意味を持つので、どれか 1 つでも違えば全体を違うとみなす。 */
+function isSameLayerStacks(a?: LayerStacksConfig, b?: LayerStacksConfig): boolean {
+    return (
+        a?.bucketMode === b?.bucketMode &&
+        a?.progressBuckets === b?.progressBuckets &&
+        a?.progressCoeffBase64 === b?.progressCoeffBase64
+    );
 }
 
 /**
@@ -73,7 +84,8 @@ export function NnueFvScaleInputDialog({
     const reasonId = useId();
 
     // 表示名入力（マウント時にファイル名から自動生成）
-    const [displayName, setDisplayName] = useState(() => fileName.replace(/\.(nnue|bin)$/i, ""));
+    const [initialName] = useState(() => fileName.replace(/\.(nnue|bin)$/i, ""));
+    const [displayName, setDisplayName] = useState(initialName);
 
     const handleValueChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const inputValue = e.target.value;
@@ -110,7 +122,11 @@ export function NnueFvScaleInputDialog({
         confirmPending.current = true;
         setSaving(true);
         try {
-            await onConfirm(fvScale, trimmedName, layerStacks);
+            await onConfirm(fvScale, trimmedName, layerStacks, {
+                ...(trimmedName !== initialName.trim() && { displayName: trimmedName }),
+                ...(fvScale !== initialFvScale && { fvScale }),
+                ...(!isSameLayerStacks(layerStacks, initialLayerStacks) && { layerStacks }),
+            });
         } catch (error) {
             setError(getLayerStacksErrorMessage(error));
         } finally {

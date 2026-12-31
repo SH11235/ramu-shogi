@@ -109,6 +109,51 @@ describe("LayerStacks model settings", () => {
             ).toBe(false),
         );
     });
+    it("変えた項目だけを保存に渡し、振り分け方式・バケット数・係数はまとめて渡す", async () => {
+        const layerStacks = { bucketMode: "progresskpabs", progressBuckets: 1 } as const;
+        const save = async (edit: () => void) => {
+            const onConfirm = vi.fn();
+            render(
+                <NnueFvScaleInputDialog
+                    editing
+                    fileName="model.nnue"
+                    initialFvScale={16}
+                    initialLayerStacks={{ ...layerStacks, progressCoeffBase64: "AAAA" }}
+                    onConfirm={onConfirm}
+                    onCancel={() => {}}
+                />,
+            );
+            edit();
+            await act(async () => fireEvent.click(screen.getByRole("button", { name: "保存" })));
+            cleanup();
+            return onConfirm.mock.calls[0][3];
+        };
+        const name = () => screen.getByRole("textbox", { name: "表示名" });
+
+        expect(await save(() => {})).toEqual({});
+        expect(
+            await save(() => fireEvent.change(name(), { target: { value: "新しい名前" } })),
+        ).toEqual({ displayName: "新しい名前" });
+        expect(
+            await save(() => {
+                fireEvent.change(name(), { target: { value: "変えかけ" } });
+                fireEvent.change(name(), { target: { value: "model" } });
+                fireEvent.change(screen.getByLabelText("FV_SCALE (1〜100)"), {
+                    target: { value: "24" },
+                });
+            }),
+        ).toEqual({ fvScale: 24 });
+        expect(
+            await save(() =>
+                fireEvent.change(screen.getByRole("combobox"), { target: { value: "kingrank9" } }),
+            ),
+        ).toEqual({ layerStacks: { bucketMode: "kingrank9" } });
+        expect(
+            await save(() =>
+                fireEvent.change(screen.getByRole("combobox"), { target: { value: "" } }),
+            ),
+        ).toEqual({ layerStacks: undefined });
+    });
     it("requires an explicit mode for an existing LayerStacks model", async () => {
         const onConfirm = vi.fn();
         render(
@@ -127,7 +172,12 @@ describe("LayerStacks model settings", () => {
         expect(save.disabled).toBe(false);
         fireEvent.click(save);
         await waitFor(() =>
-            expect(onConfirm).toHaveBeenCalledWith(16, "model", { bucketMode: "kingrank9" }),
+            expect(onConfirm).toHaveBeenCalledWith(
+                16,
+                "model",
+                { bucketMode: "kingrank9" },
+                { layerStacks: { bucketMode: "kingrank9" } },
+            ),
         );
     });
     it("blocks multi-bucket progress models without coefficients", () => {

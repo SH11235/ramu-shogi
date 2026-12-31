@@ -329,7 +329,7 @@ describe("NnueLibrary: ファイルから追加", () => {
 });
 
 describe("NnueLibrary: AI の設定", () => {
-    it("全部の項目を 1 度に保存し、失敗したら理由をダイアログの中に出して入力を残す", async () => {
+    it("変えた項目を 1 度に保存し、失敗したら理由をダイアログの中に出して入力を残す", async () => {
         storage.nnueList = [meta({})];
         storage.updateSettings.mockImplementationOnce(async () => {
             storage.error = new NnueError("NNUE_STORAGE_FULL", "full");
@@ -347,7 +347,7 @@ describe("NnueLibrary: AI の設定", () => {
         await dialog.findByRole("alert");
         expect(screen.getAllByRole("alert", { hidden: true })).toHaveLength(1);
         expect(storage.updateSettings.mock.calls).toEqual([
-            ["local-1", { displayName: "新しい名前", fvScale: 24, layerStacks: undefined }],
+            ["local-1", { displayName: "新しい名前", fvScale: 24 }],
         ]);
         expect(dialog.getByRole("spinbutton")).toHaveProperty("value", "24");
         fireEvent.click(dialog.getByRole("button", { name: "保存" }));
