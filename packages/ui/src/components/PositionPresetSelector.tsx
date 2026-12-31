@@ -1,3 +1,4 @@
+import { parseStudySfen } from "@shogi/app-core";
 import { formatNumber, type SimpleMessageId, t } from "@shogi/i18n";
 // 開始局面セレクター
 // ローカル対局・オンライン対局で共通使用
@@ -6,6 +7,7 @@ import type { ReactElement } from "react";
 import { useEffect, useId, useState } from "react";
 import { Input } from "./input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
+import { matchStartProblem } from "./shogi-match/utils/boardUtils";
 
 // ─── プリセット定義 ────────────────────────────────────────────────────────────
 
@@ -81,7 +83,8 @@ export function onlineStartSfenProblem(value: string): string | null {
     if (!/^(0|-?[1-9]\d*)$/.test(ply)) return t("preset.position.invalidOnlineSfenError");
     if (Number(ply) < 1 || Number(ply) > ONLINE_MAX_START_PLY)
         return t("preset.position.plyRangeError", { maxPly: formatNumber(ONLINE_MAX_START_PLY) });
-    return null;
+    // サーバーは詰みや相手の玉を取れる局面でも部屋を作るが、始めた瞬間に終わるか反則の手しか無い
+    return matchStartProblem(parseStudySfen(fields.join(" ")))?.text ?? null;
 }
 
 // 盤上と持ち駒の駒を、成りを外した駒の文字 (先手は大文字、後手は小文字) ごとに数える。
