@@ -1007,7 +1007,7 @@ export function RshogiCsaGameBrowser({
 
                 {isSearchMode && searchPage && !isSingleSearchPage && searchPage.totalCount > 0 && (
                     <nav
-                        className="flex flex-wrap items-center justify-between gap-3"
+                        className="flex items-center justify-between gap-3"
                         aria-label={t("viewer.search.paginationLabel")}
                     >
                         <span className="text-sm text-wafuu-sumi-light" aria-live="polite">
@@ -1017,7 +1017,7 @@ export function RshogiCsaGameBrowser({
                                 to: rangeEnd,
                             })}
                         </span>
-                        <div className="flex gap-2">
+                        <div className="flex shrink-0 gap-2">
                             <ListPageButton
                                 onClick={() => handleSearchPage(searchPage.page - 1)}
                                 disabled={searchPage.page <= 1 || isSearchLoading}
