@@ -8,7 +8,7 @@ import { useListTopOnChange } from "@shogi/ui/components/list-scroll";
 import { RshogiCsaGameList } from "@shogi/ui/components/rshogi-csa-game-list";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
@@ -45,7 +45,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const [nnueLabExperiment, setNnueLabExperiment] = useState<NnueLabExperiment | null>(null);
     const [attempt, setAttempt] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
-    const [failure, setFailure] = useState<"notFound" | "failed" | null>(null);
+    const [failure, setFailure] = useState<"notFound" | { page: number } | null>(null);
 
     // route の playerId が変わったら旧 player の詳細と nnue-lab カードを即座に
     // 破棄する (新詳細の取得が失敗しても旧 player の情報が残らないように)。
@@ -60,7 +60,25 @@ export default function RshogiPlayerDetailPage(): ReactElement {
         pendingPageFocusRef.current = null;
     }, [playerId]);
 
+    const openPage = (nextPage: number, replace = false): void =>
+        void navigatePage({
+            search: { rankingPage, page: nextPage > 1 ? nextPage : undefined },
+            replace,
+            resetScroll: false,
+        });
+    const shownPage = useEffectEvent(() => detail?.page);
+    const replacePage = useEffectEvent((nextPage: number) => openPage(nextPage, true));
+
     useEffect(() => {
+        if (shownPage() === page) {
+            setIsLoading(false);
+            return;
+        }
+        const { pathname } = router.latestLocation;
+        const correctPage = (nextPage: number): void => {
+            // 応答は、棋譜を開き始めた後にも届く。開くのを取り消さない。
+            if (router.latestLocation.pathname === pathname) replacePage(nextPage);
+        };
         const controller = new AbortController();
         setIsLoading(true);
         setFailure(null);
@@ -74,11 +92,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                 if (controller.signal.aborted) return;
                 const lastPage = Math.max(1, Math.ceil(response.totalCount / response.pageSize));
                 if (page > lastPage) {
-                    void navigatePage({
-                        search: { rankingPage, page: lastPage > 1 ? lastPage : undefined },
-                        replace: true,
-                        resetScroll: false,
-                    });
+                    correctPage(lastPage);
                     return;
                 }
                 setDetail(response);
@@ -92,13 +106,16 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                     return;
                 }
                 console.error("棋士の詳細の取得に失敗", error);
-                setFailure("failed");
+                setFailure({ page });
+                // 出したままの行を開いて戻ったときに、その行のページを開けるようにする。
+                const shown = shownPage();
+                if (shown !== undefined) correctPage(shown);
             })
             .finally(() => {
                 if (!controller.signal.aborted) setIsLoading(false);
             });
         return () => controller.abort();
-    }, [apiBaseUrl, page, attempt, playerId, navigatePage, rankingPage]);
+    }, [apiBaseUrl, page, attempt, playerId, router]);
 
     const player = detail?.player;
     const canonicalPlayerId = player?.playerId;
@@ -134,10 +151,8 @@ export default function RshogiPlayerDetailPage(): ReactElement {
 
     const totalPages = detail ? Math.max(1, Math.ceil(detail.totalCount / detail.pageSize)) : 1;
     const displayedPage = detail?.page ?? page;
-    /** 出しているページから見た、読み込んでいる（または失敗した）ページの向き。 */
-    const direction = page === displayedPage ? null : page < displayedPage ? "previous" : "next";
-    const isListFailed = failure === "failed" && direction === null;
-    const games = isListFailed ? [] : (detail?.games ?? []);
+    const failedPage = failure !== null && failure !== "notFound" ? failure.page : null;
+    const games = detail?.games ?? [];
     useEffect(() => {
         if (
             !detail ||
@@ -153,11 +168,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const requestPage = (nextPage: number): void => {
         pendingPageFocusRef.current = { playerId, page: nextPage };
         if (nextPage === page) setAttempt((current) => current + 1);
-        else
-            void navigatePage({
-                search: { rankingPage, page: nextPage > 1 ? nextPage : undefined },
-                resetScroll: false,
-            });
+        else openPage(nextPage);
     };
 
     return (
@@ -194,7 +205,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                         <section
                             className={cn(
                                 "flex flex-col gap-1",
-                                isListFailed && !player && "invisible",
+                                failedPage !== null && !player && "invisible",
                             )}
                         >
                             <div className="flex items-end justify-between gap-6">
@@ -297,23 +308,25 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                         className="flex min-w-0 flex-1 items-center justify-between gap-2"
                                         aria-label={t("viewerPage.playerDetail.paginationLabel")}
                                     >
-                                        <ListFooterText isError={failure !== null && !isListFailed}>
-                                            {failure !== null && !isListFailed
-                                                ? t("viewerPage.playerDetail.playerError")
-                                                : detail && `${displayedPage} / ${totalPages}`}
+                                        <ListFooterText
+                                            isError={failedPage !== null && detail !== null}
+                                        >
+                                            {detail &&
+                                                (failedPage !== null
+                                                    ? t("viewerPage.playerDetail.playerError")
+                                                    : `${displayedPage} / ${totalPages}`)}
                                         </ListFooterText>
                                         <ListPageButtons
                                             previousLabel={t(
                                                 "viewerPage.playerDetail.newerGamesLink",
                                             )}
                                             nextLabel={t("viewerPage.playerDetail.olderGamesLink")}
-                                            hasPrevious={!isListFailed && displayedPage > 1}
-                                            hasNext={!isListFailed && displayedPage < totalPages}
+                                            page={detail?.page ?? null}
+                                            totalPages={totalPages}
                                             isLoading={isLoading}
-                                            loading={isLoading ? direction : null}
-                                            failed={failure ? direction : null}
-                                            onPrevious={() => requestPage(displayedPage - 1)}
-                                            onNext={() => requestPage(displayedPage + 1)}
+                                            loadingPage={page}
+                                            failedPage={failedPage}
+                                            onRequestPage={requestPage}
                                         />
                                     </nav>
                                 }

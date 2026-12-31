@@ -90,57 +90,62 @@ export function ListMoreButton({
     );
 }
 
+type PageDirection = "previous" | "next";
+
 interface ListPageButtonsProps {
     previousLabel: string;
     nextLabel: string;
-    hasPrevious: boolean;
-    hasNext: boolean;
+    /** 出しているページ。一覧を出せていないときは null。 */
+    page: number | null;
+    totalPages: number;
     isLoading: boolean;
-    /** 読み込んでいるページの向き。 */
-    loading?: "previous" | "next" | null;
-    /** 取得に失敗した向き。そのボタンを「再試行」にする。 */
-    failed: "previous" | "next" | null;
-    onPrevious: () => void;
-    onNext: () => void;
+    /** 取りに行っているページ。 */
+    loadingPage: number | null;
+    /** 取得に失敗したページ。その向きのボタンを「再試行」にし、押すと同じページを取り直す。 */
+    failedPage: number | null;
+    onRequestPage: (page: number) => void;
 }
 
 /** 足の右側に置く、前後のページへ移る 2 つのボタン。 */
 export function ListPageButtons({
     previousLabel,
     nextLabel,
-    hasPrevious,
-    hasNext,
+    page,
+    totalPages,
     isLoading,
-    loading,
-    failed,
-    onPrevious,
-    onNext,
+    loadingPage,
+    failedPage,
+    onRequestPage,
 }: ListPageButtonsProps): ReactElement {
-    const labelOf = (direction: "previous" | "next", label: string): ReactNode => {
+    const directionOf = (target: number | null): PageDirection | null => {
+        if (page === null || target === null || target === page) return null;
+        return target < page ? "previous" : "next";
+    };
+    const loading = isLoading ? directionOf(loadingPage) : null;
+    const failed = directionOf(failedPage);
+    const pageButton = (direction: PageDirection, label: string): ReactElement => {
+        const neighbor = (page ?? 0) + (direction === "next" ? 1 : -1);
+        const target = failed === direction && failedPage !== null ? failedPage : neighbor;
+        const exists =
+            page !== null && (failed === direction || (target >= 1 && target <= totalPages));
         return (
-            <SteadyLabel label={label}>
-                {loading === direction
-                    ? t("common.loadingMessage")
-                    : failed === direction && t("common.retryButton")}
-            </SteadyLabel>
+            <FooterButton
+                inactive={!exists || isLoading}
+                onClick={() => onRequestPage(target)}
+                className="min-w-24 px-2 sm:px-3"
+            >
+                <SteadyLabel label={label}>
+                    {loading === direction
+                        ? t("common.loadingMessage")
+                        : failed === direction && t("common.retryButton")}
+                </SteadyLabel>
+            </FooterButton>
         );
     };
     return (
         <div className="flex shrink-0 gap-2">
-            <FooterButton
-                inactive={!hasPrevious || isLoading}
-                onClick={onPrevious}
-                className="min-w-24 px-2 sm:px-3"
-            >
-                {labelOf("previous", previousLabel)}
-            </FooterButton>
-            <FooterButton
-                inactive={!hasNext || isLoading}
-                onClick={onNext}
-                className="min-w-24 px-2 sm:px-3"
-            >
-                {labelOf("next", nextLabel)}
-            </FooterButton>
+            {pageButton("previous", previousLabel)}
+            {pageButton("next", nextLabel)}
         </div>
     );
 }

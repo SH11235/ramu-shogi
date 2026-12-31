@@ -138,6 +138,52 @@ describe("RshogiCsaGameBrowser", () => {
             await waitFor(() => expect(gameIds()).toEqual(["recent-1"]));
         });
 
+        it.each([
+            {
+                name: "失敗",
+                answer: () => Promise.reject(new Error("failed")),
+                corrected: { name: "RAMU" },
+            },
+            {
+                name: "ページの直し",
+                answer: () =>
+                    Promise.resolve({ games: [game("b")], page: 2, pageSize: 20, totalCount: 23 }),
+                corrected: { name: "RAMU", page: 2 },
+            },
+        ])(
+            "ページの応答を待つ間に進行中へ切り替えたら、$name が届いても進行中のまま",
+            async (c) => {
+                let respond: () => void = () => {};
+                fetchRshogiGameSearch
+                    .mockResolvedValueOnce({
+                        games: [game("a")],
+                        page: 1,
+                        pageSize: 20,
+                        totalCount: 43,
+                    })
+                    .mockImplementationOnce(async () => {
+                        await new Promise<void>((resolve) => {
+                            respond = resolve;
+                        });
+                        return c.answer();
+                    });
+                const view = render(<Harness initial={{ name: "RAMU" }} />);
+                await screen.findByText("43件中 1-20件");
+                if (c.corrected.page) {
+                    view.unmount();
+                    render(<Harness initial={{ name: "RAMU", page: 3 }} />);
+                } else fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+                fireEvent.click(liveChoice());
+                await act(async () => respond());
+
+                expect(onSearchChange).toHaveBeenLastCalledWith(
+                    { ...c.corrected, live: 1 },
+                    { replace: true, keepScroll: true },
+                );
+                expect(liveChoice().getAttribute("aria-pressed")).toBe("true");
+            },
+        );
+
         it("進行中の一覧の取得に失敗しても終局済みの一覧は表示し、理由は進行中の側だけに出す", async () => {
             fetchRshogiLiveGameList.mockRejectedValue(new Error("live API down"));
 
@@ -928,6 +974,30 @@ describe("RshogiCsaGameBrowser", () => {
             fireEvent.click(screen.getByRole("button", { name: "再試行" }));
             await screen.findByText("23件中 21-23件");
             expect(gameIds()).toEqual(["two"]);
+        });
+
+        it("離れたページの取得に失敗したら、再試行で隣ではなくそのページを取り直す", async () => {
+            const page = (number: number) => ({
+                games: [game(`page-${number}`)],
+                page: number,
+                pageSize: 20,
+                totalCount: 100,
+            });
+            fetchRshogiGameSearch
+                .mockResolvedValueOnce(page(3))
+                .mockRejectedValueOnce(new Error("failed"))
+                .mockResolvedValueOnce(page(1));
+            render(<Harness initial={{ name: "RAMU", page: 3 }} />);
+            await screen.findByText("100件中 41-60件");
+            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            await screen.findByRole("alert");
+            expect(gameIds()).toEqual(["page-3"]);
+
+            fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+            await screen.findByText("100件中 1-20件");
+            expect(fetchRshogiGameSearch).toHaveBeenLastCalledWith(
+                expect.objectContaining({ name: "RAMU", page: 1 }),
+            );
         });
 
         it("範囲外のページを最終ページへ移す", async () => {

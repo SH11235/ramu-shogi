@@ -34,7 +34,10 @@ import {
     useRef,
     useState,
 } from "react";
-import { useRshogiLiveGameList } from "../hooks/useRshogiLiveGameList";
+import {
+    type RshogiLiveGameListSnapshot,
+    useRshogiLiveGameList,
+} from "../hooks/useRshogiLiveGameList";
 import { Button } from "./button";
 import { ChoiceGroup } from "./choice-group";
 import { Input } from "./input";
@@ -185,12 +188,21 @@ interface ShownSearch {
     conditionsKey: string;
 }
 
-type PageDirection = "previous" | "next";
+/** 失敗した検索。`list` は出せる行が無い失敗、`page` は出ている一覧を残した失敗で、取りに行ったページを持つ。 */
+type SearchFailure = { kind: "list" } | { kind: "page"; page: number };
 
 export interface RshogiGameBrowserChangeOptions {
     replace?: boolean;
     /** 同じ画面の中の操作。呼び出し側はページ先頭へスクロールしない。 */
     keepScroll?: boolean;
+}
+
+/** 一覧から棋譜や観戦へ移る前に読んであったもの。呼び出し側が持ち、一覧へ戻ったときに渡し直す。 */
+export interface RshogiReadGameLists {
+    /** 続きまで読んだ終局済みの棋譜。 */
+    recent?: RshogiGameListPage;
+    /** 進行中の対局。観戦している間に終局した行も残す。 */
+    live?: RshogiLiveGameListSnapshot;
 }
 
 interface RshogiCsaGameBrowserProps {
@@ -200,6 +212,9 @@ interface RshogiCsaGameBrowserProps {
     onLoadRecentGames?: (page: RshogiGameListPage) => void;
     /** 新着順の一覧の続きを読み足したとき。 */
     onExpandRecentGames?: (page: RshogiGameListPage) => void;
+    initialLiveGames?: RshogiLiveGameListSnapshot;
+    /** 進行中の対局の一覧を読んだ・読み足したとき。 */
+    onLiveGamesChange?: (snapshot: RshogiLiveGameListSnapshot) => void;
     /** rshogi 配信 API のベース URL。空のときはモック fixture を使う。 */
     apiBaseUrl?: string;
     /** 現在の絞り込み条件。 */
@@ -360,6 +375,8 @@ export function RshogiCsaGameBrowser({
     initialRecentGames,
     onLoadRecentGames,
     onExpandRecentGames,
+    initialLiveGames,
+    onLiveGamesChange,
     search,
     onSearchChange,
     onSelectGame,
@@ -375,8 +392,7 @@ export function RshogiCsaGameBrowser({
     const [searchForm, setSearchForm] = useState<SearchFormValues>(() => toFormValues(search));
     // 検索中も前の結果を残し、次の結果が届いてから入れ替える。
     const [shownSearch, setShownSearch] = useState<ShownSearch | null>(null);
-    /** 失敗した検索。ページ送りの失敗では、出ているページを残す。 */
-    const [searchFailure, setSearchFailure] = useState<"search" | PageDirection | null>(null);
+    const [searchFailure, setSearchFailure] = useState<SearchFailure | null>(null);
     const [isSearchLoading, setIsSearchLoading] = useState(() =>
         hasSearchCondition(normalizeRshogiGameBrowserSearch({ ...search })),
     );
@@ -421,6 +437,11 @@ export function RshogiCsaGameBrowser({
         ...search,
     });
     const isLive = live === 1 && onSelectLiveGame !== undefined;
+    /** 最後に選んだ側。検索の応答で条件を直すとき、待つ間に選んだ側を取り消さない。 */
+    const chosenLiveRef = useRef(live);
+    useEffect(() => {
+        chosenLiveRef.current = live;
+    }, [live]);
     /** 終局済みの棋譜の、指定したページへの行き先。 */
     const pageDestination = (page: number): RshogiGameBrowserSearch => ({
         ...appliedConditions,
@@ -432,6 +453,8 @@ export function RshogiCsaGameBrowser({
     const liveGames = useRshogiLiveGameList(apiBaseUrl, {
         enabled: onSelectLiveGame !== undefined,
         isShown: isLive,
+        initial: initialLiveGames,
+        onChange: onLiveGamesChange,
     });
 
     /** 行き先が今の条件と同じなら取得は走らないので、`rerun` (同じ条件で取り直す) 以外は始めない。 */
@@ -557,6 +580,13 @@ export function RshogiCsaGameBrowser({
         };
     }, [apiBaseUrl]);
 
+    /** 検索の応答に合わせて、URL のページを直す。 */
+    const correctPage = (destination: RshogiGameBrowserSearch): void =>
+        onSearchChange(
+            { ...destination, live: chosenLiveRef.current },
+            { replace: true, keepScroll: true },
+        );
+
     const runSearch = async (conditions: RshogiGameBrowserSearch, page: number): Promise<void> => {
         searchControllerRef.current?.abort();
         const controller = new AbortController();
@@ -564,7 +594,7 @@ export function RshogiCsaGameBrowser({
         const operation = statusOperationFor(statusOperationRef, "search");
         setIsSearchLoading(true);
         // 行を出せていない失敗は、次の結果が届くまで残す (消すと、前の条件の行が一瞬戻る)。
-        setSearchFailure((failed) => (failed === "search" ? failed : null));
+        setSearchFailure((failed) => (failed?.kind === "list" ? failed : null));
         // 範囲外のページを補正して取得し直すあいだは、読み込み中のままにする。
         let isRedirecting = false;
         try {
@@ -584,7 +614,7 @@ export function RshogiCsaGameBrowser({
                 if (pendingPageFocusRef.current?.key === searchKey)
                     pendingPageFocusRef.current.key = destinationKey;
                 isRedirecting = true;
-                onSearchChange({ ...destination, live }, { replace: true, keepScroll: true });
+                correctPage(destination);
                 return;
             }
             if (pendingPageFocusRef.current?.key === searchKey) {
@@ -600,7 +630,7 @@ export function RshogiCsaGameBrowser({
             );
             if (result.page !== page) {
                 skipSearchKeyRef.current = destinationKey;
-                onSearchChange({ ...destination, live }, { replace: true, keepScroll: true });
+                correctPage(destination);
             }
         } catch (error) {
             if (controller.signal.aborted) return;
@@ -610,13 +640,13 @@ export function RshogiCsaGameBrowser({
             const shownPage =
                 shownSearch?.conditionsKey === conditionsKey ? shownSearch.page.page : page;
             if (shownPage === page) {
-                setSearchFailure("search");
+                setSearchFailure({ kind: "list" });
                 return;
             }
-            setSearchFailure(page < shownPage ? "previous" : "next");
+            setSearchFailure({ kind: "page", page });
             const previous = pageDestination(shownPage);
             skipSearchKeyRef.current = JSON.stringify(previous);
-            onSearchChange({ ...previous, live }, { replace: true, keepScroll: true });
+            correctPage(previous);
         } finally {
             if (!controller.signal.aborted && !isRedirecting) setIsSearchLoading(false);
         }
@@ -776,20 +806,14 @@ export function RshogiCsaGameBrowser({
         onSearchChange(destination, { keepScroll: true });
     };
 
-    const failure = isSearchMode ? searchFailure : recentFailure;
     const isFetching = isSearchMode ? isSearchLoading : isLoading;
-    const isListFailed = failure === "search" || failure === "list";
+    const isListFailed = isSearchMode ? searchFailure?.kind === "list" : recentFailure === "list";
     /** 今の条件の検索結果。前の条件の結果を残しているあいだは null。 */
     const currentSearch =
         isSearchMode && shownSearch?.conditionsKey === conditionsKey ? shownSearch.page : null;
     const displayedGames = isListFailed ? [] : (shownSearch?.page.games ?? games);
     const isStale = isSearchMode ? isSearchLoading : shownSearch !== null;
-    const loadingDirection: PageDirection | null =
-        isSearchLoading && currentSearch && currentSearch.page !== appliedPage
-            ? appliedPage < currentSearch.page
-                ? "previous"
-                : "next"
-            : null;
+    const failedPage = searchFailure?.kind === "page" ? searchFailure.page : null;
     const eventOptions = toEventOptions(events, displayedGames, searchForm.event);
     const detailCount = countDetailConditions(formSearch);
     const appliedEventMeta = findRshogiEventMeta(events, appliedConditions.event);
@@ -820,8 +844,8 @@ export function RshogiCsaGameBrowser({
             aria-label={t("viewer.search.paginationLabel")}
             className="flex min-w-0 flex-1 items-center justify-between gap-2"
         >
-            <ListFooterText isError={failure !== null && !isListFailed}>
-                {failure !== null && !isListFailed
+            <ListFooterText isError={failedPage !== null}>
+                {failedPage !== null
                     ? t("viewer.search.searchError")
                     : currentSearch &&
                       !isListFailed &&
@@ -838,25 +862,22 @@ export function RshogiCsaGameBrowser({
             <ListPageButtons
                 previousLabel={t("viewer.search.previousPageButton")}
                 nextLabel={t("viewer.search.nextPageButton")}
-                hasPrevious={!isListFailed && currentSearch !== null && currentSearch.page > 1}
-                hasNext={
-                    !isListFailed &&
-                    currentSearch !== null &&
-                    currentSearch.page * currentSearch.pageSize < currentSearch.totalCount
+                page={isListFailed ? null : (currentSearch?.page ?? null)}
+                totalPages={
+                    currentSearch ? Math.ceil(currentSearch.totalCount / currentSearch.pageSize) : 1
                 }
                 isLoading={isSearchLoading}
-                loading={loadingDirection}
-                failed={failure === "previous" || failure === "next" ? failure : null}
-                onPrevious={() => currentSearch && handleSearchPage(currentSearch.page - 1)}
-                onNext={() => currentSearch && handleSearchPage(currentSearch.page + 1)}
+                loadingPage={appliedPage}
+                failedPage={failedPage}
+                onRequestPage={handleSearchPage}
             />
         </nav>
     );
 
     const recentFooter = (
         <>
-            <ListFooterText isError={failure === "more"}>
-                {failure === "more"
+            <ListFooterText isError={recentFailure === "more"}>
+                {recentFailure === "more"
                     ? t("common.loadMoreError")
                     : displayedGames.length > 0 &&
                       !isStale &&
@@ -866,7 +887,7 @@ export function RshogiCsaGameBrowser({
                 data-usage-action="viewer.load_more"
                 hasMore={!isListFailed && nextCursor !== undefined}
                 isLoading={isLoading}
-                failed={failure === "more"}
+                failed={recentFailure === "more"}
                 onLoadMore={() => void handleLoadMore()}
             />
         </>
@@ -906,6 +927,7 @@ export function RshogiCsaGameBrowser({
                         value={isLive ? "live" : "finished"}
                         onChange={(value) => {
                             if ((value === "live") === isLive) return;
+                            chosenLiveRef.current = value === "live" ? 1 : undefined;
                             onSearchChange(
                                 {
                                     ...pageDestination(appliedPage),

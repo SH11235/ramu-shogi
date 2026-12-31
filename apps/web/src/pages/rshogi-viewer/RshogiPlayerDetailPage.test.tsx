@@ -187,6 +187,47 @@ describe("RshogiPlayerDetailPage", () => {
         expect(screen.getByText("2 / 2")).toBeTruthy();
     });
 
+    it("次ページの取得に失敗しても、残った棋譜を開いて戻るとその行に戻る", async () => {
+        const testRouter = await showDetails("?rankingPage=3");
+        await screen.findByRole("button", { name: "game-1" });
+        fetchRshogiPlayerDetail.mockRejectedValueOnce(new Error("page unavailable"));
+        fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
+        await screen.findByRole("alert");
+        await waitFor(() => expect(testRouter.state.location.search).not.toHaveProperty("page"));
+        expect(testRouter.state.location.search).toHaveProperty("rankingPage");
+        expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "game-1" }));
+        await screen.findByRole("heading", { name: "棋譜" });
+        act(() => testRouter.history.back());
+        expect(await screen.findByRole("button", { name: "game-1" })).toBe(document.activeElement);
+    });
+
+    it("離れたページの取得に失敗したら、再試行で隣ではなくそのページを取り直す", async () => {
+        fetchRshogiPlayerDetail.mockImplementation(
+            (_playerId: string, options: { page?: number }) => {
+                const page = options.page ?? 1;
+                return Promise.resolve({
+                    ...detail,
+                    games: [{ gameId: `game-${page}` }],
+                    page,
+                    totalCount: 100,
+                });
+            },
+        );
+        const testRouter = await showDetails("?page=3");
+        await screen.findByRole("button", { name: "game-3" });
+        fetchRshogiPlayerDetail.mockRejectedValueOnce(new Error("page unavailable"));
+        await act(() =>
+            testRouter.navigate({
+                to: "/rshogi-viewer/players/$playerId",
+                params: { playerId: "p_one" },
+            }),
+        );
+        fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+        expect(await screen.findByRole("button", { name: "game-1" })).toBeTruthy();
+    });
+
     it("取得失敗を表示する", async () => {
         fetchRshogiPlayerDetail.mockRejectedValueOnce(new Error("player unavailable"));
         await showDetails("?page=2");

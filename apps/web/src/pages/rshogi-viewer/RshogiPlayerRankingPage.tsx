@@ -6,9 +6,9 @@ import { formatListDateTime } from "@shogi/ui/components/list-date-time";
 import { ListFooterText, ListNotice, ListPageButtons } from "@shogi/ui/components/list-footer";
 import { ListFrame } from "@shogi/ui/components/list-frame";
 import { useListTopOnChange } from "@shogi/ui/components/list-scroll";
-import { getRouteApi, Link } from "@tanstack/react-router";
+import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
@@ -67,17 +67,36 @@ export default function RshogiPlayerRankingPage(): ReactElement {
     const apiBaseUrl = resolveRshogiApiBaseUrl();
     const { page = 1 } = routeApi.useSearch();
     const navigate = routeApi.useNavigate();
+    const router = useRouter();
     const rankingReturn = useListReturn();
     const [ranking, setRanking] = useState<RshogiPlayerList | null>(null);
     const [attempt, setAttempt] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
-    const [hasFailed, setHasFailed] = useState(false);
+    const [failedPage, setFailedPage] = useState<number | null>(null);
     const listRef = useRef<HTMLDivElement>(null);
+    const openPage = (nextPage: number, replace = false): void =>
+        void navigate({
+            search: nextPage > 1 ? { page: nextPage } : {},
+            replace,
+            resetScroll: false,
+        });
+
+    const shownPage = useEffectEvent(() => ranking?.page);
+    const replacePage = useEffectEvent((nextPage: number) => openPage(nextPage, true));
 
     useEffect(() => {
+        if (shownPage() === page) {
+            setIsLoading(false);
+            return;
+        }
+        const { pathname } = router.latestLocation;
+        const correctPage = (nextPage: number): void => {
+            // 応答は、行を開き始めた後にも届く。開くのを取り消さない。
+            if (router.latestLocation.pathname === pathname) replacePage(nextPage);
+        };
         const controller = new AbortController();
         setIsLoading(true);
-        setHasFailed(false);
+        setFailedPage(null);
         void fetchRshogiPlayerList({
             baseUrl: apiBaseUrl,
             page,
@@ -88,11 +107,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                 if (controller.signal.aborted) return;
                 const lastPage = Math.max(1, Math.ceil(response.totalCount / response.pageSize));
                 if (page > lastPage) {
-                    void navigate({
-                        search: lastPage > 1 ? { page: lastPage } : {},
-                        replace: true,
-                        resetScroll: false,
-                    });
+                    correctPage(lastPage);
                     return;
                 }
                 setRanking(response);
@@ -100,26 +115,26 @@ export default function RshogiPlayerRankingPage(): ReactElement {
             .catch((error: unknown) => {
                 if (controller.signal.aborted) return;
                 console.error("レーティングの取得に失敗", error);
-                setHasFailed(true);
+                setFailedPage(page);
+                // 出したままの行を開いて戻ったときに、その行のページを開けるようにする。
+                const shown = shownPage();
+                if (shown !== undefined) correctPage(shown);
             })
             .finally(() => {
                 if (!controller.signal.aborted) setIsLoading(false);
             });
         return () => controller.abort();
-    }, [apiBaseUrl, page, navigate, attempt]);
+    }, [apiBaseUrl, page, attempt, router]);
 
     useListTopOnChange(listRef, ranking && `${ranking.page}`);
 
     const totalPages = ranking ? Math.max(1, Math.ceil(ranking.totalCount / ranking.pageSize)) : 1;
     const firstRank = ranking ? (ranking.page - 1) * ranking.pageSize + 1 : 1;
     const displayedPage = ranking?.page ?? page;
-    /** 出しているページから見た、読み込んでいる（または失敗した）ページの向き。 */
-    const direction = page === displayedPage ? null : page < displayedPage ? "previous" : "next";
-    const isListFailed = hasFailed && direction === null;
-    const players = isListFailed ? [] : (ranking?.players ?? []);
+    const players = ranking?.players ?? [];
     const requestPage = (nextPage: number): void => {
         if (nextPage === page) setAttempt((current) => current + 1);
-        else void navigate({ search: nextPage > 1 ? { page: nextPage } : {}, resetScroll: false });
+        else openPage(nextPage);
     };
 
     return (
@@ -147,7 +162,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                 <section
                     className={cn(
                         "flex items-baseline gap-x-3 sm:gap-x-5",
-                        isListFailed && !ranking && "invisible",
+                        failedPage !== null && !ranking && "invisible",
                     )}
                     aria-label={t("viewerPage.ranking.summaryLabel")}
                 >
@@ -173,21 +188,21 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                             className="flex min-w-0 flex-1 items-center justify-between gap-2"
                             aria-label={t("viewerPage.ranking.paginationLabel")}
                         >
-                            <ListFooterText isError={hasFailed && !isListFailed}>
-                                {hasFailed && !isListFailed
-                                    ? t("viewerPage.ranking.listError")
-                                    : ranking && `${displayedPage} / ${totalPages}`}
+                            <ListFooterText isError={failedPage !== null && ranking !== null}>
+                                {ranking &&
+                                    (failedPage !== null
+                                        ? t("viewerPage.ranking.listError")
+                                        : `${displayedPage} / ${totalPages}`)}
                             </ListFooterText>
                             <ListPageButtons
                                 previousLabel={t("viewerPage.ranking.higherRanksLink")}
                                 nextLabel={t("viewerPage.ranking.lowerRanksLink")}
-                                hasPrevious={!isListFailed && displayedPage > 1}
-                                hasNext={!isListFailed && displayedPage < totalPages}
+                                page={ranking?.page ?? null}
+                                totalPages={totalPages}
                                 isLoading={isLoading}
-                                loading={isLoading ? direction : null}
-                                failed={hasFailed ? direction : null}
-                                onPrevious={() => requestPage(displayedPage - 1)}
-                                onNext={() => requestPage(displayedPage + 1)}
+                                loadingPage={page}
+                                failedPage={failedPage}
+                                onRequestPage={requestPage}
                             />
                         </nav>
                     }
@@ -211,7 +226,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                     {players.length === 0 &&
                         (isLoading ? (
                             <ListNotice>{t("viewerPage.ranking.loadingMessage")}</ListNotice>
-                        ) : hasFailed ? (
+                        ) : failedPage !== null ? (
                             <ListNotice isError onRetry={() => requestPage(page)}>
                                 {t("viewerPage.ranking.listError")}
                             </ListNotice>
