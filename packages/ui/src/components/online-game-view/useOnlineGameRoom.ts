@@ -89,7 +89,11 @@ interface UseOnlineGameRoomOptions {
     /** 指し手を反映した。nextTurn は着手後の手番 */
     onMoveApplied: (usi: string, nextTurn: Seat) => void;
     /** サーバーが操作を拒んだ。appliedMovesKey は、その時点で反映し終えた指し手列 */
-    onCommandRejected: (code: ErrorCode, appliedMovesKey: string) => void;
+    onCommandRejected: (
+        code: ErrorCode,
+        appliedMovesKey: string,
+        clientMsgId: number | undefined,
+    ) => void;
 }
 
 interface OnlineGameRoom {
@@ -149,8 +153,8 @@ export function useOnlineGameRoom({
     const positionReset = useEffectEvent(onPositionReset);
     const moveApplied = useEffectEvent(onMoveApplied);
 
-    const commandRejected = useEffectEvent((code: ErrorCode): void => {
-        onCommandRejected(code, movesRef.current.join(" "));
+    const commandRejected = useEffectEvent((code: ErrorCode, clientMsgId?: number): void => {
+        onCommandRejected(code, movesRef.current.join(" "), clientMsgId);
         // 見ている局面が古いと指し直しても通らないので、取りこぼしたイベントを取り直す。
         // 詰みの申告が拒まれるのも、手元の局面がサーバーと食い違っているとき
         if (code === "DESYNC" || code === "CHECKMATE_NOT_CONFIRMED") {
@@ -430,7 +434,7 @@ export function useOnlineGameRoom({
                     rejectResync(msg.payload.code);
                     return;
                 }
-                commandRejected(msg.payload.code);
+                commandRejected(msg.payload.code, msg.payload.clientMsgId);
             }
         });
         const initialStatus = client.getStatus();

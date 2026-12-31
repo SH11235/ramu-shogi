@@ -396,6 +396,14 @@ describe("gameReducer", () => {
             );
             expect(moved.takebackOutcome).toBeNull();
         });
+
+        it("断られた直後に相手が指しても、断られたことを残す", async () => {
+            const moved = gameReducer(
+                gameReducer(await requestedState(), { type: "takeback_rejected" }),
+                { type: "move", usi: "3a2b", turn: "b", clock: CLOCK, passRights: null },
+            );
+            expect(moved.takebackOutcome).toEqual({ kind: "declined", seat: "b" });
+        });
     });
 
     it("再同期の snapshot が持つ解析の使用記録で置き換え、持たなければ今の記録を保つ", async () => {

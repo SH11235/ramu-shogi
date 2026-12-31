@@ -118,12 +118,27 @@ function rejectedCommandNotice(code: ErrorCode, seat: Seat): string | null {
     if (code === "DESYNC") {
         return t("onlineGame.match.positionChangedError");
     }
+    if (code === "ANALYSIS_LIMIT_EXCEEDED") {
+        return t("onlineGame.room.analysisLimitError");
+    }
     // 対局者の席でこのエラーになるのは、同じ席を後から開いた別の接続が操作している場合か、
     // この接続が席に結び付いていない場合。画面からはどちらか区別できないので断定しない
     if (code === "SPECTATOR_FORBIDDEN" && seat !== "s") {
         return t("onlineGame.notice.otherWindowMessage");
     }
     return null;
+}
+
+/** 中の操作より先にシートの題を読み上げさせ、キーの操作はシートの先頭から始める */
+function focusSheet(event: Event): void {
+    if (event.currentTarget instanceof HTMLElement) {
+        event.currentTarget.focus({ preventScroll: true });
+    }
+}
+
+function focusOpener(event: Event, opener: HTMLButtonElement | null): void {
+    event.preventDefault();
+    opener?.focus({ preventScroll: true });
 }
 
 // ─── メインコンポーネント ──────────────────────────────────────────────────────
@@ -192,8 +207,8 @@ export function OnlineGameView({
     // 詰みの申告を拒まれた局面の指し手。サーバーと食い違ったまま申告と拒否を繰り返さないよう、
     // その局面では申告し直さない。届かなかった申告は再接続後に送り直せるよう、送っただけでは記録しない
     const checkmateRejectedMovesRef = useRef<string | null>(null);
-    // 「何回でも」の席の解析の届け出を送った時点の、自分の使用の記録の数。答えは送った順に返る
-    const recordedUsesRef = useRef<number | null>(null);
+    // 「何回でも」の席の解析の届け出の番号
+    const recordMsgIdRef = useRef<number | null>(null);
     const { playSound } = useShogiSound();
 
     // ─── ルームの購読と対局の状態 ────────────────────────────────────────────
@@ -228,11 +243,9 @@ export function OnlineGameView({
                 playSound("move_self");
             }
         },
-        onCommandRejected: (code, appliedMovesKey) => {
+        onCommandRejected: (code, appliedMovesKey, clientMsgId) => {
             // 手元の解析は届け出の答えを待たずに進むので、記録できなくても利用者にできることは無い
-            const recordFailed = recordedUsesRef.current === myRecordedUses;
-            recordedUsesRef.current = null;
-            if (recordFailed) return;
+            if (clientMsgId !== undefined && clientMsgId === recordMsgIdRef.current) return;
             const text = rejectedCommandNotice(code, seat);
             if (text) {
                 setCommandNotice({ text });
@@ -260,7 +273,6 @@ export function OnlineGameView({
         pendingTakeback,
         takebackOutcome,
     } = gameState;
-    const myRecordedUses = analysisLog.filter((entry) => entry.seat === seat).length;
 
     // 相手の知らないところで解析を使えないよう、「AI サポート」なしの部屋の対局者には終局まで出さない
     const canUseAnalysis =
@@ -283,9 +295,6 @@ export function OnlineGameView({
             clearTimeout(hideTimerId);
         };
     }, [takebackOutcome]);
-
-    // analysis prop から分解（undefined 時のデフォルト値）
-    const isAnalyzing = analysis?.isAnalyzing ?? false;
 
     // 自分の手番か
     const myPlayer: Player | null = seat === "b" ? "sente" : seat === "w" ? "gote" : null;
@@ -373,6 +382,12 @@ export function OnlineGameView({
         };
     }, [canPlay, gameResult, isRewound, passRights, position, snapshot.settings.passRights]);
 
+    // 選びかけた手は、終局した後に選び終えても指せない
+    const isGameOver = gameResult !== null;
+    useEffect(() => {
+        if (isGameOver) dispatchUI({ type: "game_ended" });
+    }, [isGameOver]);
+
     // ─── 棋譜ナビゲーションハンドラ ───────────────────────────────────────────
 
     const handleNavBack = () => {
@@ -411,7 +426,7 @@ export function OnlineGameView({
     // ─── 指し手送信 ──────────────────────────────────────────────────────────
 
     const sendMove = async (usi: string, _toSquare?: string): Promise<void> => {
-        if (!position || !canSend) return;
+        if (!position || !canSend || gameResult) return;
         const positionVersion = positionVersionRef.current;
         const epoch = connectionEpochRef.current;
         // パス手は局面変化なし（手番のみ交代）。PositionState に passRights がないため
@@ -539,6 +554,7 @@ export function OnlineGameView({
 
     const {
         analysisNeedsServer,
+        awaitingUse,
         requestAnalysis,
         analyzedPosition,
         isAnalysisCurrent,
@@ -551,6 +567,7 @@ export function OnlineGameView({
         client,
         seat,
         myAiSettings,
+        remaining: myAnalysisRemaining,
         isGameOver: gameResult !== null,
         canSend,
         viewed: {
@@ -567,7 +584,16 @@ export function OnlineGameView({
         startSfenRef,
         movesRef,
         appliedEventIdRef,
+        onUseRefused: (reason) => {
+            if (reason === "lost") {
+                setCommandNotice({ text: t("onlineGame.match.analysisNotStartedError") });
+            }
+            // わけは盤の下の知らせの枠に出るので、上に重なるシートを閉じて見せる
+            dispatchUI({ type: "set_ai_sheet_open", open: false });
+        },
     });
+    // 答えを待つ間も押したことが分かるよう、解析中と同じ見せ方にする。前の候補は残す
+    const isAnalyzing = awaitingUse || (analysis?.isAnalyzing ?? false);
     const analysisSign = analyzedPosition?.turn === "w" ? -1 : 1;
     const topMoves = (analysis?.topMoves ?? []).map((move) => ({
         ...move,
@@ -641,7 +667,7 @@ export function OnlineGameView({
 
     // 成り選択状態（MobileBoardSection へ渡す用）
     const promotionSelection: PromotionSelection | null = (() => {
-        if (!promoteDialog || !displayPosition || !canSend) return null;
+        if (!promoteDialog || !displayPosition || !canSend || gameResult) return null;
         if (!displayPosition.board[promoteDialog.from as Square]) return null;
         return { from: promoteDialog.from as Square, to: promoteDialog.to as Square };
     })();
@@ -733,8 +759,7 @@ export function OnlineGameView({
         analysisRemaining !== 0 &&
         (gameResult !== null || ((isMyTurn || isSpectator) && (canSend || !analysisNeedsServer)));
     const handleAnalyze = (): void => {
-        const recorded = requestAnalysis();
-        recordedUsesRef.current = recorded && !analysisNeedsServer ? myRecordedUses : null;
+        recordMsgIdRef.current = requestAnalysis();
     };
     const analyzeHintText =
         !gameResult && !isMyTurn && !isSpectator
@@ -783,6 +808,8 @@ export function OnlineGameView({
 
     // ─── 盤のまわりの部品（どの並びでも同じもの） ────────────────────────────
     const controlsRef = useRef<HTMLDivElement | null>(null);
+    const kifuButtonRef = useRef<HTMLButtonElement | null>(null);
+    const analysisButtonRef = useRef<HTMLButtonElement | null>(null);
     // 待ったに答える箱が上に重なるあいだ、箱の縁から文やボタンの端だけが見えないようにする
     const coveredControlsClass = showTakebackApproval && "invisible";
     const partLayout = columns ? "grid" : "row";
@@ -958,10 +985,12 @@ export function OnlineGameView({
                         ? undefined
                         : () => dispatchUI({ type: "set_kifu_sheet_open", open: true })
                 }
+                kifuButtonRef={kifuButtonRef}
                 analysis={
                     !threeColumns && canUseAnalysis
                         ? {
                               remaining: analysisRemaining,
+                              buttonRef: analysisButtonRef,
                               onOpen: () => dispatchUI({ type: "set_ai_sheet_open", open: true }),
                           }
                         : undefined
@@ -1176,6 +1205,8 @@ export function OnlineGameView({
                         height="half"
                         // 低い画面では、半分の高さだと一覧に数手しか入らない
                         className="[@media(max-height:700px)]:min-h-[85dvh]"
+                        onOpenAutoFocus={focusSheet}
+                        onCloseAutoFocus={(event) => focusOpener(event, kifuButtonRef.current)}
                     >
                         {kifuPanelContent}
                     </BottomSheet>
@@ -1189,6 +1220,11 @@ export function OnlineGameView({
                                     : `${t("onlineGame.analysis.panelTitle")} (${t("onlineGame.analysis.remainingUsesLabel", { count: analysisRemaining })})`
                             }
                             height="auto"
+                            onOpenAutoFocus={focusSheet}
+                            // 評価値の帯から開いても、帯は手が進むと消えるので、いつもある解析のボタンへ戻す
+                            onCloseAutoFocus={(event) =>
+                                focusOpener(event, analysisButtonRef.current)
+                            }
                             footer={
                                 <Button
                                     type="button"

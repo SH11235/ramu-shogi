@@ -1,5 +1,6 @@
 import type {
     AiSupportSettings,
+    ErrorCode,
     GameResult,
     RoomClient,
     RoomClientStatus,
@@ -200,16 +201,26 @@ function aiSupport(mode: "limited" | "unlimited", limitCount = 5): AiSupportSett
 function makeSubscribableClient(): {
     client: RoomClient;
     emit: (message: ServerMessage) => Promise<void>;
+    emitStatus: (status: RoomClientStatus) => Promise<void>;
 } {
     const handlers = new Set<(message: ServerMessage) => void>();
+    const statusHandlers = new Set<(status: RoomClientStatus) => void>();
     const client = makeMockClient({
         subscribe: vi.fn((handler: (message: ServerMessage) => void) => {
             handlers.add(handler);
             return () => handlers.delete(handler);
         }),
+        subscribeStatus: vi.fn((handler: (status: RoomClientStatus) => void) => {
+            statusHandlers.add(handler);
+            return () => statusHandlers.delete(handler);
+        }),
     });
     return {
         client,
+        emitStatus: (status) =>
+            act(async () => {
+                for (const handler of statusHandlers) handler(status);
+            }),
         // snapshot は局面の解析を待って反映されるので、非同期の act で流す
         emit: (message) =>
             act(async () => {
@@ -254,10 +265,8 @@ function moveMessage(
     });
 }
 
-function errorMessage(
-    code: "DESYNC" | "SPECTATOR_FORBIDDEN" | "ROOM_FINISHED" | "CHECKMATE_NOT_CONFIRMED",
-): ServerMessage {
-    return { v: 1, t: "error", payload: { code, message: "" } };
+function errorMessage(code: ErrorCode, clientMsgId?: number): ServerMessage {
+    return { v: 1, t: "error", payload: { code, message: "", clientMsgId } };
 }
 
 function gameEndMessage(eventId: number, gameRecordId?: string): ServerMessage {
@@ -562,6 +571,7 @@ describe("OnlineGameView", () => {
         it("「何回でも」の部屋では使用を 1 回届け出て、記録できなくても案内を出さない", async () => {
             const analysis = makeAnalysis();
             const { client, emit } = makeSubscribableClient();
+            vi.mocked(client.consumeAnalysis).mockReturnValue(4);
             await act(async () => {
                 render(
                     <OnlineGameView
@@ -583,12 +593,96 @@ describe("OnlineGameView", () => {
             expect(client.consumeAnalysis).toHaveBeenCalledTimes(1);
             expect(analysis.startAnalysis).toHaveBeenCalledTimes(1);
 
-            await emit(errorMessage("DESYNC"));
+            await emit(errorMessage("DESYNC", 4));
             expect(screen.queryByRole("alert")).toBeNull();
 
-            // 届け出の答えの後に拒まれた操作は、これまでどおり案内する
-            await emit(errorMessage("DESYNC"));
+            // 届け出のほかに拒まれた操作は案内する
+            await emit(errorMessage("DESYNC", 5));
             expect(screen.getByRole("alert").textContent).toContain("局面が更新されました");
+        });
+
+        describe("回数を決めた部屋での使用", () => {
+            const limited = (remaining: number, eventId = 5) =>
+                makeSnapshot({
+                    eventId,
+                    settings: { ...makeSnapshot().settings, aiSupport: aiSupport("limited", 3) },
+                    analysisRemaining: { b: remaining, w: 3 },
+                });
+            const PONG: ServerMessage = { v: 1, t: "pong", payload: { ts: 900, serverTs: 0 } };
+
+            async function analyze(layout: "three" | "stacked" = "three") {
+                mockLayout.mockReturnValue(layout);
+                const analysis = makeAnalysis();
+                const connection = makeSubscribableClient();
+                vi.mocked(connection.client.consumeAnalysis).mockReturnValue(8);
+                vi.mocked(connection.client.ping).mockReturnValue(900);
+                await act(async () => {
+                    render(
+                        <OnlineGameView
+                            client={connection.client}
+                            snapshot={limited(3)}
+                            seat="b"
+                            roomId="test-room"
+                            analysis={analysis}
+                        />,
+                    );
+                });
+                if (layout === "stacked") {
+                    fireEvent.click(screen.getByRole("button", { name: /^AI解析/ }));
+                }
+                fireEvent.click(screen.getByRole("button", { name: /^解析する/ }));
+                return { ...connection, analysis };
+            }
+
+            it("サーバーが数えるまで解析を始めず、待つ間は押せない解析中の見せ方にする", async () => {
+                const { client, emit, analysis } = await analyze();
+                expect(client.consumeAnalysis).toHaveBeenCalledExactlyOnceWith({
+                    eventId: 5,
+                    ply: 0,
+                });
+                expect(analysis.startAnalysis).not.toHaveBeenCalled();
+                expect(screen.queryByRole("button", { name: /^解析する/ })).toBeNull();
+                const waiting = screen.getByRole<HTMLButtonElement>("button", {
+                    name: /^解析中/,
+                });
+                expect(waiting.disabled).toBe(true);
+
+                await emit(PONG);
+                expect(analysis.startAnalysis).toHaveBeenCalledOnce();
+            });
+
+            it.each([
+                ["SPECTATOR_FORBIDDEN", /この画面では操作できません/],
+                ["DESYNC", /局面が更新されました/],
+                ["ANALYSIS_LIMIT_EXCEEDED", /解析/],
+            ] as const)(
+                "%s で拒まれたら解析を始めず、シートを閉じてわけを出し、また押せる",
+                async (code, notice) => {
+                    const { emit, analysis } = await analyze("stacked");
+                    await emit(errorMessage(code, 8));
+                    await emit(PONG);
+
+                    expect(analysis.startAnalysis).not.toHaveBeenCalled();
+                    expect(screen.queryByTestId("bottom-sheet")).toBeNull();
+                    expect(screen.getByRole("alert").textContent).toMatch(notice);
+                    fireEvent.click(screen.getByRole("button", { name: /^AI解析/ }));
+                    expect(screen.getByRole("button", { name: /^解析する/ })).toBeTruthy();
+                },
+            );
+
+            it.each([
+                ["減っていれば、数えられているので解析を始める", 2, 1],
+                ["減っていなければ、始めずに案内する", 3, 0],
+            ])("答えの前に切れたら、戻った後の残り回数が%s", async (_label, left, starts) => {
+                const { emit, emitStatus, analysis } = await analyze();
+                await emitStatus("reconnecting");
+                await emitStatus("connected");
+                expect(analysis.startAnalysis).not.toHaveBeenCalled();
+                await emit({ v: 1, t: "snapshot", payload: limited(left, 6) });
+
+                expect(analysis.startAnalysis).toHaveBeenCalledTimes(starts);
+                expect(screen.queryAllByRole("alert")).toHaveLength(1 - starts);
+            });
         });
 
         it("局面が進むか、待ったの後に別の手になったら、前の解析を古いものとして示す", async () => {
@@ -2052,6 +2146,74 @@ describe("OnlineGameView", () => {
                 expect(client.move).not.toHaveBeenCalled();
             },
         );
+
+        it("成りを選んでいる間に終局したら選択を消し、選び終えても指し手を送らない", async () => {
+            mockGetLegalMoves.mockResolvedValue(["7g7f", "7g7f+"]);
+            const { client, emit } = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={client}
+                        snapshot={makeSnapshot({ eventId: 5 })}
+                        seat="b"
+                        roomId="test-room"
+                    />,
+                );
+            });
+            clickSquare("7g");
+            clickSquare("7f");
+            expect(screen.getByRole("button", { name: "成り選択を取り消す" })).toBeTruthy();
+
+            await emit(gameEndMessage(6));
+            expect(screen.queryByRole("button", { name: "成り選択を取り消す" })).toBeNull();
+            expect(selectedSquare()).toBe("");
+            expect(client.move).not.toHaveBeenCalled();
+        });
+
+        it("駒を選んだまま終局したら、選択を消す", async () => {
+            mockGetLegalMoves.mockResolvedValue(["7g7f"]);
+            const { client, emit } = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={client}
+                        snapshot={makeSnapshot({ eventId: 5 })}
+                        seat="b"
+                        roomId="test-room"
+                    />,
+                );
+            });
+            clickSquare("7g");
+            expect(selectedSquare()).toBe("7g");
+            await emit(gameEndMessage(6));
+            expect(selectedSquare()).toBe("");
+        });
+
+        it("局面の変換中に終局したら、変換が終わっても指し手を送らない", async () => {
+            mockGetLegalMoves.mockResolvedValue(["7g7f"]);
+            const { client, emit } = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={client}
+                        snapshot={makeSnapshot({ eventId: 5 })}
+                        seat="b"
+                        roomId="test-room"
+                    />,
+                );
+            });
+            let finish = (): void => {};
+            const converting = new Promise<string>((resolve) => {
+                finish = () => resolve("sfen after move");
+            });
+            mockBoardToSfen.mockClear().mockReturnValueOnce(converting);
+            clickSquare("7g");
+            clickSquare("7f");
+            expect(mockBoardToSfen).toHaveBeenCalledOnce();
+            await emit(gameEndMessage(6));
+            await act(async () => finish());
+            expect(client.move).not.toHaveBeenCalled();
+        });
 
         it.each([
             [["7g7c", "7g7c+"], "7c", "7g7c+"],

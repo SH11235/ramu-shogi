@@ -1,6 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { ReactElement, Ref } from "react";
 import { useEffect, useRef } from "react";
 import { ResignButton } from "./ResignButton";
 
@@ -29,9 +29,11 @@ interface OnlineGameActionsProps {
     result?: { dialogClosed: boolean; onReopen: () => void };
     /** 棋譜と解析を右の列に出している間は省く */
     onOpenKifu?: () => void;
+    kifuButtonRef?: Ref<HTMLButtonElement>;
     analysis?: {
         /** 回数を決めた部屋の対局中だけ、残りの回数 */
         remaining: number | null;
+        buttonRef?: Ref<HTMLButtonElement>;
         onOpen: () => void;
     };
     className?: string;
@@ -47,6 +49,7 @@ export function OnlineGameActions({
     onStopWatching,
     result,
     onOpenKifu,
+    kifuButtonRef,
     analysis,
     className,
 }: OnlineGameActionsProps): ReactElement {
@@ -96,12 +99,13 @@ export function OnlineGameActions({
             )}
             {result && <ShowResultButton {...result} className={leadButton} />}
             {onOpenKifu && (
-                <button type="button" onClick={onOpenKifu} className={button}>
+                <button ref={kifuButtonRef} type="button" onClick={onOpenKifu} className={button}>
                     {t("onlineGame.match.kifuTab")}
                 </button>
             )}
             {analysis && (
                 <button
+                    ref={analysis.buttonRef}
                     type="button"
                     onClick={analysis.onOpen}
                     aria-label={

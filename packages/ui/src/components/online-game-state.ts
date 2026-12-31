@@ -209,8 +209,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
                 clockState: action.clock,
                 passRights: action.passRights,
                 usiMoveLog: [...state.usiMoveLog, { usi: action.usi, elapsedMs }],
-                // サーバーは申請中に相手が指すと、着手の直前に申請の取り消しを知らせる
-                takebackOutcome: null,
+                // サーバーは申請中に相手が指すと、着手の直前に申請の取り消しを知らせる。断られた知らせは、
+                // 相手がすぐ指しても読めるように残す
+                takebackOutcome:
+                    state.takebackOutcome?.kind === "declined" ? state.takebackOutcome : null,
             };
         }
         case "result":
