@@ -194,6 +194,8 @@ export function useMoveExecution({
 
     const openPromotionSelection = (from: Square, to: Square) => {
         promotionPositionKeyRef.current = positionKey;
+        // 選択の札は選んでいる駒の絵で出る。合法手を待つ間に別の駒を選んでいても、動かす駒に合わせる
+        setSelection({ kind: "square", square: from });
         setPromotionSelection({ from, to });
     };
 

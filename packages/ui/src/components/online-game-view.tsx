@@ -427,7 +427,8 @@ export function OnlineGameView({
 
     // ─── 指し手送信 ──────────────────────────────────────────────────────────
 
-    const sendMove = async (usi: string, _toSquare?: string): Promise<void> => {
+    const sendMove = async (usi: string): Promise<void> => {
+        dispatchUI({ type: "clear_selection" });
         if (!position || !canSend || gameResult) return;
         const positionVersion = positionVersionRef.current;
         const epoch = connectionEpochRef.current;
@@ -465,14 +466,21 @@ export function OnlineGameView({
     function handleBoardSelect(squareId: string, shiftKey = false, picked = selection): void {
         if (!canPlay || gameResult || !position) return;
 
+        // 成り・不成の札の外を押したら、選びかけた手をやめるだけにする
+        if (promoteDialog) {
+            dispatchUI({ type: "clear_selection" });
+            return;
+        }
+
         // 持ち駒を選択中の場合 → ドロップ
         if (picked?.kind === "hand") {
             // 合法手は小文字 USI 形式（例: "P*7f"）。squareId は小文字
             const usi = `${picked.piece}*${squareId}`;
             if (legalMoves.includes(usi)) {
-                void sendMove(usi, squareId);
+                void sendMove(usi);
+            } else {
+                dispatchUI({ type: "clear_selection" });
             }
-            dispatchUI({ type: "clear_selection" });
             return;
         }
 
@@ -508,16 +516,15 @@ export function OnlineGameView({
             const promotion = determinePromotion(new Set(legalMoves), from, to);
 
             if (promotion === "forced" || (promotion === "optional" && shiftKey)) {
-                void sendMove(usiPromote, squareId);
+                void sendMove(usiPromote);
             } else if (promotion === "optional") {
                 dispatchUI({
-                    type: "set_promote_dialog",
+                    type: "open_promote_dialog",
                     dialog: { from, to: squareId, usi: usiBase },
                 });
             } else {
-                void sendMove(usiBase, squareId);
+                void sendMove(usiBase);
             }
-            dispatchUI({ type: "select_square", squareId: null });
             return;
         }
 
@@ -702,8 +709,7 @@ export function OnlineGameView({
             : undefined;
     const onPromotionChoiceForMobile = (promote: boolean) => {
         if (!promoteDialog) return;
-        void sendMove(promote ? `${promoteDialog.usi}+` : promoteDialog.usi, promoteDialog.to);
-        dispatchUI({ type: "set_promote_dialog", dialog: null });
+        void sendMove(promote ? `${promoteDialog.usi}+` : promoteDialog.usi);
     };
 
     // 成り・不成を選ぶ間も、動かす駒を選んだままに見せる（選択の札は、この駒の絵を使う）。

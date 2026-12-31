@@ -327,6 +327,45 @@ describe.each<Mode>(["review", "match"])(
     },
 );
 
+describe.each<Mode>(["review", "match"])("useMoveExecution: 成りの選択（%s）", (mode) => {
+    it("合法手を調べている間に別の駒を選んでも、選択の札を出すときは動かす駒を選んでいる", async () => {
+        let resolve: (moves: string[]) => void = () => {};
+        const t = setup(mode, {
+            fetchLegalMoves: () =>
+                new Promise((done) => {
+                    resolve = done;
+                }),
+        });
+        await t.selectSquare("2h");
+        let moving: Promise<void> | undefined;
+        act(() => {
+            moving = t.current().handleSquareSelect("2c");
+        });
+        await t.selectSquare("7g");
+        await act(async () => {
+            resolve(LEGAL_MOVES);
+            await moving;
+        });
+        expect(t.current().promotionSelection).toEqual({ from: "2h", to: "2c" });
+        expect(t.current().selection).toEqual({ kind: "square", square: "2h" });
+    });
+
+    it.each(["別の駒", "持ち駒"])(
+        "選んでいる間に%sを押すと、選びかけた手は指せない",
+        async (other) => {
+            const t = setup(mode);
+            await t.selectSquare("2h");
+            await t.selectSquare("2c");
+            expect(t.current().promotionSelection).toEqual({ from: "2h", to: "2c" });
+            if (other === "持ち駒") t.selectHand("G");
+            else await t.selectSquare("7g");
+            expect(t.current().promotionSelection).toBeNull();
+            act(() => t.current().handlePromotionChoice(true));
+            expect(t.addMove).not.toHaveBeenCalled();
+        },
+    );
+});
+
 describe("useMoveExecution: 待ったの処理中", () => {
     it("成り・不成を決めても指さず、選択をやめる", async () => {
         const t = setup("match");
