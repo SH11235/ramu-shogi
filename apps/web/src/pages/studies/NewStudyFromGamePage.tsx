@@ -326,9 +326,7 @@ function OwnGamesPicker({
     };
 
     if (state.status === "loading") {
-        return (
-            <p className="text-sm text-wafuu-sumi-light">{t("common.loadingEllipsisMessage")}</p>
-        );
+        return <p className="text-sm text-wafuu-sumi-light">{t("common.loadingMessage")}</p>;
     }
     if (state.status === "needsAuth") {
         return <AuthRequiredCard nextPath="/studies/new?from=games" subdued={belowLocalGames} />;
@@ -371,7 +369,7 @@ function OwnGamesPicker({
                         )}
                         <ListPageButton onClick={() => void loadMore()} disabled={isLoadingMore}>
                             {isLoadingMore
-                                ? t("common.loadingEllipsisMessage")
+                                ? t("common.loadingMessage")
                                 : t("common.loadMoreButton")}
                         </ListPageButton>
                     </div>

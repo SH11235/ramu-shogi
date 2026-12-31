@@ -269,8 +269,13 @@ export function ToolsHomeView({
                     )}
                     {overview.hasMore && (
                         <div className="flex justify-center">
-                            <ListPageButton onClick={overview.loadMore}>
-                                {t("common.loadMoreButton")}
+                            <ListPageButton
+                                onClick={overview.loadMore}
+                                disabled={overview.isLoadingMore}
+                            >
+                                {overview.isLoadingMore
+                                    ? t("common.loadingMessage")
+                                    : t("common.loadMoreButton")}
                             </ListPageButton>
                         </div>
                     )}
