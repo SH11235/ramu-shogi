@@ -61,6 +61,7 @@ export function useMatchSnapshotReports({
     moves,
     kifMoves,
     analysisSettings,
+    positionLoaded,
     onPositionSnapshot,
     onAnalysisSnapshotChange,
 }: {
@@ -68,6 +69,8 @@ export function useMatchSnapshotReports({
     moves: string[];
     kifMoves: KifMove[];
     analysisSettings: AnalysisSettings;
+    /** false の間は局面を知らせない。棋譜を取り込む前の仮の開始局面を、見ている局面と取り違えさせないため。 */
+    positionLoaded: boolean;
     onPositionSnapshot?: (snapshot: { sfen: string; moves: string[]; label?: string }) => void;
     onAnalysisSnapshotChange?: (snapshot: AnalysisSnapshotDraft | null) => void;
 }): void {
@@ -75,6 +78,7 @@ export function useMatchSnapshotReports({
     const lastSnapshotRef = useRef<{ sfen: string; movesKey: string } | null>(null);
 
     useEffect(() => {
+        if (!positionLoaded) return;
         const prev = lastSnapshotRef.current;
         if (prev && prev.sfen === startSfen && prev.movesKey === movesKey) {
             return;
@@ -85,7 +89,7 @@ export function useMatchSnapshotReports({
             moves,
             label: t("match.positionSnapshot.currentPositionLabel"),
         });
-    }, [moves, movesKey, onPositionSnapshot, startSfen]);
+    }, [moves, movesKey, onPositionSnapshot, positionLoaded, startSfen]);
 
     const analysisSnapshotDraft = (() => {
         const entries = kifMoves

@@ -154,7 +154,11 @@ const setupInitialReviewSyncHarness = (
                 }
             };
 
-            const { ready: positionReady, loading } = useInitialReviewSync({
+            const {
+                ready: positionReady,
+                loading,
+                imported,
+            } = useInitialReviewSync({
                 positionReady: true,
                 onImportError: harnessOptions?.onImportError,
                 initialReview: review,
@@ -162,7 +166,7 @@ const setupInitialReviewSyncHarness = (
                 importSfen,
             });
 
-            return { ...navigation, positionReady, loading };
+            return { ...navigation, positionReady, loading, imported };
         },
         { initialProps: { review: initialReview } },
     );
@@ -198,6 +202,7 @@ describe("useInitialReviewSync", () => {
 
         expect(result.current.kifMoves).toHaveLength(0);
         expect(result.current.positionReady).toBe(false);
+        expect(result.current.imported).toBe(false);
         await act(async () => {
             resolveImport?.();
             await importGate;
@@ -206,6 +211,7 @@ describe("useInitialReviewSync", () => {
         await waitFor(() => expect(result.current.kifMoves[0]?.evalCp).toBe(321));
         expect(result.current.kifMoves[0]?.elapsedMs).toBe(1500);
         expect(result.current.positionReady).toBe(true);
+        expect(result.current.imported).toBe(true);
         expect(importCalls).toHaveLength(1);
     });
 
@@ -221,8 +227,10 @@ describe("useInitialReviewSync", () => {
         );
         await waitFor(() => expect(onImportError).toHaveBeenCalledWith(error));
         expect(result.current.positionReady).toBe(true);
+        expect(result.current.imported).toBe(false);
         expect(result.current.kifMoves).toHaveLength(0);
     });
+
     it("コメントのみが到着した場合は import せず diff 経路で実ナビゲーションへ反映する", async () => {
         const { result, rerender, importCalls } = setupInitialReviewSyncHarness({
             sfen: "startpos",

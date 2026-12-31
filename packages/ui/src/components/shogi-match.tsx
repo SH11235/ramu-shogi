@@ -137,7 +137,7 @@ interface ShogiMatchProps {
      * (先手視点)。ライブ観戦の評価値グラフ / 棋譜評価値カラム用。省略可 (後方互換)。
      */
     initialReview?: InitialReviewInput;
-    /** 現在局面のスナップショットを通知 */
+    /** 現在局面のスナップショットを通知。棋譜を見るだけの画面では、`initialReview` を取り込んでから知らせる。 */
     onPositionSnapshot?: (snapshot: { sfen: string; moves: string[]; label?: string }) => void;
     /** 現在の解析結果スナップショットを通知 */
     onAnalysisSnapshotChange?: (snapshot: AnalysisSnapshotDraft | null) => void;
@@ -554,14 +554,6 @@ export function ShogiMatch({
     // "main" モード時は本譜の評価値を表示
     // "branches" や "selectedBranch" モード時は現在の経路（分岐含む）の評価値を表示
     const displayEvalHistory = kifuViewMode === "main" ? mainLineEvalHistory : evalHistory;
-    useMatchSnapshotReports({
-        startSfen,
-        moves,
-        kifMoves,
-        analysisSettings,
-        onPositionSnapshot,
-        onAnalysisSnapshotChange,
-    });
 
     // 読み筋のウィンドウ（PC）に出す手。開いている間は、見ている手に追従する。
     const selectedMoveDetail = resolveMoveDetail({
@@ -1196,7 +1188,11 @@ export function ShogiMatch({
 
     // initialReview を取り込む。live 観戦では moves が逐次伸びた場合だけ importSfen で
     // 末尾まで再構築し、コメントだけが遅れて届いた場合は既存ノードへ差分適用する。
-    const { ready: playPositionReady, loading: reviewLoading } = useInitialReviewSync({
+    const {
+        ready: playPositionReady,
+        loading: reviewLoading,
+        imported: reviewImported,
+    } = useInitialReviewSync({
         positionReady,
         initialReview,
         navigation,
@@ -1208,6 +1204,16 @@ export function ShogiMatch({
                       type: "error",
                   })
             : undefined,
+    });
+
+    useMatchSnapshotReports({
+        startSfen,
+        moves,
+        kifMoves,
+        analysisSettings,
+        positionLoaded: !viewerMode || !initialReview || reviewImported,
+        onPositionSnapshot,
+        onAnalysisSnapshotChange,
     });
 
     useInitialAnalysisEntries({

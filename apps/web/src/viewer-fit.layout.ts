@@ -1,5 +1,12 @@
 import { fileURLToPath } from "node:url";
-import { expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
+import {
+    expect,
+    type Locator,
+    type Page,
+    type Route,
+    test,
+    type WebSocketRoute,
+} from "@playwright/test";
 import { type Locale, localizePath } from "@shogi/i18n";
 import { type ComponentType, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -433,6 +440,47 @@ for (const [size, viewport] of entriesOf(TWO_COLUMN_SIZES)) {
         await expect(panel).toHaveCount(0);
         await expect(selected).toHaveText(/^299/);
         await expect(selected.locator("button[aria-expanded]")).toBeFocused();
+    });
+}
+
+for (const name of ["再生", "公開棋譜"] as const) {
+    test(`${name}の棋譜を取り込む前に離れても、取り込めなくても、見ていた手数が残る pc`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(SIZES.pc);
+        await openViewer(page, baseURL, SCREENS[name].path);
+        await waitForRecord(page);
+        const savedPly = () =>
+            page.evaluate(() =>
+                Object.entries(sessionStorage)
+                    .filter(([key]) => /^ramu-.*-ply:/.test(key))
+                    .map(([, ply]) => ply),
+            );
+        await page.getByRole("option").nth(2).click();
+        await expect.poll(savedPly).toEqual(["3"]);
+
+        const board = page.locator("[data-square]").first();
+        const held: Route[] = [];
+        const rulesEngine = /\.wasm(\?|$)/;
+        const hold = (route: Route) => void held.push(route);
+        await page.route(rulesEngine, hold);
+        await page.reload();
+        await expect(board).toBeVisible();
+        await expect.poll(() => held.length).toBeGreaterThan(0);
+        expect(await savedPly()).toEqual(["3"]);
+        for (const route of held) await route.abort();
+        await page.unroute(rulesEngine, hold);
+        await page.route(rulesEngine, (route) => route.abort());
+        await page.reload();
+        await expect(board).toBeVisible();
+        await page.waitForLoadState("networkidle");
+        expect(await savedPly()).toEqual(["3"]);
+
+        await page.unroute(rulesEngine);
+        await page.reload();
+        await waitForRecord(page);
+        await expect(page.getByRole("option", { selected: true })).toHaveText(/^3\D/);
     });
 }
 

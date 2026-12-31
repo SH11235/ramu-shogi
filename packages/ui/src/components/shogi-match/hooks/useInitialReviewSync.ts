@@ -118,8 +118,9 @@ export function useInitialReviewSync({
             moveData?: (ReviewMoveEval | undefined)[];
         },
     ) => Promise<void>;
-}): { ready: boolean; loading: boolean } {
+}): { ready: boolean; loading: boolean; imported: boolean } {
     const [settled, setSettled] = useState<LoadedReviewSignature | null>(null);
+    const [imported, setImported] = useState(false);
     const reportImportError = useEffectEvent((error: unknown) => onImportError?.(error));
     const loadedReviewRef = useRef<LoadedReviewSignature | null>(null);
     const loadedReviewMoveDataRef = useRef<(ReviewMoveEval | undefined)[] | undefined>(undefined);
@@ -220,6 +221,7 @@ export function useInitialReviewSync({
                         return;
                     }
                     setSettled(nextSignature);
+                    setImported(true);
                     const latestMoveData = latestReview.moveData;
                     const result = applyReviewMoveDataDiff(
                         navigationRef.current,
@@ -265,5 +267,7 @@ export function useInitialReviewSync({
                     settled.movesKey === initialReview.moves.join(" "))),
         // 一度取り込んだ後（失敗を含む）は、観戦で手が増えて取り込み直す間も true に戻さない。
         loading: initialReview !== undefined && settled === null,
+        // 盤に出ている局面が、渡された棋譜のものになったか。取り込みに失敗した間は false のまま。
+        imported,
     };
 }
