@@ -234,7 +234,12 @@ function PublicGameReview({
                     // 評価値の記録がある棋譜は、観戦・再生と同じく評価値の列を最初から出す。
                     spectateMode={hasRecordedEval}
                     reviewLeftContent={
-                        <GameInfoPanel game={game} asPageTitle={columns === "three"} />
+                        // 面を持たない欄なので、上の操作と題がくっついて見えないよう離す。
+                        <div
+                            className={columns === "three" && hasReviewRecord ? "pt-3" : undefined}
+                        >
+                            <GameInfoPanel game={game} asPageTitle={columns === "three"} />
+                        </div>
                     }
                     reviewPrimaryAction={openStudy(columns === "two" ? "inline" : "default")}
                     reviewSecondaryActions={
