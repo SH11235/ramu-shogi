@@ -222,13 +222,14 @@ function RshogiPlayersBar({
 /**
  * 対局者を 1 行に詰めた表示（スマホ）。盤の上の「手数・反転・サウンド」の行に小さく出す。
  * 縦を取らないよう、長い名前は省略する（全文とレートは「対局情報」のシートで見られる）。
+ * 横向きは列が狭く、並べるとどちらの名前も読めないので、2 行に分ける。
  */
 function RshogiPlayersInline({ meta }: { meta: RshogiGame["meta"] }): ReactElement {
     const winner = meta.result?.winner;
     const renderSide = (side: "sente" | "gote") => {
         const isSente = side === "sente";
         return (
-            <span data-side={side} className="flex min-w-0 items-center gap-0.5">
+            <span data-side={side} className="flex min-w-0 max-w-full items-center gap-0.5">
                 <span
                     className={cn("flex-none", isSente ? "text-wafuu-shu" : "text-wafuu-ai")}
                     aria-hidden="true"
@@ -248,7 +249,7 @@ function RshogiPlayersInline({ meta }: { meta: RshogiGame["meta"] }): ReactEleme
     return (
         <section
             aria-label={t("viewer.record.playersLabel")}
-            className="flex min-w-0 items-center gap-2 text-xs text-wafuu-sumi"
+            className="flex min-w-0 items-center gap-2 text-xs text-wafuu-sumi landscape-phone:flex-col landscape-phone:items-start landscape-phone:gap-0"
         >
             {renderSide("sente")}
             {renderSide("gote")}

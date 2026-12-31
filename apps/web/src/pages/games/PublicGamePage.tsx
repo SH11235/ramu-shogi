@@ -241,7 +241,7 @@ function PublicGameReview({
                         hasReviewRecord && moves.length === 0 ? <GameInfoKifCopy /> : undefined
                     }
                     mobileHeaderContent={
-                        <span className="block truncate text-xs font-semibold">
+                        <span className="line-clamp-1 break-all text-xs font-semibold landscape-phone:line-clamp-2">
                             {playerNames(game)}
                         </span>
                     }
