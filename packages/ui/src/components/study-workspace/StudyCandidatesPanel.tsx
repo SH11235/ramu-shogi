@@ -544,9 +544,15 @@ function CandidateRow({
             </span>
             <div className="@container/line flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex min-w-0 items-baseline gap-x-1.5">
-                    {arrowEmphasis && (
-                        <StudyArrowSwatch emphasis={arrowEmphasis} side={node.positionAfter.turn} />
-                    )}
+                    {/* 見本の有無で指し手が動かないよう、出さない行でも場所を取る。 */}
+                    <span className="flex w-5 shrink-0 self-center">
+                        {arrowEmphasis && (
+                            <StudyArrowSwatch
+                                emphasis={arrowEmphasis}
+                                side={node.positionAfter.turn}
+                            />
+                        )}
+                    </span>
                     {/* 1 段に入らないときは、折り返した移動元を高さで隠し、移動先と「成」までを残す。
                         いちばん狭い欄では、どの候補も同じ手番の印と、移動元を省いて、評価値の位置を揃える。 */}
                     <span

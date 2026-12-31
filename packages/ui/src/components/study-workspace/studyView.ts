@@ -357,48 +357,52 @@ export function studyMoveArrow(
 /** 第一候補との差がこれ以上の候補は、矢印をさらに細く薄くする。 */
 const FAR_CANDIDATE_GAP_CP = 300;
 
-/** 第一候補と比べた評価値の差（先手が良い向きがプラス）。詰みが絡むと差を数で言えないので null。 */
-function candidateGap(best: StudyScore | null, score: StudyScore | null): number | null {
-    return best?.kind === "cp" && score?.kind === "cp" ? score.value - best.value : null;
-}
-
 function candidateEmphasis(
     best: StudyScore | null,
     score: StudyScore | null,
 ): "secondary" | "faint" {
-    const gap = candidateGap(best, score);
-    if (gap !== null) return Math.abs(gap) >= FAR_CANDIDATE_GAP_CP ? "faint" : "secondary";
+    if (best?.kind === "cp" && score?.kind === "cp") {
+        return Math.abs(score.value - best.value) >= FAR_CANDIDATE_GAP_CP ? "faint" : "secondary";
+    }
     // 詰みと評価値、勝つ側の違う詰みは、大きく離れた候補とみなす。
     const sameMate =
         best?.kind === "mate" && score?.kind === "mate" && best.winner === score.winner;
     return best && score && !sameMate ? "faint" : "secondary";
 }
 
+export type StudyBoardArrowKind = "verdict" | "candidates";
+
 /**
  * 盤に出す矢印の種類。「指すべきだった手」と「次に指す手」を一緒に出すと、どちらの手番の話か分からなく
  * なるので、1 種類だけにする。悪手・疑問手の局面では指すべきだった手を出し、利用者が解析を入れて次の手を
  * 調べている間だけ候補手に替える（候補手の矢印を出さない設定なら替えない）。
  * 読みの進み具合では決めない（読み始めと結果が届くたびに矢印が入れ替わってしまう）。
+ * 印と矢印の設定の片方を切っただけで、別の意味の矢印に入れ替わらないようにする。
  */
 export function studyBoardArrowKind({
-    marksVerdict,
+    isMistake,
     following,
     showsCandidates,
+    showsMarks,
 }: {
-    /** 悪手・疑問手の印を付けている局面か。 */
-    marksVerdict: boolean;
-    /** 「解析」を入れているか。 */
+    /** 悪手・疑問手を指した局面か。 */
+    isMistake: boolean;
+    /** 「解析」を入れて、次の手を読んでいるか。 */
     following: boolean;
     /** 候補手の矢印を出す設定か。 */
     showsCandidates: boolean;
-}): "verdict" | "candidates" | null {
-    if (marksVerdict && !(following && showsCandidates)) return "verdict";
+    /** 悪手・疑問手の印を出す設定か。 */
+    showsMarks: boolean;
+}): StudyBoardArrowKind | null {
+    if (isMistake && !(following && showsCandidates)) {
+        return showsCandidates || showsMarks ? "verdict" : null;
+    }
     return showsCandidates ? "candidates" : null;
 }
 
 /**
  * 候補の上から `count` 個について、最初の手 (`usi`) を盤の矢印にする。描けない手は飛ばす。
- * 第一候補（順位が 1）には次の手だと分かる言葉を、ほかには第一候補との評価値の差を札に付ける。
+ * 第一候補（順位が 1）には次の手だと分かる言葉を、ほかには候補の欄と同じ順位と評価値を札に付ける。
  * 前の深さのまま残っている候補は、値を比べられないので札を付けない。
  */
 export function studyCandidateArrowPlan(
@@ -424,12 +428,12 @@ export function studyCandidateArrowPlan(
     );
     return plan.map(({ candidate, usi, arrow }) => {
         if (candidate === top) {
-            return { usi, arrow: { ...arrow, label: t("study.boardArrow.bestLabel") } };
+            return { usi, arrow: { ...arrow, label: t("study.boardArrow.nextLabel", { side }) } };
         }
-        const gap = candidateGap(best, candidate.score);
-        if (candidate.depth < top.depth || gap === null) return { usi, arrow };
-        const label = t("study.boardArrow.gapLabel", {
-            gap: gap === 0 ? "±0" : formatEval(gap),
+        if (candidate.depth < top.depth || candidate.score?.kind !== "cp") return { usi, arrow };
+        const label = t("study.boardArrow.rankLabel", {
+            rank: String(candidate.rank),
+            score: formatStudyScore(candidate.score),
         });
         return { usi, arrow: { ...arrow, label } };
     });

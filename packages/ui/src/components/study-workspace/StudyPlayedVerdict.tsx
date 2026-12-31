@@ -1,3 +1,4 @@
+import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
@@ -84,11 +85,11 @@ export function StudyHeadingVerdict({
                         FOCUS_CLASS,
                     )}
                 >
-                    {showsArrow && (
-                        <span className="flex @max-[26rem]:hidden">
-                            <StudyArrowSwatch emphasis="review" side="sente" />
-                        </span>
-                    )}
+                    {/* 盤の矢印が入れ替わっても手の位置が動かないよう、見本の場所はいつも取る。 */}
+                    <span className={cn("flex @max-[36rem]:hidden", !showsArrow && "invisible")}>
+                        {showsArrow && <StudyArrowSwatch emphasis="review" side="sente" />}
+                        {!showsArrow && <span className="w-5" />}
+                    </span>
                     <span
                         className={cn(
                             "shrink-0",
@@ -131,70 +132,142 @@ function BandMove({ move }: { move: string | null }): ReactElement {
     );
 }
 
+/** 盤に出している矢印と、その手。 */
+export type StudyBandArrow =
+    /** 最善だった手の矢印を出している。 */
+    | { kind: "verdict" }
+    /** 次の手の矢印を出している。`status` は、手がまだ分からないときに出す文。 */
+    | {
+          kind: "candidates";
+          side: Player;
+          move: string | null;
+          detail: string | null;
+          status: string;
+      }
+    | null;
+
 /**
- * スマートフォンの帯に出す、指した手と 1 手前の局面の最善手。同じ列にそろえた 2 段で比べる。
- * 最善手を指したときは 1 段にする。
+ * スマートフォンの帯に出す、指した手と、盤の矢印の手。同じ列にそろえた 2 段で比べる。
+ * 小さな盤には矢印の札が出ないので、2 段目の言葉と色が、盤の矢印がどちらの手かを伝える。
  */
-export function StudyBandVerdict({ verdict }: { verdict: StudyMoveVerdict }): ReactElement {
+export function StudyBandVerdict({
+    verdict,
+    arrow,
+    mateStatus = null,
+}: {
+    verdict: StudyMoveVerdict;
+    arrow: StudyBandArrow;
+    /** 詰みを調べた答え。指した手の代わりに出す。 */
+    mateStatus?: string | null;
+}): ReactElement {
     const { best, kind } = verdict;
-    const movesFit = [verdict.moveLabel, best?.label ?? null].every(
-        (move) => fullWidthCount(compactMove(move)) <= 6,
+    const next = arrow?.kind === "candidates" ? arrow : null;
+    const showsBest = !next && best !== null;
+    const widest = Math.max(
+        ...[verdict.moveLabel, next ? next.move : (best?.label ?? null)].map((move) =>
+            fullWidthCount(compactMove(move)),
+        ),
     );
-    const row = (label: ReactNode, move: string | null, score: StudyMoveVerdict["score"]) => (
-        <>
+    const scored = (score: StudyMoveVerdict["score"]) => (
+        <span className={cn("text-right", scoreClass(score))}>{formatStudyScore(score)}</span>
+    );
+    const row = (label: ReactNode, move: string | null, value: ReactNode) => (
+        <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center">
             <span className="flex shrink-0 items-center text-wafuu-sumi-light">{label}</span>
             <BandMove move={move} />
-            <span className={cn("text-right", scoreClass(score))}>{formatStudyScore(score)}</span>
-        </>
+            {value}
+        </div>
     );
     return (
         <div
             data-study-band-verdict={kind ?? ""}
             className={cn(
                 "grid h-full min-w-0 grid-cols-[auto_minmax(0,1fr)_max-content] items-center gap-x-1.5 px-1 text-xs",
-                best && "grid-rows-2",
+                (next || showsBest) && "grid-rows-2",
             )}
         >
-            <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center">
-                {row(
+            {mateStatus !== null ? (
+                <span className="col-span-full truncate font-medium text-wafuu-sumi">
+                    {mateStatus}
+                </span>
+            ) : (
+                row(
                     kind === null ? (
                         t("study.playedVerdict.playedLabel")
                     ) : (
                         <VerdictLabel kind={kind} />
                     ),
                     verdict.moveLabel,
-                    verdict.score,
-                )}
-            </div>
-            {best && (
-                <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center">
-                    {row(
-                        <span className="flex font-medium text-study-best">
-                            {/* 手と評価値が切れる幅では、短い言葉、盤の矢印と同じ見本の順に替える。 */}
-                            <span
-                                className={
-                                    movesFit ? "@max-[12.5rem]:hidden" : "@max-[17rem]:hidden"
-                                }
-                            >
-                                {t("study.playedVerdict.bestLabel")}
+                    scored(verdict.score),
+                )
+            )}
+            {next &&
+                (next.move === null ? (
+                    <span className="col-span-full truncate text-wafuu-sumi-light">
+                        {next.status}
+                    </span>
+                ) : (
+                    row(
+                        <span
+                            className={cn(
+                                "flex font-medium",
+                                next.side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai",
+                            )}
+                        >
+                            <span className="@max-[8rem]:sr-only">
+                                {t("study.boardArrow.nextShortLabel")}
                             </span>
-                            <span
-                                className={cn(
-                                    "hidden @max-[8rem]:sr-only",
-                                    movesFit ? "@max-[12.5rem]:block" : "@max-[17rem]:block",
-                                )}
-                            >
-                                {t("study.playedVerdict.bestShortLabel")}
+                            <span className="hidden @max-[8rem]:flex">
+                                <StudyArrowSwatch emphasis="primary" side={next.side} />
                             </span>
+                        </span>,
+                        next.move,
+                        <span
+                            className={cn(
+                                "text-right tabular-nums text-wafuu-sumi-light",
+                                widest <= 4.6 ? "@max-[10.5rem]:sr-only" : "@max-[14rem]:sr-only",
+                            )}
+                        >
+                            {next.detail}
+                        </span>,
+                    )
+                ))}
+            {showsBest &&
+                row(
+                    <span className={cn("flex", arrow && "font-medium text-study-best")}>
+                        {/* 手と評価値が切れる幅では、短い言葉、盤の矢印と同じ見本の順に替える。 */}
+                        <span
+                            className={
+                                widest <= 4.6
+                                    ? "@max-[11.5rem]:hidden"
+                                    : widest <= 6
+                                      ? "@max-[12.5rem]:hidden"
+                                      : "@max-[17rem]:hidden"
+                            }
+                        >
+                            {t("study.playedVerdict.bestLabel")}
+                        </span>
+                        <span
+                            className={cn(
+                                "hidden @max-[8rem]:sr-only",
+                                widest <= 4.6
+                                    ? "@max-[11.5rem]:block"
+                                    : widest <= 6
+                                      ? "@max-[12.5rem]:block"
+                                      : "@max-[17rem]:block",
+                            )}
+                        >
+                            {t("study.playedVerdict.bestShortLabel")}
+                        </span>
+                        {arrow && (
                             <span className="hidden @max-[8rem]:flex">
                                 <StudyArrowSwatch emphasis="review" side="sente" />
                             </span>
-                        </span>,
-                        best.label,
-                        best.score,
-                    )}
-                </div>
-            )}
+                        )}
+                    </span>,
+                    best.label,
+                    scored(best.score),
+                )}
         </div>
     );
 }

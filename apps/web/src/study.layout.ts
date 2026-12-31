@@ -408,7 +408,7 @@ for (const [name, size] of Object.entries({
 }
 
 for (const [name, size] of Object.entries({ pc: SIZES.pc, hd: SIZES.hd })) {
-    test(`いちばん上の段へ向かう「次の最善」の札が、盤の端で切れない ${name}`, async ({
+    test(`いちばん上の段へ向かう「次の一手」の札が、盤の端で切れない ${name}`, async ({
         page,
         baseURL,
     }) => {
@@ -454,6 +454,20 @@ for (const [name, size] of Object.entries({ ...DESKTOPS, ...PHONES, se: SIZES.se
         if (name === "pc") expect(sizes.length).toBeGreaterThan(0);
     });
 }
+
+/** 隠れた親に切り取られずに、画面に見えている要素の数。 */
+const inViewportCount = (locator: Locator) =>
+    locator.evaluateAll(
+        (elements) =>
+            new Promise<number>((resolve) => {
+                if (elements.length === 0) return resolve(0);
+                const observer = new IntersectionObserver((entries) => {
+                    observer.disconnect();
+                    resolve(entries.filter((entry) => entry.intersectionRatio > 0.9).length);
+                });
+                for (const element of elements) observer.observe(element);
+            }),
+    );
 
 /** 矢印の札を出す大きさの盤では、札が盤の中に収まっていることを確かめる。 */
 async function expectLabelInsideBoard(page: Page, emphasis: string): Promise<void> {
@@ -532,6 +546,16 @@ for (const [name, size] of Object.entries({
             });
             await expect(missed).toHaveCount(0);
             await expectLabelInsideBoard(page, "primary");
+            // 矢印が次の手に替わったら、言葉も次の手を指す。スマホの帯に緑の言葉を残さない。
+            const nextWord = page
+                .locator("[data-study-next-move].text-wafuu-ai:visible")
+                .or(page.locator("[data-study-band-verdict] .text-wafuu-ai:visible"))
+                .filter({ hasText: locale === "ja" ? "次の一手" : "Next move" });
+            // 見出しに入らない幅では、折り返して隠れた見出しの代わりに読みの帯の言葉が見える。
+            await expect.poll(() => inViewportCount(nextWord)).toBeGreaterThan(0);
+            await expect(
+                page.locator("[data-study-band-verdict] .text-study-best:visible"),
+            ).toHaveCount(0);
             await expectStill(parts, async () => {
                 await analyze.click();
                 await expect(missed).toHaveCount(1);
@@ -1217,7 +1241,9 @@ for (const [name, size] of Object.entries({
             await expect(rows).toHaveCount(2, { timeout: 30_000 });
             const labels = await rows.evaluateAll((bands) =>
                 bands.map(
-                    (band) => band.querySelector("span > span")?.getBoundingClientRect().width,
+                    (band) =>
+                        band.querySelector("[data-study-band-source]")?.getBoundingClientRect()
+                            .width,
                 ),
             );
             for (const width of labels) expect(width).toBeGreaterThan(8);

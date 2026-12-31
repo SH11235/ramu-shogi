@@ -1,9 +1,10 @@
-import type { StudyScore } from "@shogi/app-core";
+import type { Player, StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
+import { StudyNextMoveLabel } from "./StudyArrowSwatch";
 import { PlayIcon } from "./StudyIcons";
 import { StudyReadModeGroup } from "./StudyReadModeGroup";
 import { formatStudyScore, fullWidthCount, isStudySolved, studyScoreSide } from "./studyView";
@@ -48,6 +49,7 @@ export function StudyPositionBand({
     readMode,
     onPlayRecord,
     played,
+    arrowSide = null,
     compact = false,
 }: {
     live: StudyBandLine | null;
@@ -63,8 +65,10 @@ export function StudyPositionBand({
         status: string | null;
     };
     onPlayRecord?: () => void;
-    /** 読んでいない間、この局面の記録の代わりに出す内容（指した手と最善手の比較）。 */
+    /** この局面の値の代わりに出す内容（指した手と、盤の矢印の手の比較）。 */
     played?: ReactNode;
+    /** 盤に第一候補の矢印を出しているときの、指す側。次の手を指す言葉を同じ色にする。 */
+    arrowSide?: Player | null;
     compact?: boolean;
 }): ReactElement {
     const statusId = useId();
@@ -85,7 +89,7 @@ export function StudyPositionBand({
             : null;
     const running = mate ? mate.running : reading;
     const showsRam = running || !!status;
-    const showsPlayed = played !== undefined && !running && !mate;
+    const showsPlayed = played !== undefined;
     const controls = readMode && (
         <div className="shrink-0" data-study-analysis-controls="">
             <StudyReadModeGroup
@@ -106,11 +110,14 @@ export function StudyPositionBand({
             </span>
         </div>
     );
-    const firstLabel = liveSelected
+    const sourceLabel = liveSelected
         ? t("study.positionBand.liveLabel")
         : recordSelected
           ? t("study.positionBand.recordedLabel")
           : null;
+    // 小さな盤には矢印の札が出ない。1 件だけのときは、値の出どころよりも、次の手であることを言う。
+    const firstLabel =
+        compact && !split && primary?.bestMove ? t("study.boardArrow.nextShortLabel") : sourceLabel;
     return (
         <div
             className={cn("flex min-w-0 gap-1.5", compact ? "h-11 items-center" : "flex-col")}
@@ -184,6 +191,8 @@ export function StudyPositionBand({
                                 line={primary}
                                 compact={compact}
                                 single={!split}
+                                next={mate === null}
+                                arrowSide={arrowSide}
                                 status={
                                     status ??
                                     (primary ? null : t("study.positionBand.unanalyzedLabel"))
@@ -217,6 +226,8 @@ function BandRow({
     status,
     compact = false,
     single = false,
+    next = false,
+    arrowSide = null,
     answered = false,
     onPlay,
 }: {
@@ -225,6 +236,9 @@ function BandRow({
     status: string | null;
     compact?: boolean;
     single?: boolean;
+    /** 盤の第一候補と同じ、次の手の行である。 */
+    next?: boolean;
+    arrowSide?: Player | null;
     /** `status` が、読み終えた答え（詰みの有無）である。 */
     answered?: boolean;
     onPlay?: () => void;
@@ -288,10 +302,24 @@ function BandRow({
                     !line && (answered ? "font-medium text-wafuu-sumi" : "text-wafuu-sumi-light"),
                 )}
             >
+                {next && move && !compact && (
+                    <StudyNextMoveLabel
+                        arrowSide={arrowSide}
+                        className={
+                            single ? "flex text-xs leading-tight" : "pe-1.5 @max-[24rem]:hidden"
+                        }
+                    />
+                )}
                 {label && (
                     <span
+                        data-study-band-source=""
                         className={cn(
-                            "pe-1 text-wafuu-sumi-light",
+                            "pe-1",
+                            next && compact && single && move && arrowSide
+                                ? arrowSide === "sente"
+                                    ? "font-medium text-wafuu-shu"
+                                    : "font-medium text-wafuu-ai"
+                                : "text-wafuu-sumi-light",
                             single && "text-xs",
                             move &&
                                 (!single

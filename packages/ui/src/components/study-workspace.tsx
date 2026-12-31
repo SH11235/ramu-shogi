@@ -65,6 +65,7 @@ import {
     StudyAnalysisSettings,
     type StudyFullAnalysisStart,
 } from "./study-workspace/StudyAnalysisSettings";
+import { StudyNextMoveLabel } from "./study-workspace/StudyArrowSwatch";
 import { StudyBookExportDialog } from "./study-workspace/StudyBookExportDialog";
 import {
     StudyCandidatesPanel,
@@ -109,6 +110,7 @@ import { StudyNewNoteDialog, type StudyNewNoteOptions } from "./study-workspace/
 import { StudyNotice } from "./study-workspace/StudyNotice";
 import {
     compactMove,
+    type StudyBandArrow,
     StudyBandVerdict,
     StudyHeadingVerdict,
 } from "./study-workspace/StudyPlayedVerdict";
@@ -164,7 +166,12 @@ import {
     visibleStudyPv,
     visibleStudyTree,
 } from "./study-workspace/studyPassVisibility";
-import { playableStudyLive, playableStudySource } from "./study-workspace/studyPlayable";
+import {
+    playableStudyLines,
+    playableStudyLive,
+    playableStudyPv,
+    playableStudySource,
+} from "./study-workspace/studyPlayable";
 import {
     deriveStudyPositionInsights,
     deriveStudyVisibleReading,
@@ -175,6 +182,7 @@ import {
     applyStudyLayerToTree,
     buildStudyStructureTree,
     formatStudyScore,
+    isStudySolved,
     resolveStudyLine,
     type StudyStructureTree,
     studyBestCandidate,
@@ -827,7 +835,11 @@ function StudyWorkspaceContent({
               live: liveRead,
           })
         : savedInsights;
-    const { highlightKinds, positionResult: savedPicked, hasResults } = insights;
+    const { highlightKinds, positionResult: storedPicked, hasResults } = insights;
+    const savedPicked = storedPicked && {
+        ...storedPicked,
+        result: playableStudyLines(fullTree, currentNodeId, storedPicked.result),
+    };
     const reviewItemsOf = ({
         highlights,
         shownResults,
@@ -984,10 +996,11 @@ function StudyWorkspaceContent({
         if (!baseNode) return;
         rememberRowOpener();
         const evalData = studyScoreToKifuEval(request.score);
+        const pv = playableStudyPv(baseNode.positionAfter, request.pv);
         setPvPreview({
-            pv: request.pv,
+            pv,
             startPosition: baseNode.positionAfter,
-            firstMoveLabel: studyFirstMoveLabel(baseNode, request.pv, moveNotation),
+            firstMoveLabel: studyFirstMoveLabel(baseNode, pv, moveNotation),
             ply: baseNode.ply,
             evalCp: evalData?.scoreCp,
             evalMate: evalData?.scoreMate,
@@ -2237,11 +2250,48 @@ function StudyWorkspaceContent({
           : shownVerdict;
     const boardVerdict =
         displaySettings.showMoveVerdict && !retrying ? highlightKinds.get(currentNodeId) : null;
-    const arrowKind = studyBoardArrowKind({
-        marksVerdict: Boolean(boardVerdict),
-        following: followEnabled,
-        showsCandidates: displaySettings.showCandidateArrows && !retrying,
-    });
+    const arrowKind = retrying
+        ? null
+        : studyBoardArrowKind({
+              isMistake: highlightKinds.has(currentNodeId),
+              // 「詰み」は次の手の候補を読まず、保存を止められている間は何も読まない。
+              following: !editingDisabled && followEnabled && !mateMode,
+              showsCandidates: displaySettings.showCandidateArrows,
+              showsMarks: displaySettings.showMoveVerdict,
+          });
+    const selectedReadKind: StudyReadKind =
+        mate?.supported === true && (storedReadMode === "mate" || storedReadMode === "stop-mate")
+            ? "mate"
+            : "read";
+    const mateHere = mate?.results.get(currentNodeId);
+    /** 候補手の欄の本体と帯に出す答え。操作できない閲覧では選び直せないので、候補手を出す。 */
+    const answerKind: StudyReadKind = readOnly ? "read" : selectedReadKind;
+    const mateAnswer = ((): { text: string; running: boolean } | null => {
+        if (answerKind !== "mate") return null;
+        if (
+            mateHere?.status === "running" ||
+            (mate?.runningNodeId === currentNodeId && mate.runningKind !== "shortest")
+        ) {
+            return { text: t("study.candidates.checkingMateLabel"), running: true };
+        }
+        if (mateHere?.status !== "done") return null;
+        const result = mateHere.mate;
+        switch (result.kind) {
+            case "mate":
+                return {
+                    text: t("study.positionBand.mateFoundLabel", { count: result.pv.length }),
+                    running: false,
+                };
+            case "noMate":
+                return { text: t("study.positionBand.mateAbsentLabel"), running: false };
+            case "unknown":
+                return { text: t("study.positionBand.mateUnknownLabel"), running: false };
+            case "unsupported":
+                return null;
+        }
+    })();
+    // 詰みの答えを出している間、帯は次の手を言わない。スマートフォンで指した手と並べる帯だけは言う。
+    const arrowsNeedLabel = mateAnswer !== null && !(isMobile && verdict);
     const verdictArrow = (arrowKind === "verdict" && verdict?.best?.arrow) || null;
     const candidateArrows =
         arrowKind === "candidates"
@@ -2251,6 +2301,8 @@ function StudyWorkspaceContent({
                   displaySettings.candidateArrowCount,
               )
             : [];
+    const nextArrowSide =
+        candidateArrows.length > 0 && !arrowsNeedLabel ? currentNode.positionAfter.turn : null;
     const verdictSquare = lastMoveOf(currentNode.usiMove)?.to;
     const playVerdictBest = (): void => {
         if (verdict?.best) previewPv(verdict.best);
@@ -2276,6 +2328,16 @@ function StudyWorkspaceContent({
                     showsArrow={verdictArrow !== null}
                     onPlayBest={playVerdictBest}
                 />
+            )}
+            {/* 札を出せない小さな盤でも、矢印が次の手だと分かるようにする。並べる幅が無ければ折り返して隠す。 */}
+            {verdict && nextArrowSide && (
+                <span
+                    aria-hidden="true"
+                    className="hidden h-7 min-w-0 flex-1 flex-wrap justify-end overflow-hidden text-xs @max-[36rem]:flex"
+                >
+                    <span className="h-7 w-px" />
+                    <StudyNextMoveLabel arrowSide={nextArrowSide} className="h-7" />
+                </span>
             )}
             {/* 手番は右端の決まった位置に置く（指した手の長さや判定の有無で動かないように）。 */}
             <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -2320,7 +2382,9 @@ function StudyWorkspaceContent({
     });
     const boardMarks: ShogiBoardMark[] = [
         ...(retrying && retry.state ? studyRetryMarks(retry.state, tree) : []),
-        ...candidateArrows.map(({ arrow }) => arrow),
+        ...candidateArrows.map(({ arrow }) =>
+            arrowsNeedLabel ? { ...arrow, needsLabel: true } : arrow,
+        ),
         ...(verdictArrow ? [verdictArrow] : []),
         ...(boardVerdict && verdictSquare
             ? [{ square: verdictSquare, verdict: boardVerdict }]
@@ -2520,10 +2584,6 @@ function StudyWorkspaceContent({
         },
     };
     // 局面の帯と読み方のグループ。PC は候補手の欄のいちばん上、スマートフォンは局面の移動の下に置く。
-    const selectedReadKind: StudyReadKind =
-        mate?.supported === true && (storedReadMode === "mate" || storedReadMode === "stop-mate")
-            ? "mate"
-            : "read";
     const chooseReadKind = (kind: StudyReadKind): void => {
         if (modeLocked || kind === selectedReadKind) return;
         if (followEnabled) selectReadMode(kind);
@@ -2543,34 +2603,36 @@ function StudyWorkspaceContent({
     const bandLive = bandLineOf(currentPreview);
     const secondaryLive =
         !bandLive && displayLive?.nodeId === currentNodeId ? bandLineOf(displayLive.preview) : null;
-    const mateHere = mate?.results.get(currentNodeId);
-    /** 候補手の欄の本体と帯に出す答え。操作できない閲覧では選び直せないので、候補手を出す。 */
-    const answerKind: StudyReadKind = readOnly ? "read" : selectedReadKind;
-    const mateAnswer = ((): { text: string; running: boolean } | null => {
-        if (answerKind !== "mate") return null;
-        if (
-            mateHere?.status === "running" ||
-            (mate?.runningNodeId === currentNodeId && mate.runningKind !== "shortest")
-        ) {
-            return { text: t("study.candidates.checkingMateLabel"), running: true };
-        }
-        if (mateHere?.status !== "done") return null;
-        const result = mateHere.mate;
-        switch (result.kind) {
-            case "mate":
-                return {
-                    text: t("study.positionBand.mateFoundLabel", { count: result.pv.length }),
-                    running: false,
-                };
-            case "noMate":
-                return { text: t("study.positionBand.mateAbsentLabel"), running: false };
-            case "unknown":
-                return { text: t("study.positionBand.mateUnknownLabel"), running: false };
-            case "unsupported":
-                return null;
-        }
-    })();
     const bandRecord = bandLineOf(savedPicked?.result ?? null);
+    const nextLine = bandLive ?? bandRecord;
+    const bandArrow: StudyBandArrow = verdictArrow
+        ? { kind: "verdict" }
+        : arrowKind === "candidates"
+          ? {
+                kind: "candidates",
+                side: currentNode.positionAfter.turn,
+                move: nextLine?.bestMove ?? null,
+                detail: isStudySolved(nextLine)
+                    ? t("study.candidates.solvedLabel")
+                    : nextLine?.depth != null
+                      ? t("study.positionBand.depthLabel", { depth: nextLine.depth })
+                      : null,
+                status: !bandReading
+                    ? t("study.positionBand.unanalyzedLabel")
+                    : awaitingFirstReading
+                      ? t("study.positionBand.preparingLabel")
+                      : t("study.positionBand.readingLabel"),
+            }
+          : null;
+    /** スマートフォンの帯に、指した手と盤の矢印の手を並べる。 */
+    const playedBand =
+        isMobile && verdict ? (
+            <StudyBandVerdict
+                verdict={verdict}
+                arrow={bandArrow}
+                mateStatus={mateAnswer?.text ?? null}
+            />
+        ) : undefined;
     const positionBand = (
         <StudyPositionBand
             live={bandLive}
@@ -2580,7 +2642,8 @@ function StudyWorkspaceContent({
             record={bandRecord}
             // 指では帯に触れただけで盤が動かないようにする。読み筋は候補手の欄の ▶ から見る。
             onPlayRecord={isMobile ? undefined : playRecordPv}
-            played={isMobile && verdict ? <StudyBandVerdict verdict={verdict} /> : undefined}
+            played={playedBand}
+            arrowSide={nextArrowSide}
             reading={bandReading}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。
@@ -2682,7 +2745,7 @@ function StudyWorkspaceContent({
                         }
                         visibleMainLine={visibleMainLine}
                         node={currentNode}
-                        positionResult={insights.positionResult}
+                        positionResult={savedPicked}
                         source={
                             storedNode?.source
                                 ? playableStudySource(fullTree, currentNodeId, storedNode.source)
@@ -3123,9 +3186,8 @@ function StudyWorkspaceContent({
                             measure={mobileMeasure}
                             locked={locked}
                             menu={mobileMenu}
-                            // この局面の読みは帯にラムが出るので、タブには帯に出ない読み（全体の解析・
-                            // 詰み探索・別の局面の読み）だけを知らせる。
-                            isReading={isReading && !bandReading}
+                            // この局面の読みで帯にラムが出ているときを除き、読んでいることをタブで知らせる。
+                            isReading={isReading && (!bandReading || playedBand !== undefined)}
                             hasFullAnalysisProgress={analysis.mode === "full"}
                             // ログインしていないことはメニューの「ログイン」と操作のメニューの保存先で分かるので、
                             // 盤と候補手に高さを回すため帯は出さない。ログインが切れて保存が止まっているときだけ出す。

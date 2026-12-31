@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import { studyMoveVerdict } from "./studyMoveVerdict";
 import {
+    playableStudyLines,
     playableStudyLive,
     playableStudyPv,
     playableStudyResult,
@@ -68,7 +69,7 @@ describe("playableStudyResult", () => {
         const before = structuredClone(result);
         const playable = playableStudyResult(tree, ids[0], result);
         expect(lines(playable)).toEqual([
-            [1, ["7g7f", "3c3d"]],
+            [1, ["7g7f", "3c3d", "P*5e"]],
             [2, ["2g2f"]],
         ]);
         expect(studyBestCandidate(playable)?.score).toEqual(cp(-20));
@@ -95,6 +96,29 @@ describe("playableStudyResult", () => {
         const playable = playableStudyResult(tree, ids[0], result);
         expect(playableStudyResult(tree, ids[0], result)).toBe(playable);
         expect(lines(playableStudyResult(tree, ids[1], result))).toEqual([[1, []]]);
+    });
+});
+
+describe("playableStudyLines", () => {
+    it("指せない候補を外したうえで、読み筋を指せる所までにする", () => {
+        const result = resultOf([
+            candidate(1, ["3h2h"]),
+            candidate(2, ["7g7f", "3c3d", "P*5e"]),
+            candidate(3, ["2g2f"]),
+        ]);
+        const before = structuredClone(result);
+        const playable = playableStudyLines(tree, ids[0], result);
+        expect(lines(playable)).toEqual([
+            [1, ["7g7f", "3c3d"]],
+            [2, ["2g2f"]],
+        ]);
+        expect(playableStudyLines(tree, ids[0], result)).toBe(playable);
+        expect(result).toEqual(before);
+    });
+
+    it("直す所の無い結果は同じ値を返す", () => {
+        const result = resultOf([candidate(1, ["7g7f", "3c3d"])]);
+        expect(playableStudyLines(tree, ids[0], result)).toBe(result);
     });
 });
 

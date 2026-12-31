@@ -485,13 +485,13 @@ describe("studyCandidateArrowPlan", () => {
                     side: "gote",
                     emphasis: "secondary",
                     dropPiece: "B",
-                    label: "次の最善",
+                    label: "☖次の一手",
                 },
             },
         ]);
     });
 
-    it("第一候補との評価値の差を札にし、差の大きい候補と詰みの候補はさらに弱く描く", () => {
+    it("2 つ目からは順位と評価値を札にし、差の大きい候補と詰みの候補はさらに弱く描く", () => {
         const scored = (rank: number, move: string, score: StudyScore) => ({
             ...candidate(rank, move),
             score,
@@ -509,9 +509,9 @@ describe("studyCandidateArrowPlan", () => {
                 scored(3, "6c6d", { kind: "cp", value: 180 }),
             ]),
         ).toEqual([
-            ["primary", "次の最善"],
-            ["secondary", "差+35"],
-            ["faint", "差+300"],
+            ["primary", "☖次の一手"],
+            ["secondary", "2位 -85"],
+            ["faint", "3位 +180"],
         ]);
         expect(
             summary([
@@ -520,8 +520,8 @@ describe("studyCandidateArrowPlan", () => {
                 scored(3, "6c6d", mate),
             ]),
         ).toEqual([
-            ["primary", "次の最善"],
-            ["secondary", "差±0"],
+            ["primary", "☖次の一手"],
+            ["secondary", "2位 +0"],
             ["faint", undefined],
         ]);
         expect(
@@ -530,11 +530,11 @@ describe("studyCandidateArrowPlan", () => {
                 { ...scored(2, "4c4d", { kind: "cp", value: 150 }), depth: 19 },
             ]),
         ).toEqual([
-            ["primary", "次の最善"],
+            ["primary", "☖次の一手"],
             ["secondary", undefined],
         ]);
         expect(summary([scored(1, "2c2d", mate), scored(2, "4c4d", mate)])).toEqual([
-            ["primary", "次の最善"],
+            ["primary", "☖次の一手"],
             ["secondary", undefined],
         ]);
     });
@@ -555,7 +555,7 @@ describe("studyCandidateArrowPlan", () => {
             studyCandidateArrowPlan(node, [candidate(1, "2c2d"), candidate(2, "4c4d")], 1).map(
                 ({ arrow }) => arrow.label,
             ),
-        ).toEqual(["次の最善"]);
+        ).toEqual(["☖次の一手"]);
         expect(studyCandidateArrowPlan(node, [candidate(1, "7g7g")], 1)).toEqual([]);
         expect(
             studyCandidateArrowPlan(node, [candidate(1, "pass"), candidate(2, "4c4d")], 2),
@@ -567,19 +567,25 @@ describe("studyCandidateArrowPlan", () => {
 
 describe("studyBoardArrowKind", () => {
     it.each([
-        // 悪手・疑問手の局面 / 解析を入れている / 候補手の矢印を出す設定
-        [true, false, true, "verdict"],
-        [true, false, false, "verdict"],
-        [true, true, true, "candidates"],
-        [true, true, false, "verdict"],
-        [false, false, true, "candidates"],
-        [false, true, true, "candidates"],
-        [false, false, false, null],
-        [false, true, false, null],
+        // 悪手・疑問手の局面 / 解析を入れている / 候補手の矢印を出す設定 / 印を出す設定
+        [true, false, true, true, "verdict"],
+        [true, false, true, false, "verdict"],
+        [true, false, false, true, "verdict"],
+        [true, false, false, false, null],
+        [true, true, true, true, "candidates"],
+        [true, true, true, false, "candidates"],
+        [true, true, false, true, "verdict"],
+        [true, true, false, false, null],
+        [false, false, true, true, "candidates"],
+        [false, true, true, false, "candidates"],
+        [false, false, false, true, null],
+        [false, true, false, true, null],
     ] as const)(
-        "印 %s・解析 %s・候補手の矢印 %s なら %s だけを出す",
-        (marksVerdict, following, showsCandidates, kind) => {
-            expect(studyBoardArrowKind({ marksVerdict, following, showsCandidates })).toBe(kind);
+        "悪手 %s・解析 %s・候補手の矢印 %s・印 %s なら %s だけを出す",
+        (isMistake, following, showsCandidates, showsMarks, kind) => {
+            expect(studyBoardArrowKind({ isMistake, following, showsCandidates, showsMarks })).toBe(
+                kind,
+            );
         },
     );
 });

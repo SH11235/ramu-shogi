@@ -6,7 +6,7 @@ const renderArrows = (arrows: ShogiBoardArrow[], flipBoard = false) =>
     render(<ShogiBoardArrows arrows={arrows} flipBoard={flipBoard} />).container;
 
 describe("ShogiBoardArrows", () => {
-    it("矢印の先は行き先のマスの中心で、盤を反転すると反対側のマスを指す", () => {
+    it("矢印の先は行き先の駒の字の手前で、盤を反転すると反対側のマスを指す", () => {
         const arrow: ShogiBoardArrow = {
             from: "7g",
             to: "7f",
@@ -15,10 +15,10 @@ describe("ShogiBoardArrows", () => {
         };
         // 7 筋は左から 3 列目、f は上から 6 段目。
         expect(renderArrows([arrow]).querySelector("path")?.getAttribute("d")).toContain(
-            "2.500 5.500",
+            "2.500 5.680",
         );
         expect(renderArrows([arrow], true).querySelector("path")?.getAttribute("d")).toContain(
-            "6.500 3.500",
+            "6.500 3.320",
         );
     });
 
@@ -74,14 +74,14 @@ describe("ShogiBoardArrows", () => {
             to: "6d",
             side: "sente",
             emphasis: "primary",
-            label: "次の最善",
+            label: "☗次の一手",
         };
         const other: ShogiBoardArrow = {
             from: "3g",
             to: "6d",
             side: "sente",
             emphasis: "faint",
-            label: "差−362",
+            label: "2位 -362",
         };
         const place = (arrows: ShogiBoardArrow[], emphasis: string) => {
             const label = renderArrows(arrows).querySelector<HTMLElement>(
@@ -95,11 +95,11 @@ describe("ShogiBoardArrows", () => {
         expect(place([other, best], "faint")).not.toEqual(place([other], "faint"));
     });
 
-    it("同じ段の隣り合う 3 マスへ向かう差の札は、重ならない", () => {
+    it("同じ段の隣り合う 3 マスへ向かう札は、重ならない", () => {
         const container = renderArrows([
             { from: "6h", to: "6g", side: "sente", emphasis: "primary", label: "最善" },
-            { from: "5h", to: "5g", side: "sente", emphasis: "secondary", label: "差−61" },
-            { from: "4h", to: "4g", side: "sente", emphasis: "faint", label: "差−1234" },
+            { from: "5h", to: "5g", side: "sente", emphasis: "secondary", label: "2位 -61" },
+            { from: "4h", to: "4g", side: "sente", emphasis: "faint", label: "3位 -1234" },
         ]);
         const boxes = [...container.querySelectorAll<HTMLElement>("[data-arrow-label]")].map(
             (label) => ({
@@ -108,7 +108,7 @@ describe("ShogiBoardArrows", () => {
                 // 全角 1 字と半角 0.6 字、内側の余白と枠。
                 width:
                     [...(label.textContent ?? "")].reduce(
-                        (sum, char) => sum + (/[差最善]/.test(char) ? 1 : 0.6),
+                        (sum, char) => sum + (/[位最善]/.test(char) ? 1 : 0.6),
                         0.5,
                     ) * 0.243,
             }),
@@ -159,6 +159,57 @@ describe("ShogiBoardArrows", () => {
             observe.mockRestore();
             vi.unstubAllGlobals();
         }
+    });
+
+    const labelBoxes = (container: HTMLElement) =>
+        [...container.querySelectorAll<HTMLElement>("[data-arrow-label]")].map((label) => ({
+            x: (Number.parseFloat(label.style.left) / 100) * 9,
+            y: (Number.parseFloat(label.style.top) / 100) * 9,
+        }));
+
+    it.each([
+        ["いちばん下の段へ真下に進む手", "8g", "8i", false],
+        ["いちばん下の段へ斜めに進む手", "9h", "8i", false],
+        ["いちばん下の段の隅へ進む手", "8h", "9i", false],
+        ["いちばん上の段へ真上に進む手", "1c", "1a", false],
+        ["反転した盤で、いちばん上の段へ進む手", "9h", "8i", true],
+        ["途中の段へ進む手", "7g", "7f", false],
+    ])("%sの札は、マスの境の線の上に置いて駒の字と矢印に重ねない", (_, from, to, flip) => {
+        const container = renderArrows(
+            [{ from, to, side: "sente", emphasis: "review", label: "最善だった手" }],
+            flip,
+        );
+        const [box] = labelBoxes(container);
+        expect(box.y).toBeCloseTo(Math.round(box.y));
+        expect(Math.min(box.y, 9 - box.y)).toBeGreaterThanOrEqual(1);
+        const halfWidth = (6.5 * 0.243) / 2;
+        expect(Math.min(box.x, 9 - box.x)).toBeGreaterThanOrEqual(halfWidth);
+        const points = [
+            ...(container.querySelector("path")?.getAttribute("d") ?? "").matchAll(
+                /([\d.]+) ([\d.]+)/g,
+            ),
+        ].map(([, x, y]) => [Number(x), Number(y)]);
+        const crossing = points.filter(
+            ([x, y]) => Math.abs(x - box.x) < halfWidth && Math.abs(y - box.y) < 0.16,
+        );
+        expect(crossing).toEqual([]);
+    });
+
+    it("札が無いと意味の取れない矢印は、札を出さない小さな盤では矢印も出さない", () => {
+        const arrow: ShogiBoardArrow = {
+            from: "7g",
+            to: "7f",
+            side: "sente",
+            emphasis: "faint",
+            label: "実戦",
+            needsLabel: true,
+        };
+        const container = renderArrows([arrow]);
+        const label = container.querySelector("[data-arrow-label]");
+        const path = container.querySelector("path");
+        expect(label?.classList.contains("@min-[21.5rem]:flex")).toBe(true);
+        expect(path?.classList.contains("hidden")).toBe(true);
+        expect(path?.classList.contains("@min-[21.5rem]:inline")).toBe(true);
     });
 
     it("判定の印は、盤の端の駒でも盤の中に収める", () => {
