@@ -320,12 +320,14 @@ for (const [size, viewport] of Object.entries(GAME_SIZES)) {
             await expectReachable({
                 盤面を見る: dialog.getByRole("button", { name: "盤面を見る" }),
                 トップへ戻る: dialog.getByRole("button", { name: "トップへ戻る" }),
+                コピー: dialog.getByRole("button", { name: "コピー" }),
+                ダウンロード: dialog.getByRole("button", { name: "ダウンロード" }),
             });
         });
     });
 }
 
-for (const size of ["laptop", "short", "se", "android", "landscape-667"] as const) {
+for (const size of ["laptop", "short", "se", "android", "landscape-667", "tablet"] as const) {
     test.describe(`対局中の知らせ ${size}`, () => {
         test.use({ viewport: GAME_SIZES[size] });
 
@@ -362,7 +364,7 @@ for (const size of ["laptop", "short", "se", "android", "landscape-667"] as cons
             }
         });
 
-        test(`待ったに答えるダイアログは盤を隠さず、2 つの返事が見える ${size}`, async ({
+        test(`待ったに答えるダイアログは盤と自分の名前・時計を隠さず、2 つの返事が見える ${size}`, async ({
             page,
             baseURL,
         }) => {
@@ -375,15 +377,21 @@ for (const size of ["laptop", "short", "se", "android", "landscape-667"] as cons
                 拒否する: page.getByRole("button", { name: "拒否する" }),
                 承認する: page.getByRole("button", { name: "承認する" }),
             });
-            const board = await square(page, "5i").boundingBox();
             const dialog = await page.getByRole("alertdialog").boundingBox();
-            if (!board || !dialog) throw new Error("盤かダイアログがありません");
-            const overlaps =
-                dialog.x < board.x + board.width &&
-                board.x < dialog.x + dialog.width &&
-                dialog.y < board.y + board.height &&
-                board.y < dialog.y + dialog.height;
-            expect(overlaps, "ダイアログが盤の下端に重なる").toBe(false);
+            for (const [name, part] of Object.entries({
+                盤の下端: square(page, "5i"),
+                自分の名前: page.getByText("▲ せんて", { exact: true }),
+                自分の時計: clocks(page).last(),
+            })) {
+                const box = await part.boundingBox();
+                if (!box || !dialog) throw new Error(`${name}かダイアログがありません`);
+                const overlaps =
+                    dialog.x < box.x + box.width &&
+                    box.x < dialog.x + dialog.width &&
+                    dialog.y < box.y + box.height &&
+                    box.y < dialog.y + dialog.height;
+                expect.soft(overlaps, `ダイアログが${name}に重なる`).toBe(false);
+            }
         });
 
         test(`接続が切れても、案内は名前・時計・盤に重ならない ${size}`, async ({
@@ -459,6 +467,15 @@ for (const size of ["laptop", "se", "landscape-667"] as const) {
                 return count;
             });
             expect(scrollers).toBe(1);
+            const visibleRows = await latest.evaluate((element) => {
+                const row = element.getBoundingClientRect();
+                let box = element.parentElement;
+                while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) {
+                    box = box.parentElement;
+                }
+                return box ? box.clientHeight / row.height : 0;
+            });
+            expect(visibleRows, "一度に見える手の数").toBeGreaterThan(5);
         });
     });
 }
@@ -473,28 +490,60 @@ for (const size of ["se", "landscape-667"] as const) {
                 .getByRole("button", { name: /^AI 解析|^AI解析/ })
                 .click();
             await expectReachable({
-                解析する: page.getByRole("button", { name: "解析する" }),
+                解析する: page.getByRole("button", { name: /^解析する/ }),
                 閉じる: page.getByRole("button", { name: "閉じる" }),
             });
         });
     });
 }
 
-test.describe("対局者の名前", () => {
-    test.use({ viewport: GAME_SIZES["landscape-667"] });
+for (const [size, locale] of [
+    ["landscape-667", "ja"],
+    ["android", "en"],
+] as const) {
+    test.describe(`対局者の名前 ${size} ${locale}`, () => {
+        test.use({ viewport: GAME_SIZES[size] });
 
-    test("いちばん狭い列でも、短い名前は勝ちの印が付いて切れない landscape-667", async ({
-        page,
-        baseURL,
-    }) => {
-        const game = await openGame(page, baseURL, { seat: "b", ply: 3, settings: FULL_SETTINGS });
-        game.resign("b");
-        await page.getByRole("button", { name: "盤面を見る" }).click();
-        await expect(page.getByText("勝ち", { exact: true })).toBeVisible();
-        const clipped = await page
-            .getByText("▲ せんて", { exact: true })
-            .evaluate((element) => element.scrollWidth > element.clientWidth);
-        expect(clipped).toBe(false);
+        test(`観戦者がいて勝ちの印が付いても、短い名前は切れない ${size} ${locale}`, async ({
+            page,
+            baseURL,
+        }) => {
+            const game = await openGame(page, baseURL, {
+                seat: "b",
+                ply: 3,
+                settings: FULL_SETTINGS,
+                snapshot: { spectators: 12 },
+                locale,
+            });
+            const name = page.getByText("▲ せんて", { exact: true });
+            const isClipped = () =>
+                name.evaluate((element) => element.scrollWidth > element.clientWidth);
+            expect(await isClipped()).toBe(false);
+            game.resign("b");
+            await page.getByRole("button", { name: /^(盤面を見る|View board)$/ }).click();
+            await expect(page.getByText(/^(勝ち|Won)$/)).toBeVisible();
+            expect(await isClipped()).toBe(false);
+        });
+    });
+}
+
+test.describe("解析の欄 laptop", () => {
+    test.use({ viewport: SIZES.laptop });
+
+    test("終局しても「解析する」は動かない laptop", async ({ page, baseURL }) => {
+        const game = await openGame(page, baseURL, {
+            seat: "b",
+            ply: 4,
+            settings: FULL_SETTINGS,
+        });
+        await page.getByRole("tab", { name: /^AI/ }).click();
+        const analyze = page.getByRole("button", { name: /^解析する/ });
+        await expect(analyze).toHaveText("解析する (残り 3 回)");
+        await expectStill({ 解析する: analyze }, async () => {
+            game.resign("b");
+            await page.getByRole("button", { name: "盤面を見る" }).click();
+            await expect(analyze).toHaveText("解析する");
+        });
     });
 });
 
@@ -531,6 +580,7 @@ for (const [size, viewport] of Object.entries(FORM_SIZES)) {
             const submit = createButton(page);
             const presets = page.locator("input[name=clock-preset]");
             const details = page.getByRole("button", { name: "詳細設定" });
+            const customClock = page.getByRole("button", { name: /^ほかの時間を決める/ });
             const inline = (await details.count()) === 0;
             await expectNoPageScroll(page);
             await expectReachable({
@@ -541,8 +591,11 @@ for (const [size, viewport] of Object.entries(FORM_SIZES)) {
                 作る: submit,
                 ...(inline
                     ? { 考える時間: page.locator("#ai-search-time") }
-                    : { 詳細設定: details }),
+                    : { 詳細設定: details, ほかの時間: customClock }),
             });
+            if (viewport.height > 340) {
+                await expectReachable({ 見出し: page.getByRole("heading", { level: 1 }) });
+            }
 
             const parts = {
                 名前: page.locator("#player-name"),
@@ -555,11 +608,15 @@ for (const [size, viewport] of Object.entries(FORM_SIZES)) {
             await expectStill(parts, async () => {
                 await page.locator("#player-name").fill("やまだ");
                 await presets.nth(1).check();
-                if (!inline) await details.click();
+                if (!inline) await customClock.click();
                 await page.getByRole("radio", { name: "無制限" }).last().check();
                 await page.getByRole("radio", { name: "秒読み", exact: true }).check();
                 await page.locator("#initial-minutes").fill("");
                 await page.locator("#byoyomi-seconds").fill("");
+                if (!inline) {
+                    await page.keyboard.press("Escape");
+                    await details.click();
+                }
                 await page.getByRole("radio", { name: "あり" }).check();
                 await page.locator("#pass-rights-count").fill("99");
                 await page.locator("#ai-support").check();
@@ -569,6 +626,72 @@ for (const [size, viewport] of Object.entries(FORM_SIZES)) {
             await expectStill(parts, () => chooseSfen(page));
             await expectNoPageScroll(page);
             await expectReachable({ SFEN: sfenInput(page), 作る: submit });
+        });
+    });
+}
+
+for (const [size, viewport] of Object.entries(FORM_SIZES)) {
+    test.describe(`ルームの設定のシート ${size}`, () => {
+        test.use({ viewport });
+
+        test(`どの言語でも、全部選んでも送らずに使え、要約は 2 行までで切れない ${size}`, async ({
+            page,
+            baseURL,
+            isMobile,
+        }) => {
+            test.skip(
+                !isMobile && viewport.width < 340,
+                "PC の幅 320px は、スクロールバーの分だけ実機のスマートフォンより狭い",
+            );
+            test.setTimeout(120_000);
+            for (const locale of LOCALES) {
+                await test.step(locale, async () => {
+                    await openCreate(page, baseURL, locale);
+                    const triggers = page.locator("main button[aria-haspopup='dialog']");
+                    // 2 列の画面は、シートを使わずに全部出す
+                    if ((await triggers.count()) === 0) return;
+                    const dialog = page.getByRole("dialog");
+                    const openSheet = async (index: number) => {
+                        await triggers.nth(index).click();
+                        await expect(dialog).toBeVisible();
+                        // 開く動きの途中の場所を測らない
+                        await page.waitForTimeout(400);
+                    };
+                    const expectAllReachable = async () => {
+                        const controls = dialog.locator("label:has(input), input[id], button");
+                        const parts: Record<string, Locator> = {};
+                        for (const control of await controls.filter({ visible: true }).all()) {
+                            parts[await control.evaluate((e) => e.id || e.textContent || "")] =
+                                control;
+                        }
+                        await expectReachable(parts);
+                    };
+                    await openSheet(0);
+                    await expectAllReachable();
+                    await page.locator("#initial-minutes").fill("7");
+                    await page.keyboard.press("Escape");
+                    await expect(dialog).toBeHidden();
+
+                    await openSheet(1);
+                    await page.locator("[name='pass-rights']").last().check();
+                    await page.locator("#takeback").check();
+                    await page.locator("#ai-support").check();
+                    for (const name of ["aiBMode", "aiWMode"]) {
+                        await page.locator(`[name='${name}']`).last().check();
+                    }
+                    await expectAllReachable();
+                    await page.keyboard.press("Escape");
+                    await expect(dialog).toBeHidden();
+                    await expectTextFits(page, triggers.nth(0));
+                    await expectTextFits(page, triggers.nth(1));
+                    const lines = await page.locator("#room-details-summary").evaluate((e) => {
+                        const range = document.createRange();
+                        range.selectNodeContents(e);
+                        return range.getBoundingClientRect().height;
+                    });
+                    expect.soft(lines, "要約の高さ（px）").toBeLessThanOrEqual(32);
+                });
+            }
         });
     });
 }
@@ -733,11 +856,9 @@ for (const size of FORM_LOCALE_SIZES) {
                     const main = page.locator("main");
                     await expectNoPageScroll(page);
                     await expectTextFits(page, main);
-                    const details = page.locator(
-                        "button[aria-haspopup='dialog'][aria-describedby]",
-                    );
-                    const inSheet = (await details.count()) > 0;
-                    if (inSheet) await details.click();
+                    const customClock = page.locator("main button[aria-haspopup='dialog']").first();
+                    const inSheet = (await customClock.count()) > 0;
+                    if (inSheet) await customClock.click();
                     const timeTypes = page.locator("label:has([name='time-type'])");
                     await expect(timeTypes.last()).toBeVisible();
                     // 開く動きの途中の場所を比べない
