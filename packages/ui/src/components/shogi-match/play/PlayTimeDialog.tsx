@@ -12,7 +12,7 @@ import { useId, useState } from "react";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "../../dialog";
-import { clockProblem, formatTimeRule } from "../utils/timeSettings";
+import { formatTimeRule } from "../utils/timeSettings";
 import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 import type { TimeChoice } from "./usePlaySetup";
 
@@ -38,14 +38,14 @@ export function isDialogRepresentable(clock: {
 }): boolean {
     if (clock.mainMs % 60_000 !== 0) return false;
     if (clock.byoyomiMs > 0 && clock.incrementMs > 0) return false;
-    if (clock.incrementMs > 0) return clock.mainMs > 0 && clock.incrementMs % 1000 === 0;
+    if (clock.incrementMs > 0) return clock.incrementMs % 1000 === 0;
     return clock.byoyomiMs % 1000 === 0 && (clock.mainMs > 0 || clock.byoyomiMs > 0);
 }
 
 interface PlayTimeDialogProps {
     open: boolean;
     onOpenChange: (open: boolean) => void;
-    /** "ai" は時間を決めずには指せないので、持ち時間も秒も 0 にはできない。書き方も「1手○秒」にする */
+    /** "ai" は時間を決めずには指せないので、持ち時間も秒も 0 にはできない（人は無制限になる）。書き方も「1手○秒」にする */
     kind: "player" | "ai";
     title: string;
     mainMs: number;
@@ -106,30 +106,23 @@ function PlayTimeForm({
                   byoyomiMs: isIncrement ? 0 : seconds * 1000,
                   incrementMs: isIncrement ? seconds * 1000 : 0,
               };
-    const problem = clock && clockProblem({ ...clock, enabled: true });
-    const missing =
-        isIncrement && problem
-            ? t("match.timeDialog.incrementNeedsMainTimeMessage")
-            : isIncrement && seconds === 0
-              ? t("match.timeDialog.incrementNeedsSecondsMessage")
-              : problem
-                ? kind === "ai"
-                    ? t("match.timeDialog.secondsRequiredMessage")
-                    : t("match.timeDialog.useUnlimitedMessage")
-                : null;
+    const isZero = minutes === 0 && seconds === 0;
+    const missing = isZero && kind === "ai" ? t("match.timeDialog.secondsRequiredMessage") : null;
     // 入れた数で言い直す（決まりの名前だけでは、初めての人に伝わらない）。
     const help =
         invalid ??
         missing ??
         (minutes === null || seconds === null
             ? ""
-            : isIncrement
-              ? t("match.timeDialog.incrementSummary", { minutes, seconds })
-              : minutes === 0
-                ? t("match.timeDialog.perMoveSummary", { seconds })
-                : seconds === 0
-                  ? t("match.timeDialog.suddenDeathSummary", { minutes })
-                  : t("match.timeDialog.byoyomiSummary", { minutes, seconds }));
+            : isZero
+              ? t("match.timeDialog.unlimitedSummary")
+              : seconds === 0
+                ? t("match.timeDialog.suddenDeathSummary", { minutes })
+                : isIncrement
+                  ? t("match.timeDialog.incrementSummary", { minutes, seconds })
+                  : minutes === 0
+                    ? t("match.timeDialog.perMoveSummary", { seconds })
+                    : t("match.timeDialog.byoyomiSummary", { minutes, seconds }));
 
     const apply = () => {
         if (missing !== null || clock === null) return;
@@ -137,7 +130,7 @@ function PlayTimeForm({
             id: "custom",
             label: formatTimeRule(clock, { perMove: kind === "ai" }),
             ...clock,
-            enabled: true,
+            enabled: !isZero,
         });
         onOpenChange(false);
     };

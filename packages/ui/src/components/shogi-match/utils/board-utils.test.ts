@@ -275,6 +275,26 @@ describe("validateEditedPosition", () => {
         }
     });
 
+    it("手番の側に指せる手が無い局面では、始めた瞬間に負けになるので対局できない", () => {
+        const position = createInitialPositionState();
+        for (const square of Object.keys(position.board) as Square[]) position.board[square] = null;
+        position.board["5a"] = { owner: "gote", type: "K" };
+        position.board["5b"] = { owner: "sente", type: "G" };
+        position.board["5c"] = { owner: "sente", type: "P" };
+        position.board["5i"] = { owner: "sente", type: "K" };
+        expect(matchStartProblem({ ...position, turn: "gote" })).toEqual({
+            text: "後手に指せる手がないので対局はできません",
+            studyable: true,
+        });
+        expect(
+            matchStartProblem({
+                ...position,
+                turn: "gote",
+                board: { ...position.board, "5c": null },
+            }),
+        ).toBeNull();
+    });
+
     it("駒が一組より多い局面では、対局も研究もできない", () => {
         const position = createInitialPositionState();
         position.board["5e"] = { owner: "sente", type: "P" };

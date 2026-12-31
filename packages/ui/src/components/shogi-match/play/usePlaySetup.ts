@@ -24,7 +24,12 @@ import type {
 import { isSameNnueSelection } from "../utils/nnueSelectionUtils";
 import { normalizeEngineSearchLimits } from "../utils/searchLimits";
 import { clampThreads, threadCapOf } from "../utils/threadOptions";
-import { formatTimeRule, isSameClock, normalizeTimeSettings } from "../utils/timeSettings";
+import {
+    formatTimeRule,
+    isSameClock,
+    normalizeTimeSettings,
+    timeRuleInPlay,
+} from "../utils/timeSettings";
 
 /** 対局の組み合わせ。 */
 export type PlayMatchKind = "vs-ai" | "humans" | "ai-vs-ai";
@@ -187,7 +192,7 @@ interface PlaySetup {
     aiMaxThreads: number | undefined;
     aiTimeId: string | null;
     myTimeId: string | null;
-    /** いまの AI・自分の時間（選択肢に無い値を、そのまま見せる・直すのに使う） */
+    /** いまの AI・自分の時間を、対局で使う決まりとして読んだもの（選択肢に無い値を、そのまま見せる・直すのに使う） */
     aiClock: ClockSettings[Player];
     myClock: ClockSettings[Player];
     /** 先後それぞれの時間（人同士・AI 同士で、両者が同じかを見る） */
@@ -201,6 +206,8 @@ interface PlaySetup {
     /** 自分の手番を決めて、人 対 AI の組み合わせにする（`opponentValue` を渡すと相手も同時に替える） */
     chooseSide: (side: Player, opponentValue?: string) => void;
     chooseOpponent: (value: string) => void;
+    /** AI の側をすべて、端末に入っている簡易 AI にする */
+    chooseSimpleAi: () => void;
     chooseLevel: (level: number) => void;
     chooseAiTime: (choice: TimeChoice) => void;
     /** AI の読む量をノード数・深さで決める */
@@ -342,6 +349,11 @@ export function usePlaySetupFrom(source: PlaySetupSource): PlaySetup {
         })),
     ];
 
+    // 見せるのは対局で使う決まり。書き戻すときは保存してある値（`timeSettings`）を元にする。
+    const rules: ClockSettings = {
+        sente: timeRuleInPlay(timeSettings.sente, { isAi: sides.sente.role === "engine" }),
+        gote: timeRuleInPlay(timeSettings.gote, { isAi: sides.gote.role === "engine" }),
+    };
     const aiSetting: SideSetting =
         sides[aiSide].role === "engine"
             ? sides[aiSide]
@@ -365,21 +377,20 @@ export function usePlaySetupFrom(source: PlaySetupSource): PlaySetup {
             value,
             option: opponentOptions.find((option) => option.value === value) ?? null,
             level: sides[side].skillLevel?.skillLevel ?? SKILL_LEVEL_MAX,
-            clock: timeSettings[side],
+            clock: rules[side],
             searchLimit: engineSearchLimits[side],
             threads: clampThreads(engineThreads[side], maxThreads),
             maxThreads,
             timeId:
                 engineSearchLimits[side].kind === "clock"
-                    ? (AI_MATCH_TIME_CHOICES.find((choice) =>
-                          matchesChoice(timeSettings[side], choice),
-                      )?.id ?? null)
+                    ? (AI_MATCH_TIME_CHOICES.find((choice) => matchesChoice(rules[side], choice))
+                          ?.id ?? null)
                     : null,
         };
     };
 
-    const aiClock = timeSettings[aiSide];
-    const myClock = timeSettings[mySide];
+    const aiClock = rules[aiSide];
+    const myClock = rules[mySide];
     const aiSearchLimit = engineSearchLimits[aiSide];
     const aiTimeId =
         aiSearchLimit.kind === "clock"
@@ -448,8 +459,8 @@ export function usePlaySetupFrom(source: PlaySetupSource): PlaySetup {
         const nextSetting = next?.setting ?? aiSetting;
         const nextSelection = next ? next.selection : aiSelection;
         // いまの AI の設定（評価関数・強さ・考慮時間）は、そのまま相手の側へ持っていく。
-        const humanClock = kind === "vs-ai" ? myClock : MY_TIME_CHOICES[0];
-        const engineClock = aiClock.enabled ? aiClock : AI_TIME_CHOICES[1];
+        const humanClock = kind === "vs-ai" ? timeSettings[mySide] : MY_TIME_CHOICES[0];
+        const engineClock = aiClock.enabled ? timeSettings[aiSide] : AI_TIME_CHOICES[1];
         if (nextSelection) setSelection(other, nextSelection);
         onEngineSearchLimitsChange({
             ...engineSearchLimits,
@@ -484,6 +495,18 @@ export function usePlaySetupFrom(source: PlaySetupSource): PlaySetup {
         if (!next) return;
         if (next.selection) setSelection(aiSide, next.selection);
         onSidesChange({ ...sides, [aiSide]: next.setting });
+    };
+
+    const chooseSimpleAi = () => {
+        const next = { ...sides };
+        for (const side of ["sente", "gote"] as const) {
+            if (sides[side].role !== "engine") continue;
+            const simple = resolveOpponent("material", sides[side]);
+            if (!simple) continue;
+            next[side] = simple.setting;
+            if (simple.selection) setSelection(side, simple.selection);
+        }
+        onSidesChange(next);
     };
 
     const chooseLevel = (level: number) => {
@@ -641,13 +664,14 @@ export function usePlaySetupFrom(source: PlaySetupSource): PlaySetup {
         myTimeId,
         aiClock,
         myClock,
-        clocks: timeSettings,
+        clocks: rules,
         locked: settingsLocked,
         randomSide: setups.randomSide === true,
         setRandomSide: (random) => setSetups((previous) => ({ ...previous, randomSide: random })),
         drawSide,
         chooseSide,
         chooseOpponent,
+        chooseSimpleAi,
         chooseLevel,
         chooseAiTime: (choice) => {
             resetToClockLimit(aiSide);
@@ -679,9 +703,7 @@ export function usePlaySetupFrom(source: PlaySetupSource): PlaySetup {
         },
         bothTimeId:
             MY_TIME_CHOICES.find(
-                (choice) =>
-                    matchesChoice(timeSettings.sente, choice) &&
-                    matchesChoice(timeSettings.gote, choice),
+                (choice) => matchesChoice(rules.sente, choice) && matchesChoice(rules.gote, choice),
             )?.id ?? null,
         chooseBothTime: (choice) => {
             const clock = {

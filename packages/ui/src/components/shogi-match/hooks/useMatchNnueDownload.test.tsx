@@ -219,7 +219,11 @@ describe("match download consent", () => {
         });
         expect(ready).toBe(false);
         expect(mocks.download).not.toHaveBeenCalled();
-        expect(setMessage).toHaveBeenLastCalledWith({ text: "invalid model", type: "error" });
+        expect(setMessage).toHaveBeenLastCalledWith({
+            text: "invalid model",
+            type: "error",
+            aiUnavailable: true,
+        });
     });
 });
 

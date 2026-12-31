@@ -1,7 +1,7 @@
 import type { GameResult, Player } from "@shogi/app-core";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { EngineSearchLimits, Message, SideSetting } from "../types";
-import { clockSettingsForLimits } from "../utils/searchLimits";
+import { matchClockSettings } from "../utils/searchLimits";
 import { type ClockSettings, useClockManager } from "./useClockManager";
 
 const clockSettingsKey = (settings: ClockSettings): string =>
@@ -40,11 +40,12 @@ export function useMatchClock({
     endMatchRef: { current: ((result: GameResult) => Promise<void>) | null };
     setMessage: (message: Message | null) => void;
 }) {
+    const clockTimeSettings = matchClockSettings(timeSettings, sides, engineSearchLimits);
     // 対局画面では、AI の「1 手◯秒」は考える長さの目安で、切れても負けにしない
     // （端末が重いと、AI が制限ぎりぎりまで考えて時計だけ先に 0 になることがある）。
     // 持ち時間のある決まり（秒読み・加算・切れ負け）は時計どおりに負けにする。
     const isTimeExemptAi = (side: Player): boolean =>
-        isPlayScreen && sides[side].role === "engine" && timeSettings[side].mainMs === 0;
+        isPlayScreen && sides[side].role === "engine" && clockTimeSettings[side].mainMs === 0;
     const handleTimeExpired = async (side: Player) => {
         if (isTimeExemptAi(side)) return;
         const winner: Player = side === "sente" ? "gote" : "sente";
@@ -56,7 +57,6 @@ export function useMatchClock({
         await endMatchRef.current?.(result);
     };
 
-    const clockTimeSettings = clockSettingsForLimits(timeSettings, sides, engineSearchLimits);
     const clock = useClockManager({
         timeSettings: clockTimeSettings,
         isMatchRunning,
@@ -93,5 +93,5 @@ export function useMatchClock({
         }
     }, [isMatchRunning, isPaused, settingsKey]);
 
-    return { ...clock, endIfFlaggedBeforeMove };
+    return { ...clock, clockTimeSettings, endIfFlaggedBeforeMove };
 }

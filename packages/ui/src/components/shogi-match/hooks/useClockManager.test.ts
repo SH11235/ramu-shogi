@@ -198,6 +198,29 @@ describe("useClockManager", () => {
             expect(result.current.clocks.sente.mainMs).toBe(60_000);
         });
 
+        it("続けて待ったをして加算を返しても、残りを加算 1 回分より減らさない", () => {
+            const clock = { mainMs: 5_000, byoyomiMs: 0, incrementMs: 5_000, enabled: true };
+            const { result } = renderHook(() =>
+                useClockManager({
+                    timeSettings: { sente: clock, gote: clock },
+                    isMatchRunning: false,
+                    onTimeExpired,
+                    matchEndedRef,
+                }),
+            );
+            act(() => {
+                result.current.restoreClocks({
+                    sente: { mainMs: 12_000, byoyomiMs: 0 },
+                    gote: { mainMs: 1_000, byoyomiMs: 0 },
+                });
+            });
+            act(() => {
+                result.current.updateClocksForNextTurn("sente", { undone: { sente: 3, gote: 3 } });
+            });
+            expect(result.current.clocks.sente.mainMs).toBe(5_000);
+            expect(result.current.clocks.gote.mainMs).toBe(1_000);
+        });
+
         it("指すまでの端数時間を引いてから加算し、加算前に切れていれば時間切れにする", () => {
             const timeSettings: ClockSettings = {
                 sente: { mainMs: 60_000, byoyomiMs: 0, incrementMs: 1_000, enabled: true },

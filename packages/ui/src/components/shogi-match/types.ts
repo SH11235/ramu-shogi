@@ -234,6 +234,8 @@ export interface Message {
     type: MessageType;
     /** しばらくしたら消す知らせ。`illegalMove` は選んでいた駒の選択も外す。 */
     code?: "illegalMove" | "passRefused";
+    /** 選んだ AI を用意できなかった知らせ。対局の設定では、内蔵の簡易 AI で始める操作を添える。 */
+    aiUnavailable?: boolean;
 }
 
 /**

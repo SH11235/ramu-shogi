@@ -1536,6 +1536,7 @@ export interface MessageArgs {
     "match.advancedSettings.fixedSearchHelp": { "kind": string; "limit": string | number };
     "match.advancedSettings.hintCandidateCountLabel": undefined;
     "match.advancedSettings.incrementLabel": undefined;
+    "match.advancedSettings.incrementOnlyHelp": { "seconds": number };
     "match.advancedSettings.mainTimeLabel": undefined;
     "match.advancedSettings.mainTimeMinutesLabel": undefined;
     "match.advancedSettings.mainTimeSecondsLabel": undefined;
@@ -1554,6 +1555,7 @@ export interface MessageArgs {
     "match.advancedSettings.sideTimeLabel": { "side": string | number };
     "match.advancedSettings.timeAndSearchHeading": undefined;
     "match.advancedSettings.timedLabel": undefined;
+    "match.advancedSettings.zeroTimeHelp": undefined;
     "match.aiHint.analyzeButton": undefined;
     "match.aiHint.analyzingMessage": undefined;
     "match.aiHint.heading": undefined;
@@ -1604,8 +1606,9 @@ export interface MessageArgs {
     "match.board.promotionDialogLabel": undefined;
     "match.clock.timeoutHandlingError": { "error": string | number };
     "match.clockRule.byoyomi": { "byoyomi": number; "hasMain": string; "minutes": number; "rest": number };
-    "match.clockRule.increment": { "hasMain": string; "increment": number; "minutes": number; "rest": number };
+    "match.clockRule.increment": { "increment": number; "minutes": number; "rest": number };
     "match.clockRule.incrementAndByoyomi": { "byoyomi": number; "hasMain": string; "increment": number; "minutes": number; "rest": number };
+    "match.clockRule.incrementOnly": { "increment": number };
     "match.clockRule.perMove": { "byoyomi": number };
     "match.clockRule.suddenDeath": { "minutes": number; "rest": number };
     "match.displaySettings.boardPatternLabel": undefined;
@@ -2073,6 +2076,7 @@ export interface MessageArgs {
     "match.positionEditor.kingCountError": undefined;
     "match.positionEditor.kingMissingError": { "side": string | number };
     "match.positionEditor.noKingsError": undefined;
+    "match.positionEditor.noLegalMovesError": { "side": string | number };
     "match.positionEditor.promotionError": { "piece": string | number };
     "match.positionEditor.resetError": { "error": string | number };
     "match.positionEditor.rolledBackError": { "error": string | number };
@@ -2169,7 +2173,6 @@ export interface MessageArgs {
     "match.setup.hirateOption": undefined;
     "match.setup.humanVsAiOption": undefined;
     "match.setup.humanVsHumanOption": undefined;
-    "match.setup.incrementOnlyError": { "target": string | number };
     "match.setup.lightweightAiOption": undefined;
     "match.setup.loadingPositionMessage": undefined;
     "match.setup.localMultiplayerOption": undefined;
@@ -2190,6 +2193,7 @@ export interface MessageArgs {
     "match.setup.preparingMatchMessage": undefined;
     "match.setup.randomSideOption": undefined;
     "match.setup.randomSideResult": { "side": string | number };
+    "match.setup.resetAndStartButton": undefined;
     "match.setup.restoringBoardMessage": undefined;
     "match.setup.sameAsPlayerLabel": undefined;
     "match.setup.sameAsPlayerOption": undefined;
@@ -2206,6 +2210,7 @@ export interface MessageArgs {
     "match.setup.skillLevelValue": { "level": number };
     "match.setup.startButton": undefined;
     "match.setup.startPositionLabel": undefined;
+    "match.setup.startWithSimpleAiButton": undefined;
     "match.setup.strengthLabel": undefined;
     "match.setup.strongLabel": undefined;
     "match.setup.thinkTimeShortLabel": undefined;
@@ -2216,7 +2221,6 @@ export interface MessageArgs {
     "match.setup.useLightweightAiButton": undefined;
     "match.setup.watchAiGameOption": undefined;
     "match.setup.weakLabel": undefined;
-    "match.setup.zeroTimeError": { "target": string | number };
     "match.skillLevel.engineStrengthLabel": undefined;
     "match.skillLevel.levelValue": { "value": string | number };
     "match.skillLevel.strongLabel": undefined;
@@ -2252,8 +2256,6 @@ export interface MessageArgs {
     "match.timeDialog.confirmButton": undefined;
     "match.timeDialog.expiryRuleLabel": undefined;
     "match.timeDialog.incrementDescription": undefined;
-    "match.timeDialog.incrementNeedsMainTimeMessage": undefined;
-    "match.timeDialog.incrementNeedsSecondsMessage": undefined;
     "match.timeDialog.incrementOptionLabel": undefined;
     "match.timeDialog.incrementSecondsLabel": undefined;
     "match.timeDialog.incrementSummary": { "minutes": number; "seconds": number };
@@ -2264,7 +2266,7 @@ export interface MessageArgs {
     "match.timeDialog.secondUnit": undefined;
     "match.timeDialog.secondsRequiredMessage": undefined;
     "match.timeDialog.suddenDeathSummary": { "minutes": number };
-    "match.timeDialog.useUnlimitedMessage": undefined;
+    "match.timeDialog.unlimitedSummary": undefined;
     "match.timeRulesHelp.byoyomiDescription": undefined;
     "match.timeRulesHelp.byoyomiExample": undefined;
     "match.timeRulesHelp.byoyomiLabel": undefined;

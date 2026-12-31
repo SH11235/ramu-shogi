@@ -4,10 +4,11 @@ import {
     type Player,
     type PresetWithStatus,
 } from "@shogi/app-core";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../../dialog";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
 import type { ClockSettings } from "../hooks/useClockManager";
 import { type PlayScreenConfig, ShogiMatchProvider } from "../ShogiMatchContext";
@@ -138,7 +139,17 @@ function Harness({
                 onOpenNnueManager={() => {}}
                 onOpenDisplaySettings={() => {}}
             >
-                <PlaySetupPanel renderAdvancedSettings={(button) => button} />
+                <PlaySetupPanel
+                    renderAdvancedSettings={({ trigger, open, onOpenChange, startButton }) => (
+                        <Dialog open={open} onOpenChange={onOpenChange}>
+                            <DialogTrigger asChild>{trigger}</DialogTrigger>
+                            <DialogContent>
+                                <DialogTitle>詳細設定</DialogTitle>
+                                {startButton}
+                            </DialogContent>
+                        </Dialog>
+                    )}
+                />
             </MatchSettingsProvider>
         </ShogiMatchProvider>
     );
@@ -165,28 +176,31 @@ function renderPanel(
         onStarted?: (settings: StartSettings) => void;
     } = {},
 ) {
-    const play = {
-        phase: "setup",
-        busy: busyReason !== null,
-        busyReason,
-        isCustomStart: false,
-        startSfen: "startpos",
-        startMatch,
-        playerNames: { sente: "あなた", gote: "AI" },
-        editTurn: "sente",
-        ...playOverrides,
-    } as unknown as PlayScreenConfig;
-    render(
+    const playFor = (reason: PlayScreenConfig["busyReason"]) =>
+        ({
+            phase: "setup",
+            busy: reason !== null,
+            busyReason: reason,
+            isCustomStart: false,
+            startSfen: "startpos",
+            startMatch,
+            playerNames: { sente: "あなた", gote: "AI" },
+            editTurn: "sente",
+            ...playOverrides,
+        }) as unknown as PlayScreenConfig;
+    const ui = (reason: PlayScreenConfig["busyReason"]) => (
         <Harness
-            play={play}
+            play={playFor(reason)}
             initialSides={sides}
             initialGote={gote}
             limit={limit}
             senteClock={senteClock}
             aiClock={aiClock}
             onStarted={onStarted}
-        />,
+        />
     );
+    const view = render(ui(busyReason));
+    return { rerender: (reason: PlayScreenConfig["busyReason"]) => view.rerender(ui(reason)) };
 }
 
 const downloadNote = () =>
@@ -214,76 +228,119 @@ describe("PlaySetupPanel の開始ボタン", () => {
         expect(screen.getByRole("status").textContent).toBe(text);
     });
 
-    it("対局できない局面では押せず、名前は変えずに理由を中に出す", () => {
+    it("対局できない局面では、理由を添えて、押すと平手に戻してから始める", async () => {
         const position = createInitialPositionState();
         position.board["5i"] = null;
         matchState.position = position;
-        renderPanel(null);
-        const button = screen.getByRole<HTMLButtonElement>("button", { name: "対局開始" });
-        expect(button.disabled).toBe(true);
-        const reason = document.getElementById(button.getAttribute("aria-describedby") ?? "");
-        expect(reason?.textContent).toBe("先手の玉がないので対局はできません");
-        expect(button.contains(reason)).toBe(true);
+        const startMatch = vi.fn(async () => {});
+        const resetToStartpos = vi.fn();
+        const { rerender } = renderPanel(null, undefined, {
+            startMatch,
+            play: { resetToStartpos },
+        });
+        const button = screen.getByRole<HTMLButtonElement>("button", { name: "平手に戻して開始" });
+        expect(button.disabled).toBe(false);
+        expect(
+            document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
+        ).toBe("先手の玉がないので対局はできません");
+
+        resetToStartpos.mockImplementation(() => rerender("loading"));
+        fireEvent.click(button);
+        await act(async () => {});
+        expect(resetToStartpos).toHaveBeenCalledOnce();
+        expect(startMatch).not.toHaveBeenCalled();
+
+        matchState.position = createInitialPositionState();
+        rerender(null);
+        await act(async () => {});
+        expect(startMatch).toHaveBeenCalledOnce();
     });
 
     const INCREMENT_ONLY = { ...CLOCK, byoyomiMs: 0, incrementMs: 5_000 };
     const ZERO = { ...CLOCK, byoyomiMs: 0 };
     it.each([
-        [
-            "人 対 AI の自分",
-            { sente: HUMAN, gote: AI },
-            { senteClock: INCREMENT_ONLY },
-            "あなたの持ち時間が加算だけです。持ち時間も入れてください",
-        ],
-        [
-            "人 対 AI の AI",
-            { sente: HUMAN, gote: AI },
-            { aiClock: ZERO },
-            "AI の考慮時間が 0 秒です。時間を入れてください",
-        ],
-        [
-            "人 対 人",
-            { sente: HUMAN, gote: HUMAN },
-            { aiClock: INCREMENT_ONLY },
-            "後手の時間が加算だけです。持ち時間も入れてください",
-        ],
-        [
-            "AI 対 AI",
-            { sente: AI, gote: AI },
-            { senteClock: INCREMENT_ONLY },
-            "先手の AI の考慮時間が加算だけです。持ち時間も入れてください",
-        ],
-    ])(
-        "時計が成り立たないと始められず、だれの時間に何が足りないかを出す（%s）",
-        (_, sides, clocks, text) => {
-            renderPanel(null, sides, clocks);
-            const button = screen.getByRole<HTMLButtonElement>("button", { name: "対局開始" });
-            expect(button.disabled).toBe(true);
-            expect(
-                document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
-            ).toBe(text);
-        },
-    );
+        ["人 対 AI、加算だけ", { sente: HUMAN, gote: AI }, INCREMENT_ONLY],
+        ["人 対 AI、全部 0", { sente: HUMAN, gote: AI }, ZERO],
+        ["人 対 人、加算だけ", { sente: HUMAN, gote: HUMAN }, INCREMENT_ONLY],
+        ["人 対 人、全部 0", { sente: HUMAN, gote: HUMAN }, ZERO],
+        ["AI 対 AI、加算だけ", { sente: AI, gote: AI }, INCREMENT_ONLY],
+        ["AI 対 AI、全部 0", { sente: AI, gote: AI }, ZERO],
+    ])("前に保存した時間がどんな組でも始められる（%s）", async (_, sides, clock) => {
+        const startMatch = vi.fn(async () => {});
+        renderPanel(null, sides, { senteClock: clock, aiClock: clock, startMatch });
+        fireEvent.click(screen.getByRole("button", { name: "対局開始" }));
+        await act(async () => {});
+        expect(startMatch).toHaveBeenCalledOnce();
+    });
 
-    it("時計が成り立たない間は、簡易 AI でも始められない", () => {
-        renderPanel(null, undefined, {
-            gote: { presetKey: "ramu", nnueId: null },
-            senteClock: INCREMENT_ONLY,
-        });
-        expect(screen.getByRole<HTMLButtonElement>("button", { name: /簡易 AI/ }).disabled).toBe(
-            true,
+    it("自分の時間が全部 0 なら「無制限」を選んで見せ、加算だけなら何の秒かを書く", () => {
+        renderPanel(null, undefined, { senteClock: ZERO });
+        expect(screen.getByRole("button", { name: "無制限" }).getAttribute("aria-pressed")).toBe(
+            "true",
+        );
+        cleanup();
+        renderPanel(null, undefined, { senteClock: INCREMENT_ONLY });
+        expect(
+            screen.getByRole("button", { name: "指すたびに+5秒" }).getAttribute("aria-pressed"),
+        ).toBe("true");
+    });
+
+    it("AI を用意できなかった知らせには、簡易 AI にして始める操作を添える", async () => {
+        matchState.message = {
+            type: "error",
+            text: "AI の一覧を取得できませんでした",
+            aiUnavailable: true,
+        };
+        const onStarted = vi.fn();
+        renderPanel(null, undefined, { gote: { presetKey: "ramu", nnueId: null }, onStarted });
+        fireEvent.click(screen.getByRole("button", { name: "簡易 AI にして始める" }));
+        await act(async () => {});
+        expect(onStarted).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ selection: { presetKey: null, nnueId: null } }),
         );
     });
 
-    it("時間無制限と、ノード数・深さで読む AI は、残してある時間が 0 でも始められる", () => {
-        renderPanel(null, undefined, {
-            senteClock: { ...ZERO, enabled: false },
-            aiClock: ZERO,
-            limit: { kind: "depth", depth: 5 },
+    describe("詳細設定の「対局開始」", () => {
+        const openAdvanced = () => {
+            fireEvent.click(screen.getByRole("button", { name: "詳細設定" }));
+            return within(screen.getByRole("dialog"));
+        };
+
+        it("詳細設定を閉じて、設定の画面と同じ処理で始める", async () => {
+            const startMatch = vi.fn(async () => {});
+            renderPanel(null, undefined, { startMatch });
+            fireEvent.click(openAdvanced().getByRole("button", { name: "対局開始" }));
+            await act(async () => {});
+            expect(startMatch).toHaveBeenCalledOnce();
+            expect(screen.queryByRole("dialog")).toBeNull();
         });
-        expect(screen.getByRole<HTMLButtonElement>("button", { name: "対局開始" }).disabled).toBe(
-            false,
-        );
+
+        it("振り駒なら、先後を引いてから 1 回だけ始める", async () => {
+            const startMatch = vi.fn(async () => {});
+            const onStarted = vi.fn();
+            renderPanel(null, undefined, { startMatch, onStarted });
+            fireEvent.click(screen.getByRole("button", { name: "振り駒" }));
+            const start = openAdvanced().getByRole("button", { name: "対局開始" });
+            const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+            try {
+                fireEvent.click(start);
+            } finally {
+                random.mockRestore();
+            }
+            await act(async () => {});
+            expect(startMatch).toHaveBeenCalledOnce();
+            expect(onStarted).toHaveBeenCalledExactlyOnceWith(
+                expect.objectContaining({ side: "sente" }),
+            );
+        });
+
+        it("準備中は、押せない「準備中」にする", () => {
+            renderPanel("starting");
+            const start = openAdvanced().getByRole<HTMLButtonElement>("button", {
+                name: "準備中…",
+            });
+            expect(start.disabled).toBe(true);
+        });
     });
 
     it("指定の局面のときだけ、選択欄の隣から編集を開き直せる", () => {

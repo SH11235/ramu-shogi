@@ -17,7 +17,7 @@ import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { remainingPassRights } from "../utils/passRightsSettings";
 import { formatSearchLimit } from "../utils/searchLimits";
-import { formatTimeRule } from "../utils/timeSettings";
+import { formatTimeRule, startingClock, timeRuleInPlay } from "../utils/timeSettings";
 import { PlayBarReading } from "./PlayEngineReading";
 
 /** 対局者の時間の文言と、残りが少ない（人の手番で 10 秒以下）かどうか。 */
@@ -26,7 +26,7 @@ function usePlayerTime(owner: Player): { text: string; urgent: boolean } {
     const { play } = useShogiMatchConfig();
     const { timeSettings } = useMatchSettings();
     const { sides, clocks, position } = useMatchState();
-    const rule = timeSettings[owner];
+    const rule = timeRuleInPlay(timeSettings[owner], { isAi: sides[owner].role === "engine" });
     const clock = clocks[owner];
     const urgent =
         play?.phase === "playing" &&
@@ -45,7 +45,7 @@ function usePlayerTimeTextOnly(owner: Player): string {
     const { sides, clocks } = useMatchState();
     const phase = play?.phase ?? "setup";
     const isAI = sides[owner].role === "engine";
-    const rule = timeSettings[owner];
+    const rule = timeRuleInPlay(timeSettings[owner], { isAi: isAI });
     const clock = clocks[owner];
     const fixedSearch = isAI ? formatSearchLimit(engineSearchLimits[owner]) : null;
     if (fixedSearch) return fixedSearch;
@@ -55,7 +55,7 @@ function usePlayerTimeTextOnly(owner: Player): string {
         return describeTimeRule(rule, { perMove: isAI });
     }
     // AI の 1 手の考慮時間は、設定と同じ言い方で出す（刻々と減る秒は見せない）。
-    if (isAI && rule.mainMs === 0)
+    if (isAI && startingClock(rule, { isAi: true }).mainMs === 0)
         return t("match.playerBar.perMoveTime", { seconds: clockSeconds(rule.byoyomiMs) });
     return describeRemaining(clock.mainMs, clock.byoyomiMs);
 }
@@ -69,7 +69,7 @@ export function describeTimeRule(
     options?: { perMove?: boolean },
 ): string {
     const ceilSeconds = (ms: number) => clockSeconds(ms) * 1000;
-    const text = formatTimeRule(
+    return formatTimeRule(
         {
             mainMs: ceilSeconds(clock.mainMs),
             byoyomiMs: ceilSeconds(clock.byoyomiMs),
@@ -77,7 +77,6 @@ export function describeTimeRule(
         },
         options,
     );
-    return text || t("match.playerBar.perMoveTime", { seconds: 0 });
 }
 
 /** パス権（変則ルール）の残りの文言。対局が始まる前は、設定した初めの回数を出す。無効なら null。 */
@@ -241,11 +240,11 @@ function useMyStatusParts() {
     const passRights = usePassRightsText(owner);
     const isAI = sides[owner].role === "engine";
     const isVsAi = (sides.sente.role === "human") !== (sides.gote.role === "human");
-    const rule = timeSettings[owner];
+    const clock = startingClock(timeSettings[owner], { isAi: isAI });
     // 自分 対 AI で盤を反転し、AI が盤の下に来た。考慮時間の決まりは省き、減っていく時間だけを出す。
     const flippedAi = isAI && isVsAi;
     const hasMainTime =
-        rule.enabled && rule.mainMs > 0 && !formatSearchLimit(engineSearchLimits[owner]);
+        clock.enabled && clock.mainMs > 0 && !formatSearchLimit(engineSearchLimits[owner]);
     return {
         owner,
         flippedAi,
@@ -253,7 +252,7 @@ function useMyStatusParts() {
         showPlayer: !isVsAi || isAI,
         // 人の残りの回数は「パス」のボタンに出す。
         passText: isAI ? (passRights?.short ?? null) : null,
-        showTime: flippedAi ? hasMainTime : rule.enabled,
+        showTime: flippedAi ? hasMainTime : clock.enabled,
         // AI 同士では、どちらの番かの文が切れないよう、スマホの幅では時間と読みの片方だけにする。
         watchedAiTime:
             isAI && !isVsAi ? (hasMainTime ? ("main" as const) : ("perMove" as const)) : null,

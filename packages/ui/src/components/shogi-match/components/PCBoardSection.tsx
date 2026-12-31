@@ -13,6 +13,7 @@ import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { remainingPassRights } from "../utils/passRightsSettings";
 import { remainingInBox } from "../utils/pieceBox";
+import { matchClockSettings } from "../utils/searchLimits";
 import { ClockDisplay } from "./ClockDisplay";
 import { MatchControls } from "./MatchControls";
 import { PCBoardContent } from "./PCBoardContent";
@@ -42,7 +43,7 @@ export function PCBoardSection({
     statusActions,
 }: PCBoardSectionProps): ReactElement {
     // 対局設定を取得
-    const { timeSettings } = useMatchSettings();
+    const { timeSettings, engineSearchLimits } = useMatchSettings();
     const { viewerMode, boardTopContent } = useShogiMatchConfig();
 
     // 対局進行状態は Context から取得
@@ -116,7 +117,11 @@ export function PCBoardSection({
                         !viewerMode && (
                             <ClockDisplay
                                 clocks={clocks}
-                                timeSettings={timeSettings}
+                                timeSettings={matchClockSettings(
+                                    timeSettings,
+                                    sides,
+                                    engineSearchLimits,
+                                )}
                                 isRunning={isMatchRunning}
                             />
                         )

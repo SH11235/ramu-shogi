@@ -246,7 +246,9 @@ export function useClockManager({
             const increment = prev[side].incrementMs;
             const earned = options?.moved && side === mover && !expired ? increment : 0;
             const revoked = (options?.undone?.[side] ?? 0) * increment;
-            return Math.max(0, prev[side].mainMs + earned - revoked);
+            const left = prev[side].mainMs + earned;
+            // 使った時間は戻らないので、加算を返すと 0 になることがある。戻した手を指せるだけは残す。
+            return Math.max(Math.min(left, increment), left - revoked);
         };
         const next: TickState = {
             ...prev,

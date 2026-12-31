@@ -176,6 +176,7 @@ export function useMatchNnueDownload({
                         ? failure.message
                         : t("match.nnueDownload.modelCheckError"),
                 type: "error",
+                aiUnavailable: true,
             });
             return false;
         } finally {

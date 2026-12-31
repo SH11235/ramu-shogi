@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ClockSettings } from "../hooks/useClockManager";
 import {
-    clockSettingsForLimits,
     formatNodeCount,
     formatSearchLimit,
+    matchClockSettings,
     normalizeEngineSearchLimits,
     parseSearchLimitInput,
     SEARCH_DEPTH_MAX,
@@ -25,12 +25,12 @@ describe("normalizeEngineSearchLimits", () => {
     });
 });
 
-describe("clockSettingsForLimits", () => {
+describe("matchClockSettings", () => {
     const clock = { mainMs: 0, byoyomiMs: 10_000, incrementMs: 0, enabled: true };
     const settings: ClockSettings = { sente: { ...clock }, gote: { ...clock } };
 
     it("ノード数で読む AI の側だけ時計を止め、人の側は止めない", () => {
-        const result = clockSettingsForLimits(
+        const result = matchClockSettings(
             settings,
             { sente: { role: "human" }, gote: { role: "engine", engineId: "wasm" } },
             { sente: { kind: "nodes", nodes: 1000 }, gote: { kind: "nodes", nodes: 1000 } },
@@ -40,12 +40,24 @@ describe("clockSettingsForLimits", () => {
     });
 
     it("時計どおりなら同じ設定をそのまま返す", () => {
-        const result = clockSettingsForLimits(
+        const result = matchClockSettings(
             settings,
             { sente: { role: "human" }, gote: { role: "engine", engineId: "wasm" } },
             { sente: { kind: "clock" }, gote: { kind: "clock" } },
         );
         expect(result).toBe(settings);
+    });
+
+    it("加算だけの時計は、人も AI も加算 1 回分から始まる", () => {
+        const increment = { ...clock, byoyomiMs: 0, incrementMs: 5_000 };
+        const result = matchClockSettings(
+            { sente: increment, gote: increment },
+            { sente: { role: "human" }, gote: { role: "engine", engineId: "wasm" } },
+            { sente: { kind: "clock" }, gote: { kind: "clock" } },
+        );
+        expect(result.sente).toEqual({ ...increment, mainMs: 5_000 });
+        expect(result.gote).toEqual({ ...increment, mainMs: 5_000 });
+        expect(increment.mainMs).toBe(0);
     });
 });
 

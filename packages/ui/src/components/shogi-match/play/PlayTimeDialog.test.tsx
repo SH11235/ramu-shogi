@@ -11,16 +11,17 @@ describe("isDialogRepresentable", () => {
             true,
         );
         expect(isDialogRepresentable({ mainMs: 0, byoyomiMs: 3_000, incrementMs: 0 })).toBe(true);
+        expect(isDialogRepresentable({ mainMs: 0, byoyomiMs: 0, incrementMs: 5_000 })).toBe(true);
     });
 
-    it("秒単位の持ち時間・秒読みと加算の両方・持ち時間なしの加算は書き表せない", () => {
+    it("秒単位の持ち時間・秒読みと加算の両方・全部 0 は書き表せない", () => {
         expect(isDialogRepresentable({ mainMs: 90_000, byoyomiMs: 5_000, incrementMs: 0 })).toBe(
             false,
         );
         expect(
             isDialogRepresentable({ mainMs: 300_000, byoyomiMs: 5_000, incrementMs: 5_000 }),
         ).toBe(false);
-        expect(isDialogRepresentable({ mainMs: 0, byoyomiMs: 0, incrementMs: 5_000 })).toBe(false);
+        expect(isDialogRepresentable({ mainMs: 0, byoyomiMs: 0, incrementMs: 0 })).toBe(false);
     });
 });
 
@@ -63,22 +64,45 @@ describe("PlayTimeDialog", () => {
         );
     });
 
-    it("加算では持ち時間 0 分を決められない", () => {
-        const { onApply } = renderDialog({ kind: "ai", incrementMs: 10_000 });
+    it.each(["player", "ai"] as const)(
+        "持ち時間 0 分の加算も決められ、最初の時間を言葉で示す（%s）",
+        (kind) => {
+            const { onApply } = renderDialog({ kind, incrementMs: 5_000 });
+            fireEvent.change(screen.getByLabelText(/^持ち時間/), { target: { value: "0" } });
+            expect(descriptionOf(submitButton())).toContain(
+                "最初は 5 秒で始まり、1 手指すたびに 5 秒増えます",
+            );
+            fireEvent.click(submitButton());
+            expect(onApply).toHaveBeenCalledWith(
+                expect.objectContaining({ mainMs: 0, incrementMs: 5_000, enabled: true }),
+            );
+        },
+    );
+
+    it("人は、どちらの決まりでも全部 0 にすれば無制限として決められる", () => {
+        const { onApply } = renderDialog({ kind: "player" });
         fireEvent.change(screen.getByLabelText(/^持ち時間/), { target: { value: "0" } });
-        expect(screen.queryByRole("alert")).toBeNull();
-        expect(submitButton().disabled).toBe(true);
-        expect(descriptionOf(submitButton())).toContain("持ち時間を 1 分以上");
-        expect(onApply).not.toHaveBeenCalled();
+        fireEvent.change(screen.getByLabelText(/^秒読み/), { target: { value: "0" } });
+        expect(descriptionOf(submitButton())).toContain("無制限");
+        fireEvent.click(screen.getByRole("button", { name: /1 手ごとに加算/ }));
+        expect(descriptionOf(submitButton())).toContain("無制限");
+        fireEvent.click(submitButton());
+        expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ enabled: false }));
     });
 
-    it("加算に替えただけでは誤りとせず、数に読めない文字を入れたときだけ警告する", () => {
+    it("加算を 0 秒にした持ち時間は、切れ負けとして決められる", () => {
+        renderDialog({ kind: "player", incrementMs: 10_000 });
+        fireEvent.change(screen.getByRole("textbox", { name: /^1手ごとに/ }), {
+            target: { value: "0" },
+        });
+        expect(descriptionOf(submitButton())).toContain("切れ負け");
+        expect(submitButton().disabled).toBe(false);
+    });
+
+    it("数に読めない文字を入れたときだけ警告する", () => {
         renderDialog({ kind: "player", mainMs: 0 });
         fireEvent.click(screen.getByRole("button", { name: /1 手ごとに加算/ }));
         expect(screen.queryByRole("alert")).toBeNull();
-        expect(descriptionOf(submitButton())).toContain("持ち時間を 1 分以上");
-        expect(submitButton().disabled).toBe(true);
-
         fireEvent.change(screen.getByRole("textbox", { name: /^持ち時間/ }), {
             target: { value: "あ" },
         });
