@@ -7,7 +7,8 @@ import { STUDY_ACTION_BAR_HEIGHT_PX } from "./StudyActionBar";
  *
  * コメント欄は畳んでいる間も描いたままにする（書きかけの保存・別の画面の変更との突き合わせは、
  * 欄が動いていないと進まない）。開いたときだけグラフの上に重ねる（開閉で画面が上下しない）。
- * 重ねている間、下のグラフは操作させない。
+ * 重ねている間、下のグラフは操作させない。高さはグラフの欄ちょうどにし、下の欄の見出しを途中で隠さない
+ * （グラフを畳んでいる低い画面では、5 行が見える高さを取る）。
  */
 function GraphWithComment({
     graphPanel,
@@ -24,7 +25,7 @@ function GraphWithComment({
             <div
                 id="study-comment"
                 hidden={!showsComment}
-                className="absolute inset-x-0 top-0 z-20 rounded-xl shadow-panel"
+                className="absolute inset-x-0 top-0 z-20 h-full min-h-[10.25rem] rounded-xl"
             >
                 {commentBox}
             </div>

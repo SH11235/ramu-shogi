@@ -89,7 +89,10 @@ interface StudyCommentBoxProps {
      * 欄に出して閉じず、もう一度閉じようとしたら呼ぶ。
      */
     onDone?: () => void;
-    /** 欄の高さを、置いた場所の高さまで縮める（スマートフォン）。 */
+    /**
+     * 欄の高さを中身に合わせ、置いた場所の高さまで縮める（スマートフォン）。省くと、置いた場所の高さを
+     * 埋める（PC）。
+     */
     compact?: boolean;
     className?: string;
 }
@@ -465,12 +468,15 @@ export function StudyCommentBox({
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 "flex flex-col gap-1",
-                compact ? "min-h-0 p-2" : "p-3",
+                compact
+                    ? "min-h-0 p-2"
+                    : // ぶつかった相手の文を並べる間は、高さに収まらないので下へ伸ばす。
+                      cn("p-2 shadow-panel", conflict === null ? "h-full" : "min-h-full"),
                 className,
             )}
         >
             {/* 押すものは見出しの行にまとめ、下の本文が長くても動かさない。 */}
-            <div className="flex min-h-10 shrink-0 items-center gap-2">
+            <div className="flex min-h-10 shrink-0 items-center gap-2 md:min-h-7">
                 <label
                     htmlFor={textareaId}
                     className="min-w-0 truncate text-xs text-wafuu-sumi-light"
@@ -525,7 +531,7 @@ export function StudyCommentBox({
                         type="button"
                         onClick={finish}
                         disabled={isClosing}
-                        className="min-h-10 shrink-0 rounded-md border border-border bg-card px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 md:min-h-8"
+                        className="min-h-10 shrink-0 rounded-md border border-border bg-card px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60 md:min-h-7"
                     >
                         {isClosing
                             ? t("study.commentBox.savingLabel")
@@ -592,10 +598,12 @@ export function StudyCommentBox({
                     readOnly ? t("study.commentBox.emptyLabel") : t("study.commentBox.placeholder")
                 }
                 className={cn(
-                    "w-full resize-none overscroll-contain rounded-md border bg-background p-2 text-wafuu-sumi [field-sizing:content] placeholder:text-wafuu-sumi-light/70 focus:outline-none focus:ring-2 focus:ring-ring",
-                    // 中身に合わせて 2 行から伸ばし、上限（PC は 5 行、スマートフォンは置いた場所の
-                    // 高さ）を超えた分は欄の中で送る。スマートフォンの文字は、入力で画面が拡大しない 16px。
-                    compact ? "min-h-[4.125rem] text-base" : "max-h-[7.375rem] min-h-14 text-sm",
+                    "w-full resize-none overscroll-contain rounded-md border bg-background px-2 text-wafuu-sumi [field-sizing:content] placeholder:text-wafuu-sumi-light/70 focus:outline-none focus:ring-2 focus:ring-ring",
+                    // スマートフォンは中身に合わせて 2 行から置いた場所の高さまで伸ばし、PC は残りの高さを埋める。
+                    // 超えた分は欄の中で送る。スマートフォンの文字は、入力で画面が拡大しない 16px。
+                    compact ? "min-h-[4.125rem] py-2 text-base" : "py-1 text-sm",
+                    !compact &&
+                        (conflict === null ? "min-h-0 flex-1" : "max-h-[6.875rem] min-h-12"),
                     isOver ? "border-destructive" : "border-border",
                 )}
             />
