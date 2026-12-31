@@ -85,7 +85,8 @@ export function RshogiMatchup({
     goteName: string;
 }): ReactElement {
     const { rowRef, nameRef } = useTightSenteName(senteName);
-    const nameClassName = "max-sm:max-w-2/3 max-sm:min-w-0 max-sm:truncate";
+    // <wbr> は white-space: nowrap でも折り返すので、1 行で省略する幅では消す。
+    const nameClassName = "max-sm:max-w-2/3 max-sm:min-w-0 max-sm:truncate max-sm:[&_wbr]:hidden";
     return (
         <span
             ref={rowRef}

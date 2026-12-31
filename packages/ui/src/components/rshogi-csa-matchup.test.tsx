@@ -91,4 +91,10 @@ describe("RshogiMatchup", () => {
         expect(senteOf(container).style.width).toBe("");
         expect(senteOf(container).style.flex).toBe("");
     });
+
+    it("1 行で省略する幅では、「_」の折り返し位置を効かせない", () => {
+        const { container } = render(<RshogiMatchup senteName="rs_long_name" goteName="水匠" />);
+        expect(container.querySelectorAll("wbr")).toHaveLength(2);
+        expect(senteOf(container).classList.contains("max-sm:[&_wbr]:hidden")).toBe(true);
+    });
 });
