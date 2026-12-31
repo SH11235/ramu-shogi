@@ -45,6 +45,7 @@ import { DISPLAY_SETTINGS_STORAGE_KEY } from "./shogi-match/hooks/useBoardPatter
 import { useKifuKeyboardNavigation } from "./shogi-match/hooks/useKifuKeyboardNavigation";
 import { readStoredValue, useLocalStorage } from "./shogi-match/hooks/useLocalStorage";
 import { useIsMobile, useMediaQuery } from "./shogi-match/hooks/useMediaQuery";
+import { useMoveDrag } from "./shogi-match/hooks/useMoveDrag";
 import { useMoveDisplayNotation } from "./shogi-match/hooks/useMoveNotation";
 import { useMoveShadow } from "./shogi-match/hooks/useMoveShadow";
 import {
@@ -2301,9 +2302,20 @@ function StudyWorkspaceContent({
         onForwardTen: () =>
             nav.navigateToPly(Math.min(line.length - 1, currentIndex + KIFU_NAV_STEP_TEN)),
     };
+    const acceptsMoves = retrying ? retryPosition === null : !editingDisabled;
+    // 盤は画面と「木で見る」の 2 か所に出るが、掴めるのは 1 度に 1 つなので 1 つで足りる。
+    const moveDrag = useMoveDrag({
+        enabled: acceptsMoves && !locked && promotionSelection === null,
+        position,
+        positionKey: currentNodeId,
+        setSelection: nav.setSelection,
+        onSquareSelect: (square, shiftKey, picked) =>
+            void handleSquareSelect(square, shiftKey, picked),
+        flipBoard,
+    });
     // 選んでいる駒の影（マウスを乗せた行き先に出す）
     const moveShadow = useMoveShadow({
-        enabled: retrying ? retryPosition === null : !editingDisabled,
+        enabled: acceptsMoves,
         selection,
         grid,
         turn: position.turn,
@@ -2375,6 +2387,7 @@ function StudyWorkspaceContent({
         },
         onPromotionChoice: handlePromotionChoice,
         onHandSelect: (piece: PieceType): void => handleHandSelect(piece),
+        ...moveDrag.handlers,
         topHand: handInfo("top"),
         bottomHand: handInfo("bottom"),
     };
@@ -3043,6 +3056,7 @@ function StudyWorkspaceContent({
     );
     return (
         <TooltipProvider delayDuration={TOOLTIP_DELAY_DURATION_MS}>
+            {moveDrag.layer}
             {isMobile && navigation && <div className="shrink-0 px-3">{navigation}</div>}
             <div
                 data-study-workspace=""

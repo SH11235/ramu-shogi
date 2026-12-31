@@ -4,7 +4,10 @@ import { t } from "@shogi/i18n";
 import { Button } from "@shogi/ui/components/button";
 import { PawStamp } from "@shogi/ui/components/paw-stamp";
 import { ShogiBoard } from "@shogi/ui/components/shogi-board";
+import { readyForTouchDrag } from "@shogi/ui/components/shogi-match/dnd/readyForTouchDrag";
+import { useMoveDrag } from "@shogi/ui/components/shogi-match/hooks/useMoveDrag";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import type { Selection } from "@shogi/ui/components/shogi-match/types";
 import { getPieceImagePath, PIECE_LABELS } from "@shogi/ui/components/shogi-match/utils/constants";
 import { boardToGrid } from "@shogi/ui/components/shogi-match/utils/positionUtils";
 import {
@@ -44,8 +47,6 @@ interface Review {
     /** 1 手だけ進めたか (戻したときと飛ばしたときは駒を滑らせない) */
     forward: boolean;
 }
-
-type Selection = { kind: "square"; square: Square } | { kind: "hand"; piece: PieceType };
 
 interface TsumeBoardProps {
     problem: TsumeProblem;
@@ -93,7 +94,8 @@ export function TsumeBoard({
     const playing = review?.playing ?? false;
     const mated = review?.ply === lastPly;
     const moveNotation = useMoveDisplayNotation();
-    useMoveSlide(boardRef, lastMove, review?.forward ?? true);
+    const placedRef = useRef(false);
+    useMoveSlide(boardRef, lastMove, review?.forward ?? true, placedRef);
 
     useEffect(() => {
         if (phase === "defend") {
@@ -117,12 +119,15 @@ export function TsumeBoard({
 
     const canMove = phase === "attack" && !review;
     const legalMoves = canMove ? listLegalMoves(position) : [];
-    const selectable = legalMoves.filter((move) => selection && matchesSelection(move, selection));
-    const targets = new Set(selectable.map((move) => move.slice(2, 4)));
+    const targets = new Set(
+        legalMoves
+            .filter((move) => selection && matchesSelection(move, selection))
+            .map((move) => move.slice(2, 4)),
+    );
     const shadowPiece =
         selection?.kind === "hand"
             ? { owner: "sente" as const, type: selection.piece }
-            : selection && position.board[selection.square];
+            : selection && position.board[selection.square as Square];
     // 初めて外れた手は、受け方が応じてから知らせる。その後は、応じるのを待つ間も出したままにして行を動かさない
     const missed = !review && (phase !== "defend" || play.past.length > 1) ? play.missed : null;
 
@@ -173,26 +178,39 @@ export function TsumeBoard({
         setPlay(startTsume(problem));
     };
 
-    const selectSquare = (id: string, shiftKey?: boolean) => {
+    /** `grabbed` は、掴んで離したときの、掴んだ駒 (選んでいる駒の代わりに使う) */
+    const selectSquare = (id: string, shiftKey?: boolean, grabbed?: Selection) => {
         const square = id as Square;
         if (!canMove) return;
         if (promotion) return clearSelection();
-        if (selection && targets.has(square)) {
-            const moves = selectable.filter((move) => move.slice(2, 4) === square);
+        const picked = grabbed ?? selection;
+        const moves = legalMoves.filter(
+            (move) => picked && matchesSelection(move, picked) && move.slice(2, 4) === square,
+        );
+        if (picked && moves.length > 0) {
             const promoting = moves.find((move) => move.endsWith("+"));
-            if (promoting && shiftKey) return playMove(promoting);
-            if (moves.length > 1 && selection.kind === "square") {
-                return setPromotion({ from: selection.square, to: square });
+            if (moves.length > 1 && !shiftKey && picked.kind === "square") {
+                return setPromotion({ from: picked.square as Square, to: square });
             }
-            return playMove(moves[0]);
+            placedRef.current = grabbed !== undefined;
+            return playMove((shiftKey && promoting) || moves[0]);
         }
-        const isSelected = selection?.kind === "square" && selection.square === square;
+        const isSelected = picked?.kind === "square" && picked.square === square;
         setSelection(
             !isSelected && position.board[square]?.owner === "sente"
                 ? { kind: "square", square }
                 : null,
         );
     };
+    const moveDrag = useMoveDrag({
+        enabled: canMove && !promotion,
+        position,
+        positionKey: `${play.ply}:${play.past.length}`,
+        setSelection,
+        onSquareSelect: selectSquare,
+        flipBoard: false,
+    });
+    const { onPiecePointerDown, onHandPiecePointerDown } = moveDrag.handlers;
 
     const status =
         phase === "strayMate"
@@ -218,6 +236,7 @@ export function TsumeBoard({
 
     return (
         <div className="flex flex-col landscape-phone:contents">
+            {moveDrag.layer}
             <section
                 ref={boardRef}
                 aria-label={t("tsume.boardLabel")}
@@ -237,6 +256,7 @@ export function TsumeBoard({
                     }
                     onCancelSelection={clearSelection}
                     onSelect={selectSquare}
+                    onPiecePointerDown={onPiecePointerDown}
                     moveShadow={shadowPiece ? { piece: shadowPiece, targets } : null}
                     overlay={
                         solvedByUser &&
@@ -254,7 +274,10 @@ export function TsumeBoard({
                     ☗
                 </span>
                 {/* 持ち駒が多く右のボタンが長いときは、駒の側を縮める */}
-                <div className="flex min-w-0 gap-1">
+                <div
+                    ref={onHandPiecePointerDown ? readyForTouchDrag : undefined}
+                    className="flex min-w-0 gap-1"
+                >
                     {handPieces.map((piece) => {
                         const count = hand[piece] ?? 0;
                         const selected = selection?.kind === "hand" && selection.piece === piece;
@@ -269,6 +292,9 @@ export function TsumeBoard({
                                     piece: PIECE_LABELS[piece],
                                     count,
                                 })}
+                                onPointerDown={(event) =>
+                                    onHandPiecePointerDown?.("sente", piece, event)
+                                }
                                 onClick={() => {
                                     setPromotion(null);
                                     setSelection(selected ? null : { kind: "hand", piece });

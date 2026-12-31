@@ -1,3 +1,4 @@
+import { dragPiece } from "@shogi/ui/components/shogi-match/dnd/drag-test-support";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TsumeBoard } from "./TsumeBoard";
@@ -63,6 +64,29 @@ it("正解を指すと受け方が応じ、詰ませると次へ進める", () =
     expect(onMiss).not.toHaveBeenCalled();
     expect(status()).toContain("詰み");
     expect(button("次")).toBeTruthy();
+});
+
+it("駒を掴んで動かしても、押したときと同じ道で解ける", async () => {
+    const onSolved = renderBoard();
+    await dragPiece(rook(), square("2a"));
+    // 受け方が応じるまでは掴めない
+    await dragPiece(square("2c"), square("2b"));
+    expect(square("2c").querySelector("img")).toBeTruthy();
+    wait();
+    await dragPiece(square("2a"), square("2b"));
+    click(button("成る"));
+    expect(onSolved).toHaveBeenCalledOnce();
+    expect(onMiss).not.toHaveBeenCalled();
+});
+
+it("動かせない所で離しても手を指したことにならず、Shift を押して離すと成る", async () => {
+    const onSolved = renderBoard();
+    await dragPiece(rook(), square("1a"));
+    expect(onTry).not.toHaveBeenCalled();
+    await dragPiece(rook(), square("2a"));
+    wait();
+    await dragPiece(square("2a"), square("2b"), { shiftKey: true });
+    expect(onSolved).toHaveBeenCalledOnce();
 });
 
 it("詰まない王手は受け方が逃れ、盤を止めずにそのまま指し続けられる", () => {

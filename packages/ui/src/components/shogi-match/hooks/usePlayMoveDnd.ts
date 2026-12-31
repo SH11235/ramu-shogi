@@ -19,21 +19,27 @@ export function canDragPlayMove({
     return isMatchRunning && sides[turn].role === "human" && promotionSelection === null;
 }
 
+export interface PlayMoveDndOptions {
+    /** 盤で手を指せる間か（成るかどうかを選んでいる間は含めない） */
+    enabled: boolean;
+    position: Pick<PositionState, "board" | "turn"> | null;
+    /** 局面を表すキー。掴んでいる間に替わったら掴むのをやめる */
+    positionKey: string;
+    setSelection: (selection: Selection) => void;
+    onSquareSelect: (square: string, shiftKey: boolean, picked: Selection) => void;
+}
+
 /**
- * 対局中に、駒をドラッグして指す操作。掴んだ駒を選んだ状態にし、離したマスを押したのと同じ道で指すので、
+ * 駒をドラッグして指す操作。掴んだ駒を選んだ状態にし、離したマスを押したのと同じ道で指すので、
  * 合法手の判定・成りの選択・指せない理由の知らせは、押して指すときと変わらない。
  */
 export function usePlayMoveDnd({
     enabled,
     position,
+    positionKey,
     setSelection,
     onSquareSelect,
-}: {
-    enabled: boolean;
-    position: PositionState;
-    setSelection: (selection: Selection) => void;
-    onSquareSelect: (square: string, shiftKey: boolean, picked: Selection) => void;
-}) {
+}: PlayMoveDndOptions) {
     const selectionOf = ({ origin }: Pick<DropResult, "origin">): Selection =>
         origin.type === "board"
             ? { kind: "square", square: origin.square }
@@ -41,6 +47,7 @@ export function usePlayMoveDnd({
 
     const dndController = usePieceDnd({
         disabled: !enabled,
+        positionKey,
         // 盤と駒台の外で離しても、駒は消さずに選んだままにする。
         config: { outsideAreaBehavior: "cancel" },
         onStart: (origin) => setSelection(selectionOf({ origin })),
@@ -48,7 +55,7 @@ export function usePlayMoveDnd({
             if (target.type !== "board") return;
             if (origin.type === "board" && origin.square === target.square) return;
             const wasPromoted =
-                origin.type === "board" && position.board[origin.square]?.promoted === true;
+                origin.type === "board" && position?.board[origin.square]?.promoted === true;
             // Shift を押しながら運ぶと成った駒の影になる。押して指すときの Shift と同じ意味にする。
             onSquareSelect(
                 target.square,
@@ -65,7 +72,7 @@ export function usePlayMoveDnd({
             piece: ShogiBoardPiece,
             event: React.PointerEvent,
         ) => {
-            if (!enabled || piece.owner !== position.turn) return;
+            if (!enabled || piece.owner !== position?.turn) return;
             dndController.startDrag(
                 { type: "board", square: square as Square },
                 {
@@ -81,7 +88,7 @@ export function usePlayMoveDnd({
             pieceType: PieceType,
             event: React.PointerEvent,
         ) => {
-            if (!enabled || owner !== position.turn) return;
+            if (!enabled || owner !== position?.turn) return;
             dndController.startDrag(
                 { type: "hand", owner, pieceType },
                 { owner, pieceType, isPromoted: false },

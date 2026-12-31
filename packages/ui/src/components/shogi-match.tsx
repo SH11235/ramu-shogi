@@ -1142,9 +1142,11 @@ export function ShogiMatch({
     const draggingMoves =
         isPlayScreen &&
         canDragPlayMove({ isMatchRunning, sides, turn: position.turn, promotionSelection });
+    const positionKey = buildLegalCacheKey(startSfen, moves, passRights.getPassRightsOption());
     const playMoveDnd = usePlayMoveDnd({
         enabled: draggingMoves,
         position,
+        positionKey,
         setSelection,
         onSquareSelect: (square, shiftKey, picked) =>
             void handleSquareSelect(square, shiftKey, picked),
@@ -1153,14 +1155,13 @@ export function ShogiMatch({
 
     // 選んでいる駒の影（マウスを乗せた行き先に出す）。局面編集中は選択の意味が違うので出さない
     // 手番の開始時に取得済みなら、駒の選択と同じ描画で合法手を示せる。
-    const shadowKey = buildLegalCacheKey(startSfen, moves, passRights.getPassRightsOption());
     const moveShadow = useMoveShadow({
         enabled: !isEditMode,
         selection,
         grid,
         turn: position.turn,
-        positionKey: shadowKey,
-        cachedLegal: selection && legalCache.isCached(shadowKey) ? legalCache.getCached() : null,
+        positionKey,
+        cachedLegal: selection && legalCache.isCached(positionKey) ? legalCache.getCached() : null,
         getLegalSet,
     });
 

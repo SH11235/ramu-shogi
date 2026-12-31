@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
 import { LOCALES, type Locale } from "@shogi/i18n";
 import type { ErrorCode, RoomSettings, Seat } from "@shogi/match-client";
+import { dragByMouse, dragByTouch, heldPiece } from "./layout-drag";
 import {
     expectNoPageScroll,
     expectReachable,
@@ -116,6 +117,7 @@ async function openGame(
     let eventId = 10;
     let lastUseId: number | null = null;
     let lastPingTs = 0;
+    const sentMoves: string[] = [];
     const send = (t: string, payload: unknown) =>
         current?.send(JSON.stringify({ v: 1, t, payload }));
     await page.routeWebSocket(/\/api\/rooms\/Layout\/ws$/, (ws) => {
@@ -128,6 +130,7 @@ async function openGame(
             const { t, clientMsgId, payload } = JSON.parse(String(data));
             if (t === "use_analysis") lastUseId = clientMsgId;
             if (t === "ping") lastPingTs = payload.ts;
+            if (t === "move") sentMoves.push(payload.usi);
             if (t !== "join" && t !== "resume") return;
             send("joined", {
                 roomId: ROOM_ID,
@@ -178,6 +181,8 @@ async function openGame(
     };
     return {
         event,
+        /** 画面が送ってきた指し手 */
+        sentMoves,
         error: (code: ErrorCode) => send("error", { code, message: "" }),
         /** 解析の使用の届け出を拒む。 */
         refuseAnalysis: async (code: ErrorCode) => {
@@ -292,6 +297,35 @@ for (const [size, viewport] of Object.entries(GAME_SIZES)) {
                 "1手戻る": page.getByRole("button", { name: "1手戻る" }),
                 自分の時計: clocks(page).last(),
             });
+        });
+
+        test(`自分の番だけ、駒を掴んで動かして指せる ${size}`, async ({
+            page,
+            baseURL,
+            hasTouch,
+        }) => {
+            const game = await openGame(page, baseURL, { seat: "b", ply: 3 });
+            const drag = (from: string, to: string, grabbable: boolean) => {
+                const holding = {
+                    from: square(page, from),
+                    to: square(page, to),
+                    whileHolding: () => expect(heldPiece(page)).toHaveCount(grabbable ? 1 : 0),
+                };
+                return hasTouch && grabbable
+                    ? dragByTouch(page, holding)
+                    : dragByMouse(page, holding);
+            };
+            await drag("6i", "7h", false);
+            game.move();
+            await expect(square(page, "3b")).toHaveAccessibleName(/^3b 後手の金/);
+            await expectStill(await fixedParts(page), async () => {
+                await drag("6i", "7h", true);
+                await expect.poll(() => game.sentMoves).toEqual(["6i7h"]);
+            });
+            game.resign("b");
+            await page.getByRole("button", { name: "盤面を見る" }).click();
+            await drag("6i", "7h", false);
+            expect(game.sentMoves).toEqual(["6i7h"]);
         });
 
         test(`観戦者は送らずに手送りと時計を使える ${size}`, async ({ page, baseURL }) => {

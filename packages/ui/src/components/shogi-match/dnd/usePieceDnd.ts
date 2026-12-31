@@ -19,10 +19,8 @@ import type {
 } from "./types";
 import { DEFAULT_DND_CONFIG } from "./types";
 
-/** ゴーストのサイズ (px) - DragGhost.tsx の h-12 w-12 と同期 */
-const GHOST_SIZE = 48;
-/** ゴースト位置オフセット（中心に配置するため） */
-const GHOST_OFFSET = GHOST_SIZE / 2;
+/** 指で掴んだ駒の影の、大きさの下限 (px)。これより小さいと指に隠れる */
+const MIN_TOUCH_GHOST_SIZE = 44;
 /**
  * ドラッグ終了からこの時間 (ms) のうちにドラッグ元へ届いた click を、ドラッグ由来として捨てる。
  * ブラウザが pointerup の後に click を出すまでの遅れを覆えて、人が続けて押し直すより短い長さ。
@@ -40,7 +38,14 @@ interface UsePieceDndOptions {
     config?: Partial<DndConfig>;
     /** 無効化 */
     disabled?: boolean;
+    /** いまの局面を表すキー。掴んでいる間に替わったら、その駒は無いかもしれないので掴むのをやめる */
+    positionKey?: string;
 }
+
+/** 指で掴んでいる間、画面の送りと、長押しで出る画像のメニューを止める */
+const preventDefault = (event: Event) => {
+    if (event.cancelable) event.preventDefault();
+};
 
 export interface PieceDndController {
     /** React state（低頻度更新） */
@@ -67,6 +72,8 @@ function createInitialRuntime(): DragRuntime {
         captureTarget: null,
         startClient: { x: 0, y: 0 },
         lastClient: { x: 0, y: 0 },
+        positionKey: undefined,
+        ghostSize: MIN_TOUCH_GHOST_SIZE,
         longPressTimer: null,
         raf: null,
         origin: null,
@@ -77,7 +84,14 @@ function createInitialRuntime(): DragRuntime {
 }
 
 export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
-    const { onStart, onDrop, onCancel, config: configOverrides, disabled = false } = options;
+    const {
+        onStart,
+        onDrop,
+        onCancel,
+        config: configOverrides,
+        disabled = false,
+        positionKey,
+    } = options;
 
     const config: DndConfig = { ...DEFAULT_DND_CONFIG, ...configOverrides };
 
@@ -129,6 +143,9 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
             tl.cancelOnUp = null;
         }
 
+        document.removeEventListener("touchmove", preventDefault);
+        document.removeEventListener("contextmenu", preventDefault, { capture: true });
+
         // ゴースト非表示
         if (ghostRef.current) {
             ghostRef.current.style.display = "none";
@@ -158,7 +175,8 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
     // ゴースト位置更新（rAF 経由）
     const updateGhostPosition = (x: number, y: number) => {
         if (ghostRef.current) {
-            ghostRef.current.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+            const offset = runtimeRef.current.ghostSize / 2;
+            ghostRef.current.style.transform = `translate3d(${x - offset}px, ${y - offset}px, 0)`;
         }
     };
 
@@ -216,7 +234,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
                 const { x, y } = rt.lastClient;
 
                 // ゴースト位置更新（中心に配置）
-                updateGhostPosition(x - GHOST_OFFSET, y - GHOST_OFFSET);
+                updateGhostPosition(x, y);
 
                 // ヒットテスト（DOM の data 属性から直接判定）
                 const target = getDropTarget(x, y, config.outsideAreaBehavior);
@@ -322,6 +340,12 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
     });
 
     const cleanupEvent = useEffectEvent(cleanup);
+    const cancelIfPositionChanged = useEffectEvent((key: string | undefined) => {
+        const holding = runtimeRef.current.active || pendingListenersRef.current.checkSlop;
+        if (holding && runtimeRef.current.positionKey !== key) cleanup();
+    });
+    useEffect(() => cancelIfPositionChanged(positionKey), [positionKey]);
+
     // イベントリスナー登録
     useEffect(() => {
         if (disabled) {
@@ -370,10 +394,17 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
     ) => {
         if (disabled) return;
 
-        const rt = runtimeRef.current;
-
         // 既にドラッグ中なら無視
-        if (rt.active) return;
+        if (runtimeRef.current.active) return;
+        // 左ボタンのほか（右クリックなど）では掴まない
+        if (e.button > 0) return;
+        if (pendingListenersRef.current.checkSlop) {
+            cleanup();
+            // 掴む前に触れた別の指は、拡大などの操作
+            if (e.pointerType === "touch") return;
+        }
+        const rt = runtimeRef.current;
+        rt.positionKey = positionKey;
 
         const pointerId = e.pointerId;
         const pointerType = e.pointerType as "mouse" | "touch" | "pen";
@@ -406,10 +437,23 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
                 rt.captureTarget = null;
             }
 
-            // ゴースト表示
+            // `readyForTouchDrag` を付けた所から始まった指の動きだけ、ここから止められる
+            document.addEventListener("touchmove", preventDefault, { passive: false });
+            document.addEventListener("contextmenu", preventDefault, { capture: true });
+
+            // ゴースト表示（掴んだ駒と同じ大きさ）
+            const pieceSize = dragElementRef.current
+                .querySelector("img")
+                ?.getBoundingClientRect().width;
+            rt.ghostSize = Math.max(
+                pieceSize || MIN_TOUCH_GHOST_SIZE,
+                pointerType === "touch" ? MIN_TOUCH_GHOST_SIZE : 0,
+            );
             if (ghostRef.current) {
+                ghostRef.current.style.width = `${rt.ghostSize}px`;
+                ghostRef.current.style.height = `${rt.ghostSize}px`;
                 ghostRef.current.style.display = "block";
-                updateGhostPosition(clientX - GHOST_OFFSET, clientY - GHOST_OFFSET);
+                updateGhostPosition(clientX, clientY);
             }
 
             // 初期ヒットテスト（DOM の data 属性から直接判定）
@@ -490,6 +534,12 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
             rt.origin = origin;
             rt.payload = payload;
 
+            const stopWaiting = () => {
+                document.removeEventListener("pointermove", checkMouseSlop);
+                document.removeEventListener("pointerup", cancelMouseOnUp);
+                pendingListenersRef.current = { checkSlop: null, cancelOnUp: null };
+            };
+
             const checkMouseSlop = (moveEvent: PointerEvent) => {
                 if (moveEvent.pointerId !== pointerId) return;
                 const dx = moveEvent.clientX - rt.startClient.x;
@@ -498,8 +548,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
 
                 if (distance > config.slopPx) {
                     // スロップ超過 → DnD開始
-                    document.removeEventListener("pointermove", checkMouseSlop);
-                    document.removeEventListener("pointerup", cancelMouseOnUp);
+                    stopWaiting();
                     activateDrag(moveEvent.shiftKey);
                 }
             };
@@ -507,8 +556,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
             const cancelMouseOnUp = (upEvent: PointerEvent) => {
                 if (upEvent.pointerId !== pointerId) return;
                 // クリック扱い（DnD開始せずに終了）
-                document.removeEventListener("pointermove", checkMouseSlop);
-                document.removeEventListener("pointerup", cancelMouseOnUp);
+                stopWaiting();
                 // runtimeをリセット
                 rt.pointerId = null;
                 rt.pointerType = null;

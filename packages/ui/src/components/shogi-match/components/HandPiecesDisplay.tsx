@@ -2,6 +2,7 @@ import type { PieceType, Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { readyForTouchDrag } from "../dnd/readyForTouchDrag";
 import { getPieceImagePath, PIECE_LABELS } from "../utils/constants";
 import { HandPieceAdjuster } from "./HandPieceAdjuster";
 import { PlayerIcon } from "./PlayerIcon";
@@ -181,7 +182,7 @@ interface HandPiecesDisplayProps {
     isActive?: boolean;
     /** 持ち駒クリック時のコールバック */
     onHandSelect?: (piece: PieceType) => void;
-    /** DnD 用 PointerDown ハンドラ（編集モード時） */
+    /** 駒を掴んで動かせる間だけ渡す */
     onPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
     /** 編集モードかどうか */
     isEditMode?: boolean;
@@ -301,6 +302,7 @@ export function HandPiecesDisplay({
 
     const content = (
         <div
+            ref={onPiecePointerDown ? readyForTouchDrag : undefined}
             className={cn(
                 // 駒台は面も枠も持たない（盤だけが色を持つ）。透明の線は、駒のある段と空の段の高さを揃えるため。
                 "border border-transparent",
@@ -412,8 +414,7 @@ export function HandPiecesDisplay({
                                 }
                                 onPointerDown={(e) => {
                                     if (canDrag && onPiecePointerDown) {
-                                        // タッチ時のテキスト選択・長押しメニューを防止
-                                        e.preventDefault();
+                                        if (isEditMode) e.preventDefault();
                                         onPiecePointerDown(owner, piece, e);
                                     }
                                 }}
@@ -430,8 +431,8 @@ export function HandPiecesDisplay({
                                         "flex min-w-0 flex-1 items-center justify-center self-stretch",
                                     // タッチ選択・長押しメニュー防止
                                     "select-none [-webkit-touch-callout:none]",
-                                    // 編集モード（ドラッグ可能）時はスクロールも防止
-                                    canDrag ? "touch-none" : "touch-manipulation",
+                                    // 局面編集では、駒を続けて動かすので画面を送らせない
+                                    isEditMode && canDrag ? "touch-none" : "touch-manipulation",
                                     containerConfig.buttonPadding,
                                     selected
                                         ? "border-wafuu-shu bg-wafuu-kin/20"

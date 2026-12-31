@@ -9,8 +9,13 @@ export function useMoveSlide(
     lastMove: LastMove | undefined,
     /** 手を戻したときは、戻った先の直前の手をもう一度動かさない */
     forward: boolean,
+    /** 盤で動かした駒は、行き先に着いているので滑らせない。次の 1 手だけに効く */
+    placedRef: RefObject<boolean>,
 ): void {
     useLayoutEffect(() => {
+        const placed = placedRef.current;
+        placedRef.current = false;
+        if (placed) return;
         if (!forward || !lastMove?.to || matchMedia("(prefers-reduced-motion: reduce)").matches)
             return;
         const cell = (square: string) =>
@@ -47,5 +52,5 @@ export function useMoveSlide(
             slide.cancel();
             settle();
         };
-    }, [board, lastMove, forward]);
+    }, [board, lastMove, forward, placedRef]);
 }

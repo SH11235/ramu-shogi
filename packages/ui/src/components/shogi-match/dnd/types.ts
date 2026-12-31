@@ -45,6 +45,10 @@ export interface DragRuntime {
     captureTarget: Element | null;
     startClient: { x: number; y: number };
     lastClient: { x: number; y: number };
+    /** 掴み始めたときの局面のキー */
+    positionKey: string | undefined;
+    /** 掴んだ駒の影の大きさ (px) */
+    ghostSize: number;
     longPressTimer: ReturnType<typeof setTimeout> | null;
     raf: number | null;
 

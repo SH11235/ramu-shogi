@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { LOCALES, type Locale, localizePath } from "@shogi/i18n";
+import { dragByMouse, dragByTouch } from "./layout-drag";
 import {
     expectNoPageScroll,
     expectReachable,
@@ -920,13 +921,6 @@ test.describe("駒のドラッグ", () => {
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     };
     const empty = /空|[Ee]mpty/;
-    const dragByMouse = async (page: Page, match: Match, from: string, to: string) => {
-        const [start, end] = [await center(match.square(from)), await center(match.square(to))];
-        await page.mouse.move(start.x, start.y);
-        await page.mouse.down();
-        await page.mouse.move(end.x, end.y, { steps: 8 });
-        await page.mouse.up();
-    };
 
     test("自分の番は駒を引いて指せて、AI が考えている間は動かない pc", async ({
         page,
@@ -939,7 +933,8 @@ test.describe("駒のドラッグ", () => {
             timeSettings: { sente: clock(10_000, false), gote: clock(600_000) },
         });
         await waitForMyTurn(match);
-        const drag = (from: string, to: string) => dragByMouse(page, match, from, to);
+        const drag = (from: string, to: string) =>
+            dragByMouse(page, { from: match.square(from), to: match.square(to) });
         await drag("2g", "2d");
         await expect(page.getByRole("alert")).toBeVisible();
         await expect(match.square("2g")).not.toHaveAccessibleName(empty);
@@ -962,7 +957,7 @@ test.describe("駒のドラッグ", () => {
             timeSettings: { sente: clock(10_000, false), gote: clock(600_000) },
         });
         await waitForMyTurn(match);
-        await dragByMouse(page, match, "8h", "2b");
+        await dragByMouse(page, { from: match.square("8h"), to: match.square("2b") });
         const promote = page.getByRole("button", { name: "成る", exact: true });
         await expectReachable({
             成る: promote,
@@ -1038,23 +1033,7 @@ test.describe("駒のドラッグ", () => {
             await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
             const match = await resumeMatch(page, baseURL, VS_AI_GAME);
             await waitForMyTurn(match);
-            const [start, end] = [
-                await center(match.square("9g")),
-                await center(match.square("9f")),
-            ];
-            const session = await page.context().newCDPSession(page);
-            const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
-                session.send("Input.dispatchTouchEvent", {
-                    type,
-                    touchPoints: y === undefined ? [] : [{ x: start.x, y }],
-                });
-            await touch("touchStart", start.y);
-            // 長押しの判定（280ms）を過ぎるまで待つ。
-            await page.waitForTimeout(400);
-            for (let step = 1; step <= 5; step++) {
-                await touch("touchMove", start.y + ((end.y - start.y) * step) / 5);
-            }
-            await touch("touchEnd");
+            await dragByTouch(page, { from: match.square("9g"), to: match.square("9f") });
             await expect(match.square("9g")).toHaveAccessibleName(empty);
             await expect(match.square("9f")).not.toHaveAccessibleName(empty);
             expect(await page.evaluate(() => window.scrollY)).toBe(0);

@@ -315,7 +315,8 @@ export function useMoveExecution({
     // 検討モードでのマス選択処理
     const handleSquareSelectReviewMode = async (
         square: string,
-        shiftKey?: boolean,
+        shiftKey: boolean | undefined,
+        selection: Selection | null,
     ): Promise<boolean> => {
         if (!isReviewMode || !positionReady) {
             return false;
@@ -593,7 +594,7 @@ export function useMoveExecution({
 
         // 検討モード
         if (isReviewMode) {
-            await handleSquareSelectReviewMode(square, shiftKey);
+            await handleSquareSelectReviewMode(square, shiftKey, picked ?? selection);
             return;
         }
 

@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
 import { PromotionButtons } from "./promotion-choice";
 import { ShogiBoardArrows, type ShogiBoardMark } from "./shogi-board-arrows";
+import { readyForTouchDrag } from "./shogi-match/dnd/readyForTouchDrag";
 import type { MoveDisplayNotation } from "./shogi-match/moveDisplayNotation";
 import type { SquareNotation } from "./shogi-match/types";
 import { getPieceImagePath, isPromotable, PIECE_LABELS } from "./shogi-match/utils/constants";
@@ -78,7 +79,7 @@ interface ShogiBoardProps {
     onPromotionChoice?: (promote: boolean) => void;
     /** 盤面を反転表示するか（後手視点）。駒の向きと筋・段の表示だけを変え、grid の並びは呼び出し側が反転して渡す */
     flipBoard?: boolean;
-    /** 駒の PointerDown イベント（DnD 用） */
+    /** 駒を掴んで動かせる間だけ渡す。指では長押しで掴み、それまでの指の動きは画面の送りに残す */
     onPiecePointerDown?: (
         square: string,
         piece: ShogiBoardPiece,
@@ -90,8 +91,6 @@ interface ShogiBoardProps {
         piece: ShogiBoardPiece,
         event: React.MouseEvent<HTMLButtonElement>,
     ) => void;
-    /** ドラッグ操作を有効にするか（trueの場合、タッチスクロールを防止） */
-    isDraggable?: boolean;
     /** 局面を並べている間か。指す手ではないので、駒の名前に「Shift で成る」の案内を付けない */
     isEditing?: boolean;
     /**
@@ -143,7 +142,6 @@ export function ShogiBoard({
     flipBoard = false,
     onPiecePointerDown,
     onPieceTogglePromote,
-    isDraggable = false,
     isEditing = false,
     arrowKeys = "always",
     squareNotation = "none",
@@ -283,7 +281,10 @@ export function ShogiBoard({
                     列の幅は --shogi-cell-size を上限にし、置き場が狭ければ 9 列そろって縮める。マスは列の幅に合わせる
                     （マスの幅を固定すると、縮んだ列より広いマスが隣の列に重なり、隣のマスの地が縦の線を隠す）。
                     マスの幅が端数だと行の間に細いすき間ができるので、地も罫線と同じ色にする。 */}
-                <div className="relative grid min-w-0 grid-cols-[repeat(9,minmax(0,var(--shogi-cell-size,48px)))] border-l border-t border-shogi-border bg-shogi-border outline outline-1 outline-shogi-border">
+                <div
+                    ref={onPiecePointerDown ? readyForTouchDrag : undefined}
+                    className="relative grid min-w-0 grid-cols-[repeat(9,minmax(0,var(--shogi-cell-size,48px)))] border-l border-t border-shogi-border bg-shogi-border outline outline-1 outline-shogi-border"
+                >
                     {grid.map((row, rowIndex) =>
                         row.map((cell, columnIndex) => {
                             const isSelected = selectedSquare === cell.id;
@@ -338,7 +339,6 @@ export function ShogiBoard({
                                         isLastMoveFrom={isLastMoveFrom}
                                         isShadowTarget={isShadowTarget}
                                         readOnly={readOnly}
-                                        isDraggable={isDraggable}
                                         isEditing={isEditing}
                                         flipBoard={flipBoard}
                                         moveNotation={moveNotation}
@@ -483,7 +483,6 @@ function BoardButton({
     isLastMoveFrom,
     isShadowTarget,
     readOnly,
-    isDraggable,
     isEditing,
     flipBoard,
     moveNotation,
@@ -506,7 +505,6 @@ function BoardButton({
     isLastMoveFrom: boolean;
     isShadowTarget: boolean;
     readOnly: boolean;
-    isDraggable: boolean;
     isEditing: boolean;
     flipBoard: boolean;
     moveNotation: MoveDisplayNotation;
@@ -542,8 +540,8 @@ function BoardButton({
             onPointerDown={(e) => {
                 lastPointerTypeRef.current = e.pointerType;
                 if (piece && handlersRef.current.onPiecePointerDown) {
-                    // タッチ操作時のみpreventDefault（マウスクリックのフォーカス処理は維持）
-                    if (e.pointerType === "touch") {
+                    // 局面編集では、タッチの後に出るマウスの操作を止める（指す盤では、入力欄からフォーカスを外すために残す）
+                    if (isEditing && e.pointerType === "touch") {
                         e.preventDefault();
                     }
                     handlersRef.current.onPiecePointerDown(id, piece, e);
@@ -596,8 +594,8 @@ function BoardButton({
                 !isSelected && "hover:ring-2 hover:ring-inset hover:ring-shogi-border",
                 // タッチ選択・長押しメニュー防止
                 "select-none [-webkit-touch-callout:none]",
-                // ドラッグ可能時はスクロールも防止
-                isDraggable ? "touch-none" : "touch-manipulation",
+                // 局面編集では、駒を続けて動かすので画面を送らせない
+                isEditing ? "touch-none" : "touch-manipulation",
                 // 背景色: ハイライト時は専用色、通常時はチェッカーパターン
                 !isHighlighted && baseTone,
                 isLastMoveTo && !isSelected && "bg-shogi-last-move-to",

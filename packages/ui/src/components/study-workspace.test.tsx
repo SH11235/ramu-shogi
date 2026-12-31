@@ -14,6 +14,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { type ComponentProps, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
+import { dragPiece, grabPiece } from "./shogi-match/dnd/drag-test-support";
 import { MOBILE_QUERY, useIsMobile } from "./shogi-match/hooks/useMediaQuery";
 import { DEFAULT_ANALYSIS_SETTINGS, type Message } from "./shogi-match/types";
 import { StudyWorkspace, type StudyWorkspaceProps, StudyWorkspaceView } from "./study-workspace";
@@ -576,6 +577,92 @@ describe("StudyWorkspaceView の指した手の判定", () => {
     });
 });
 
+describe("StudyWorkspaceView の駒を掴んで動かす操作", () => {
+    const squareAt = (square: string, root: ParentNode = document) =>
+        root.querySelector(`[data-square="${square}"]`) as Element;
+    const ghost = () => document.querySelector(".z-drag");
+    const setup = (props: Partial<HarnessProps> = {}) => {
+        const { doc, ids } = createTestStudy();
+        const onOps = vi.fn();
+        render(
+            <Harness
+                initialDoc={doc}
+                onOps={onOps}
+                fetchLegalMoves={async () => ["7g7f", "5g5f", "8h2b", "8h2b+"]}
+                {...props}
+            />,
+        );
+        return { onOps, ids };
+    };
+
+    it("マスの上で離すと、押して指したときと同じく変化を足す", async () => {
+        const { onOps, ids } = setup();
+        const drop = await grabPiece(squareAt("5g"), squareAt("5f"));
+        expect(ghost()?.querySelector("img")?.alt).toBe("先手の歩");
+        await drop();
+        expect(ghost()?.querySelector("img")).toBeNull();
+        expect(onOps).toHaveBeenCalledExactlyOnceWith([
+            { type: "addMoves", parentId: ids[0], moves: ["5g5f"] },
+        ]);
+        expect(currentMove()).toContain("☗5六歩(57)");
+    });
+
+    it("成れる手は成るかどうかを選び、Shift を押して離すと成る", async () => {
+        const { onOps, ids } = setup();
+        await dragPiece(squareAt("8h"), squareAt("2b"));
+        expect(onOps).not.toHaveBeenCalled();
+        // 選んでいる間は、ほかの駒を掴めない。
+        await dragPiece(squareAt("5g"), squareAt("5f"));
+        expect(onOps).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "成らない" }));
+        expect(onOps).toHaveBeenLastCalledWith([
+            { type: "addMoves", parentId: ids[0], moves: ["8h2b"] },
+        ]);
+        fireEvent.keyDown(document, { key: "ArrowLeft" });
+        await dragPiece(squareAt("8h"), squareAt("2b"), { shiftKey: true });
+        expect(onOps).toHaveBeenLastCalledWith([
+            { type: "addMoves", parentId: ids[0], moves: ["8h2b+"] },
+        ]);
+    });
+
+    it("指せない所で離すと理由を知らせ、手は足さない", async () => {
+        const { onOps } = setup();
+        await dragPiece(squareAt("5g"), squareAt("5d"));
+        expect(screen.getByRole("alert").textContent).toContain("動かせません");
+        expect(onOps).not.toHaveBeenCalled();
+    });
+
+    it("掴んでいる間にキーで局面を移ったら、離しても手を足さない", async () => {
+        const { onOps } = setup();
+        const drop = await grabPiece(squareAt("5g"), squareAt("5f"));
+        fireEvent.keyDown(document, { key: "ArrowRight" });
+        await drop();
+        expect(onOps).not.toHaveBeenCalled();
+        expect(currentMove()).toContain("☗7六歩(77)");
+    });
+
+    it.each([
+        ["読み取り専用", { readOnly: true }],
+        ["ログインが切れて編集を止めた", { locked: true }],
+    ])("%sのノートでは掴めない", async (_, props) => {
+        const { onOps } = setup(props);
+        const drop = await grabPiece(squareAt("5g"), squareAt("5f"));
+        expect(ghost()?.querySelector("img")).toBeNull();
+        await drop();
+        expect(onOps).not.toHaveBeenCalled();
+    });
+
+    it("「木で見る」の中の盤でも、掴んで変化を足せる", async () => {
+        const { onOps, ids } = setup();
+        fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+        const dialog = screen.getByRole("dialog", { name: "変化の木" });
+        await dragPiece(squareAt("5g", dialog), squareAt("5f", dialog));
+        expect(onOps).toHaveBeenCalledExactlyOnceWith([
+            { type: "addMoves", parentId: ids[0], moves: ["5g5f"] },
+        ]);
+    });
+});
+
 describe("StudyWorkspaceView の悪手の解き直し", () => {
     const squareAt = (square: string) =>
         document.querySelector<HTMLElement>(`[data-square="${square}"]`) as HTMLElement;
@@ -650,6 +737,16 @@ describe("StudyWorkspaceView の悪手の解き直し", () => {
         expect(screen.getByText("1 問中 1 問正解")).toBeTruthy();
         fireEvent.click(screen.getAllByRole("button", { name: "解き直しを終える" })[0]);
         expect(screen.getByRole("region", { name: "候補手" })).toBeTruthy();
+    });
+
+    it("掴んで動かした手も答えとして受け取り、答えの局面では掴めない", async () => {
+        const { onOps } = renderRetry();
+        await dragPiece(squareAt("8c"), squareAt("8d"));
+        expect(answer().dataset.studyRetryAnswer).toBe("best");
+        await dragPiece(squareAt("7f"), squareAt("7e"));
+        expect(document.querySelector(".z-drag img")).toBeNull();
+        expect(answer().dataset.studyRetryAnswer).toBe("best");
+        expect(onOps).not.toHaveBeenCalled();
     });
 
     it("正解した後の変化の木は、ログインが切れて盤が問題の局面に戻ると見出しも戻す", async () => {

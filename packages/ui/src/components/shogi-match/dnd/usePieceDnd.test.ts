@@ -246,6 +246,70 @@ describe("usePieceDnd: ドロップの結果で無効になったとき", () => 
     });
 });
 
+describe("usePieceDnd: 指の長押し", () => {
+    const setupTouch = () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const { hook, source } = setup();
+        const press = (pointerId = POINTER_ID) =>
+            act(() => {
+                hook.result.current.startDrag(ORIGIN, PAYLOAD, {
+                    pointerId,
+                    pointerType: "touch",
+                    clientX: 0,
+                    clientY: 0,
+                    target: source.piece,
+                } as unknown as PointerEvent);
+            });
+        /** 画面の送りと長押しのメニューが止められたか */
+        const blocked = () =>
+            ["touchmove", "contextmenu"].map((type) => {
+                const event = new Event(type, { bubbles: true, cancelable: true });
+                source.piece.dispatchEvent(event);
+                return event.defaultPrevented;
+            });
+        const hold = () => act(() => vi.advanceTimersByTime(300));
+        return {
+            hook,
+            press,
+            hold,
+            blocked,
+            isDragging: () => hook.result.current.state.isDragging,
+        };
+    };
+
+    it("掴むまでは画面の送りを妨げず、掴んでいる間だけ止める", () => {
+        const t = setupTouch();
+        t.press();
+        expect(t.isDragging()).toBe(false);
+        expect(t.blocked()).toEqual([false, false]);
+        t.hold();
+        expect(t.isDragging()).toBe(true);
+        expect(t.blocked()).toEqual([true, true]);
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointerup", 0, 0));
+        });
+        expect(t.blocked()).toEqual([false, false]);
+    });
+
+    it("長押しの前に指を動かしたら、画面の送りとみなして掴まない", () => {
+        const t = setupTouch();
+        t.press();
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointermove", 0, 30));
+        });
+        t.hold();
+        expect(t.isDragging()).toBe(false);
+    });
+
+    it("長押しの前に 2 本目の指が触れたら掴まない", () => {
+        const t = setupTouch();
+        t.press();
+        t.press(2);
+        t.hold();
+        expect(t.isDragging()).toBe(false);
+    });
+});
+
 describe("usePieceDnd: cleanup", () => {
     it("動かし始める前にやめたら、そのあと動かしてもドラッグが始まらない", () => {
         const t = setup();

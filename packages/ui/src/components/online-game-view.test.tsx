@@ -11,6 +11,7 @@ import { createRoomClient } from "@shogi/match-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { dragPiece, grabPiece } from "./shogi-match/dnd/drag-test-support";
 
 const mockBoardToSfen = vi.fn<() => Promise<string>>().mockResolvedValue("startpos");
 /** 並び。three は盤の左右に列、two は盤の横に 1 列、tall は縦向きのタブレット、stacked は縦向きのスマートフォン */
@@ -20,6 +21,7 @@ const mockGetLegalMoves = vi.fn<(sfen: string, moves?: string[]) => Promise<stri
 const PARSED_POSITION = {
     board: { "7g": { owner: "sente", type: "P" } },
     hands: { sente: {}, gote: {} },
+    turn: "sente",
 };
 const mockParseSfen = vi.fn<(sfen: string) => Promise<typeof PARSED_POSITION>>();
 
@@ -79,12 +81,14 @@ vi.mock("./shogi-board", () => ({
         promotionSquare,
         onCancelSelection,
         onSelect,
+        onPiecePointerDown,
     }: {
         selectedSquare?: string | null;
         lastMove?: { to?: string | null };
         promotionSquare?: string | null;
         onCancelSelection?: () => void;
         onSelect?: (square: string, shiftKey?: boolean) => void;
+        onPiecePointerDown?: (square: string, piece: object, event: React.PointerEvent) => void;
     }) => (
         <div
             data-testid="shogi-board"
@@ -100,6 +104,10 @@ vi.mock("./shogi-board", () => ({
                 <button
                     key={square}
                     type="button"
+                    data-square={square}
+                    onPointerDown={(event) =>
+                        onPiecePointerDown?.(square, { owner: "sente", type: "P" }, event)
+                    }
                     onClick={(event) => onSelect?.(square, event.shiftKey)}
                 >
                     {`マス ${square}`}
@@ -2220,6 +2228,53 @@ describe("OnlineGameView", () => {
             },
         );
 
+        it.each([
+            ["自分の番", "b", "b", ["7g7f"]],
+            ["相手の番", "b", "w", []],
+            ["観戦", "s", "b", []],
+        ] as const)(
+            "駒を掴んで動かすと指せるのは自分の番だけ（%s）",
+            async (_, seat, turn, sent) => {
+                mockGetLegalMoves.mockResolvedValue(["7g7f"]);
+                const { client } = makeSubscribableClient();
+                await act(async () => {
+                    render(
+                        <OnlineGameView
+                            client={client}
+                            snapshot={makeSnapshot({ turn })}
+                            seat={seat}
+                            roomId="test-room"
+                        />,
+                    );
+                });
+                const square = (id: string) => screen.getByRole("button", { name: `マス ${id}` });
+                await dragPiece(square("7g"), square("7f"));
+                expect(vi.mocked(client.move).mock.calls.map(([move]) => move.usi)).toEqual(sent);
+            },
+        );
+
+        it("駒を掴んでいる間に終局したら、離しても指し手を送らない", async () => {
+            mockGetLegalMoves.mockResolvedValue(["7g7f"]);
+            const { client, emit } = makeSubscribableClient();
+            await act(async () => {
+                render(
+                    <OnlineGameView
+                        client={client}
+                        snapshot={makeSnapshot({ eventId: 5 })}
+                        seat="b"
+                        roomId="test-room"
+                    />,
+                );
+            });
+            const square = (id: string) => screen.getByRole("button", { name: `マス ${id}` });
+            const drop = await grabPiece(square("7g"), square("7f"));
+            expect(selectedSquare()).toBe("7g");
+            await emit(gameEndMessage(6));
+            await drop();
+            expect(selectedSquare()).toBe("");
+            expect(client.move).not.toHaveBeenCalled();
+        });
+
         it("成りを選んでいる間に終局したら選択を消し、選び終えても指し手を送らない", async () => {
             mockGetLegalMoves.mockResolvedValue(["7g7f", "7g7f+"]);
             const { client, emit } = makeSubscribableClient();
@@ -2297,6 +2352,7 @@ describe("OnlineGameView", () => {
                 mockParseSfen.mockResolvedValue({
                     board: { "7g": { owner: "sente", type: "R" } },
                     hands: { sente: {}, gote: {} },
+                    turn: "sente",
                 });
                 mockGetLegalMoves.mockResolvedValue([...legal]);
                 const { client } = makeSubscribableClient();
