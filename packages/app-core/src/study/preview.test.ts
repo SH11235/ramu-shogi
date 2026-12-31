@@ -41,6 +41,8 @@ describe("summarizeStudyPreview", () => {
         expect(preview).toEqual({
             finalSfen: "lnsgkg1nl/1r5s1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/7R1/LNSGKGSNL b Bb 1",
             plies: 4,
+            startSfen: HIRATE,
+            firstMoves: ["7g7f", "3c3d", "8h2b+"],
             openings: ["bishop_exchange"],
         });
     });
@@ -49,6 +51,8 @@ describe("summarizeStudyPreview", () => {
         expect(summarizeStudyPreview(tree([]))).toEqual({
             finalSfen: HIRATE,
             plies: 0,
+            startSfen: HIRATE,
+            firstMoves: [],
             openings: [],
         });
     });

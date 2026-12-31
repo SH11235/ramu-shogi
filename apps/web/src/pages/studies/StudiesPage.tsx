@@ -1,4 +1,4 @@
-import type { StudyMeta, StudyOpening, StudyOrigin } from "@shogi/app-core";
+import type { StudyMeta, StudyOrigin, StudyPreview } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { formatDateTime, t } from "@shogi/i18n";
 import {
@@ -10,6 +10,12 @@ import {
     type StudySummary,
 } from "@shogi/study-client";
 import type { StudyKifuSource } from "@shogi/ui";
+import { PAGE_TITLE_CLASS } from "@shogi/ui/components/heading-styles";
+import { ListFooterText, ListMoreButton } from "@shogi/ui/components/list-footer";
+import { ListFrame } from "@shogi/ui/components/list-frame";
+import { OverlayError } from "@shogi/ui/components/overlay-notice";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import { StudyImportDialog } from "@shogi/ui/components/study-workspace/StudyImportDialog";
 import {
     StudyImportForm,
     type StudyImportOperation,
@@ -34,22 +40,22 @@ import {
 } from "@shogi/ui/primitives/list-row";
 import { studyApiErrorText, studyErrorText } from "@shogi/ui/study/errors";
 import {
+    studyFirstMovesLabel,
     studyListOriginLabel,
     studyOpeningLabel,
     studyPlayersLabel,
     studyTitleRepeatsPlayers,
 } from "@shogi/ui/study/view";
-import { Link, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
-import { PageHeading } from "../../components/PageHeading";
 import { LoadingIndicator } from "../../components/PageLoading";
 import { Section } from "../../components/Section";
-import { StatusBanner } from "../../components/StatusBanner";
 import { dispatchAuthSessionSyncEvent, useAuthSession } from "../../hooks/useAuthSession";
+import { useListReturn } from "../../hooks/useListReturn";
 import { buildLoginHref } from "../../lib/loginReturn";
 import { removeStudyCommentDrafts } from "../../lib/studyDrafts";
 import { createStudyFromKifuSource, type StudyCreateSource } from "../../lib/studyEntry";
@@ -69,8 +75,8 @@ interface StudyListItem {
     updatedAt: number;
     /** ブラウザ内にあるノートの保存の状態。クラウドにだけあるノートは null。 */
     status: StudySaveStatus | null;
-    /** 端末にある要約だけから読む戦型。取得のためにノートを開かない。 */
-    openings: readonly StudyOpening[];
+    /** 端末にある要約だけから読む戦型と最初の手。取得のためにノートを開かない。 */
+    preview: StudyPreview | null;
 }
 
 const REMOTE_PAGE_SIZE = 50;
@@ -84,8 +90,11 @@ const fromRemote = (summary: StudySummary): StudyListItem => ({
     resultCount: summary.resultCount,
     updatedAt: Date.parse(summary.updatedAt) || 0,
     status: null,
-    openings: [],
+    preview: null,
 });
+
+/** 続きを何ページ読んだかを、履歴の場所ごとに覚える。ノートから戻ったときに同じところまで読み直す。 */
+let previousDepth: { entryKey: string; pages: number } | null = null;
 
 /** ブラウザ内とクラウドの一覧を 1 つにまとめる（同じノートはブラウザ内の内容を優先）。 */
 function mergeStudyLists(
@@ -120,56 +129,29 @@ function saveLabel(status: StudySaveStatus | null): { text: string; attention: b
     }
 }
 
-function ImportSection({
-    onImport,
-    busy,
-    activeOperation,
-    onOperationChange,
-    error,
-    onErrorChange,
-}: {
-    onImport: (source: StudyKifuSource) => Promise<void>;
-    busy: boolean;
-    activeOperation: StudyImportOperation | null;
-    onOperationChange: (operation: StudyImportOperation | null) => void;
-    error: string | null;
-    onErrorChange: (error: string | null) => void;
-}): ReactElement {
-    const linkClass =
-        "inline-flex h-10 items-center gap-2 rounded-md border border-input px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const RECORD_LINK_CLASS =
+    "inline-flex h-10 items-center justify-center whitespace-nowrap rounded-md border border-input bg-background px-1 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3";
+
+/** 棋譜を貼らずに、既にある棋譜から選ぶ 2 つの入口。 */
+function OtherRecordLinks(): ReactElement {
     return (
-        <Section title={t("studiesPage.list.createFromGameButton")}>
-            <StudyImportForm
-                onImport={onImport}
-                busy={busy}
-                activeOperation={activeOperation}
-                onOperationChange={onOperationChange}
-                error={error}
-                onErrorChange={onErrorChange}
-            />
-            <div className="flex flex-col gap-2 border-t border-border pt-3">
-                <p className="text-sm text-wafuu-sumi-light">
-                    {t("studiesPage.list.otherRecordButton")}
-                </p>
-                <div className="flex flex-col gap-2 sm:flex-row">
-                    <Link
-                        data-usage-action="studies.from_viewer"
-                        to="/studies/new"
-                        className={linkClass}
-                    >
-                        {t("studiesPage.list.viewerRecordsLink")}
-                    </Link>
-                    <Link
-                        data-usage-action="studies.from_my_games"
-                        to="/studies/new"
-                        search={{ from: "games" }}
-                        className={linkClass}
-                    >
-                        {t("studiesPage.list.savedGamesLink")}
-                    </Link>
-                </div>
-            </div>
-        </Section>
+        <div className="grid grid-cols-2 gap-2 sm:flex">
+            <Link
+                data-usage-action="studies.from_viewer"
+                to="/studies/new"
+                className={RECORD_LINK_CLASS}
+            >
+                {t("studiesPage.list.viewerRecordsLink")}
+            </Link>
+            <Link
+                data-usage-action="studies.from_my_games"
+                to="/studies/new"
+                search={{ from: "games" }}
+                className={RECORD_LINK_CLASS}
+            >
+                {t("studiesPage.list.savedGamesLink")}
+            </Link>
+        </div>
     );
 }
 
@@ -197,9 +179,12 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
     const [remote, setRemote] = useState<StudyListItem[]>([]);
     const [nextCursor, setNextCursor] = useState<string | null>(null);
     const [isLoadingMore, setIsLoadingMore] = useState(false);
-    const [remoteError, setRemoteError] = useState<string | null>(null);
+    const [loadMoreFailed, setLoadMoreFailed] = useState(false);
+    const [remoteStatus, setRemoteStatus] = useState<"ok" | "failed" | "retrying">("ok");
+    const [retryCount, setRetryCount] = useState(0);
     const [error, setError] = useState<string | null>(null);
     const [isImportOpen, setIsImportOpen] = useState(false);
+    const importButtonRef = useRef<HTMLButtonElement>(null);
     const headingRef = useRef<HTMLHeadingElement>(null);
     const deleteReturnFocus = useRef<HTMLElement | null>(null);
     // 削除の確認中のノートと、そのノートを含む一覧を取得したときのユーザー。確認している間に
@@ -218,6 +203,15 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
     // 一覧の取得が 401 だったときに、ログイン状態の取り直しを頼んだユーザー。取り直しても
     // 同じユーザーのまま 401 が続くとき（サーバー側の障害など）に、取り直しを繰り返さないため。
     const listUnauthorizedForRef = useRef<string | null>(null);
+    const entryKey = useLocation({ select: (location) => location.state.__TSR_key });
+    const listReturn = useListReturn();
+    // ブラウザ内とクラウドの両方を読み終えた一覧の持ち主。先に出したブラウザ内の行へ戻すと、後から
+    // 混ざるクラウドの行に押されてずれるので、読み終えるまで戻さない。
+    const [settledOwner, setSettledOwner] = useState<string | null>(null);
+    const loadedPagesRef = useRef(1);
+    const pagesToRestore = useEffectEvent(() =>
+        entryKey && previousDepth?.entryKey === entryKey ? previousDepth.pages : 1,
+    );
 
     useEffect(() => {
         let cancelled = false;
@@ -229,8 +223,10 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
             remoteOwnerIdRef.current = null;
             setRemote([]);
             setNextCursor(null);
-            setRemoteError(null);
+            setRemoteStatus("ok");
+            setLoadMoreFailed(false);
             setIsLoadingMore(false);
+            setSettledOwner(null);
             // 前のアカウントの一覧のノートの削除を、いまのアカウントで確定させない。
             setDeleteTarget(null);
         }
@@ -250,7 +246,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                         resultCount: summary.resultCount,
                         updatedAt: summary.updatedAt,
                         status: summary.status,
-                        openings: summary.preview?.openings ?? [],
+                        preview: summary.preview,
                     })),
                 );
             } catch (failure) {
@@ -264,6 +260,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
             if (!sessionKnown) {
                 // ログイン状態が分かる前でも、ブラウザ内のノートはすぐ出す。
                 await loadLocal();
+                if (!cancelled && !isLoadingSession) setSettledOwner(ownerKey);
                 return;
             }
             await ensureStudySession(userId, { confirmed: sessionConfirmed });
@@ -273,17 +270,33 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 if (!cancelled) {
                     setRemote([]);
                     setNextCursor(null);
+                    setSettledOwner(ownerKey);
                 }
                 return;
             }
             const listed = await client.list({ limit: REMOTE_PAGE_SIZE });
             if (cancelled) return;
             if (listed.ok) {
+                const studies = [...listed.data.studies];
+                let cursor = listed.data.nextCursor;
+                let pages = 1;
+                const depth = pagesToRestore();
+                while (cursor !== null && pages < depth) {
+                    const more = await client.list({ limit: REMOTE_PAGE_SIZE, cursor });
+                    if (cancelled) return;
+                    if (!more.ok) break;
+                    studies.push(...more.data.studies);
+                    cursor = more.data.nextCursor;
+                    pages += 1;
+                }
+                loadedPagesRef.current = pages;
                 listUnauthorizedForRef.current = null;
                 remoteOwnerIdRef.current = userId;
-                setRemote(listed.data.studies.map(fromRemote));
-                setNextCursor(listed.data.nextCursor);
-                setRemoteError(null);
+                setRemote(studies.map(fromRemote));
+                setNextCursor(cursor);
+                setRemoteStatus("ok");
+                setLoadMoreFailed(false);
+                setSettledOwner(ownerKey);
             } else if (listed.status === 401 && listUnauthorizedForRef.current !== userId) {
                 // セッションが切れている。ログイン状態を取り直す（未ログインと分かれば、この画面は
                 // ブラウザ内のノートだけを見せ、ログインを案内する）。この取得は同期エンジンを
@@ -292,7 +305,8 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 listUnauthorizedForRef.current = userId;
                 dispatchAuthSessionSyncEvent();
             } else {
-                setRemoteError(t("studiesPage.list.loadCloudError"));
+                setRemoteStatus("failed");
+                setSettledOwner(ownerKey);
             }
         })();
 
@@ -310,28 +324,41 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
             cancelled = true;
             unsubscribe();
         };
-    }, [sessionKnown, userId, sessionConfirmed, ownerKey, sync, client]);
+    }, [
+        sessionKnown,
+        isLoadingSession,
+        userId,
+        sessionConfirmed,
+        ownerKey,
+        sync,
+        client,
+        retryCount,
+    ]);
 
     const handleLoadMore = async (): Promise<void> => {
         if (isLoadingMore || nextCursor === null) return;
         const owner = ownerKeyRef.current;
         setIsLoadingMore(true);
+        setLoadMoreFailed(false);
         const listed = await client.list({ limit: REMOTE_PAGE_SIZE, cursor: nextCursor });
         // 読み込んでいる間にアカウントが変わっていたら、前のアカウントの続きは足さない。
         if (ownerKeyRef.current !== owner) return;
         if (listed.ok) {
             setRemote((items) => [...items, ...listed.data.studies.map(fromRemote)]);
             setNextCursor(listed.data.nextCursor);
+            loadedPagesRef.current += 1;
+            if (entryKey) previousDepth = { entryKey, pages: loadedPagesRef.current };
         } else {
             // セッション切れなら、ログイン状態を取り直す（利用者の操作 1 回につき 1 回）。
             if (listed.status === 401) dispatchAuthSessionSyncEvent();
-            setRemoteError(t("studiesPage.list.loadMoreError"));
+            setLoadMoreFailed(true);
         }
         setIsLoadingMore(false);
     };
 
-    // 取り込み欄は開け閉めでフォームごと作り直されるので、保存の途中かどうかはここで持つ
+    // 取り込みは開け閉めでフォームごと作り直されるので、貼った文と保存の途中かどうかはここで持つ
     // （閉じて開き直したフォームから、同じ棋譜をもう一度作らせない）。
+    const [importText, setImportText] = useState("");
     const importingRef = useRef(false);
     // 保存を待つ間に別の画面へ移り始めたか。移った先の読み込み中は一覧がまだ残っているので、
     // アンマウントではなくルーターの遷移の始まりで見る。
@@ -443,6 +470,17 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
     const isLoading = local === null;
     const items = mergeStudyLists(local ?? [], remote);
     const isAuthenticated = userId !== null;
+    const notation = useMoveDisplayNotation();
+    const importOptions = {
+        onImport: handleImport,
+        text: importText,
+        onTextChange: setImportText,
+        busy: isImporting || isReadingFile,
+        activeOperation: importOperation,
+        onOperationChange: changeImportOperation,
+        error: importError,
+        onErrorChange: setImportError,
+    };
 
     return (
         <>
@@ -453,75 +491,132 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer>
-                <PageHeading headingRef={headingRef} title={t("seo.feature.studies.label")}>
-                    {!isLoading && !isAuthenticated && items.length > 0 && (
-                        <p className="text-xs text-wafuu-sumi-light">
-                            {t("studiesPage.list.localOnlyMessage")}
-                            <a
-                                href={buildLoginHref("/studies")}
-                                className="text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
-                            >
-                                {t("studiesPage.list.signInToSaveLink")}
-                            </a>
-                        </p>
+            <PageContainer
+                fill
+                className={cn(
+                    "landscape-phone:gap-2 landscape-phone:pt-2",
+                    items.length === 0 && "pb-4 landscape-phone:pb-2 page-fill:overflow-y-auto",
+                )}
+            >
+                <div className="flex shrink-0 flex-col gap-3 md:flex-row md:items-center landscape-phone:flex-row landscape-phone:items-center">
+                    <div className="flex min-h-10 min-w-0 flex-1 items-center justify-between gap-3">
+                        <h1
+                            ref={headingRef}
+                            tabIndex={-1}
+                            className={cn(PAGE_TITLE_CLASS, "shrink-0")}
+                        >
+                            {t("seo.feature.studies.label")}
+                        </h1>
+                        {remoteStatus !== "ok" ? (
+                            <div className="flex min-w-0 items-center gap-2">
+                                <p role="alert" className="min-w-0 text-xs text-destructive">
+                                    {t("studiesPage.list.cloudUnavailableMessage")}
+                                </p>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    disabled={remoteStatus === "retrying"}
+                                    onClick={() => {
+                                        setRemoteStatus("retrying");
+                                        setRetryCount((count) => count + 1);
+                                    }}
+                                    className="shrink-0 text-wafuu-sumi max-md:h-10"
+                                >
+                                    {t("common.retryButton")}
+                                </Button>
+                            </div>
+                        ) : (
+                            !isLoading &&
+                            !isAuthenticated &&
+                            items.length > 0 && (
+                                <a
+                                    href={buildLoginHref("/studies")}
+                                    className="flex min-h-10 min-w-0 items-center text-xs text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light"
+                                >
+                                    {t("studiesPage.list.signInToSaveLink")}
+                                </a>
+                            )
+                        )}
+                    </div>
+                    {!isLoading && (
+                        <div className="flex shrink-0 gap-2">
+                            <StudyStartFromHirateButton
+                                onImport={startFromHirate}
+                                onErrorChange={setError}
+                                busy={isImporting || isReadingFile}
+                                className="flex-auto px-2 sm:flex-none sm:px-4"
+                            />
+                            {items.length > 0 && (
+                                <Button
+                                    ref={importButtonRef}
+                                    type="button"
+                                    variant="outline"
+                                    data-usage-action="studies.import_toggle"
+                                    aria-haspopup="dialog"
+                                    aria-expanded={isImportOpen}
+                                    onClick={() => setIsImportOpen(true)}
+                                    className="flex-auto px-2 sm:flex-none sm:px-4"
+                                >
+                                    {t("studiesPage.list.importButton")}
+                                </Button>
+                            )}
+                        </div>
                     )}
-                </PageHeading>
-
-                {error && <StatusBanner variant="error">{error}</StatusBanner>}
-                {remoteError && <StatusBanner variant="error">{remoteError}</StatusBanner>}
+                </div>
 
                 {isLoading && <LoadingIndicator />}
 
                 {!isLoading && items.length === 0 && (
-                    <StudyStartFromHirateButton
-                        onImport={startFromHirate}
-                        busy={isImporting || isReadingFile}
-                        className="sm:self-start"
-                    />
+                    <Section
+                        title={t("studiesPage.list.createFromGameButton")}
+                        className="max-sm:p-4 landscape-phone:gap-2 landscape-phone:p-3"
+                    >
+                        <StudyImportForm {...importOptions}>
+                            <div className="flex flex-col gap-2 border-t border-border pt-3 landscape-phone:pt-2">
+                                <p className="text-sm text-wafuu-sumi-light">
+                                    {t("studiesPage.list.otherRecordButton")}
+                                </p>
+                                <OtherRecordLinks />
+                            </div>
+                        </StudyImportForm>
+                    </Section>
                 )}
 
                 {!isLoading && items.length > 0 && (
-                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                        <p className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
-                            {t("studiesPage.list.noteCount", { count: items.length })}
-                        </p>
-                        <div className="flex flex-wrap items-start gap-2">
-                            <StudyStartFromHirateButton
-                                onImport={startFromHirate}
-                                busy={isImporting || isReadingFile}
-                            />
-                            <button
-                                data-usage-action="studies.import_toggle"
-                                type="button"
-                                aria-expanded={isImportOpen}
-                                aria-controls="study-import-section"
-                                onClick={() => setIsImportOpen(!isImportOpen)}
-                                className="inline-flex h-10 items-center rounded-md border border-input bg-background px-4 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                            >
-                                {t("studiesPage.list.importButton")}
-                            </button>
-                        </div>
-                    </div>
-                )}
-
-                {!isLoading && (
-                    // 畳むときは表示だけを隠す。貼り付けた棋譜は開き直すまで保持する。
-                    <div id="study-import-section" hidden={items.length > 0 && !isImportOpen}>
-                        <ImportSection
-                            onImport={handleImport}
-                            busy={isImporting || isReadingFile}
-                            activeOperation={importOperation}
-                            onOperationChange={changeImportOperation}
-                            error={importError}
-                            onErrorChange={setImportError}
-                        />
-                    </div>
-                )}
-
-                {!isLoading && items.length > 0 && (
-                    <>
-                        <ListRows>
+                    <ListFrame
+                        footer={
+                            <>
+                                <ListFooterText isError={loadMoreFailed}>
+                                    {loadMoreFailed ? (
+                                        t("studiesPage.list.loadMoreError")
+                                    ) : (
+                                        <>
+                                            <span className="mr-3">
+                                                {t("studiesPage.list.noteCount", {
+                                                    count: items.length,
+                                                })}
+                                            </span>
+                                            {!isAuthenticated && (
+                                                <span>
+                                                    {t("studiesPage.list.localOnlyMessage")}
+                                                </span>
+                                            )}
+                                        </>
+                                    )}
+                                </ListFooterText>
+                                {isAuthenticated && (
+                                    <ListMoreButton
+                                        hasMore={nextCursor !== null}
+                                        isLoading={isLoadingMore}
+                                        failed={loadMoreFailed}
+                                        onLoadMore={() => void handleLoadMore()}
+                                    />
+                                )}
+                            </>
+                        }
+                    >
+                        <ListRows aria-label={t("seo.feature.studies.label")}>
                             {items.map((item) => {
                                 const players = studyPlayersLabel(item.meta);
                                 const originLabel = studyListOriginLabel(item.origin);
@@ -529,7 +624,12 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                     item.title,
                                     item.meta,
                                 );
-                                const opening = studyOpeningLabel(item.openings);
+                                const opening = studyOpeningLabel(item.preview?.openings ?? []);
+                                // 対局者名の無いノートは表題が日時だけなので、最初の手で見分けられるようにする。
+                                const firstMoves =
+                                    !players && item.preview
+                                        ? studyFirstMovesLabel(item.preview, notation)
+                                        : null;
                                 const save = saveLabel(item.status);
                                 // 結果が最も多いレイヤーの件数。棋譜に付いた評価値や閲覧履歴は含まず、
                                 // 0 件でも未解析とは限らない。全局面の解析を目標にも見せない。
@@ -538,9 +638,12 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                         ? t("studiesPage.list.analysisCount", {
                                               analyzed: item.resultCount,
                                           })
-                                        : t("studiesPage.list.positionCount", {
-                                              count: item.nodeCount,
-                                          });
+                                        : firstMoves
+                                          ? null
+                                          : t("studiesPage.list.positionCount", {
+                                                count: item.nodeCount,
+                                            });
+                                const updatedAt = new Date(item.updatedAt);
                                 return (
                                     <ListRow
                                         key={item.id}
@@ -559,7 +662,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                 aria-label={t("studiesPage.list.deleteNoteButton", {
                                                     title: item.title,
                                                 })}
-                                                className="px-3 text-wafuu-sumi hover:bg-destructive/10 hover:text-destructive"
+                                                className="px-3 text-wafuu-sumi hover:bg-destructive/10 hover:text-destructive max-md:h-10"
                                             >
                                                 {t("common.deleteButton")}
                                             </Button>
@@ -568,6 +671,15 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                         <Link
                                             to="/studies/$studyId"
                                             params={{ studyId: item.id }}
+                                            ref={
+                                                settledOwner === ownerKey &&
+                                                listReturn.selectedId === item.id
+                                                    ? listReturn.restore
+                                                    : undefined
+                                            }
+                                            onClick={(event) =>
+                                                listReturn.remember(item.id, event.currentTarget)
+                                            }
                                             className={cn(listRowTargetClassName, "py-1.5")}
                                         >
                                             <ListRowText
@@ -585,28 +697,36 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                                 {opening}
                                                             </span>
                                                         )}
-                                                        <span className="tabular-nums">
-                                                            {count}
-                                                        </span>
+                                                        {firstMoves && (
+                                                            <span className="tabular-nums">
+                                                                {firstMoves}
+                                                            </span>
+                                                        )}
+                                                        {count && (
+                                                            <span className="tabular-nums">
+                                                                {count}
+                                                            </span>
+                                                        )}
                                                         {players && !playersRepeatTitle && (
                                                             <span>{players}</span>
                                                         )}
                                                         <span>
                                                             {t("studiesPage.list.updatedAt", {
-                                                                date: formatDateTime(
-                                                                    new Date(item.updatedAt),
-                                                                    {
+                                                                date: formatDateTime(updatedAt, {
+                                                                    ...(updatedAt.getFullYear() !==
+                                                                        new Date().getFullYear() && {
                                                                         year: "numeric",
-                                                                        month: "numeric",
-                                                                        day: "numeric",
-                                                                        hour: "numeric",
-                                                                        minute: "numeric",
-                                                                    },
-                                                                ),
+                                                                    }),
+                                                                    month: "numeric",
+                                                                    day: "numeric",
+                                                                    hour: "numeric",
+                                                                    minute: "numeric",
+                                                                }),
                                                             })}
                                                         </span>
                                                         {originLabel && <span>{originLabel}</span>}
-                                                        {!save.attention && (
+                                                        {/* 未ログインでは全部がこのブラウザの中だけなので、足の 1 行で伝える。 */}
+                                                        {!save.attention && isAuthenticated && (
                                                             <span>{save.text}</span>
                                                         )}
                                                     </>
@@ -617,23 +737,20 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                 );
                             })}
                         </ListRows>
-                        {nextCursor !== null && (
-                            <div className="flex justify-center">
-                                <button
-                                    type="button"
-                                    onClick={() => void handleLoadMore()}
-                                    disabled={isLoadingMore}
-                                    className="rounded-md border border-input px-6 py-2 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:pointer-events-none disabled:opacity-50"
-                                >
-                                    {isLoadingMore
-                                        ? t("common.loadingMessage")
-                                        : t("common.loadMoreButton")}
-                                </button>
-                            </div>
-                        )}
-                    </>
+                    </ListFrame>
                 )}
             </PageContainer>
+
+            <OverlayError message={error} onDismiss={() => setError(null)} />
+            <StudyImportDialog
+                {...importOptions}
+                open={isImportOpen && items.length > 0}
+                onOpenChange={setIsImportOpen}
+                title={t("studiesPage.list.createFromGameButton")}
+                returnFocusRef={importButtonRef}
+            >
+                <OtherRecordLinks />
+            </StudyImportDialog>
 
             <AlertDialog
                 open={deleteTarget !== null}
