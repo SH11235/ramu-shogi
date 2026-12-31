@@ -843,14 +843,12 @@ for (const [name, size] of Object.entries({
             // 下の欄の見出しに途中まで重ねない。
             expect(edges.comment).toBeLessThanOrEqual(edges.graph + 1);
         }
-        if (!isPhone || name in LANDSCAPE_SIZES || name === "sp") {
-            const lines = await input.evaluate((element) => {
-                const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(element);
-                const padding = Number.parseFloat(paddingTop) + Number.parseFloat(paddingBottom);
-                return (element.clientHeight - padding) / Number.parseFloat(lineHeight);
-            });
-            expect(lines, "見えている行数").toBeGreaterThanOrEqual(5);
-        }
+        const lines = await input.evaluate((element) => {
+            const { lineHeight, paddingTop, paddingBottom } = getComputedStyle(element);
+            const padding = Number.parseFloat(paddingTop) + Number.parseFloat(paddingBottom);
+            return (element.clientHeight - padding) / Number.parseFloat(lineHeight);
+        });
+        expect(lines, "見えている行数").toBeGreaterThanOrEqual(5);
         await done.click();
         await expect(input).toBeHidden();
         if (!isPhone) await expectNoPageScroll(page);

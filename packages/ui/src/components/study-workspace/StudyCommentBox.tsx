@@ -469,7 +469,7 @@ export function StudyCommentBox({
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
                 "flex flex-col gap-1",
                 compact
-                    ? "min-h-0 p-2"
+                    ? "min-h-0 p-2 [@media(max-height:600px)]:py-1"
                     : // ぶつかった相手の文を並べる間は、高さに収まらないので下へ伸ばす。
                       cn("p-2 shadow-panel", conflict === null ? "h-full" : "min-h-full"),
                 className,
@@ -601,7 +601,10 @@ export function StudyCommentBox({
                     "w-full resize-none overscroll-contain rounded-md border bg-background px-2 text-wafuu-sumi [field-sizing:content] placeholder:text-wafuu-sumi-light/70 focus:outline-none focus:ring-2 focus:ring-ring",
                     // スマートフォンは中身に合わせて 2 行から置いた場所の高さまで伸ばし、PC は残りの高さを埋める。
                     // 超えた分は欄の中で送る。スマートフォンの文字は、入力で画面が拡大しない 16px。
-                    compact ? "min-h-[4.125rem] py-2 text-base" : "py-1 text-sm",
+                    // 低い画面では、行間と余白を詰めて本文を 5 行見せる。
+                    compact
+                        ? "min-h-[4.125rem] py-2 text-base [@media(max-height:600px)]:min-h-[3.375rem] [@media(max-height:600px)]:py-1 [@media(max-height:600px)]:leading-snug"
+                        : "py-1 text-sm",
                     !compact &&
                         (conflict === null ? "min-h-0 flex-1" : "max-h-[6.875rem] min-h-12"),
                     isOver ? "border-destructive" : "border-border",
