@@ -1,6 +1,7 @@
 import {
     createEmptyHands,
     createInitialBoard,
+    createKifuTree,
     NnueError,
     type NnueMeta,
     type PositionState,
@@ -228,6 +229,7 @@ function gameControlsProps(position: PositionState): Parameters<typeof useGameCo
         positionRef: { current: position },
         navigation: {
             state: { currentPly: 0 },
+            tree: createKifuTree(position, "startpos"),
             reset: vi.fn(),
         } as unknown as UseKifuNavigationResult,
         isMatchRunning: false,

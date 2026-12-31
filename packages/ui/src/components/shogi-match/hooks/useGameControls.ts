@@ -233,10 +233,12 @@ export function useGameControls({
     );
     useEffect(() => () => startAttemptRef.current?.controller.abort(), []);
     // 準備を待つ間にも棋譜の読み込みやパス権の設定の変更ができるので、対局を動かす時点の値を見る。
-    const latestRef = useRef({ navigation, startSfen, passRightsSettings, isPaused });
+    const { currentPly } = navigation.state;
+    const rootRights = rootPassRights(navigation);
+    const latestRef = useRef({ currentPly, rootRights, startSfen, passRightsSettings, isPaused });
     useEffect(() => {
-        latestRef.current = { navigation, startSfen, passRightsSettings, isPaused };
-    }, [navigation, startSfen, passRightsSettings, isPaused]);
+        latestRef.current = { currentPly, rootRights, startSfen, passRightsSettings, isPaused };
+    }, [currentPly, rootRights, startSfen, passRightsSettings, isPaused]);
 
     /**
      * 編集済み局面を確定する
@@ -250,6 +252,13 @@ export function useGameControls({
         try {
             const newSfen = await refreshStartSfen(current);
             navigation.reset(current, newSfen);
+            // 続けて対局を始めるとき、画面への反映を待たずに新しい棋譜を見せる。
+            latestRef.current = {
+                ...latestRef.current,
+                currentPly: 0,
+                rootRights: current.passRights,
+                startSfen: newSfen,
+            };
             clearLegalCache();
             setIsEditMode(false);
             return true;
@@ -340,8 +349,8 @@ export function useGameControls({
             matchEndedRef.current = false;
 
             // 編集モードからの再開：棋譜をリセットして新しい対局を開始
-            const edited = isEditMode && !isPaused;
-            if (edited && (!(await finalizeEditedPosition()) || signal.aborted)) return;
+            if (isEditMode && !isPaused && !(await finalizeEditedPosition())) return;
+            if (signal.aborted) return;
 
             // 時計を動かす前にエンジンを初期化しておく（一時停止したときにエンジンは破棄されている）。
             // WASM init / NNUE ロードの時間を、手番の側の秒読みから差し引かせない。
@@ -365,11 +374,9 @@ export function useGameControls({
             if (latest.isPaused) {
                 setIsPaused(false);
                 // 対局を始めた局面より前へ戻って再開したら、そこからの対局になる。
-                const { currentPly } = latest.navigation.state;
-                setMatchStartPly((startPly) => Math.min(startPly, currentPly));
+                setMatchStartPly((startPly) => Math.min(startPly, latest.currentPly));
             } else {
-                // 編集を確定した直後は、棋譜のリセットがまだ latest に届いていないことがある。
-                let startPly = edited ? 0 : latest.navigation.state.currentPly;
+                let startPly = latest.currentPly;
                 // パス権は、この対局の設定の回数で始める。局面に残った前の対局や前の設定の回数は使わない。
                 // 始められなかったときに残さないよう、対局を動かす直前に入れる。
                 const passRights = {
@@ -377,8 +384,7 @@ export function useGameControls({
                     gote: latest.passRightsSettings.goteInitialCount,
                 };
                 // 棋譜の途中から指し継ぐとき、その棋譜が同じ回数で始まっていれば、残りの回数ごと引き継ぐ。
-                const continuesRecord =
-                    !edited && isSamePassRights(rootPassRights(latest.navigation), passRights);
+                const continuesRecord = isSamePassRights(latest.rootRights, passRights);
                 if (latest.passRightsSettings.enabled && !continuesRecord) {
                     const updatedPosition = { ...positionRef.current, passRights };
                     // ナビゲーションのルートノードをパス権付きの局面で更新する。
@@ -386,13 +392,11 @@ export function useGameControls({
                     // 新しい開始局面にする。開始局面を元のままにすると、棋譜の手順を捨てたあとの
                     // ルート（いまの局面）と食い違い、合法手の判定が元の開始局面から行われてしまう。
                     const rootSfen =
-                        edited || startPly > 0
-                            ? await refreshStartSfen(updatedPosition)
-                            : latest.startSfen;
+                        startPly > 0 ? await refreshStartSfen(updatedPosition) : latest.startSfen;
                     if (signal.aborted) return;
                     setPosition(updatedPosition);
                     positionRef.current = updatedPosition;
-                    latest.navigation.reset(updatedPosition, rootSfen);
+                    navigation.reset(updatedPosition, rootSfen);
                     startPly = 0;
                 }
                 setMatchStartPly(startPly);

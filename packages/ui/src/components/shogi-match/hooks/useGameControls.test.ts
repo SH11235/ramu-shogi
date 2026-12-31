@@ -275,6 +275,18 @@ describe("pass rights of a match", () => {
         expect(props.setMatchStartPly).toHaveBeenCalledExactlyOnceWith(startPly);
     });
 
+    it("remembers where a record loaded after confirming the edited position began", async () => {
+        const c = renderControls({ passRightsSettings: off, isEditMode: true, currentPly: 10 });
+        const started = await c.start();
+        await c.settle(() => c.nnue.resolve(true));
+        c.props.isEditMode = false;
+        c.props.navigation = { ...c.props.navigation, state: { currentPly: 3 } } as never;
+        c.hook.rerender();
+        await c.settle(() => c.engines.resolve(true));
+        await started();
+        expect(c.props.setMatchStartPly).toHaveBeenCalledExactlyOnceWith(3);
+    });
+
     it("keeps where a paused match began unless it resumes from an earlier position", async () => {
         const { props } = await run({ currentPly: 4, isPaused: true });
         const update = vi.mocked(props.setMatchStartPly).mock.calls[0][0] as (
@@ -464,6 +476,7 @@ describe("対局開始と自動の AI の選択", () => {
         );
         const params = {
             positionRef: { current: position },
+            navigation: { state: { currentPly: 0 }, tree: createKifuTree(position, "startpos") },
             positionReady: true,
             isPaused: false,
             isEditMode: false,
@@ -496,6 +509,7 @@ describe("対局開始と自動の AI の選択", () => {
         const ensureMatchNnue = vi.fn(async () => true);
         const params = {
             positionRef: { current: position },
+            navigation: { state: { currentPly: 0 }, tree: createKifuTree(position, "startpos") },
             positionReady: true,
             isPaused: true,
             isEditMode: false,
@@ -529,6 +543,7 @@ describe("対局開始と自動の AI の選択", () => {
         const waitForNnueSelection = vi.fn(() => new Promise<never>(() => {}));
         const params = {
             positionRef: { current: position },
+            navigation: { state: { currentPly: 0 }, tree: createKifuTree(position, "startpos") },
             positionReady: true,
             isPaused: false,
             isEditMode: false,
