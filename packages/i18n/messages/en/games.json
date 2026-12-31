@@ -37,6 +37,7 @@
     "result.noContestWithReason": "No contest ({reason})",
     "result.drawWithReason": "Draw ({reason})",
     "result.winWithReason": "{winner} wins ({reason})",
+    "result.youWinWithReason": "You win ({reason})",
     "result.unknownDate": "Unknown",
     "detail.startedAt": "Started: {date}",
     "detail.finishedAt": "Ended: {date}",

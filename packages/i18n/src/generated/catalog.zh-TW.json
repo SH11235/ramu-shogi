@@ -1514,6 +1514,7 @@
     "games.result.unknownDate": "未知",
     "games.result.unknownLabel": "結果未知",
     "games.result.winWithReason": "{winner} 勝 ({reason})",
+    "games.result.youWinWithReason": "您 勝 ({reason})",
     "games.summary.createdAt": "建立 {date}",
     "games.visibility.publicLabel": "公開",
     "games.visibility.unlistedLabel": "限連結公開",

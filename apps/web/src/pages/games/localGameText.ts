@@ -27,6 +27,9 @@ export function localGameResult({ result, moves, sides, players, nnue }: PlayRec
         names.sente === names.gote
             ? t(result.winner === "sente" ? "common.senteLabel" : "common.goteLabel")
             : names[result.winner];
+    if (winner === t("match.matchConditions.youLabel")) {
+        return t("games.result.youWinWithReason", { reason });
+    }
     return t("games.result.winWithReason", { winner, reason });
 }
 

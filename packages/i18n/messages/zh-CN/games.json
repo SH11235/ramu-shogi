@@ -37,6 +37,7 @@
     "result.noContestWithReason": "无胜负 ({reason})",
     "result.drawWithReason": "和棋 ({reason})",
     "result.winWithReason": "{winner} 胜 ({reason})",
+    "result.youWinWithReason": "你 胜 ({reason})",
     "result.unknownDate": "未知",
     "detail.startedAt": "开始：{date}",
     "detail.finishedAt": "结束：{date}",

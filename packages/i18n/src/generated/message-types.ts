@@ -1516,6 +1516,7 @@ export interface MessageArgs {
     "games.result.unknownDate": undefined;
     "games.result.unknownLabel": undefined;
     "games.result.winWithReason": { "reason": string | number; "winner": string | number };
+    "games.result.youWinWithReason": { "reason": string | number };
     "games.summary.createdAt": { "date": string | number };
     "games.visibility.publicLabel": undefined;
     "games.visibility.unlistedLabel": undefined;
