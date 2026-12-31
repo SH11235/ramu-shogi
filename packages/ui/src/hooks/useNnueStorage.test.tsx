@@ -2,7 +2,7 @@ import { findNnueMetaProblem, type NnueMeta, type NnueStorage } from "@shogi/app
 import { t } from "@shogi/i18n";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getNnueErrorMessage } from "../components/nnue/nnueErrorMessage";
 import { NnueProvider } from "../providers/NnueContext";
 import { useNnueStorage } from "./useNnueStorage";
@@ -59,6 +59,8 @@ const createWrapper =
     ({ children }: { children: ReactNode }) => (
         <NnueProvider storage={storage}>{children}</NnueProvider>
     );
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("useNnueStorage", () => {
     describe("Web storage (supportsFileImport=true, supportsLoad=true)", () => {
@@ -137,6 +139,55 @@ describe("useNnueStorage", () => {
             });
             expect(storage.save).toHaveBeenCalledOnce();
             expect(storage.updateMeta).not.toHaveBeenCalled();
+        });
+
+        it("2 つのタブで同じファイルを同時に追加しても、AI は 1 つだけ増える", async () => {
+            let last: Promise<unknown> = Promise.resolve();
+            vi.stubGlobal("navigator", {
+                locks: {
+                    request: (_name: string, _options: unknown, work: () => Promise<unknown>) => {
+                        last = last.then(work);
+                        return last;
+                    },
+                },
+            });
+            const storage = createWebMockStorage();
+            const saved: NnueMeta[] = [];
+            storage.save = vi.fn(async (_id: string, _bytes: Blob | Uint8Array, meta: NnueMeta) => {
+                await new Promise((resolve) => setTimeout(resolve));
+                saved.push(meta);
+            });
+            storage.listByContentHash = vi.fn(async () => [...saved]);
+            const open = () =>
+                renderHook(() => useNnueStorage(), { wrapper: createWrapper(storage) }).result;
+            const tabs = [open(), open()];
+            await act(async () => {
+                await Promise.all(
+                    tabs.map((tab) => tab.current.importFromFile(new File(["x"], "net.bin"), 24)),
+                );
+            });
+            expect(saved).toHaveLength(1);
+        });
+
+        it("途中で削除に失敗したら、端末に残っているものを取り直して見せる", async () => {
+            const storage = createWebMockStorage();
+            let list = [{ id: "net", createdAt: 0 } as NnueMeta];
+            storage.listMeta = vi.fn(async () => [...list]);
+            storage.delete = vi.fn(async () => {
+                list = [];
+                throw new Error("locked");
+            });
+            const { result } = renderHook(() => useNnueStorage(), {
+                wrapper: createWrapper(storage),
+            });
+            await waitFor(() => expect(result.current.nnueList).toHaveLength(1));
+            await act(async () => {
+                await expect(result.current.deleteNnue("net")).rejects.toMatchObject({
+                    code: "NNUE_DELETE_FAILED",
+                });
+            });
+            expect(result.current.nnueList).toEqual([]);
+            expect(result.current.error?.code).toBe("NNUE_DELETE_FAILED");
         });
 
         it("同じ中身の配布 AI と利用者のファイルがあれば、設定を変えられる利用者のファイルを返す", async () => {
