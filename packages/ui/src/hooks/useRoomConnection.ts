@@ -475,6 +475,7 @@ export function useRoomConnection({
         timeoutMessage,
         seat,
         savedToken = null,
+        returningTo = savedToken === null ? undefined : roomStatus,
         onOpen,
         onMessage,
     }: {
@@ -482,6 +483,8 @@ export function useRoomConnection({
         seat: "b" | "w" | "s";
         /** 保存済みのトークンで席へ戻るとき、そのトークン。省くと初めての参加 */
         savedToken?: string | null;
+        /** 利用者が押さずに席へ戻るとき、部屋の状態。待機中なら、画面が見えるまでつながない */
+        returningTo?: SnapshotPayload["status"];
         onOpen: (client: RoomClient) => void;
     } & ConnectionHandlers): void => {
         disposeConnectionRef.current?.();
@@ -515,8 +518,9 @@ export function useRoomConnection({
             tookOver: boolean;
         } | null = null;
         // 押した直後に画面を隠しても参加は送る。その後は、画面を見ている間だけ在席を知らせる
-        const holdsWhileHidden = seat !== "s" && (savedToken === null || roomStatus === "waiting");
-        let hasRequestedSeat = savedToken !== null;
+        const holdsWhileHidden =
+            seat !== "s" && (returningTo === undefined || returningTo === "waiting");
+        let hasRequestedSeat = returningTo !== undefined;
         const isIdle = (): boolean =>
             isListening && holdsWhileHidden && hasRequestedSeat && document.hidden;
 
@@ -831,7 +835,30 @@ export function useRoomConnection({
         });
     };
 
-    const joinSeatAs = (seatToJoin: "b" | "w" | "s", name: string): void => {
+    const findUnansweredSeat = (
+        players: UseRoomConnectionOptions["roomPlayers"],
+    ): { seat: PlayerSeat; name: string } | null => {
+        for (const seat of PLAYER_SEATS) {
+            const player = players?.[seat];
+            if (player && getPendingJoinId(roomId, seat) !== null) {
+                return { seat, name: player.name };
+            }
+        }
+        return null;
+    };
+
+    const joinSeatAs = (
+        seatToJoin: "b" | "w" | "s",
+        name: string,
+        {
+            returningTo,
+            watchNameIfRefused,
+        }: {
+            returningTo?: SnapshotPayload["status"];
+            /** 観戦を押した人を席へ戻すとき、観戦に使う名前。自分の席でなければ観戦に切り替える */
+            watchNameIfRefused?: string;
+        } = {},
+    ): void => {
         dispatchJoin({ type: "start_join", seat: seatToJoin });
 
         // 対局者の席は、joined が届く前に切れても同じ値で送り直せば、確保済みの席に戻れる。
@@ -843,6 +870,11 @@ export function useRoomConnection({
                       seat: seatToJoin,
                       joinId: getPendingJoinId(roomId, seatToJoin) ?? crypto.randomUUID(),
                   };
+        // 返事が届いていないだけの対局者に観戦の画面を開くと、解析を使ってから席へ戻れる。
+        // 自分の席でないと分かるまで、観戦を始めない
+        let mayHoldSeat =
+            seatToJoin === "s" &&
+            PLAYER_SEATS.some((seat) => getPendingJoinId(roomId, seat) !== null);
         const waitingRoom = createWaitingRoomHandlers({
             roomId,
             seat: seatToJoin,
@@ -854,6 +886,7 @@ export function useRoomConnection({
         connectClient({
             timeoutMessage: t("onlineGame.room.joinTimeoutError"),
             seat: seatToJoin,
+            returningTo,
             onOpen: (client) => {
                 if (pendingJoin) {
                     storePendingJoinId(roomId, pendingJoin.seat, pendingJoin.joinId);
@@ -874,6 +907,25 @@ export function useRoomConnection({
                 ) {
                     removePendingJoinId(roomId, pendingJoin.seat);
                     pendingJoin = null;
+                    refreshUnansweredSeats();
+                    if (message.t === "error" && watchNameIfRefused !== undefined) {
+                        joinSeatAs("s", watchNameIfRefused);
+                        return;
+                    }
+                }
+                if (mayHoldSeat && message.t !== "error") {
+                    if (message.t !== "snapshot") return;
+                    const { status, players } = message.payload;
+                    const held = status === "finished" ? null : findUnansweredSeat(players);
+                    if (held) {
+                        joinSeatAs(held.seat, held.name, {
+                            returningTo: status,
+                            watchNameIfRefused: name,
+                        });
+                        return;
+                    }
+                    mayHoldSeat = false;
+                    for (const seat of PLAYER_SEATS) removePendingJoinId(roomId, seat);
                     refreshUnansweredSeats();
                 }
                 waitingRoom.onMessage(context);
@@ -897,12 +949,8 @@ export function useRoomConnection({
     const refreshUnansweredSeatsEvent = useEffectEvent(refreshUnansweredSeats);
     const returnToUnansweredSeat = useEffectEvent(() => {
         if (roomStatus === "finished") return;
-        for (const seat of PLAYER_SEATS) {
-            const player = roomPlayers?.[seat];
-            if (!player || getPendingJoinId(roomId, seat) === null) continue;
-            joinSeatAs(seat, player.name);
-            return;
-        }
+        const held = findUnansweredSeat(roomPlayers);
+        if (held) joinSeatAs(held.seat, held.name, { returningTo: roomStatus });
     });
 
     useEffect(() => {

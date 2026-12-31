@@ -1278,6 +1278,170 @@ describe("useRoomConnection", () => {
                 expect(lastJoin().joinId).toBe(joinId);
             });
 
+            it("部屋が待機中なら、確保されていた席へは、画面が見えるまで戻らない", () => {
+                const before = openRoom();
+                before.joinAndOpen("b");
+                before.unmount();
+                const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+                const { connection, result, open } = openRoom({ roomPlayers: TAKEN });
+                const { isIdle } = mockCreateRoomClient.mock.lastCall?.[0] ?? {};
+                expect(isIdle()).toBe(true);
+                act(() => vi.advanceTimersByTime(60_000));
+                expect(result.current).toMatchObject({ isJoining: true, joinError: null });
+
+                hidden.mockReturnValue(false);
+                act(() => void document.dispatchEvent(new Event("visibilitychange")));
+                expect(connection.client.wake).toHaveBeenCalledOnce();
+                expect(isIdle()).toBe(false);
+                open();
+                expect(connection.client.join).toHaveBeenCalledOnce();
+                hidden.mockRestore();
+            });
+
+            it("部屋が対局中なら、画面が見えなくても、確保されていた席へ戻る", () => {
+                const before = openRoom();
+                before.joinAndOpen("b");
+                before.unmount();
+                const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+                const { connection, open } = openRoom({
+                    roomPlayers: TAKEN,
+                    roomStatus: "playing",
+                });
+                const { isIdle } = mockCreateRoomClient.mock.lastCall?.[0] ?? {};
+                expect(isIdle()).toBe(false);
+                open();
+                expect(connection.client.join).toHaveBeenCalledOnce();
+                expect(isIdle()).toBe(false);
+                hidden.mockRestore();
+            });
+
+            describe("そのまま観戦を押したとき", () => {
+                const joinedAs = (seat: "b" | "s") => ({
+                    v: 1,
+                    t: "joined",
+                    payload: {
+                        roomId: "room-1",
+                        seat,
+                        youAre: seat === "s" ? "spectator" : "player",
+                        ...(seat === "b" && { resumeToken: "token-1" }),
+                    },
+                });
+                function snapshotOf(
+                    status: "waiting" | "playing" | "finished",
+                    black: string | null = "Alice",
+                ) {
+                    const base = waitingSnapshot("b");
+                    if (base.t !== "snapshot") throw new Error("unreachable");
+                    const player = (name: string) => ({ name, online: true });
+                    const b = black === null ? null : player(black);
+                    return {
+                        ...base,
+                        payload: { ...base.payload, status, players: { b, w: player("Bob") } },
+                    };
+                }
+
+                /** 先手の参加の返事が届かないまま切れた後、「観戦」でつながったところ */
+                function watchAfterLostReply() {
+                    const room = openRoom();
+                    room.joinAndOpen("b");
+                    const { joinId } = room.lastJoin();
+                    room.giveUp();
+                    act(() => room.result.current.setJoinName("Carol"));
+                    act(() => room.result.current.handleJoin("s"));
+                    room.open();
+                    expect(room.lastJoin()).toEqual({ seat: "s", name: "Carol" });
+                    act(() => room.connection.emit(joinedAs("s")));
+                    expect(room.result.current).toMatchObject({ joined: false, isJoining: true });
+                    return { ...room, joinId };
+                }
+
+                it("席が確保されて対局が始まっていれば、観戦を始めずに、同じ joinId で席へ戻る", () => {
+                    const { connection, result, open, lastJoin, joinId } = watchAfterLostReply();
+                    act(() => connection.emit(snapshotOf("playing")));
+                    expect(result.current).toMatchObject({
+                        snapshot: null,
+                        gamePhase: "waiting",
+                        isJoining: true,
+                        joinSeat: "b",
+                    });
+                    open();
+                    expect(lastJoin()).toEqual({ seat: "b", name: "Alice", joinId });
+                    act(() => {
+                        connection.emit(joinedAs("b"));
+                        connection.emit(snapshotOf("playing"));
+                    });
+                    expect(result.current).toMatchObject({
+                        gamePhase: "playing",
+                        joinSeat: "b",
+                        unansweredSeats: [],
+                    });
+                });
+
+                it("席へ戻る途中で切れたら、観戦にせずに参加フォームへ戻し、もう一度押しても席を確かめる", () => {
+                    const { connection, result, open, giveUp, lastJoin, joinId } =
+                        watchAfterLostReply();
+                    act(() => connection.emit(snapshotOf("playing")));
+                    giveUp();
+                    expect(result.current).toMatchObject({
+                        snapshot: null,
+                        joined: false,
+                        gamePhase: "waiting",
+                        isJoining: false,
+                        unansweredSeats: ["b"],
+                    });
+                    act(() => result.current.handleJoin("s"));
+                    open();
+                    act(() => connection.emit(snapshotOf("playing")));
+                    expect(result.current.gamePhase).toBe("waiting");
+                    open();
+                    expect(lastJoin()).toMatchObject({ seat: "b", joinId });
+                });
+
+                it("待機中の部屋の席へは、画面が見えるまで戻らない", () => {
+                    const { connection } = watchAfterLostReply();
+                    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+                    act(() => connection.emit(snapshotOf("waiting")));
+                    expect(mockCreateRoomClient.mock.lastCall?.[0].isIdle()).toBe(true);
+                    hidden.mockRestore();
+                });
+
+                it("ほかの人の席だと分かったら、joinId を捨てて、押したとおり観戦する", () => {
+                    const { connection, result, open, lastJoin } = watchAfterLostReply();
+                    act(() => connection.emit(snapshotOf("playing", "Dave")));
+                    open();
+                    act(() => connection.emit(ROOM_FULL));
+                    expect(result.current).toMatchObject({
+                        isJoining: true,
+                        joinSeat: "s",
+                        joinError: null,
+                        unansweredSeats: [],
+                    });
+                    open();
+                    expect(lastJoin()).toEqual({ seat: "s", name: "Carol" });
+                    act(() => connection.emit(snapshotOf("playing", "Dave")));
+                    expect(result.current).toMatchObject({ gamePhase: "playing", joinSeat: "s" });
+                });
+
+                it.each([
+                    ["席が空いていれば", snapshotOf("playing", null)],
+                    ["終局していれば", snapshotOf("finished")],
+                ])("%s、joinId を捨てて、そのまま観戦する", (_label, message) => {
+                    const { connection, result, unmount } = watchAfterLostReply();
+                    const connections = mockCreateRoomClient.mock.calls.length;
+                    act(() => connection.emit(message));
+                    expect(mockCreateRoomClient).toHaveBeenCalledTimes(connections);
+                    expect(result.current).toMatchObject({
+                        gamePhase: "playing",
+                        joinSeat: "s",
+                        unansweredSeats: [],
+                    });
+                    unmount();
+                    mockCreateRoomClient.mockClear();
+                    openRoom({ roomPlayers: TAKEN });
+                    expect(mockCreateRoomClient).not.toHaveBeenCalled();
+                });
+            });
+
             it("ほかの人の席だと分かったら joinId を捨て、再読み込みでも参加し直さない", () => {
                 const before = openRoom();
                 before.joinAndOpen("b");
