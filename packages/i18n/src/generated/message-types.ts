@@ -2870,7 +2870,6 @@ export interface MessageArgs {
     "studiesPage.fromGame.loadRecordError": undefined;
     "studiesPage.fromGame.openRecordButton": { "players": string | number };
     "studiesPage.fromGame.preparingMessage": undefined;
-    "studiesPage.fromGame.retryLoadListMessage": undefined;
     "studiesPage.fromGame.savedGamesTab": undefined;
     "studiesPage.fromGame.sessionExpiredError": undefined;
     "studiesPage.fromGame.tabsLabel": undefined;
@@ -2918,7 +2917,6 @@ export interface MessageArgs {
     "studiesPage.list.deleteTitle": undefined;
     "studiesPage.list.importButton": undefined;
     "studiesPage.list.importInProgressError": undefined;
-    "studiesPage.list.loadCloudError": undefined;
     "studiesPage.list.loadLocalError": { "detail": string | number };
     "studiesPage.list.loadMoreError": undefined;
     "studiesPage.list.localOnlyMessage": undefined;
@@ -3241,7 +3239,6 @@ export interface MessageArgs {
     "study.import.noKingsError": undefined;
     "study.import.positionCountError": undefined;
     "study.import.tooManyGamesError": { "count": number; "limit": number };
-    "study.import.unknownFormatError": undefined;
     "study.import.unreadablePositionError": undefined;
     "study.import.unreadableRecordError": undefined;
     "study.import.utf8ReadError": undefined;

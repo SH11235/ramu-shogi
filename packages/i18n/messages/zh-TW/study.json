@@ -261,7 +261,6 @@
     "import.noKingsError": "棋盤上沒有玉將。",
     "import.positionCountError": "這份棋譜的局面過多（研究筆記最多可包含 2,000 個局面）。",
     "import.tooManyGamesError": "JSONL 中包含 {count, plural, other {# 局}}。一次最多只能匯入 {limit, plural, other {# 局}}。",
-    "import.unknownFormatError": "無法辨識棋譜格式（支援 CSA / KIF / SFEN）",
     "import.unreadablePositionError": "無法讀取局面。",
     "import.utf8ReadError": "無法以 UTF-8 編碼讀取檔案",
     "importForm.chooseFileButton": "選擇檔案",

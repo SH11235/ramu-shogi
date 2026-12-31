@@ -37,7 +37,7 @@ import {
 } from "./components/rshogi-viewer/RshogiViewerListView";
 import { RshogiViewerLiveView } from "./components/rshogi-viewer/RshogiViewerLiveView";
 import { RshogiViewerView } from "./components/rshogi-viewer/RshogiViewerView";
-import { StudiesView } from "./components/studies/StudiesView";
+import { type StudiesReturnTarget, StudiesView } from "./components/studies/StudiesView";
 import { StudyView } from "./components/studies/StudyView";
 import {
     builtinEngineOption,
@@ -128,6 +128,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
 
     // 開いている研究ノート。
     const [studyId, setStudyId] = useState<string | null>(null);
+    const [studiesReturnTo, setStudiesReturnTo] = useState<StudiesReturnTarget>();
     const [viewerNodeId, setViewerNodeId] = useState<string | undefined>();
     const [studyError, setStudyError] = useState<string | null>(null);
     const [toolsView, setToolsView] = useState<ToolsView>({ mode: "tools" });
@@ -138,11 +139,15 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
         setAppMode(view.mode);
     };
 
-    const handleOpenStudies = () => {
+    const showStudies = () => {
         setPlayHandoff(null);
         setStudyError(null);
         setStudyId(null);
         setAppMode("studies");
+    };
+    const handleOpenStudies = () => {
+        setStudiesReturnTo(undefined);
+        showStudies();
     };
 
     const handleOpenStudy = (id: string, nodeId?: string) => {
@@ -381,10 +386,14 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
     if (appMode === "studies") {
         return (
             <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
-                <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
+                <main className="mx-auto flex min-h-svh max-w-[1100px] flex-col px-4 pt-4 md:px-5 page-fill:h-dvh page-fill:overflow-hidden page-fill:pb-4">
                     <StudiesView
                         onBackToLocal={() => setAppMode("local")}
-                        onOpenStudy={handleOpenStudy}
+                        returnTo={studiesReturnTo}
+                        onOpenStudy={(id, returnTo) => {
+                            setStudiesReturnTo(returnTo);
+                            handleOpenStudy(id);
+                        }}
                     />
                 </main>
             </NnueProvider>
@@ -400,7 +409,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                         studyId={studyId}
                         viewerNodeId={viewerNodeId}
                         engineOptions={engineOptions}
-                        onBackToList={handleOpenStudies}
+                        onBackToList={showStudies}
                         onBackToLocal={() => setAppMode("local")}
                         onOpenStudy={handleOpenStudy}
                         onPlayFromPosition={handlePlayFromPosition}

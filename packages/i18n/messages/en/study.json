@@ -261,7 +261,6 @@
     "import.noKingsError": "No king on the board.",
     "import.positionCountError": "This game record has too many positions (a study can have at most 2,000 positions).",
     "import.tooManyGamesError": "The JSONL file has {count, plural, one {# game} other {# games}}. You can import up to {limit, plural, one {# game} other {# games}} at a time.",
-    "import.unknownFormatError": "Could not detect the game record format (supports CSA / KIF / SFEN)",
     "import.unreadablePositionError": "Could not read the position.",
     "import.utf8ReadError": "Could not read the file as UTF-8",
     "importForm.chooseFileButton": "Choose file",

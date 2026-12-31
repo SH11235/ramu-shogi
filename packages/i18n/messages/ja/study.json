@@ -261,7 +261,6 @@
     "import.noKingsError": "玉が盤上にありません。",
     "import.positionCountError": "この棋譜は局面が多すぎます（研究ノートにできるのは 2,000 局面までです）。",
     "import.tooManyGamesError": "JSONL に {count, plural, other {# 局}}あります。一度に取り込めるのは {limit, plural, other {# 局}}までです。",
-    "import.unknownFormatError": "棋譜の形式を判別できませんでした（CSA / KIF / SFEN に対応）",
     "import.unreadablePositionError": "局面を読み取れませんでした。",
     "import.utf8ReadError": "ファイルを UTF-8 として読み取れませんでした",
     "importForm.chooseFileButton": "ファイルを選ぶ",
