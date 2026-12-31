@@ -13,6 +13,7 @@ import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
+import { PUBLIC_LIST_FRAMES } from "../../components/pageFrame";
 import { ValuePlaceholder } from "../../components/ValuePlaceholder";
 import { useListReturn } from "../../hooks/useListReturn";
 import { resolveRshogiApiBaseUrl } from "../../lib/rshogiApiBaseUrl";
@@ -147,7 +148,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer width="wide" fill>
+            <PageContainer {...PUBLIC_LIST_FRAMES.players}>
                 <div className="flex items-end justify-between gap-3">
                     <h1 className={PAGE_TITLE_CLASS}>{t("seo.players.label")}</h1>
                     <Link

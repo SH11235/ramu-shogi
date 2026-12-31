@@ -9,6 +9,7 @@ import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
+import { PUBLIC_LIST_FRAMES } from "../../components/pageFrame";
 import { useListReturn } from "../../hooks/useListReturn";
 import { GameListFooter } from "./GameListFooter";
 import { GameRecordSummaryContent } from "./GameRecordSummaryContent";
@@ -43,7 +44,7 @@ export default function PublicGamesPage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer fill>
+            <PageContainer {...PUBLIC_LIST_FRAMES.publicGames}>
                 <PageHeading title={t("seo.publicGames.label")} />
 
                 <ListFrame footer={<GameListFooter pages={pages} loginNextPath="/public/games" />}>

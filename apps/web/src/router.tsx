@@ -21,6 +21,7 @@ import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
 import { PAGE_TITLE_CLASS } from "./components/PageHeading";
 import { PageLoading } from "./components/PageLoading";
+import { PUBLIC_LIST_FRAMES } from "./components/pageFrame";
 import { useIsOnline } from "./hooks/useIsOnline";
 import { clearPlayHandoff } from "./lib/playHandoff";
 import { lazyRouteComponent } from "./platform/lazy-route-component";
@@ -156,6 +157,8 @@ const gamesRoute = createRoute({
         <PageLoading
             items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.record.games.label") }]}
             heading={t("seo.record.games.label")}
+            headingClassName="max-sm:sr-only"
+            fill
         />
     ),
 });
@@ -232,6 +235,7 @@ const publicGamesRoute = createRoute({
         <PageLoading
             items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.publicGames.label") }]}
             heading={t("seo.publicGames.label")}
+            {...PUBLIC_LIST_FRAMES.publicGames}
         />
     ),
     loader: loadPublicGamesPage,
@@ -367,6 +371,8 @@ const studiesRoute = createRoute({
                 { label: t("seo.feature.studies.label") },
             ]}
             heading={t("seo.feature.studies.label")}
+            headingClassName="min-h-10 justify-center"
+            fill
         />
     ),
 });
