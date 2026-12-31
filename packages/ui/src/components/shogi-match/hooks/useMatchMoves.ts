@@ -24,6 +24,7 @@ export function useMatchMoves({
     turnStartTimeRef,
     stopAllEnginesRef,
     prepareEnginesRef,
+    isPausedRef,
     handleMoveFromEngineRef,
     isPlayScreen,
     playStartPly,
@@ -43,6 +44,7 @@ export function useMatchMoves({
     setIsPaused,
     setLastMove,
     setSelection,
+    setPromotionSelection,
     setMessage,
     playMoveSound,
     getPendingSearchStats,
@@ -57,6 +59,8 @@ export function useMatchMoves({
     turnStartTimeRef: { current: number };
     stopAllEnginesRef: { current: () => Promise<void> };
     prepareEnginesRef: { current: () => Promise<boolean> };
+    /** いま一時停止中か。準備を待つ間に押された一時停止を見分ける */
+    isPausedRef: { current: boolean };
     /** エンジンの制御から呼ぶための参照。毎回のレンダーで、いまの処理を入れる。 */
     handleMoveFromEngineRef: { current: (move: string) => void };
     isPlayScreen: boolean;
@@ -77,13 +81,14 @@ export function useMatchMoves({
     setIsPaused: (paused: boolean) => void;
     setLastMove: (lastMove: LastMove | undefined) => void;
     setSelection: (selection: null) => void;
+    setPromotionSelection: (selection: null) => void;
     setMessage: (message: Message | null) => void;
     playMoveSound: ReturnType<typeof useMatchSounds>["playMoveSound"];
     getPendingSearchStats: LiveSearch["getPendingSearchStats"];
     deletePendingSearchStats: LiveSearch["deletePendingSearchStats"];
     logEngineError: (message: string) => void;
 }) {
-    // 待った処理（2手戻す：相手の手と自分の前の手を戻す）
+    // 待った処理（自分の直前の手を取り消す。相手がもう指していれば、その手も戻す）
     const handleUndo = async () => {
         // 処理中なら無視（連打・競合防止）
         if (moveProcessingRef.current) return;
@@ -95,6 +100,8 @@ export function useMatchMoves({
         if (isPlayScreen && moveCount - playStartPly <= 0) return;
 
         moveProcessingRef.current = true;
+        setSelection(null);
+        setPromotionSelection(null);
 
         try {
             // まず時計を停止（待った処理中に時間が進むのを防ぐ）
@@ -110,9 +117,11 @@ export function useMatchMoves({
 
             // 2手戻す（自分の前の手まで戻る）
             // ただし、1手しかない場合は1手だけ戻す
-            // 対局画面の人 対 人では、直前の 1 手だけ戻す（交互に指しているので、2 手戻すと相手の手まで消える）。
+            // 対局画面の人 対 人と、AI が考えている間は、直前の手が取り消したい手なので 1 手だけ戻す。
             const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-            const wantedUndoCount = isPlayScreen && bothHumans ? 1 : moveCount >= 2 ? 2 : 1;
+            const isAiTurn = sides[positionRef.current.turn].role === "engine";
+            const wantedUndoCount =
+                isPlayScreen && (bothHumans || isAiTurn) ? 1 : moveCount >= 2 ? 2 : 1;
             // 対局画面では、この対局で指した手だけを戻す（引き継いだ棋譜の手は戻さない）。
             const undoCount = isPlayScreen
                 ? Math.min(wantedUndoCount, moveCount - playStartPly)
@@ -142,7 +151,8 @@ export function useMatchMoves({
             // 対局画面では、取り消した手を棋譜から消す（終局後の棋譜や研究ノートに残さない）。
             if (isPlayScreen) navigation.truncate();
 
-            if (!enginesReady) {
+            // 準備の途中で一時停止を押すとエンジンも止まるので、準備の失敗として扱わない。
+            if (!enginesReady && !isPausedRef.current) {
                 // 一時停止扱いにして再開操作からやり直せるようにする。
                 // 秒読みは undo 後の手番用にリセットするが、isMatchRunning=false の
                 // 間は時計の interval が動かないため実時間は消費されない

@@ -8,7 +8,8 @@ import { HeaderNav } from "./components/HeaderNav";
 import { PageHeader } from "./components/PageHeader";
 import { useAccountNnue } from "./hooks/useAccountNnue";
 import { usePlaySaves } from "./hooks/usePlaySaves";
-import { clearPlayHandoff, readPlayHandoff } from "./lib/playHandoff";
+import { clearEditedStart, keepEditedStart, readPlayOpening } from "./lib/editedStart";
+import { clearPlayHandoff } from "./lib/playHandoff";
 import { createWebEngineOptions, createWebWasmEngineClient } from "./platform/wasm-engine-client";
 
 const panelEngine = createWebWasmEngineClient();
@@ -30,12 +31,12 @@ function App() {
     }>({ label: t("app.play.currentPositionLabel"), sfen: "startpos", moves: [] });
     // 棋譜ビューアの「この局面から対局」などから引き継がれた局面。あれば、その局面を読み込んだ
     // 検討の状態で開く（対局は始めない。先後・相手・持ち時間を選んでから「対局開始」を押す）。
-    // 読むのは最初の描画の 1 回だけ。
-    const [initialReview] = useState(readPlayHandoff);
+    // 引き継ぎが無ければ、この画面で編集していた開始局面に戻す。読むのは最初の描画の 1 回だけ。
+    const [opening] = useState(readPlayOpening);
     // 対局中（一時停止を含む）にページを離れる前に確かめる（ヘッダーのリンクの押し間違いで対局を
     // 止めないようにする）。端末に残せていれば、再読み込みでは確かめない（続きから指せる）。
     const [isInMatch, setIsInMatch] = useState(false);
-    const { saves, onLeaveMatch, onStudyCreated } = usePlaySaves();
+    const { saves, onPhaseChange, finishedGame } = usePlaySaves();
     useBlocker({
         shouldBlockFn: async () =>
             isInMatch &&
@@ -70,7 +71,7 @@ function App() {
                 挟むと中央寄せが効かず常時横スクロールになる。 */}
             <main className="flex w-full flex-col gap-3 pt-3">
                 <ShogiMatch
-                    key={initialReview ? "review" : "normal"}
+                    key={opening.review ? "review" : "normal"}
                     engineOptions={engineOptions}
                     isDevMode={isDevMode}
                     manifestUrl={nnueManifestUrl}
@@ -80,12 +81,16 @@ function App() {
                     aiIconUrl={`${import.meta.env.BASE_URL}ramu.jpeg`}
                     dogSoundBaseUrl={`${import.meta.env.BASE_URL}sounds/dog/v1/`}
                     onPositionSnapshot={(snapshot) => setPanelPosition(snapshot)}
-                    initialReview={initialReview}
+                    initialReview={opening.review}
+                    openEditorOnReady={opening.editing}
+                    onPlayStartEdited={keepEditedStart}
+                    reportStartAfterChoice={!opening.restored}
                     // 対局専用の画面。棋譜を調べる・検討するのは研究ノートで行う。
                     screen="play"
                     onPlayPhaseChange={(phase) => {
                         setIsInMatch(phase === "playing" || phase === "paused");
-                        if (phase === "setup") onLeaveMatch();
+                        onPhaseChange(phase);
+                        if (phase === "playing") clearEditedStart();
                     }}
                     onPlayReady={clearPlayHandoff}
                     playSaves={saves}
@@ -123,16 +128,22 @@ function App() {
                     // 研究ノートの保存層は使うときだけ読み込む（対局だけの人には要らない）。
                     onOpenAsStudy={(tree, info) => {
                         void import("./lib/studyEntry")
-                            .then(async ({ createStudyFromKifuTree, openStudyAtLastMove }) => {
-                                const created = await createStudyFromKifuTree(tree, info);
-                                // 指した対局の振り返りは、終局の局面から見始める。
-                                await openStudyAtLastMove(created.studyId);
-                                onStudyCreated(created.studyId);
-                                return created;
+                            .then(async (entry) => {
+                                const game = finishedGame();
+                                const { studyId } = game
+                                    ? await entry.openStudyFromLocalGame(game)
+                                    : await entry.createStudyFromKifuTree(tree, info);
+                                if (!game) await entry.openStudyAtLastMove(studyId);
+                                // 戻ってきたときに、設定でなく結果の画面を開けるようにする。
+                                if (game) {
+                                    await navigate({
+                                        to: "/play",
+                                        replace: true,
+                                        state: { finishedGameId: game.record.id },
+                                    });
+                                }
+                                await navigate({ to: "/studies/$studyId", params: { studyId } });
                             })
-                            .then(({ studyId }) =>
-                                navigate({ to: "/studies/$studyId", params: { studyId } }),
-                            )
                             .catch((error: unknown) => {
                                 console.error("[study] 研究ノートを作れませんでした", error);
                                 void alertDialog({

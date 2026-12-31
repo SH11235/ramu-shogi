@@ -3,10 +3,11 @@
  * PC・スマホのレイアウトで共用する。
  */
 
+import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode, RefObject } from "react";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import {
     AlertDialog,
     AlertDialogAction,
@@ -20,11 +21,12 @@ import {
 } from "../../alert-dialog";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
+import { CloseIcon } from "../../line-icons";
+import { Spinner } from "../../spinner";
 import { FlipBoardButton } from "../components/FlipBoardButton";
 import { PassButton } from "../components/PassButton";
 import { PlayerIcon } from "../components/PlayerIcon";
 import { SoundToggle } from "../components/SoundToggle";
-import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { Message } from "../types";
@@ -32,14 +34,13 @@ import { matchStartProblem } from "../utils/boardUtils";
 import { PlayLastMoveText, useShownLastMove } from "./PlayLastMove";
 import { PieceBoxButton, PieceBoxStatus, UndoEditButton } from "./PlayPieceBox";
 import { PLAY_HEADING, PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
+import { EDIT_BAR_HEIGHT_PX } from "./useStableBoardMaxWidth";
 
 const MESSAGE_STYLES: Record<Message["type"], string> = {
     error: "text-destructive",
     warning: "text-status-warning",
     success: "text-status-success",
 };
-
-/** 対局画面では、硬い言い回しをやさしい言葉に言い換える。 */
 
 /**
  * 進み具合（設定 → 対局 → 終局など）が変わったら、その画面の見出しへフォーカスを移す。
@@ -72,10 +73,29 @@ export function PlayMessage({ className }: { className?: string }): ReactElement
                 className,
             )}
         >
-            {message.code === "illegalMove"
-                ? t("match.playControls.illegalDestination")
-                : message.text}
+            {message.text}
         </p>
+    );
+}
+
+/** 一時停止中、対局をやめても続きから指せることの案内。残せていないときは何も出さない。 */
+export function PlayResumeLaterNote({ className }: { className?: string }): ReactElement | null {
+    const { play } = useShogiMatchConfig();
+    if (play?.phase !== "paused" || !play.saved) return null;
+    return (
+        <span className={cn("text-xs font-normal text-wafuu-sumi-light", className)}>
+            {t("match.playControls.resumeLaterNote")}
+        </span>
+    );
+}
+
+/** 短い形を見せ、読み上げには全文を渡す。 */
+function ShortText({ short, full }: { short: ReactNode; full: string }): ReactElement {
+    return (
+        <>
+            <span aria-hidden>{short}</span>
+            <span className="sr-only">{full}</span>
+        </>
     );
 }
 
@@ -86,7 +106,8 @@ export function PlayTurnStatus({
 }: {
     /**
      * 手数の出し方。`lastMove` は対局中、手数の代わりに直前の手（「2 ☖3四歩」）を出す（PC）。
-     * `none` は出さない（スマホ。直前の手と開始局面の印は手番の行の札に出す）。
+     * `none` は出さない（スマホ。直前の手と開始局面の印は手番の行の札に出す）。幅が 100px ほどしか残らないので、
+     * 手番・王手・振り駒の結果も短い形で書く。
      */
     plies?: "count" | "lastMove" | "none";
     className?: string;
@@ -95,13 +116,14 @@ export function PlayTurnStatus({
     const { position, sides, moves } = useMatchState();
     const lastMove = useShownLastMove();
     const phase = play?.phase;
+    const narrow = plies === "none";
     const turnIsHuman = sides[position.turn].role === "human";
     const isVsAi = (sides.sente.role === "human") !== (sides.gote.role === "human");
-    const sideName = position.turn === "sente" ? t("common.senteLabel") : t("common.goteLabel");
+    const nameOf = (side: Player) => t(side === "sente" ? "common.senteLabel" : "common.goteLabel");
 
     let text: string;
+    let shortText: ReactNode = null;
     let tone: "mine" | "theirs" | "plain" = "plain";
-    const checkText = play?.inCheck ? t("match.playControls.checkStatus") : null;
     if (phase === "paused") {
         text = t("match.playControls.pausedStatus");
     } else if (phase === "finished") {
@@ -109,43 +131,108 @@ export function PlayTurnStatus({
     } else if (phase !== "playing" || play?.preparingRematch) {
         text = "";
     } else if (isVsAi) {
-        text = turnIsHuman
-            ? t("match.playControls.yourTurnStatus")
-            : t("match.playControls.opponentThinkingStatus");
         tone = turnIsHuman ? "mine" : "theirs";
+        text = t(
+            turnIsHuman
+                ? "match.playControls.yourTurnStatus"
+                : "match.playControls.opponentThinkingStatus",
+        );
+        shortText = t(
+            turnIsHuman
+                ? "match.playControls.yourTurnShortLabel"
+                : "match.playControls.opponentTurnShortLabel",
+        );
+        if (play?.startNotice) {
+            // 振り駒の結果は、先後が切れないよう先頭に置いて手番と 1 つの文にする。
+            const mySide = nameOf(sides.sente.role === "human" ? "sente" : "gote");
+            shortText = turnIsHuman
+                ? t("match.setup.furigomaYourTurnResult", { side: mySide })
+                : t("match.setup.furigomaOpponentTurnResult", { side: mySide });
+        }
     } else {
-        text = t("match.playControls.sideTurnStatus", { side: sideName });
+        text = t("match.playControls.sideTurnStatus", { side: nameOf(position.turn) });
+        // 王手の札が付けば、名前だけで誰の番かが分かる。
+        shortText = play?.inCheck
+            ? nameOf(position.turn)
+            : t("match.playControls.sideTurnShortLabel", { side: nameOf(position.turn) });
     }
+
+    const toneClass =
+        tone === "mine"
+            ? "text-wafuu-shu"
+            : tone === "theirs"
+              ? "text-wafuu-sumi-light"
+              : "text-wafuu-sumi";
+
+    if (narrow && phase === "paused") {
+        return (
+            // 止まっていることを先に示す。案内は、札と時計の間に 1 行で入る幅が残るときだけ添える。
+            <output className={cn("@container/paused block min-w-0 flex-1", toneClass, className)}>
+                <span className="flex flex-col leading-4">
+                    <span className="truncate text-sm font-semibold leading-4">{text}</span>
+                    <PlayResumeLaterNote className="leading-4 @max-[12.5rem]/paused:sr-only" />
+                </span>
+            </output>
+        );
+    }
+
+    const checkBadge = play?.inCheck && (
+        <span className="flex h-7 shrink-0 items-center">
+            <span className="whitespace-nowrap rounded bg-wafuu-shu px-1.5 py-0.5 text-xs font-semibold text-wafuu-shu-fg">
+                {narrow ? (
+                    <ShortText
+                        short={t("match.playControls.checkShortLabel")}
+                        full={t("match.playControls.checkStatus")}
+                    />
+                ) : (
+                    t("match.playControls.checkStatus")
+                )}
+            </span>
+        </span>
+    );
 
     return (
         // 1 行に保つ。幅が足りないときは、手番の文と知らせの後ろを切り、隣の時計に重ねない。
         <output
             className={cn(
                 "flex min-h-7 min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-sm font-semibold",
-                tone === "mine"
-                    ? "text-wafuu-shu"
-                    : tone === "theirs"
-                      ? "text-wafuu-sumi-light"
-                      : "text-wafuu-sumi",
+                // 王手の札を先に並べ、並んで入らない手番の文は次の段へ落として隠す（王手を受けるのは手番の側）。
+                narrow &&
+                    play?.inCheck &&
+                    "h-7 flex-row-reverse flex-wrap content-start justify-end *:leading-7",
+                toneClass,
                 className,
             )}
         >
+            {narrow && checkBadge}
             {/* 切るときも頭の 1 文字と「…」は残し、誰の番かを行から読めるようにする。 */}
-            {text && <span className="min-w-6 truncate">{text}</span>}
+            {text && (
+                <span className="min-w-6 truncate">
+                    {narrow && shortText !== null ? (
+                        <ShortText short={shortText} full={text} />
+                    ) : (
+                        text
+                    )}
+                </span>
+            )}
             {play?.startNotice && (
-                <span className="min-w-0 truncate text-xs font-normal text-wafuu-sumi-light">
+                <span
+                    className={
+                        narrow
+                            ? "sr-only"
+                            : "min-w-0 truncate text-xs font-normal text-wafuu-sumi-light"
+                    }
+                >
                     {play.startNotice}
                 </span>
             )}
-            {checkText && (
-                <span className="shrink-0 whitespace-nowrap rounded bg-wafuu-shu px-1.5 py-0.5 text-xs font-semibold text-wafuu-shu-fg">
-                    {checkText}
-                </span>
-            )}
-            {phase === "playing" || phase === "paused" || phase === "finished" ? (
+            {!narrow && checkBadge}
+            {/* 広い欄では、知らせと並べると手番の文まで切れるので、手数と直前の手は知らせが消えてから出す。 */}
+            {(narrow || !play?.startNotice) &&
+            (phase === "playing" || phase === "paused" || phase === "finished") ? (
                 plies === "lastMove" && phase !== "finished" && lastMove ? (
                     <PlayLastMoveText move={lastMove} className="shrink-0" />
-                ) : plies === "none" ? null : (
+                ) : narrow ? null : (
                     <span className="shrink-0 whitespace-nowrap text-xs font-normal tabular-nums text-wafuu-sumi-light">
                         {moves.length === 0
                             ? t("match.playControls.initialPositionLabel")
@@ -159,6 +246,7 @@ export function PlayTurnStatus({
 
 export function ConfirmButton({
     label,
+    ariaLabel,
     title,
     description,
     actionLabel,
@@ -167,7 +255,9 @@ export function ConfirmButton({
     disabled,
     className,
 }: {
-    label: string;
+    label: ReactNode;
+    /** 見える文字の無いボタン（アイコンだけ）の名前 */
+    ariaLabel?: string;
     title: string;
     description: string;
     actionLabel: string;
@@ -185,6 +275,8 @@ export function ConfirmButton({
                 <Button
                     type="button"
                     variant="outline"
+                    aria-label={ariaLabel}
+                    title={ariaLabel}
                     className={cn(PLAY_OUTLINE_BUTTON, className)}
                     disabled={disabled}
                 >
@@ -236,34 +328,53 @@ export function PlayMatchActions({
         handlePassMove,
         shouldShowPassConfirm,
     } = useMatchState();
-    const { timeSettings } = useMatchSettings();
+    const [undoing, setUndoing] = useState(false);
     if (!play) return null;
     const bothEngines = sides.sente.role === "engine" && sides.gote.role === "engine";
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-    // 一時停止が役に立つのは、人の時計が動いている対局（離れても時間切れにしない）と、AI 同士の対局
-    // （止めて局面を見る）だけ。人の時間が無制限なら止めても得るものが無く、ヒントの「止める」と紛れる。
-    const canPause =
-        bothEngines ||
-        (["sente", "gote"] as const).some(
-            (side) => sides[side].role === "human" && timeSettings[side].enabled,
-        );
     // 待ったは「自分の指した手」を取り消す操作。自分がまだ指していない（相手の初手だけ）なら使えない。
-    // 数えるのは、この対局で指した手だけ（引き継いだ棋譜の手は戻さない）。
+    // 数えるのは、この対局で指した手だけ（引き継いだ棋譜の手は戻さない）。相手が考えている間は、直前の手が
+    // 自分の手なので 1 手あればよい。
     const playedMoves = moves.length - play.startPly;
-    const hasOwnMove = bothHumans ? playedMoves >= 1 : playedMoves >= 2;
+    const isAiTurn = sides[position.turn].role === "engine";
     const canUndo =
-        hasOwnMove &&
-        !bothEngines &&
-        sides[position.turn].role === "human" &&
-        !play.preparingRematch;
+        playedMoves >= (bothHumans || isAiTurn ? 1 : 2) && !bothEngines && !play.preparingRematch;
     // スマホでは等幅で 1 段に収める（狭い幅で投了だけ 2 段目に落ちないように）。
-    const itemClass = compact ? "flex-1 px-2" : "";
+    const itemClass = compact ? "min-w-0 flex-1 px-2" : "";
     // 文字を大きくする設定で 1 行に入らなければ折り返し、画面を横に広げない。
     const rowClass = cn("flex w-full flex-wrap items-center gap-2", className);
+
+    const undoButton = bothEngines ? null : (
+        <Button
+            data-usage-action="play.undo"
+            type="button"
+            variant="outline"
+            className={cn(PLAY_OUTLINE_BUTTON, itemClass, "relative")}
+            onClick={() => {
+                if (undoing) return;
+                setUndoing(true);
+                void Promise.resolve(handleUndo()).finally(() => setUndoing(false));
+            }}
+            disabled={!canUndo || play.phase === "paused"}
+            aria-busy={undoing}
+        >
+            {/* 盤が戻るのは AI の準備を終えてからなので、その間は押せたことを同じ幅のまま示す。 */}
+            <span className={undoing ? "opacity-0" : undefined}>
+                {t("match.playControls.undoButton")}
+            </span>
+            {undoing && (
+                <span aria-hidden="true" className="absolute inset-0 grid place-items-center">
+                    <Spinner size="sm" className="text-current" />
+                </span>
+            )}
+        </Button>
+    );
 
     if (play.phase === "paused") {
         return (
             <div className={rowClass}>
+                {/* PC では「待った」を押せないまま残し、押した「一時停止」の場所で再開できるようにする。 */}
+                {!compact && undoButton}
                 <Button
                     data-usage-action="play.resume"
                     type="button"
@@ -291,55 +402,49 @@ export function PlayMatchActions({
     }
     if (play.phase !== "playing") return null;
 
-    // ヒントの「読みを止める」も 1 段に収める。パスと一時停止が両方あるときだけ、さらに詰める。
+    // ヒントの「読みを止める」も 1 段に収める。パスもあるときは、さらに詰める。
     const hasPass = shouldRenderPassButton && position.passRights != null;
-    const crowded = compact && Boolean(extra) && (canPause || hasPass);
+    // 人 対 AI では、AI の番の間もあなたの残りを出しておく（番が替わるたびに数が入れ替わらないように）。
+    const passOwner = bothHumans ? position.turn : sides.sente.role === "human" ? "sente" : "gote";
+    const crowded = compact && Boolean(extra);
     return (
         <div
             className={cn(
                 rowClass,
                 crowded &&
-                    (canPause && hasPass
-                        ? "max-[419px]:gap-1 max-[419px]:[&_button]:px-0.5 max-[419px]:[&_button]:text-xs"
+                    (hasPass
+                        ? "max-[419px]:gap-1 max-[419px]:[&_button]:px-0.5 max-[419px]:[&_button]:text-xs max-[419px]:[&_button>span]:mx-0 landscape-phone:max-[720px]:gap-1 landscape-phone:max-[720px]:[&_button]:px-0 landscape-phone:max-[720px]:[&_button]:text-xs"
                         : "max-[359px]:[&_button]:px-1 max-[359px]:[&_button]:text-xs"),
             )}
         >
-            {!bothEngines && (
-                <Button
-                    data-usage-action="play.undo"
-                    type="button"
-                    variant="outline"
-                    className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
-                    onClick={handleUndo}
-                    disabled={!canUndo}
-                >
-                    {t("match.playControls.undoButton")}
-                </Button>
-            )}
+            {undoButton}
             {extra}
             {shouldRenderPassButton && position.passRights && (
                 <PassButton
                     canPass={canMakePassMove}
                     disabledReason={passButtonDisabledReason}
                     onPass={handlePassMove}
-                    remainingPassRights={position.passRights[position.turn]}
+                    remainingPassRights={position.passRights[passOwner]}
+                    showRemaining={compact}
                     showConfirmDialog={shouldShowPassConfirm}
                     compact={compact}
-                    className={crowded ? "max-[419px]:h-10 max-[419px]:min-w-10" : undefined}
+                    className={
+                        crowded
+                            ? "max-[419px]:h-10 max-[419px]:min-w-10 landscape-phone:max-[720px]:h-10 landscape-phone:max-[720px]:min-w-10"
+                            : undefined
+                    }
                 />
             )}
-            {canPause && (
-                <Button
-                    data-usage-action="play.pause"
-                    type="button"
-                    variant="outline"
-                    className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
-                    onClick={pauseAutoPlay}
-                    disabled={play.preparingRematch}
-                >
-                    {t("match.playControls.pauseButton")}
-                </Button>
-            )}
+            <Button
+                data-usage-action="play.pause"
+                type="button"
+                variant="outline"
+                className={cn(PLAY_OUTLINE_BUTTON, itemClass)}
+                onClick={pauseAutoPlay}
+                disabled={play.preparingRematch}
+            >
+                {t("match.playControls.pauseButton")}
+            </Button>
             {play.preparingRematch ? (
                 <Button
                     data-usage-action="play.rematch_cancel"
@@ -396,89 +501,166 @@ export function PlayBoardTools({
     );
 }
 
-/** 開始局面の編集中に出す欄（編集を終える操作と、短い説明）。 */
-export function PlayPositionEditorPanel({
-    className,
-    hideHeading = false,
-    stickyPrimary = false,
-}: {
-    className?: string;
-    /** 見出しを出さない（スマホでは、盤の上に見出しを置く） */
-    hideHeading?: boolean;
-    /**
-     * 「先に指す人」と「この局面に決める」を画面の下端に留める（スマホ）。見出しと説明は出さず、
-     * 編集の知らせは留める欄の先頭に出す。
-     */
-    stickyPrimary?: boolean;
-}): ReactElement {
+/**
+ * 編集を始める前の局面に戻して閉じる。編集が 1 つでもあれば、残らないことを確かめる。
+ * アイコンだけのときは「動かす先を押す」のそばに並ぶので、駒を選んでいる間は、その選択をやめる操作にする。
+ */
+function CancelEditButton({ iconOnly = false }: { iconOnly?: boolean }): ReactElement | null {
     const { play } = useShogiMatchConfig();
-    const { sides, position } = useMatchState();
-    // 人 対 人では、どちらも「あなた」になるので、名前は出さず先手・後手の印だけで示す。
-    const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-    // 対局できない局面では、同じ場所の主な操作を研究ノートに替える。研究ノートにもできなければ、
-    // 決める操作を止めて理由を出す。
-    const problem = matchStartProblem(position);
-    const playable = problem === null;
-    const openStudy = play?.openStudy ?? null;
-    const studyIsPrimary = problem?.studyable === true && openStudy !== null;
-    const primaryClass = cn(
-        "h-auto min-h-12 flex-1 px-2 py-1 text-base font-semibold",
-        !playable && "flex-col gap-0.5 whitespace-normal leading-tight",
-        PLAY_PRIMARY_BUTTON,
-    );
-    const primaryButton = (
+    if (!play) return null;
+    const label = t("match.positionEditor.cancelEditButton");
+    const className = iconOnly ? "h-11 w-11 shrink-0 px-0" : "w-full";
+    const content = iconOnly ? <CloseIcon className="h-5 w-5" /> : label;
+    const box = play.pieceBox;
+    if (iconOnly && box && (box.picked || box.moving)) {
+        const releaseLabel = t("match.positionEditor.clearSelectionButton");
+        return (
+            <Button
+                type="button"
+                variant="outline"
+                aria-label={releaseLabel}
+                title={releaseLabel}
+                className={cn(PLAY_OUTLINE_BUTTON, className)}
+                onClick={box.release}
+            >
+                {content}
+            </Button>
+        );
+    }
+    if (play.hasEdits) {
+        return (
+            <ConfirmButton
+                label={content}
+                ariaLabel={iconOnly ? label : undefined}
+                title={label}
+                description={t("match.positionEditor.cancelEditDescription")}
+                actionLabel={label}
+                onConfirm={play.cancelPositionEditor}
+                className={className}
+            />
+        );
+    }
+    return (
         <Button
             type="button"
-            size="lg"
-            className={primaryClass}
-            disabled={!playable && !studyIsPrimary}
-            onClick={() => (studyIsPrimary ? openStudy() : play?.closePositionEditor())}
+            variant="outline"
+            aria-label={iconOnly ? label : undefined}
+            title={iconOnly ? label : undefined}
+            className={cn(PLAY_OUTLINE_BUTTON, className)}
+            onClick={play.cancelPositionEditor}
         >
-            {t(
-                studyIsPrimary
-                    ? "match.playControls.openInStudyButton"
-                    : "match.playControls.confirmPositionButton",
-            )}
-            {problem && <span className="text-xs font-normal">{problem.text}</span>}
+            {content}
         </Button>
     );
-    const secondaryAction = (
-        <div className={cn("flex", stickyPrimary && "px-2 pb-1")}>
-            {playable && openStudy ? (
-                <Button
-                    type="button"
-                    variant="outline"
-                    className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
-                    onClick={() => openStudy()}
+}
+
+/**
+ * 編集の知らせか、対局できない理由を 1 つだけ出す行。文の有無や長さで下の操作を動かさないよう、高さは
+ * 1 行分に固定し、2 行になる文は上へ重ねる。
+ */
+function EditNotice({ id, reason }: { id: string; reason: string | null }): ReactElement {
+    const { message } = useMatchState();
+    const text = message?.text ?? reason;
+    return (
+        <div role="status" className="relative h-5">
+            {text && (
+                <p
+                    id={id}
+                    className={cn(
+                        "pointer-events-none absolute inset-x-0 bottom-0 break-words bg-background text-center text-xs leading-5",
+                        message ? MESSAGE_STYLES[message.type] : "text-wafuu-sumi",
+                    )}
                 >
-                    {t("match.playControls.openInStudyButton")}
-                </Button>
-            ) : (
-                <Button
-                    type="button"
-                    variant="outline"
-                    className={cn("flex-1", PLAY_OUTLINE_BUTTON)}
-                    onClick={() => play?.resetToStartpos()}
-                >
-                    {t("match.playControls.resetPositionButton")}
-                </Button>
+                    {text}
+                </p>
             )}
         </div>
     );
+}
+
+/**
+ * 開始局面の編集中に出す欄（駒箱・先に指す人・編集を終える操作）。局面や知らせが変わっても、ボタンの数・
+ * 大きさ・場所は変えない（対局できない局面では、主ボタンの色だけが研究ノートへ移る）。
+ */
+export function PlayPositionEditorPanel({
+    className,
+    layout = "panel",
+}: {
+    className?: string;
+    /**
+     * - `panel`: 盤の横の広い欄（見出しと説明つき）
+     * - `column`: 横に倒したスマホの、盤の横の狭く低い欄
+     * - `bar`: 盤の下で画面の下端に留める帯。高さは `EDIT_BAR_HEIGHT_PX`
+     */
+    layout?: "panel" | "column" | "bar";
+}): ReactElement {
+    const { play } = useShogiMatchConfig();
+    const { sides, position } = useMatchState();
+    const noticeId = useId();
+    // 人 対 人では、どちらも「あなた」になるので、名前は出さず先手・後手の印だけで示す。
+    const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
+    const problem = matchStartProblem(position);
+    const openStudy = play?.openStudy ?? null;
+    const canStudy = openStudy !== null && (problem === null || problem.studyable);
+    const studyIsPrimary = problem !== null && canStudy;
+    const compact = layout !== "panel";
+    const buttonClass = cn(
+        "h-12 min-w-0 px-1 text-base",
+        layout === "bar" ? "flex-1 max-[359px]:text-sm" : "w-full",
+    );
+    const confirmButton = (
+        <Button
+            type="button"
+            className={cn(buttonClass, "font-semibold", PLAY_PRIMARY_BUTTON)}
+            aria-label={
+                layout === "bar" ? t("match.playControls.confirmPositionButton") : undefined
+            }
+            aria-describedby={problem ? noticeId : undefined}
+            disabled={problem !== null}
+            onClick={() => play?.closePositionEditor()}
+        >
+            {t(
+                layout === "bar"
+                    ? "match.positionEditor.confirmButton"
+                    : "match.playControls.confirmPositionButton",
+            )}
+        </Button>
+    );
+    const studyButton = (
+        <Button
+            type="button"
+            variant={studyIsPrimary ? "default" : "outline"}
+            className={cn(
+                buttonClass,
+                studyIsPrimary
+                    ? cn("border border-transparent", PLAY_PRIMARY_BUTTON)
+                    : PLAY_OUTLINE_BUTTON,
+            )}
+            aria-label={layout === "bar" ? t("match.playControls.openInStudyButton") : undefined}
+            aria-describedby={problem ? noticeId : undefined}
+            disabled={!canStudy}
+            onClick={() => openStudy?.()}
+        >
+            {t(
+                layout === "bar"
+                    ? "app.openStudy.compactLabel"
+                    : "match.playControls.openInStudyButton",
+            )}
+        </Button>
+    );
     // 先後は駒の向きで決まっているので、選ぶのは局面から先に指す対局者（あなた・AI）。
     const firstMover = (
-        <fieldset
-            className={cn("flex", stickyPrimary ? "flex-wrap items-center gap-2" : "flex-col")}
-        >
+        <fieldset className={cn("flex", compact ? "items-center gap-2" : "flex-col")}>
             <legend
-                className={
-                    stickyPrimary ? "sr-only" : "pb-1.5 text-xs font-medium text-wafuu-sumi-light"
-                }
+                className={compact ? "sr-only" : "pb-1.5 text-xs font-medium text-wafuu-sumi-light"}
             >
                 {t("match.playControls.firstMoverQuestion")}
             </legend>
-            {stickyPrimary && (
-                <span aria-hidden className="shrink-0 text-xs font-medium text-wafuu-sumi-light">
+            {compact && (
+                <span
+                    aria-hidden
+                    className="shrink-0 text-xs font-medium text-wafuu-sumi-light max-[359px]:hidden"
+                >
                     {t("match.playControls.firstMoverLabel")}
                 </span>
             )}
@@ -508,55 +690,74 @@ export function PlayPositionEditorPanel({
                 onChange={(side) => play?.setEditTurn(side)}
                 size="lg"
                 layout="fill"
-                className="min-w-[min(100%,12rem)] flex-1 flex-nowrap"
+                className="min-w-0 flex-1 flex-nowrap"
                 optionClassName="min-w-0"
             />
         </fieldset>
     );
+    const notice = <EditNotice id={noticeId} reason={problem?.text ?? null} />;
+    const sectionLabel = t("match.playControls.positionEditSectionLabel");
 
-    if (stickyPrimary) {
-        // 盤と持ち駒は 1 画面に入りきらないことがあるので、決める前に確かめる「先に指す人」を決めるボタンと
-        // 一緒に下端へ留める。留める欄はレイアウトの縦の列の直下に置く（入れ子にすると、留める範囲が
-        // その親の中に限られ、親の先頭にある行を覆ってしまう）。
+    if (layout === "bar") {
+        // 留める欄はレイアウトの縦の列の直下に置く（入れ子にすると、留める範囲がその親の中に限られる）。
         return (
-            <>
-                <section
-                    aria-label={t("match.playControls.positionEditSectionLabel")}
-                    className={cn(
-                        "sticky bottom-0 z-10 flex flex-col gap-2 border-t border-border bg-background pb-2 pt-2",
-                        className,
-                    )}
-                >
-                    {/* 知らせ（置けない駒の警告など）を欄の外に置くと、留めた欄の下に隠れる。 */}
-                    <PlayMessage />
-                    <PieceBoxStatus>{firstMover}</PieceBoxStatus>
-                    <div className="flex flex-wrap gap-1.5">
-                        <PieceBoxButton side="top" className="h-12 px-2 text-base" />
-                        <UndoEditButton className="h-12 w-12" />
-                        {primaryButton}
-                    </div>
-                </section>
-                {secondaryAction}
-            </>
+            <section
+                aria-label={sectionLabel}
+                style={{ minHeight: EDIT_BAR_HEIGHT_PX }}
+                className={cn(
+                    "sticky bottom-0 z-10 mt-auto flex flex-col gap-1 border-t border-border bg-background py-1",
+                    className,
+                )}
+            >
+                {notice}
+                <div className="flex gap-2">
+                    <CancelEditButton iconOnly />
+                    <PieceBoxStatus compact className="flex-1">
+                        {firstMover}
+                    </PieceBoxStatus>
+                </div>
+                <div className="flex gap-1">
+                    <PieceBoxButton side="top" className="h-12 px-2 text-base" />
+                    <UndoEditButton className="h-12 w-11" />
+                    {studyButton}
+                    {confirmButton}
+                </div>
+            </section>
+        );
+    }
+
+    if (layout === "column") {
+        return (
+            <section
+                aria-label={sectionLabel}
+                className={cn("flex min-w-0 flex-col gap-2", className)}
+            >
+                <div className="flex gap-1">
+                    <PieceBoxButton side="left" className="h-11 min-w-0 flex-1" />
+                    <UndoEditButton className="h-11 w-11" />
+                    <CancelEditButton iconOnly />
+                </div>
+                <PieceBoxStatus compact>{firstMover}</PieceBoxStatus>
+                <div className="flex flex-col gap-1">
+                    {notice}
+                    {confirmButton}
+                </div>
+                {studyButton}
+            </section>
         );
     }
 
     return (
-        <section
-            aria-label={t("match.playControls.positionEditSectionLabel")}
-            className={cn("flex flex-col gap-4", className)}
-        >
+        <section aria-label={sectionLabel} className={cn("flex flex-col gap-4", className)}>
             <div className="flex items-center justify-between gap-3">
-                {!hideHeading && (
-                    <h1
-                        id="play-editor-heading"
-                        data-play-heading
-                        tabIndex={-1}
-                        className={cn(PLAY_HEADING, "outline-none")}
-                    >
-                        {t("match.playControls.editPositionButton")}
-                    </h1>
-                )}
+                <h1
+                    id="play-editor-heading"
+                    data-play-heading
+                    tabIndex={-1}
+                    className={cn(PLAY_HEADING, "outline-none max-[999px]:text-xl")}
+                >
+                    {t("match.playControls.editPositionButton")}
+                </h1>
                 <div className="ml-auto flex gap-2">
                     <UndoEditButton />
                     <PieceBoxButton />
@@ -570,8 +771,10 @@ export function PlayPositionEditorPanel({
             {firstMover}
             {/* 決める操作は、編集と手番を選び終えた後の最後に置く（見た目と Tab の順を合わせる）。 */}
             <div className="flex flex-col gap-2">
-                <div className="flex">{primaryButton}</div>
-                {secondaryAction}
+                {notice}
+                {confirmButton}
+                {studyButton}
+                <CancelEditButton />
             </div>
         </section>
     );

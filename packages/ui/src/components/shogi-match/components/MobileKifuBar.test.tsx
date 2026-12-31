@@ -38,3 +38,27 @@ it("局面を矢印で送れない画面では各手のボタンと現在手の�
     fireEvent.click(second);
     expect(onCurrentSelect).toHaveBeenCalledOnce();
 });
+
+it("開く途中で縮んで見えていても、現在の手を帯の中央へ送る", () => {
+    const scrollTo = vi.fn();
+    const stubs = [
+        vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockReturnValue(900),
+        vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+            this: HTMLElement,
+        ) {
+            return this.tagName === "BUTTON" ? 60 : 300;
+        }),
+        vi
+            .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+            .mockReturnValue(new DOMRect(0, 0, 10, 10)),
+    ];
+    const original = HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = scrollTo;
+    try {
+        render(<MobileKifuBar moves={moves} currentPly={2} />);
+        expect(scrollTo).toHaveBeenLastCalledWith(expect.objectContaining({ left: 780 }));
+    } finally {
+        HTMLElement.prototype.scrollTo = original;
+        for (const stub of stubs) stub.mockRestore();
+    }
+});

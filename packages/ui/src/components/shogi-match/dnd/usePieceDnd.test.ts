@@ -1,11 +1,15 @@
 import { act, renderHook } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DragOrigin, DragPayload } from "./types";
+import type { DragOrigin, DragPayload, DropTarget } from "./types";
 import { usePieceDnd } from "./usePieceDnd";
 
-// 当たり判定は elementFromPoint を使う（jsdom に無い）。ここではドロップ先を見ないので外す。
+// 当たり判定は elementFromPoint を使う（jsdom に無い）ので、離した先を試験の側で決める。
+let target: DropTarget | null = null;
+/** 座標ごとに離した先を変える試験で、`target` の代わりに使う */
+let targetAt: ((x: number, y: number) => DropTarget | null) | null = null;
 vi.mock("./hitDetection", () => ({
-    getDropTarget: () => null,
+    getDropTarget: (x: number, y: number) => (targetAt ? targetAt(x, y) : target),
     dropTargetEquals: (a: unknown, b: unknown) => a === b,
 }));
 
@@ -13,10 +17,24 @@ const ORIGIN: DragOrigin = { type: "board", square: "7g" };
 const PAYLOAD: DragPayload = { owner: "sente", pieceType: "P", isPromoted: false };
 const POINTER_ID = 1;
 
-const pointerEvent = (type: string, clientX: number, clientY: number): PointerEvent => {
-    const event = new MouseEvent(type, { bubbles: true, clientX, clientY });
-    Object.defineProperty(event, "pointerId", { value: POINTER_ID });
+/** 入力の時刻。event.timeStamp に入れる */
+let now = 0;
+
+const pointerEvent = (
+    type: string,
+    clientX: number,
+    clientY: number,
+    shiftKey = false,
+): PointerEvent => {
+    const event = new MouseEvent(type, { bubbles: true, clientX, clientY, shiftKey });
+    Object.defineProperties(event, { pointerId: { value: POINTER_ID }, timeStamp: { value: now } });
     return event as PointerEvent;
+};
+
+const click = (element: Element) => {
+    const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+    Object.defineProperty(event, "timeStamp", { value: now });
+    element.dispatchEvent(event);
 };
 
 /** 盤のマスに見立てたボタン。click が届いた回数を数える。 */
@@ -30,11 +48,10 @@ const addButton = () => {
     return { button, piece, onClick };
 };
 
-let now = 0;
-
 beforeEach(() => {
     now = 1_000;
-    vi.spyOn(performance, "now").mockImplementation(() => now);
+    target = null;
+    targetAt = null;
 });
 
 afterEach(() => {
@@ -77,11 +94,11 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         t.endDrag();
         expect(t.hook.result.current.state.isDragging).toBe(false);
 
-        t.source.button.click();
+        click(t.source.button);
         expect(t.source.onClick).not.toHaveBeenCalled();
 
         // 捨てるのは 1 回だけ。続けて押した click は届く。
-        t.source.button.click();
+        click(t.source.button);
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
     });
 
@@ -96,7 +113,17 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         now += 50;
 
         // 駒（ボタンの中の要素）に届いた click も、ドラッグ元のボタンへの click として扱う。
-        t.source.piece.click();
+        click(t.source.piece);
+        expect(t.source.onClick).not.toHaveBeenCalled();
+    });
+
+    it("ドロップの描画に時間がかかって click の処理が遅れても捨てる", () => {
+        const t = setup();
+        t.startDrag();
+        t.endDrag();
+
+        vi.spyOn(performance, "now").mockReturnValue(performance.now() + 10_000);
+        click(t.source.button);
         expect(t.source.onClick).not.toHaveBeenCalled();
     });
 
@@ -106,7 +133,7 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         t.endDrag();
 
         now += 1_000;
-        t.source.button.click();
+        click(t.source.button);
 
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
     });
@@ -116,11 +143,11 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         t.startDrag();
         t.endDrag();
 
-        t.other.button.click();
+        click(t.other.button);
         expect(t.other.onClick).toHaveBeenCalledTimes(1);
 
         // 別の要素を押した時点で「ドラッグ由来の click 待ち」は終わり。ドラッグ元も普通に押せる。
-        t.source.button.click();
+        click(t.source.button);
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
     });
 
@@ -137,9 +164,85 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
             document.dispatchEvent(pointerEvent("pointerup", 0, 0));
         });
 
-        t.source.button.click();
+        click(t.source.button);
 
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("usePieceDnd: 描画を待たずに離したとき", () => {
+    /** 40 の所で掴み上げ、描画が 1 度も走らないうちに `x` まで引いて離す */
+    const dropBeforePaint = (x: number, options: { shiftKey?: boolean } = {}) => {
+        vi.spyOn(window, "requestAnimationFrame").mockReturnValue(1);
+        targetAt = (at) => {
+            if (at <= 40) return { type: "board", square: "3h" };
+            return at <= 100 ? { type: "board", square: "4h" } : null;
+        };
+        const onDrop = vi.fn();
+        const hook = renderHook(() => usePieceDnd({ onDrop }));
+        act(() => {
+            hook.result.current.startDrag(ORIGIN, PAYLOAD, {
+                pointerId: POINTER_ID,
+                pointerType: "mouse",
+                clientX: 0,
+                clientY: 0,
+                target: addButton().piece,
+            } as unknown as PointerEvent);
+            document.dispatchEvent(pointerEvent("pointermove", 40, 0));
+            document.dispatchEvent(pointerEvent("pointermove", x, 0));
+            document.dispatchEvent(pointerEvent("pointerup", x, 0, options.shiftKey));
+        });
+        return onDrop;
+    };
+
+    it("途中で通ったマスではなく、離したマスに落とす", () => {
+        expect(dropBeforePaint(100)).toHaveBeenCalledExactlyOnceWith({
+            origin: ORIGIN,
+            payload: PAYLOAD,
+            target: { type: "board", square: "4h" },
+        });
+    });
+
+    it("盤の外で離したら、途中で通ったマスに落とさない", () => {
+        expect(dropBeforePaint(200)).not.toHaveBeenCalled();
+    });
+
+    it("離したときに Shift を押していれば、成った駒として落とす", () => {
+        expect(dropBeforePaint(100, { shiftKey: true })).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ payload: { ...PAYLOAD, isPromoted: true } }),
+        );
+    });
+});
+
+describe("usePieceDnd: ドロップの結果で無効になったとき", () => {
+    it("その直後にドラッグ元へ届く click も捨てる", () => {
+        const source = addButton();
+        const hook = renderHook(() => {
+            const [disabled, setDisabled] = useState(false);
+            return usePieceDnd({
+                disabled,
+                config: { outsideAreaBehavior: "delete" },
+                onDrop: () => setDisabled(true),
+            });
+        });
+        target = { type: "delete" };
+        act(() => {
+            hook.result.current.startDrag(ORIGIN, PAYLOAD, {
+                pointerId: POINTER_ID,
+                pointerType: "mouse",
+                clientX: 0,
+                clientY: 0,
+                target: source.piece,
+            } as unknown as PointerEvent);
+            document.dispatchEvent(pointerEvent("pointermove", 40, 40));
+        });
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointerup", 40, 40));
+        });
+        click(source.button);
+        expect(source.onClick).not.toHaveBeenCalled();
+        click(source.button);
+        expect(source.onClick).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -168,7 +271,38 @@ describe("usePieceDnd: disabled", () => {
         expect(t.hook.result.current.state.isDragging).toBe(false);
 
         t.endDrag();
-        t.source.button.click();
+        click(t.source.button);
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("掴んでいる間に無効になったら、ドラッグをやめて有効に戻しても続けない", () => {
+        const onStart = vi.fn();
+        const onDrop = vi.fn();
+        const hook = renderHook(({ disabled }) => usePieceDnd({ disabled, onStart, onDrop }), {
+            initialProps: { disabled: false },
+        });
+        const { piece } = addButton();
+        act(() => {
+            hook.result.current.startDrag(ORIGIN, PAYLOAD, {
+                pointerId: POINTER_ID,
+                pointerType: "mouse",
+                clientX: 0,
+                clientY: 0,
+                target: piece,
+            } as unknown as PointerEvent);
+        });
+        expect(onStart).not.toHaveBeenCalled();
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointermove", 40, 40));
+        });
+        expect(onStart).toHaveBeenCalledExactlyOnceWith(ORIGIN);
+
+        hook.rerender({ disabled: true });
+        expect(hook.result.current.state.isDragging).toBe(false);
+        hook.rerender({ disabled: false });
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointerup", 40, 40));
+        });
+        expect(onDrop).not.toHaveBeenCalled();
     });
 });

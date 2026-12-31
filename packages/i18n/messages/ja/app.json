@@ -53,6 +53,5 @@
     "router.savedGameNote": "ログインして参加した対局は、<gamesLink>マイ棋譜</gamesLink>で見返せます。",
     "play.studySuggestion": "<intro>棋譜を調べる・検討するなら</intro> <destination><studyLink>研究ノート</studyLink> へ</destination>",
     "play.leaveSavedDescription": "ここまでの棋譜はこの端末に残り、あとから続きを指せます。対局を止めて離れますか？",
-    "offlineReloadMessage": "オフラインです。通信が戻ったら再読み込みしてください。",
-    "play.studySuggestionShort": "検討は<studyLink>研究ノート</studyLink>へ"
+    "offlineReloadMessage": "オフラインです。通信が戻ったら再読み込みしてください。"
 }

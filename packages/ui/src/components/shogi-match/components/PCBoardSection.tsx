@@ -11,6 +11,7 @@ import { FlipBoardIcon } from "../../line-icons";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { remainingInBox } from "../utils/pieceBox";
 import { ClockDisplay } from "./ClockDisplay";
 import { MatchControls } from "./MatchControls";
 import { PCBoardContent } from "./PCBoardContent";
@@ -185,11 +186,16 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                         }}
                         onPromotionChoice={handlePromotionChoice}
                         onHandSelect={handleHandSelect}
-                        onPiecePointerDown={handlePiecePointerDown}
+                        onPiecePointerDown={
+                            isEditMode && !isMatchRunning ? handlePiecePointerDown : undefined
+                        }
                         onPieceTogglePromote={handlePieceTogglePromote}
-                        onHandPiecePointerDown={handleHandPiecePointerDown}
+                        onHandPiecePointerDown={
+                            isEditMode && !isMatchRunning ? handleHandPiecePointerDown : undefined
+                        }
                         onIncrementHand={handleIncrementHand}
                         onDecrementHand={handleDecrementHand}
+                        getBoxRemaining={(owner, piece) => remainingInBox(position, owner, piece)}
                         topHand={topHandInfo}
                         bottomHand={bottomHandInfo}
                         passRightsSettings={passRightsSettings}

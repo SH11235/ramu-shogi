@@ -1,8 +1,11 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { describeTimeRule, PlayPlayerBar } from "./PlayPlayerBar";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { describeTimeRule, PlayMyStatus, PlayPlayerBar, useHasMyStatus } from "./PlayPlayerBar";
 
 let preparingRematch = false;
+let bottom: "sente" | "gote" = "sente";
+let goteMainMs = 0;
+let passRights: { sente: number; gote: number } | undefined;
 
 vi.mock("../ShogiMatchContext", () => ({
     useShogiMatchConfig: () => ({
@@ -17,9 +20,9 @@ vi.mock("../contexts/MatchSettingsContext", () => {
     const time = { mainMs: 0, byoyomiMs: 10_000, incrementMs: 0, enabled: true };
     return {
         useMatchSettings: () => ({
-            timeSettings: { sente: time, gote: time },
+            timeSettings: { sente: time, gote: { ...time, mainMs: goteMainMs } },
             engineSearchLimits: { sente: { kind: "clock" }, gote: { kind: "clock" } },
-            passRightsSettings: { enabled: false },
+            passRightsSettings: { enabled: passRights !== undefined },
         }),
     };
 });
@@ -27,17 +30,27 @@ vi.mock("../contexts/MatchStateContext", () => {
     const clock = { mainMs: 0, byoyomiMs: 10_000 };
     return {
         useMatchState: () => ({
-            getHandInfo: () => ({ owner: "sente" }),
+            getHandInfo: (position: "top" | "bottom") => ({
+                owner: (position === "bottom") === (bottom === "sente") ? "sente" : "gote",
+            }),
             sides: { sente: { role: "human" }, gote: { role: "engine" } },
             isMatchRunning: !preparingRematch,
-            position: { turn: "sente" },
-            clocks: { sente: clock, gote: clock },
+            position: { turn: "sente", passRights },
+            clocks: { sente: clock, gote: { ...clock, mainMs: goteMainMs } },
             displaySettings: { showEngineReading: false },
         }),
     };
 });
 
 vi.mock("../components/PlayerIcon", () => ({ PlayerIcon: () => null }));
+
+afterEach(() => {
+    cleanup();
+    preparingRematch = false;
+    bottom = "sente";
+    goteMainMs = 0;
+    passRights = undefined;
+});
 
 const rule = (mainMs: number, byoyomiMs: number, incrementMs = 0) => ({
     mainMs,
@@ -91,4 +104,37 @@ it("秒読みが短くても、「もう一局」の準備中は自分の時間�
     preparingRematch = true;
     render(<PlayPlayerBar position="bottom" />);
     expect(screen.getByText("秒読み10秒").className).not.toContain("wafuu-shu");
+});
+
+function Status() {
+    return <div data-testid="status">{useHasMyStatus() && <PlayMyStatus />}</div>;
+}
+
+describe("PlayMyStatus（スマホの手番の行の右）", () => {
+    const text = () => screen.getByTestId("status").textContent;
+
+    it("盤の下が自分なら、時間だけを出す", () => {
+        render(<Status />);
+        expect(text()).toBe("残り 10秒");
+    });
+
+    it("盤を反転して AI が下に来たら、名前を省かず、減らない考慮時間は出さない", () => {
+        bottom = "gote";
+        const { rerender } = render(<Status />);
+        expect(text()).toBe("簡易AI");
+        expect(screen.getByText("簡易AI").className).not.toContain("max-[399px]:hidden");
+
+        goteMainMs = 60_000;
+        rerender(<Status />);
+        expect(text()).toBe("簡易AI・残り 01:00");
+    });
+
+    it("パス権の残りは、盤の下が AI のときだけ短く添える（自分の残りはパスのボタンに出す）", () => {
+        passRights = { sente: 2, gote: 1 };
+        const { rerender } = render(<Status />);
+        expect(text()).toBe("残り 10秒");
+        bottom = "gote";
+        rerender(<Status />);
+        expect(text()).toContain("パス1");
+    });
 });

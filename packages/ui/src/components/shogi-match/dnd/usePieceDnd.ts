@@ -30,6 +30,8 @@ const GHOST_OFFSET = GHOST_SIZE / 2;
 const DRAG_CLICK_SUPPRESS_MS = 400;
 
 interface UsePieceDndOptions {
+    /** ドラッグが始まったとき（マウスは少し動かした後、指は長押しの後） */
+    onStart?: (origin: DragOrigin) => void;
     /** ドロップ時のコールバック */
     onDrop?: (result: DropResult) => void;
     /** キャンセル時のコールバック */
@@ -75,7 +77,7 @@ function createInitialRuntime(): DragRuntime {
 }
 
 export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
-    const { onDrop, onCancel, config: configOverrides, disabled = false } = options;
+    const { onStart, onDrop, onCancel, config: configOverrides, disabled = false } = options;
 
     const config: DndConfig = { ...DEFAULT_DND_CONFIG, ...configOverrides };
 
@@ -238,15 +240,19 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         if (!rt.active || rt.pointerId !== e.pointerId) return;
 
         const origin = rt.origin;
-        const payload = rt.payload;
-        const target = rt.hover;
+        // 表示用の移動先と成りは描画のたびにしか更新しないので、離した点で決め直す
+        const target = getDropTarget(e.clientX, e.clientY, config.outsideAreaBehavior);
+        const payload = rt.payload && {
+            ...rt.payload,
+            isPromoted: resolvePromotedByShift(rt.payload, e.shiftKey, rt.basePromoted),
+        };
 
         cleanup();
 
         // このドラッグが引き起こす click を捨てられるよう、終えた時刻とドラッグ元を覚えておく
-        // （捨てる側は handleClickCapture）。
+        // （捨てる側は handleClickCapture）。処理が遅れても差が延びないよう、入力そのものの時刻を使う。
         dragEndRef.current = dragElementRef.current
-            ? { at: performance.now(), element: dragElementRef.current }
+            ? { at: e.timeStamp, element: dragElementRef.current }
             : null;
         dragElementRef.current = null;
 
@@ -268,7 +274,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         // 当たっても外れても、覚えておくのは次の click 1 回まで
         dragEndRef.current = null;
 
-        if (performance.now() - dragEnd.at > DRAG_CLICK_SUPPRESS_MS) return;
+        if (clickEvent.timeStamp - dragEnd.at > DRAG_CLICK_SUPPRESS_MS) return;
         const target = clickEvent.target;
         if (!(target instanceof Node) || !dragEnd.element.contains(target)) return;
 
@@ -315,13 +321,17 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         }
     });
 
+    const cleanupEvent = useEffectEvent(cleanup);
     // イベントリスナー登録
     useEffect(() => {
-        if (disabled) return;
+        if (disabled) {
+            // 掴んでいる間に使えなくなったら（時間切れなど）、離したことを受け取れないので、ここでやめる。
+            if (runtimeRef.current.active || pendingListenersRef.current.checkSlop) cleanupEvent();
+            return;
+        }
 
         document.addEventListener("pointermove", handlePointerMove);
         document.addEventListener("pointerup", handlePointerUp);
-        document.addEventListener("click", handleClickCapture, { capture: true });
         document.addEventListener("pointercancel", handlePointerCancel);
         document.addEventListener("lostpointercapture", handlePointerCancel);
         document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -330,7 +340,6 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         return () => {
             document.removeEventListener("pointermove", handlePointerMove);
             document.removeEventListener("pointerup", handlePointerUp);
-            document.removeEventListener("click", handleClickCapture, { capture: true });
             document.removeEventListener("pointercancel", handlePointerCancel);
             document.removeEventListener("lostpointercapture", handlePointerCancel);
             document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -338,7 +347,14 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
         };
     }, [disabled]);
 
-    const cleanupEvent = useEffectEvent(cleanup);
+    // ドロップした結果で無効になる（成るかどうかを選ぶ・相手の番になる）ことがあり、click はその後に届く。
+    useEffect(() => {
+        document.addEventListener("click", handleClickCapture, { capture: true });
+        return () => {
+            document.removeEventListener("click", handleClickCapture, { capture: true });
+        };
+    }, []);
+
     // アンマウント時のクリーンアップ
     useEffect(() => {
         return () => {
@@ -407,6 +423,7 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
                 hoverTarget: rt.hover,
                 mode: rt.hover?.type === "delete" ? "delete" : "valid",
             });
+            onStart?.(origin);
         };
 
         if (pointerType === "touch") {

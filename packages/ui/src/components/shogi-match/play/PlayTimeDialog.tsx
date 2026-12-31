@@ -8,11 +8,11 @@
 import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../../dialog";
-import { formatTimeRule } from "../utils/timeSettings";
+import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "../../dialog";
+import { clockProblem, formatTimeRule } from "../utils/timeSettings";
 import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 import type { TimeChoice } from "./usePlaySetup";
 
@@ -57,7 +57,7 @@ interface PlayTimeDialogProps {
 export function PlayTimeDialog(props: PlayTimeDialogProps): ReactElement {
     return (
         <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-            <DialogContent className="w-[min(380px,calc(100%-24px))]">
+            <DialogContent className="w-[min(380px,calc(100%-24px))] landscape-phone:max-h-[calc(100dvh-16px)] landscape-phone:w-[min(680px,calc(100%-24px))] landscape-phone:gap-2 landscape-phone:p-4">
                 <DialogHeader>
                     <DialogTitle>{props.title}</DialogTitle>
                 </DialogHeader>
@@ -94,18 +94,10 @@ function PlayTimeForm({
     const minutes = parse(minutesText, MAX_MINUTES);
     const seconds = parse(secondsText, MAX_SECONDS);
     const isIncrement = mode === "increment";
-    const error =
-        minutes === null || seconds === null
-            ? t("match.timeDialog.invalidIntegerMessage")
-            : isIncrement && minutes === 0
-              ? t("match.timeDialog.incrementNeedsMainTimeMessage")
-              : isIncrement && seconds === 0
-                ? t("match.timeDialog.incrementNeedsSecondsMessage")
-                : minutes === 0 && seconds === 0
-                  ? kind === "ai"
-                      ? t("match.timeDialog.secondsRequiredMessage")
-                      : t("match.timeDialog.useUnlimitedMessage")
-                  : null;
+    const helpId = useId();
+    // 数に読めないときだけを誤りとして知らせる。まだ足りない値は、次に入れるものの案内にとどめる。
+    const invalid =
+        minutes === null || seconds === null ? t("match.timeDialog.invalidIntegerMessage") : null;
     const clock =
         minutes === null || seconds === null
             ? null
@@ -114,9 +106,21 @@ function PlayTimeForm({
                   byoyomiMs: isIncrement ? 0 : seconds * 1000,
                   incrementMs: isIncrement ? seconds * 1000 : 0,
               };
+    const problem = clock && clockProblem({ ...clock, enabled: true });
+    const missing =
+        isIncrement && problem
+            ? t("match.timeDialog.incrementNeedsMainTimeMessage")
+            : isIncrement && seconds === 0
+              ? t("match.timeDialog.incrementNeedsSecondsMessage")
+              : problem
+                ? kind === "ai"
+                    ? t("match.timeDialog.secondsRequiredMessage")
+                    : t("match.timeDialog.useUnlimitedMessage")
+                : null;
     // 入れた数で言い直す（決まりの名前だけでは、初めての人に伝わらない）。
     const help =
-        error ??
+        invalid ??
+        missing ??
         (minutes === null || seconds === null
             ? ""
             : isIncrement
@@ -128,7 +132,7 @@ function PlayTimeForm({
                   : t("match.timeDialog.byoyomiSummary", { minutes, seconds }));
 
     const apply = () => {
-        if (error !== null || clock === null) return;
+        if (missing !== null || clock === null) return;
         onApply({
             id: "custom",
             label: formatTimeRule(clock, { perMove: kind === "ai" }),
@@ -140,81 +144,106 @@ function PlayTimeForm({
 
     return (
         <form
-            className="flex flex-col gap-4 pt-2"
+            // 箱の中の段を DialogBody にし、決める操作の段を、低い画面でも送らずに見せる。
+            className="contents"
             onSubmit={(event) => {
                 event.preventDefault();
                 apply();
             }}
         >
-            <fieldset className="flex flex-col gap-1.5">
-                <legend className="sr-only">{t("match.timeDialog.expiryRuleLabel")}</legend>
-                <ChoiceGroup
-                    options={RULE_OPTIONS.map((option) => ({
-                        value: option.id,
-                        label: (
-                            <>
-                                <span className="text-sm font-semibold text-wafuu-sumi">
-                                    {option.id === "byoyomi"
-                                        ? t("match.timeDialog.byoyomiOption")
-                                        : tRich("match.timeDialog.incrementOptionLabel", {
-                                              method: (chunks) => (
-                                                  <span
-                                                      key="method"
-                                                      className="font-normal text-wafuu-sumi-light"
-                                                  >
-                                                      {chunks}
-                                                  </span>
-                                              ),
-                                          })}
-                                </span>
-                                <span className="text-xs font-normal text-wafuu-sumi-light">
-                                    {t(option.description)}
-                                </span>
-                            </>
-                        ),
-                    }))}
-                    value={mode}
-                    onChange={setMode}
-                    size="card"
-                    layout="stack"
-                />
-            </fieldset>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-3 text-sm text-wafuu-sumi">
-                <label className="flex items-center gap-1.5">
-                    {t("match.timeDialog.mainTimeLabel")}
-                    <input
-                        type="text"
-                        inputMode="numeric"
-                        value={minutesText}
-                        onChange={(event) => setMinutesText(event.target.value)}
-                        className={NUMBER_INPUT_CLASS}
+            <DialogBody className="grid content-start gap-4 landscape-phone:grid-cols-2 landscape-phone:gap-x-6 landscape-phone:gap-y-2">
+                <fieldset className="flex flex-col gap-1.5">
+                    <legend className="sr-only">{t("match.timeDialog.expiryRuleLabel")}</legend>
+                    <ChoiceGroup
+                        options={RULE_OPTIONS.map((option) => ({
+                            value: option.id,
+                            label: (
+                                <>
+                                    <span className="text-sm font-semibold text-wafuu-sumi">
+                                        {option.id === "byoyomi"
+                                            ? t("match.timeDialog.byoyomiOption")
+                                            : tRich("match.timeDialog.incrementOptionLabel", {
+                                                  method: (chunks) => (
+                                                      <span
+                                                          key="method"
+                                                          className="font-normal text-wafuu-sumi-light"
+                                                      >
+                                                          {chunks}
+                                                      </span>
+                                                  ),
+                                              })}
+                                    </span>
+                                    <span className="text-xs font-normal text-wafuu-sumi-light">
+                                        {t(option.description)}
+                                    </span>
+                                </>
+                            ),
+                        }))}
+                        value={mode}
+                        onChange={setMode}
+                        size="card"
+                        layout="stack"
                     />
-                    {t("match.timeDialog.minuteUnit")}
-                </label>
-                <label className="flex items-center gap-1.5">
-                    {isIncrement
-                        ? t("match.timeDialog.incrementSecondsLabel")
-                        : t("match.timeDialog.byoyomiSecondsLabel")}
-                    <input
-                        type="text"
-                        inputMode="numeric"
-                        value={secondsText}
-                        onChange={(event) => setSecondsText(event.target.value)}
-                        className={NUMBER_INPUT_CLASS}
-                    />
-                    {t("match.timeDialog.secondUnit")}
-                </label>
-            </div>
-            <p
-                role={error ? "alert" : undefined}
-                className={cn(
-                    "min-h-10 text-xs leading-relaxed",
-                    error ? "text-destructive" : "text-wafuu-sumi-light",
-                )}
-            >
-                {help}
-            </p>
-            <div className="flex gap-2">
+                </fieldset>
+                {/* 方式で変わる項目名は同じ升に重ね、長い方の幅を取っておく。方式を替えても入力欄が動かない。 */}
+                <div className="flex flex-col gap-3 text-sm text-wafuu-sumi">
+                    <div className="grid grid-cols-[max-content_auto_1fr] items-center gap-x-2 gap-y-3">
+                        <label className="contents">
+                            <span>{t("match.timeDialog.mainTimeLabel")}</span>
+                            <input
+                                type="text"
+                                inputMode="numeric"
+                                value={minutesText}
+                                aria-invalid={minutes === null || undefined}
+                                aria-describedby={helpId}
+                                onChange={(event) => setMinutesText(event.target.value)}
+                                className={NUMBER_INPUT_CLASS}
+                            />
+                            <span>{t("match.timeDialog.minuteUnit")}</span>
+                        </label>
+                        <label className="contents">
+                            <span className="grid">
+                                {RULE_OPTIONS.map((option) => (
+                                    <span
+                                        key={option.id}
+                                        aria-hidden={option.id !== mode || undefined}
+                                        className={cn(
+                                            "col-start-1 row-start-1",
+                                            option.id !== mode && "invisible",
+                                        )}
+                                    >
+                                        {option.id === "increment"
+                                            ? t("match.timeDialog.incrementSecondsLabel")
+                                            : t("match.timeDialog.byoyomiSecondsLabel")}
+                                    </span>
+                                ))}
+                            </span>
+                            <input
+                                type="text"
+                                inputMode="numeric"
+                                value={secondsText}
+                                aria-invalid={seconds === null || undefined}
+                                aria-describedby={helpId}
+                                onChange={(event) => setSecondsText(event.target.value)}
+                                className={NUMBER_INPUT_CLASS}
+                            />
+                            <span>{t("match.timeDialog.secondUnit")}</span>
+                        </label>
+                    </div>
+                    {/* 言語と方式で行数が違うので、一番長い 3 行分を取っておく。 */}
+                    <p
+                        id={helpId}
+                        role={invalid ? "alert" : undefined}
+                        className={cn(
+                            "min-h-[3.75rem] text-xs leading-5",
+                            invalid ? "text-destructive" : "text-wafuu-sumi-light",
+                        )}
+                    >
+                        {help}
+                    </p>
+                </div>
+            </DialogBody>
+            <div className="flex gap-2 pt-4 landscape-phone:pt-0">
                 <Button
                     type="button"
                     variant="outline"
@@ -225,7 +254,8 @@ function PlayTimeForm({
                 </Button>
                 <Button
                     type="submit"
-                    disabled={error !== null}
+                    disabled={invalid !== null || missing !== null}
+                    aria-describedby={helpId}
                     className={cn("h-10 flex-1 font-semibold", PLAY_PRIMARY_BUTTON)}
                 >
                     {t("match.timeDialog.confirmButton")}

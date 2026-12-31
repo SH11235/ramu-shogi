@@ -1,6 +1,15 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { HandPiecesDisplay } from "./HandPiecesDisplay";
+
+vi.stubGlobal(
+    "ResizeObserver",
+    class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+    },
+);
 
 describe("HandPiecesDisplay", () => {
     const defaultHand = {
@@ -189,47 +198,48 @@ describe("HandPiecesDisplay", () => {
         });
     });
 
-    describe("±ボタン表示", () => {
-        it("normal サイズかつ編集モードでは ± ボタンが表示される", () => {
+    describe("編集中の枚数の増減", () => {
+        const renderEditing = (count: number, remaining: number) => {
+            const onIncrement = vi.fn();
+            const onDecrement = vi.fn();
             render(
                 <HandPiecesDisplay
                     owner="sente"
-                    hand={{ ...defaultHand, P: 2 }}
-                    selectedPiece={null}
-                    isActive={false}
-                    onHandSelect={mockHandSelect}
-                    size="normal"
+                    hand={{ ...defaultHand, P: count }}
+                    size="medium"
                     isEditMode={true}
-                    onIncrement={vi.fn()}
-                    onDecrement={vi.fn()}
+                    onIncrement={onIncrement}
+                    onDecrement={onDecrement}
+                    getBoxRemaining={() => remaining}
                 />,
             );
+            return { onIncrement, onDecrement };
+        };
+        const adjuster = (action: string) =>
+            screen.getByRole<HTMLButtonElement>("button", { name: `先手の歩を${action}` });
 
-            // + と − ボタンが存在する（複数あるので getAllByText を使用）
-            const plusButtons = screen.getAllByText("+");
-            const minusButtons = screen.getAllByText("−");
+        it("駒を押すと増減のボタンと駒箱の残りが出て、続けて押しても閉じない", () => {
+            const { onIncrement, onDecrement } = renderEditing(2, 7);
+            expect(screen.queryByRole("button", { name: /増やす|減らす/ })).toBeNull();
 
-            expect(plusButtons.length).toBeGreaterThan(0);
-            expect(minusButtons.length).toBeGreaterThan(0);
+            fireEvent.click(screen.getByRole("button", { name: "先手の歩 2枚" }));
+            const dialog = screen.getByRole("dialog", { name: "先手の歩 2枚" });
+            expect(dialog.textContent).toContain("残り 7");
+            fireEvent.click(adjuster("増やす"));
+            fireEvent.click(adjuster("増やす"));
+            fireEvent.click(adjuster("減らす"));
+
+            expect(onIncrement.mock.calls).toEqual([["P"], ["P"]]);
+            expect(onDecrement).toHaveBeenCalledExactlyOnceWith("P");
+            fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+            expect(screen.queryByRole("dialog")).toBeNull();
         });
 
-        it("compact サイズでも編集モードでは ± ボタンが表示される", () => {
-            render(
-                <HandPiecesDisplay
-                    owner="sente"
-                    hand={{ ...defaultHand, P: 2 }}
-                    selectedPiece={null}
-                    isActive={false}
-                    onHandSelect={mockHandSelect}
-                    size="compact"
-                    isEditMode={true}
-                    onIncrement={vi.fn()}
-                    onDecrement={vi.fn()}
-                />,
-            );
-
-            const plusButtons = screen.getAllByText("+");
-            expect(plusButtons.length).toBeGreaterThan(0);
+        it("駒箱に残りが無ければ増やせず、持っていなければ減らせない", () => {
+            renderEditing(0, 0);
+            fireEvent.click(screen.getByRole("button", { name: "先手の歩 0枚" }));
+            expect(adjuster("増やす").disabled).toBe(true);
+            expect(adjuster("減らす").disabled).toBe(true);
         });
     });
 });
@@ -364,7 +374,7 @@ describe("HandPiecesDisplay: 選択の枠", () => {
                     selectedPiece={null}
                     isActive={false}
                     onHandSelect={mockHandSelect}
-                    size="edit"
+                    size="medium"
                     isEditMode={true}
                 />,
             );

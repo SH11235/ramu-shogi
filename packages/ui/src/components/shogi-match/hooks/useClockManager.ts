@@ -295,7 +295,8 @@ export function useClockManager({
 
         const timer = setInterval(() => {
             const prev = clocksRef.current;
-            if (!prev.ticking) return;
+            // 手番は ref のほうが先に替わる。画面への反映前に走っても、時間無制限の側を時間切れにしない。
+            if (!prev.ticking || !timeSettings[prev.ticking].enabled) return;
 
             const now = Date.now();
             const delta = now - prev.lastUpdatedAt;

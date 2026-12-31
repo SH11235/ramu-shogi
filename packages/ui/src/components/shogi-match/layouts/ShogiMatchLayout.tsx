@@ -497,7 +497,7 @@ export function ShogiMatchLayout({
                             >
                                 {isPlayScreen ? (
                                     <PlayMobileLayout
-                                        candidateNote={candidateNote}
+                                        onOpenAbout={() => setIsAboutOpen(true)}
                                         devTools={playDevTools}
                                     />
                                 ) : (
@@ -641,7 +641,7 @@ export function ShogiMatchLayout({
                                 {isPlayScreen ? (
                                     <PlayPCLayout
                                         matchLayoutClasses={matchLayoutClasses}
-                                        candidateNote={candidateNote}
+                                        onOpenAbout={() => setIsAboutOpen(true)}
                                         devTools={playDevTools}
                                     />
                                 ) : (
@@ -679,8 +679,8 @@ export function ShogiMatchLayout({
                 </MatchSettingsProvider>
             )}
 
-            {/* 画面右下固定のAboutリンク（PC版のみ） */}
-            {!isMobile && (
+            {/* 画面右下固定のAboutリンク（PC版のみ）。/play では設定や操作に重なるので、詳細設定の中に置く */}
+            {!isMobile && !isPlayScreen && (
                 <button
                     type="button"
                     onClick={() => setIsAboutOpen(true)}

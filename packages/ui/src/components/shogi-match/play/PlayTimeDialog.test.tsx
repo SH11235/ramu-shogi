@@ -24,7 +24,12 @@ describe("isDialogRepresentable", () => {
     });
 });
 
-function renderDialog(props: { kind: "player" | "ai"; incrementMs?: number }) {
+const submitButton = () =>
+    screen.getByRole<HTMLButtonElement>("button", { name: "この時間にする" });
+const descriptionOf = (element: HTMLElement) =>
+    document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent;
+
+function renderDialog(props: { kind: "player" | "ai"; incrementMs?: number; mainMs?: number }) {
     const onApply = vi.fn();
     render(
         <PlayTimeDialog
@@ -32,7 +37,7 @@ function renderDialog(props: { kind: "player" | "ai"; incrementMs?: number }) {
             onOpenChange={() => {}}
             kind={props.kind}
             title="時間を指定"
-            mainMs={600_000}
+            mainMs={props.mainMs ?? 600_000}
             byoyomiMs={props.incrementMs ? 0 : 30_000}
             incrementMs={props.incrementMs ?? 0}
             onApply={onApply}
@@ -61,18 +66,41 @@ describe("PlayTimeDialog", () => {
     it("加算では持ち時間 0 分を決められない", () => {
         const { onApply } = renderDialog({ kind: "ai", incrementMs: 10_000 });
         fireEvent.change(screen.getByLabelText(/^持ち時間/), { target: { value: "0" } });
-        expect(screen.getByRole("alert").textContent).toContain("持ち時間を 1 分以上");
-        expect(
-            screen.getByRole<HTMLButtonElement>("button", { name: "この時間にする" }).disabled,
-        ).toBe(true);
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(submitButton().disabled).toBe(true);
+        expect(descriptionOf(submitButton())).toContain("持ち時間を 1 分以上");
         expect(onApply).not.toHaveBeenCalled();
+    });
+
+    it("加算に替えただけでは誤りとせず、数に読めない文字を入れたときだけ警告する", () => {
+        renderDialog({ kind: "player", mainMs: 0 });
+        fireEvent.click(screen.getByRole("button", { name: /1 手ごとに加算/ }));
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(descriptionOf(submitButton())).toContain("持ち時間を 1 分以上");
+        expect(submitButton().disabled).toBe(true);
+
+        fireEvent.change(screen.getByRole("textbox", { name: /^持ち時間/ }), {
+            target: { value: "あ" },
+        });
+        expect(screen.getByRole("alert").textContent).toContain("整数");
+        expect(submitButton().disabled).toBe(true);
+    });
+
+    it("秒の欄の名前は、選んだ方式だけを読み上げる", () => {
+        renderDialog({ kind: "player" });
+        expect(screen.getByRole("textbox", { name: /^秒読み/ })).toBeTruthy();
+        expect(screen.queryByRole("textbox", { name: /1手ごとに/ })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: /1 手ごとに加算/ }));
+        expect(screen.getByRole("textbox", { name: /^1手ごとに/ })).toBeTruthy();
+        expect(screen.queryByRole("textbox", { name: /秒読み/ })).toBeNull();
     });
 
     it("AI は 0 分 0 秒にできず、1 手◯秒は「1手◯秒」と書く", () => {
         const { onApply } = renderDialog({ kind: "ai" });
         fireEvent.change(screen.getByLabelText(/^持ち時間/), { target: { value: "0" } });
         fireEvent.change(screen.getByLabelText(/^秒読み/), { target: { value: "0" } });
-        expect(screen.getByRole("alert").textContent).toContain("1 秒以上");
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(descriptionOf(submitButton())).toContain("1 秒以上");
         fireEvent.change(screen.getByLabelText(/^秒読み/), { target: { value: "5" } });
         fireEvent.click(screen.getByRole("button", { name: "この時間にする" }));
         expect(onApply).toHaveBeenCalledWith(

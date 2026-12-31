@@ -73,7 +73,11 @@ function deferred<T>() {
     return { promise, resolve };
 }
 
-function renderControls({ isPaused = false, isEditMode = false } = {}) {
+function renderControls({
+    isPaused = false,
+    isEditMode = false,
+    startTimeProblem = null as string | null,
+} = {}) {
     const position: PositionState = {
         board: createInitialBoard(),
         hands: createEmptyHands(),
@@ -96,6 +100,7 @@ function renderControls({ isPaused = false, isEditMode = false } = {}) {
         isPaused,
         isEditMode,
         positionReady: true,
+        startTimeProblem,
         startSfen: "startpos",
         passRightsSettings: { enabled: false, senteInitialCount: 0, goteInitialCount: 0 },
         sides: {
@@ -130,7 +135,6 @@ function renderControls({ isPaused = false, isEditMode = false } = {}) {
         setGameResult: vi.fn(),
         setShowResultDialog: vi.fn(),
         setEditFromSquare: vi.fn(),
-        setEditTool: vi.fn(),
         setEditPromoted: vi.fn(),
         setEditOwner: vi.fn(),
         setEditPieceType: vi.fn(),
@@ -196,6 +200,18 @@ describe("starting a match", () => {
         expect(c.props.setMessage).toHaveBeenCalledWith(
             expect.objectContaining({ text: "先手が二歩なので対局はできません" }),
         );
+        expect(c.props.ensureMatchNnue).not.toHaveBeenCalled();
+        expect(c.setIsMatchRunning).not.toHaveBeenCalled();
+    });
+
+    it("refuses to start with a clock that would run out at once", async () => {
+        const c = renderControls({ startTimeProblem: "時間が足りません" });
+        const started = await c.start();
+        await started();
+        expect(c.props.setMessage).toHaveBeenCalledWith({
+            text: "時間が足りません",
+            type: "warning",
+        });
         expect(c.props.ensureMatchNnue).not.toHaveBeenCalled();
         expect(c.setIsMatchRunning).not.toHaveBeenCalled();
     });

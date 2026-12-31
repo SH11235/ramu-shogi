@@ -1,8 +1,13 @@
-import type { NnueSelection, Player, PresetWithStatus } from "@shogi/app-core";
+import {
+    createInitialPositionState,
+    type NnueSelection,
+    type Player,
+    type PresetWithStatus,
+} from "@shogi/app-core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
 import type { ClockSettings } from "../hooks/useClockManager";
 import { type PlayScreenConfig, ShogiMatchProvider } from "../ShogiMatchContext";
@@ -10,9 +15,18 @@ import type { EngineSearchLimit, EngineSearchLimits, SideSetting } from "../type
 import { DEFAULT_DISPLAY_SETTINGS, DEFAULT_PASS_RIGHTS_SETTINGS } from "../types";
 import { PlaySetupPanel } from "./PlaySetupPanel";
 
+const matchState = vi.hoisted(() => ({ position: null as unknown, message: null as unknown }));
 vi.mock("../contexts/MatchStateContext", () => ({
-    useMatchState: () => ({ displaySettings: DEFAULT_DISPLAY_SETTINGS }),
+    useMatchState: () => ({
+        displaySettings: DEFAULT_DISPLAY_SETTINGS,
+        ...matchState,
+    }),
 }));
+beforeEach(() => {
+    localStorage.clear();
+    matchState.position = createInitialPositionState();
+    matchState.message = null;
+});
 
 const HUMAN: SideSetting = { role: "human" };
 const AI: SideSetting = { role: "engine", engineId: "wasm" };
@@ -40,12 +54,18 @@ const RAMU_PRESET = {
     localMetas: [],
 } as unknown as PresetWithStatus;
 
+const COCO_PRESET = {
+    ...RAMU_PRESET,
+    config: { ...RAMU_PRESET.config, presetKey: "coco", displayName: "COCO", size: 40_000_000 },
+} as PresetWithStatus;
+
 function Harness({
     play,
     initialSides,
     initialGote,
     limit = { kind: "clock" },
     presets = [RAMU_PRESET],
+    senteClock = CLOCK,
     aiClock = CLOCK,
     onStarted,
 }: {
@@ -54,6 +74,7 @@ function Harness({
     initialGote: NnueSelection;
     limit?: EngineSearchLimit;
     presets?: PresetWithStatus[];
+    senteClock?: ClockSettings[Player];
     aiClock?: ClockSettings[Player];
     onStarted?: (settings: StartSettings) => void;
 }): ReactElement {
@@ -62,7 +83,7 @@ function Harness({
         gote: limit,
     });
     const [sides, setSides] = useState(initialSides);
-    const [time, setTime] = useState<ClockSettings>({ sente: CLOCK, gote: aiClock });
+    const [time, setTime] = useState<ClockSettings>({ sente: senteClock, gote: aiClock });
     const [gote, setGote] = useState(initialGote);
     const [sente, setSente] = useState<NnueSelection>({ presetKey: null, nnueId: null });
     return (
@@ -130,12 +151,16 @@ function renderPanel(
         startMatch = vi.fn(async () => {}),
         gote = { presetKey: null, nnueId: null },
         limit,
+        senteClock,
         aiClock,
         onStarted,
+        play: playOverrides,
     }: {
+        play?: Partial<PlayScreenConfig>;
         startMatch?: () => Promise<void>;
         gote?: NnueSelection;
         limit?: EngineSearchLimit;
+        senteClock?: ClockSettings[Player];
         aiClock?: ClockSettings[Player];
         onStarted?: (settings: StartSettings) => void;
     } = {},
@@ -149,6 +174,7 @@ function renderPanel(
         startMatch,
         playerNames: { sente: "あなた", gote: "AI" },
         editTurn: "sente",
+        ...playOverrides,
     } as unknown as PlayScreenConfig;
     render(
         <Harness
@@ -156,6 +182,7 @@ function renderPanel(
             initialSides={sides}
             initialGote={gote}
             limit={limit}
+            senteClock={senteClock}
             aiClock={aiClock}
             onStarted={onStarted}
         />,
@@ -185,6 +212,91 @@ describe("PlaySetupPanel の開始ボタン", () => {
         expect(button.getAttribute("aria-busy")).toBe("true");
         // 押せないボタンからフォーカスが外れても読み上げられるよう、ボタンの外の領域にも出す。
         expect(screen.getByRole("status").textContent).toBe(text);
+    });
+
+    it("対局できない局面では押せず、名前は変えずに理由を中に出す", () => {
+        const position = createInitialPositionState();
+        position.board["5i"] = null;
+        matchState.position = position;
+        renderPanel(null);
+        const button = screen.getByRole<HTMLButtonElement>("button", { name: "対局開始" });
+        expect(button.disabled).toBe(true);
+        const reason = document.getElementById(button.getAttribute("aria-describedby") ?? "");
+        expect(reason?.textContent).toBe("先手の玉がないので対局はできません");
+        expect(button.contains(reason)).toBe(true);
+    });
+
+    const INCREMENT_ONLY = { ...CLOCK, byoyomiMs: 0, incrementMs: 5_000 };
+    const ZERO = { ...CLOCK, byoyomiMs: 0 };
+    it.each([
+        [
+            "人 対 AI の自分",
+            { sente: HUMAN, gote: AI },
+            { senteClock: INCREMENT_ONLY },
+            "あなたの持ち時間が加算だけです。持ち時間も入れてください",
+        ],
+        [
+            "人 対 AI の AI",
+            { sente: HUMAN, gote: AI },
+            { aiClock: ZERO },
+            "AI の考慮時間が 0 秒です。時間を入れてください",
+        ],
+        [
+            "人 対 人",
+            { sente: HUMAN, gote: HUMAN },
+            { aiClock: INCREMENT_ONLY },
+            "後手の時間が加算だけです。持ち時間も入れてください",
+        ],
+        [
+            "AI 対 AI",
+            { sente: AI, gote: AI },
+            { senteClock: INCREMENT_ONLY },
+            "先手の AI の考慮時間が加算だけです。持ち時間も入れてください",
+        ],
+    ])(
+        "時計が成り立たないと始められず、だれの時間に何が足りないかを出す（%s）",
+        (_, sides, clocks, text) => {
+            renderPanel(null, sides, clocks);
+            const button = screen.getByRole<HTMLButtonElement>("button", { name: "対局開始" });
+            expect(button.disabled).toBe(true);
+            expect(
+                document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
+            ).toBe(text);
+        },
+    );
+
+    it("時計が成り立たない間は、簡易 AI でも始められない", () => {
+        renderPanel(null, undefined, {
+            gote: { presetKey: "ramu", nnueId: null },
+            senteClock: INCREMENT_ONLY,
+        });
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: /簡易 AI/ }).disabled).toBe(
+            true,
+        );
+    });
+
+    it("時間無制限と、ノード数・深さで読む AI は、残してある時間が 0 でも始められる", () => {
+        renderPanel(null, undefined, {
+            senteClock: { ...ZERO, enabled: false },
+            aiClock: ZERO,
+            limit: { kind: "depth", depth: 5 },
+        });
+        expect(screen.getByRole<HTMLButtonElement>("button", { name: "対局開始" }).disabled).toBe(
+            false,
+        );
+    });
+
+    it("指定の局面のときだけ、選択欄の隣から編集を開き直せる", () => {
+        const openPositionEditor = vi.fn();
+        renderPanel(null, undefined, {
+            play: {
+                isCustomStart: true,
+                startSfen: "4k4/9/9/9/9/9/9/9/4K4 b - 1",
+                openPositionEditor,
+            },
+        });
+        fireEvent.click(screen.getByRole("button", { name: "局面を直す" }));
+        expect(openPositionEditor).toHaveBeenCalledOnce();
     });
 
     it("どの待ちの文言も見えないまま升に重ね、押す前から一番高い高さを取っておく", () => {
@@ -282,31 +394,10 @@ describe("PlaySetupPanel の開始ボタン", () => {
             );
         }
 
-        it("始めるのを待つ間は、消えずに高さを空けたままにする", async () => {
-            let settle: () => void = () => {};
-            const startMatch = vi.fn(
-                () =>
-                    new Promise<void>((resolve) => {
-                        settle = resolve;
-                    }),
-            );
-            renderPanel(null, undefined, { startMatch, gote: RAMU });
-            expect(downloadNote()?.getAttribute("aria-hidden")).toBeNull();
-            fireEvent.click(
-                screen.getByRole("button", { name: "ダウンロードせずに簡易 AI と指す" }),
-            );
-            await act(async () => {});
-            expect(startMatch).toHaveBeenCalledOnce();
-            expect(downloadNote()?.getAttribute("aria-hidden")).toBe("true");
-            expect(downloadNote()?.className).toContain("invisible");
-
-            await act(async () => settle());
-            expect(downloadNote()).toBeUndefined();
-        });
-
-        it("始められずにすぐ終わったときも、空けた高さを残さない", async () => {
+        it("押すと簡易 AI に替えて始め、相手が替わった注記は残さない", async () => {
             const startMatch = vi.fn(async () => {});
             renderPanel(null, undefined, { startMatch, gote: RAMU });
+            expect(downloadNote()?.textContent).toContain("113 MB");
             fireEvent.click(
                 screen.getByRole("button", { name: "ダウンロードせずに簡易 AI と指す" }),
             );
@@ -314,5 +405,48 @@ describe("PlaySetupPanel の開始ボタン", () => {
             expect(startMatch).toHaveBeenCalledOnce();
             expect(downloadNote()).toBeUndefined();
         });
+
+        it("AI 対 AI でも大きさを書き、同じ AI は 1 つに数え、違う AI は合わせて書く", () => {
+            const props = {
+                play: { phase: "setup", playerNames: {} } as unknown as PlayScreenConfig,
+                initialSides: { sente: AI, gote: AI },
+                presets: [RAMU_PRESET, COCO_PRESET],
+            };
+            render(<Harness {...props} initialGote={RAMU} />);
+            const select = (id: string) => document.getElementById(id) as HTMLSelectElement;
+            fireEvent.change(select("play-setup-ai-sente"), { target: { value: "preset:ramu" } });
+            expect(downloadNote()?.textContent).toBe(
+                "RAMU は、初回だけ 113 MB のダウンロードがあります。 ",
+            );
+            fireEvent.change(select("play-setup-ai-sente"), { target: { value: "preset:coco" } });
+            expect(downloadNote()?.textContent).toMatch(
+                /^COCO と RAMU は、初回だけ合わせて 1\d\d MB のダウンロードがあります。/,
+            );
+            expect(
+                screen.queryByRole("button", { name: "ダウンロードせずに簡易 AI と指す" }),
+            ).toBeNull();
+            fireEvent.change(select("play-setup-ai-sente"), { target: { value: "material" } });
+            fireEvent.change(select("play-setup-ai-gote"), { target: { value: "material" } });
+            expect(downloadNote()).toBeUndefined();
+        });
+    });
+
+    it("対局の組み合わせを替えて戻しても、振り駒を選んだまま", () => {
+        renderPanel(null);
+        const random = () => screen.getByRole("button", { name: "振り駒" });
+        fireEvent.click(random());
+        fireEvent.click(screen.getByRole("button", { name: "人 対 人" }));
+        fireEvent.click(screen.getByRole("button", { name: "自分 対 AI" }));
+        expect(random().getAttribute("aria-pressed")).toBe("true");
+        fireEvent.click(screen.getByRole("button", { name: "☗ 先手" }));
+        expect(random().getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("知らせは、次に欄の中を操作するまで出す", () => {
+        matchState.message = { type: "error", text: "エンジンを起動できませんでした" };
+        renderPanel(null);
+        expect(screen.getByRole("alert").textContent).toBe("エンジンを起動できませんでした");
+        fireEvent.click(screen.getByRole("button", { name: "☖ 後手" }));
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 });

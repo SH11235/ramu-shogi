@@ -6,6 +6,8 @@ import type { ShogiBoardMark } from "../../shogi-board-arrows";
 import { useMobileCellSize } from "../hooks/useMobileCellSize";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { DisplaySettings, PassRightsSettings, PromotionSelection } from "../types";
+import { remainingInBox } from "../utils/pieceBox";
+import { BoardNote } from "./BoardNote";
 import { type HandFrame, HandPiecesDisplay } from "./HandPiecesDisplay";
 import { PassRightsDisplay } from "./PassRightsDisplay";
 
@@ -54,14 +56,16 @@ interface MobileBoardSectionProps {
     onPromotionChoice: (promote: boolean) => void;
     onHandSelect: (piece: PieceType) => void;
 
-    // === 編集モード用ハンドラ ===
+    // === 駒を掴んで動かす操作（編集中と、対局で自分の番の間だけ渡す） ===
     onPiecePointerDown?: (square: string, piece: ShogiBoardPiece, e: React.PointerEvent) => void;
+    onHandPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
+
+    // === 編集モード用ハンドラ ===
     onPieceTogglePromote?: (
         square: string,
         piece: ShogiBoardPiece,
         event: React.MouseEvent<HTMLButtonElement>,
     ) => void;
-    onHandPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
     onIncrementHand?: (owner: Player, piece: PieceType) => void;
     onDecrementHand?: (owner: Player, piece: PieceType) => void;
 
@@ -97,6 +101,8 @@ interface MobileBoardSectionProps {
      * 盤の下の操作を上へ寄せたい画面 (棋譜を見るだけの画面) で使う。
      */
     compactVertical?: boolean;
+    /** 盤の下に、上の筋のラベルと同じ高さの余白を空ける（省略時は `compactVertical` でなければ空ける）。 */
+    balanceBottomLabelSpace?: boolean;
 }
 
 /**
@@ -106,6 +112,7 @@ interface MobileBoardSectionProps {
 export function MobileBoardSection({
     readOnly,
     grid,
+    position,
     flipBoard,
     lastMove,
     selection,
@@ -140,6 +147,7 @@ export function MobileBoardSection({
     minCellSize,
     handFrame = "muted",
     compactVertical = false,
+    balanceBottomLabelSpace = !compactVertical,
 }: MobileBoardSectionProps): ReactElement {
     const moveNotation = useMoveDisplayNotation();
     const cellSize = useMobileCellSize(boardSectionRef, minCellSize);
@@ -166,7 +174,9 @@ export function MobileBoardSection({
                     selectedPiece={selection?.kind === "hand" ? selection.piece : null}
                     isActive={topHand.isActive}
                     onHandSelect={onHandSelect}
-                    onPiecePointerDown={isEditModeActive ? onHandPiecePointerDown : undefined}
+                    onPiecePointerDown={
+                        isEditModeActive || topHand.isActive ? onHandPiecePointerDown : undefined
+                    }
                     isEditMode={isEditModeActive}
                     isMatchRunning={isMatchRunning}
                     hideEmptyPieces={hideEmptyHandPieces}
@@ -180,8 +190,9 @@ export function MobileBoardSection({
                             ? (piece) => onDecrementHand(topHand.owner, piece)
                             : undefined
                     }
+                    getBoxRemaining={(piece) => remainingInBox(position, topHand.owner, piece)}
                     flipBoard={flipBoard}
-                    size={isEditModeActive ? "edit" : "medium"}
+                    size="medium"
                     isAI={topHand.isAI}
                     frame={handFrame}
                     reserveHeight={reserveHandHeight}
@@ -209,7 +220,7 @@ export function MobileBoardSection({
             {/* 盤面 */}
             <ShogiBoard
                 readOnly={readOnly}
-                balanceBottomLabelSpace={!compactVertical}
+                balanceBottomLabelSpace={balanceBottomLabelSpace}
                 grid={grid}
                 selectedSquare={
                     isEditModeActive && editFromSquare
@@ -231,9 +242,9 @@ export function MobileBoardSection({
                 onSelect={onSquareSelect}
                 onPromotionChoice={onPromotionChoice}
                 flipBoard={flipBoard}
-                onPiecePointerDown={isEditModeActive ? onPiecePointerDown : undefined}
+                onPiecePointerDown={onPiecePointerDown}
                 onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
-                isDraggable={isEditModeActive}
+                isDraggable={onPiecePointerDown !== undefined}
                 isEditing={isEditModeActive}
                 arrowKeys={arrowKeys}
                 squareNotation={displaySettings.squareNotation}
@@ -243,12 +254,13 @@ export function MobileBoardSection({
                 showMoveTargets={displaySettings.showMoveTargets}
                 hintMove={hintMove}
                 arrows={arrows}
-                overlay={boardOverlay}
+                overlay={
+                    <>
+                        {boardOverlay}
+                        <BoardNote text={candidateNote} />
+                    </>
+                }
             />
-
-            {candidateNote ? (
-                <div className="text-xs text-wafuu-sumi-light text-center">{candidateNote}</div>
-            ) : null}
 
             {/* 下側の持ち駒 */}
             <div data-zone={`hand-${bottomHand.owner}`}>
@@ -258,7 +270,9 @@ export function MobileBoardSection({
                     selectedPiece={selection?.kind === "hand" ? selection.piece : null}
                     isActive={bottomHand.isActive}
                     onHandSelect={onHandSelect}
-                    onPiecePointerDown={isEditModeActive ? onHandPiecePointerDown : undefined}
+                    onPiecePointerDown={
+                        isEditModeActive || bottomHand.isActive ? onHandPiecePointerDown : undefined
+                    }
                     isEditMode={isEditModeActive}
                     isMatchRunning={isMatchRunning}
                     hideEmptyPieces={hideEmptyHandPieces}
@@ -272,8 +286,9 @@ export function MobileBoardSection({
                             ? (piece) => onDecrementHand(bottomHand.owner, piece)
                             : undefined
                     }
+                    getBoxRemaining={(piece) => remainingInBox(position, bottomHand.owner, piece)}
                     flipBoard={flipBoard}
-                    size={isEditModeActive ? "edit" : "medium"}
+                    size="medium"
                     isAI={bottomHand.isAI}
                     frame={handFrame}
                     reserveHeight={reserveHandHeight}

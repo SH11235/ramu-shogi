@@ -110,7 +110,8 @@ export interface MatchStateContextValue {
     handleEnterEditMode: () => void;
     enterEditModeFromPaused: () => void;
     handleResign: () => void;
-    handleUndo: () => void;
+    /** 盤が戻り、次の手を指せるようになると解決する */
+    handleUndo: () => void | Promise<void>;
     onOpenImport: () => void;
 
     // パス関連

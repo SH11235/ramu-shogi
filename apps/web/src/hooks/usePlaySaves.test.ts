@@ -1,7 +1,7 @@
 import type { PlayRecord } from "@shogi/ui/record/play";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { readLocalGame } from "../lib/localGames";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readLocalGame, saveLocalGame } from "../lib/localGames";
 import { usePlaySaves } from "./usePlaySaves";
 
 beforeEach(() => localStorage.clear());
@@ -25,20 +25,45 @@ const finishedGame = {
     result: { winner: "sente", reason: { kind: "resignation", loser: "gote" }, totalMoves: 1 },
 } as unknown as PlayRecord;
 
-it("終えた対局の画面から作った研究ノートを、その対局に付ける", () => {
+it("研究ノートにするのは、結果を見ている対局だけ", () => {
     const { result } = renderHook(usePlaySaves);
+    act(() => result.current.onPhaseChange("playing"));
     act(() => result.current.saves.onChange(finishedGame));
-    act(() => result.current.onStudyCreated("study-a"));
-    expect(readLocalGame("game-a")?.study?.id).toBe("study-a");
+    act(() => result.current.onPhaseChange("finished"));
+    expect(result.current.finishedGame()?.record.id).toBe("game-a");
+    act(() => result.current.onPhaseChange("setup"));
+    expect(result.current.finishedGame()).toBeNull();
+    expect(readLocalGame("game-a")).not.toBeNull();
 });
 
-it("設定に戻った後に作った研究ノートは、前に終えた対局に付けない", () => {
-    const { result } = renderHook(usePlaySaves);
-    act(() => result.current.saves.onChange(finishedGame));
-    act(() => result.current.onLeaveMatch());
-    act(() => result.current.onStudyCreated("study-of-another-position"));
-    expect(readLocalGame("game-a")).not.toBeNull();
-    expect(readLocalGame("game-a")?.study?.id).toBeUndefined();
+describe("研究ノートから戻ったとき", () => {
+    beforeEach(() => {
+        saveLocalGame(finishedGame);
+        window.history.replaceState({ finishedGameId: "game-a", key: "k" }, "");
+    });
+    afterEach(() => window.history.replaceState(null, ""));
+
+    it.each(["playing", "setup"] as const)(
+        "終えた対局の結果を開き、次の段階（%s）へ進んだら履歴から外す",
+        (next) => {
+            const { result } = renderHook(usePlaySaves);
+            act(() => result.current.onPhaseChange("setup"));
+            expect(result.current.saves.finished?.id).toBe("game-a");
+            expect(result.current.finishedGame()).toBeNull();
+            act(() => result.current.onPhaseChange("finished"));
+            expect(result.current.finishedGame()?.record.id).toBe("game-a");
+            expect(window.history.state.finishedGameId).toBe("game-a");
+            act(() => result.current.onPhaseChange(next));
+            expect(window.history.state).toEqual({ key: "k" });
+        },
+    );
+
+    it("消えた対局と指しかけの対局は開かない", () => {
+        saveLocalGame({ ...finishedGame, result: null });
+        expect(renderHook(usePlaySaves).result.current.saves.finished).toBeNull();
+        localStorage.clear();
+        expect(renderHook(usePlaySaves).result.current.saves.finished).toBeNull();
+    });
 });
 
 it("指している間は、1 手ごとに残した対局を読み直さない", async () => {

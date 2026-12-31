@@ -24,6 +24,7 @@ describe("対局中の待った", () => {
                 turnStartTimeRef: { current: 0 },
                 stopAllEnginesRef: { current: async () => {} },
                 prepareEnginesRef: { current: prepare },
+                isPausedRef: { current: false },
                 handleMoveFromEngineRef: { current: () => {} },
                 isPlayScreen: true,
                 playStartPly: 0,
@@ -32,6 +33,8 @@ describe("対局中の待った", () => {
                 navigation: { goBack, truncate },
                 stopTicking: vi.fn(),
                 updateClocksForNextTurn,
+                setSelection: vi.fn(),
+                setPromotionSelection: vi.fn(),
             } as unknown as Parameters<typeof useMatchMoves>[0]);
 
             const undo = handleUndo();
@@ -47,4 +50,103 @@ describe("対局中の待った", () => {
             expect(moveProcessingRef.current).toBe(false);
         },
     );
+
+    function undoSetup({
+        turn,
+        sides,
+        moves,
+        ready = true,
+        paused = false,
+    }: {
+        turn: "sente" | "gote";
+        sides: Record<"sente" | "gote", { role: "human" | "engine" }>;
+        moves: string[];
+        ready?: boolean;
+        paused?: boolean;
+    }) {
+        const goBack = vi.fn();
+        const setMessage = vi.fn();
+        const setIsPaused = vi.fn();
+        const setSelection = vi.fn();
+        const setPromotionSelection = vi.fn();
+        const options = {
+            moveProcessingRef: { current: false },
+            matchEndedRef: { current: false },
+            positionRef: { current: { turn } },
+            turnStartTimeRef: { current: 0 },
+            stopAllEnginesRef: { current: async () => {} },
+            prepareEnginesRef: { current: async () => ready },
+            isPausedRef: { current: paused },
+            handleMoveFromEngineRef: { current: () => {} },
+            isPlayScreen: true,
+            playStartPly: 0,
+            sides,
+            moves,
+            navigation: { goBack, truncate: vi.fn() },
+            stopTicking: vi.fn(),
+            updateClocksForNextTurn: vi.fn(),
+            setMessage,
+            setIsPaused,
+            setIsMatchRunning: vi.fn(),
+            setSelection,
+            setPromotionSelection,
+        } as unknown as Parameters<typeof useMatchMoves>[0];
+        return {
+            options,
+            goBack,
+            setMessage,
+            setIsPaused,
+            setSelection,
+            setPromotionSelection,
+        };
+    }
+    const human = { role: "human" as const };
+    const engine = { role: "engine" as const };
+
+    it.each([
+        ["AI が考えている間は、いま指した 1 手", "gote", engine, ["7g7f"], 1],
+        ["AI が考えている間は、2 手目以降でも 1 手", "gote", engine, ["7g7f", "3c3d", "2g2f"], 1],
+        ["自分の番では、AI の手と合わせて 2 手", "sente", engine, ["7g7f", "3c3d"], 2],
+        ["人 対 人では 1 手", "sente", human, ["7g7f", "3c3d"], 1],
+    ] as const)("%s戻す", async (_, turn, gote, moves, count) => {
+        const t = undoSetup({ turn, sides: { sente: human, gote }, moves: [...moves] });
+        await useMatchMoves(t.options).handleUndo();
+        expect(t.goBack).toHaveBeenCalledTimes(count);
+    });
+
+    it.each([false, true])(
+        "エンジンの準備が済まないとき、一時停止を押したのでなければ失敗を知らせる（一時停止 %s）",
+        async (paused) => {
+            const t = undoSetup({
+                turn: "sente",
+                sides: { sente: human, gote: engine },
+                moves: ["7g7f", "3c3d"],
+                ready: false,
+                paused,
+            });
+            await useMatchMoves(t.options).handleUndo();
+            expect(t.goBack).toHaveBeenCalledTimes(2);
+            expect(t.setMessage.mock.calls.some(([message]) => message?.type === "error")).toBe(
+                !paused,
+            );
+        },
+    );
+
+    it("エンジンが止まるのを待たずに、駒の選択と成りの選択をやめる", async () => {
+        const t = undoSetup({
+            turn: "sente",
+            sides: { sente: human, gote: engine },
+            moves: ["7g7f", "3c3d"],
+        });
+        let stopEngines!: () => void;
+        t.options.stopAllEnginesRef.current = () =>
+            new Promise((resolve) => {
+                stopEngines = resolve;
+            });
+        const undo = useMatchMoves(t.options).handleUndo();
+        expect(t.setSelection).toHaveBeenCalledWith(null);
+        expect(t.setPromotionSelection).toHaveBeenCalledWith(null);
+        stopEngines();
+        await undo;
+    });
 });

@@ -14,7 +14,7 @@ import { evalTextColor } from "../utils/kifuEvalClassName";
 import { findTurningPoint, type TurningPoint } from "../utils/turningPoint";
 
 /** 分かれ目の手。AI の読みを出さない設定の対局と、評価値の記録が足りない対局では null。 */
-export function useTurningPoint(): TurningPoint | null {
+function useTurningPoint(): TurningPoint | null {
     const { play } = useShogiMatchConfig();
     const { displaySettings } = useMatchState();
     const { kifMoves } = useNavigation();
