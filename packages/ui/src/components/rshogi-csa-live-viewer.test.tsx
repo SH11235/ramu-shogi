@@ -843,7 +843,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         ]);
     });
 
-    it("静的 fallback が RshogiGameNotFoundError になったら not-found 表示にする", async () => {
+    it("無い対局を開くと、通信の内部の文を出さず、対局が見つからないと案内する", async () => {
         const fetchOverride = createStaticGameNotFoundFetch();
 
         render(
@@ -862,8 +862,11 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         });
 
         await waitFor(() => {
-            expect(screen.getByText(/終局済み棋譜がまだ見つかりませんでした/)).toBeTruthy();
+            expect(
+                screen.getByText(/この対局が見つかりません。URL を確かめてください/),
+            ).toBeTruthy();
         });
+        expect(document.body.textContent).not.toMatch(/MONITOR2|spectate target|エラー/);
     });
 
     it("terminal snapshot 0手後の fallback 404 は再読み込み誘導ではなく未保存表示にする", async () => {

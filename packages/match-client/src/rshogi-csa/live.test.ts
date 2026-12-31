@@ -3,6 +3,7 @@ import {
     __test_internals,
     type RshogiLiveCallbacks,
     type RshogiLiveConnectionState,
+    RshogiLiveGameNotFoundError,
     RshogiLiveRoomFullError,
     type RshogiLiveSnapshot,
     type RshogiLiveStaticFallbackReason,
@@ -994,6 +995,7 @@ describe("subscribeRshogiLiveGame: NOT_FOUND", () => {
             ws.fireOpen();
             ws.fireLines(["##[MONITOR2] NOT_FOUND game-x", "##[MONITOR2] END"]);
             expect(events.errors.length).toBeGreaterThanOrEqual(1);
+            expect(events.errors[0]).toBeInstanceOf(RshogiLiveGameNotFoundError);
             expect(events.staticFallbacks).toEqual(["not-found"]);
             expect(ws.closeArgs?.code).toBe(1000);
             ws.fireClose(1000, "not found");

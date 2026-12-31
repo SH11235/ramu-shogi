@@ -213,6 +213,7 @@ export interface MessageArgs {
     "core.layerStacks.coefficientsRequiredError": undefined;
     "core.layerStacks.nonFiniteCoefficientError": undefined;
     "core.layerStacks.q16BucketCountError": undefined;
+    "core.live.gameNotFoundError": undefined;
     "core.live.reconnectLimitError": undefined;
     "core.live.roomFullError": undefined;
     "core.nnue.alreadyLoadedError": undefined;
@@ -3654,6 +3655,7 @@ export interface MessageArgs {
     "viewer.live.errorLabel": { "detail": string | number };
     "viewer.live.evaluationLabel": { "score": string | number };
     "viewer.live.finishedRecordMissingMessage": undefined;
+    "viewer.live.gameMissingMessage": undefined;
     "viewer.live.goteWinnerLabel": undefined;
     "viewer.live.infoLabel": undefined;
     "viewer.live.loadingRecordMessage": undefined;

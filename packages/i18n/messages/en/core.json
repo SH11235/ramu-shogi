@@ -19,6 +19,7 @@
     "nnue.layerStacksRequiredError": "LayerStacks bucketing mode is not set. Configure it in \"AI (Evaluation Function)\".",
     "live.roomFullError": "Cannot spectate this game because the spectator limit has been reached",
     "live.reconnectLimitError": "Reconnect limit reached; spectating ended",
+    "live.gameNotFoundError": "This game was not found",
     "layerStacks.coefficientSizeError": "Progress coefficient file must be {bytes, number, ::group-off} bytes in f64 LE format",
     "layerStacks.nonFiniteCoefficientError": "Non-finite value in coefficients",
     "layerStacks.bucketModeRequiredError": "Please select a LayerStacks bucketing mode",

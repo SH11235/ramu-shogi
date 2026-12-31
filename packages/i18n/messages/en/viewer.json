@@ -24,6 +24,7 @@
     "live.waitingToStartLabel": "Waiting",
     "live.drawLabel": "Draw",
     "live.finishedRecordMissingMessage": "The finished game record could not be found yet. Please wait a moment and reload.",
+    "live.gameMissingMessage": "This game was not found. Check the URL. If the game has just ended, wait a moment and reload.",
     "live.unsavedRecordMessage": "This game has ended ({resultText}). The game record data for this game was not saved.",
     "live.evaluationLabel": "Eval {score}",
     "live.byoyomiLabel": "Byoyomi",

@@ -24,6 +24,7 @@
     "live.waitingToStartLabel": "等待开始",
     "live.drawLabel": "和棋",
     "live.finishedRecordMissingMessage": "尚未找到终局棋谱。请稍后再重新加载。",
+    "live.gameMissingMessage": "找不到此对局。请检查 URL。如果对局刚刚结束，请稍后重新加载。",
     "live.unsavedRecordMessage": "本对局已结束，结果为{resultText}。该对局的棋谱数据未保存。",
     "live.evaluationLabel": "评估值 {score}",
     "live.byoyomiLabel": "读秒",

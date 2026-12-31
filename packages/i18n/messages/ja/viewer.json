@@ -24,6 +24,7 @@
     "live.waitingToStartLabel": "開始待ち",
     "live.drawLabel": "引き分け",
     "live.finishedRecordMissingMessage": "終局済み棋譜がまだ見つかりませんでした。少し時間をおいて再読み込みしてください。",
+    "live.gameMissingMessage": "この対局が見つかりません。URL を確かめてください。終わったばかりの対局なら、少し待ってから読み込み直してください。",
     "live.unsavedRecordMessage": "この対局は{resultText}として終了済みです。この対局の棋譜データは保存されていません。",
     "live.evaluationLabel": "評価値 {score}",
     "live.byoyomiLabel": "秒読み",

@@ -34,6 +34,7 @@ import {
     type RshogiGameResult,
     type RshogiLiveCallbacks,
     type RshogiLiveConnectionState,
+    RshogiLiveGameNotFoundError,
     type RshogiLiveMove,
     RshogiLiveReconnectLimitError,
     RshogiLiveRoomFullError,
@@ -1098,7 +1099,7 @@ export function RshogiLiveMetaPanel({
             </p>
             {latestLine && <LatestLine {...latestLine} />}
             {(result || savedRecordLink) && (
-                <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 rounded-md border border-wafuu-shu/40 bg-wafuu-shu/10 px-2.5 py-1.5 text-sm font-semibold text-wafuu-shu">
+                <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 text-sm font-bold text-wafuu-sumi">
                     <span>
                         {result ? formatResultText(meta, result) : t("viewer.result.finishedLabel")}
                     </span>
@@ -1450,9 +1451,11 @@ function LiveViewer({
                                       ? t("core.live.roomFullError")
                                       : err instanceof RshogiLiveReconnectLimitError
                                         ? t("core.live.reconnectLimitError")
-                                        : t("viewer.live.streamError", {
-                                              detail: csaParseErrorText(err),
-                                          }),
+                                        : err instanceof RshogiLiveGameNotFoundError
+                                          ? t("core.live.gameNotFoundError")
+                                          : t("viewer.live.streamError", {
+                                                detail: csaParseErrorText(err),
+                                            }),
                           }),
                 }));
             },
@@ -1654,6 +1657,8 @@ function LiveViewer({
         // 初回 snapshot 受信前のローディング表示。
         // `packages/ui/AGENTS.md` の規約に従い、コンポーネント自身は margin
         // (`mx-auto` 等) を持たず、配置は親側に任せる。
+        // 対局が無いときの案内は、保存済みの棋譜を探した結果のほうに出す。
+        const gameMissing = state.staticFallback?.reason === "not-found";
         return (
             <div className="flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm text-wafuu-sumi-light">
                 {header}
@@ -1674,13 +1679,15 @@ function LiveViewer({
                 {state.staticFallback?.status === "not-found" &&
                     state.staticFallback.reason !== "reconnect-limit-reached" && (
                         <p className="text-destructive">
-                            {t("viewer.live.finishedRecordMissingMessage")}
+                            {gameMissing
+                                ? t("viewer.live.gameMissingMessage")
+                                : t("viewer.live.finishedRecordMissingMessage")}
                         </p>
                     )}
                 {state.staticFallback?.status === "error" && (
                     <p className="text-destructive">{state.staticFallback.errorMessage}</p>
                 )}
-                {state.lastError && (
+                {state.lastError && !gameMissing && (
                     <p className="text-destructive">
                         {t("viewer.live.errorLabel", { detail: state.lastError })}
                     </p>

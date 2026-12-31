@@ -58,6 +58,7 @@ export type {
     RshogiLiveStaticFallbackReason,
 } from "./rshogi-csa/live";
 export {
+    RshogiLiveGameNotFoundError,
     RshogiLiveReconnectLimitError,
     RshogiLiveRoomFullError,
     subscribeRshogiLiveGame,
