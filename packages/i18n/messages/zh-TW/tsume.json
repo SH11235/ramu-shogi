@@ -18,6 +18,7 @@
     "chooseDayLabel": "{date}，選擇日期",
     "noMateResult": "這一手無法將死",
     "notCheckResult": "這一手不是將軍，必須連續將軍",
+    "strayMateResult": "將死了，但對方原本可以逃脫",
     "lengthShort": "{count}手詰",
     "solvedLengthShort": "{count}手詰（已解開）",
     "triedLengthShort": "{count}手詰（挑戰中）"
