@@ -65,7 +65,7 @@ interface RshogiCsaViewerProps {
     isDevMode?: boolean;
     /**
      * この画面の主な操作（「研究ノートで開く」など）。読み込んだ棋譜を受け取って描く。
-     * PC では左の対局情報の下に出し、狭い窓では盤の上の行に `inline: true` で出す（行の高さに合わせる）。
+     * PC では左の対局情報の上に出し、狭い窓では盤の上の行に `inline: true` で出す（行の高さに合わせる）。
      * スマホでは盤の下の評価値の行に `compact: true` で出す（最初の画面で見えるように）。
      * 対局情報のシートでは、下端の操作の段に `footer: true` で出す（失敗の文は段の上に重ねる）。
      */
@@ -184,17 +184,20 @@ function RshogiPlayersBar({
                         !isSente && "justify-end",
                     )}
                 >
-                    <span
-                        className={cn(
-                            "flex-none text-base leading-none",
-                            isSente ? "text-wafuu-shu" : "text-wafuu-ai",
-                        )}
-                        aria-hidden="true"
-                    >
-                        {isSente ? "☗" : "☖"}
-                    </span>
-                    <span className="min-w-0 max-w-full text-sm font-semibold [overflow-wrap:anywhere]">
-                        {name}
+                    {/* 印と名前を分けない。名前だけが次の行へ落ちると、行が 1 つ余分に増える。 */}
+                    <span className="flex min-w-0 max-w-full items-baseline gap-x-1.5">
+                        <span
+                            className={cn(
+                                "flex-none text-base leading-none",
+                                isSente ? "text-wafuu-shu" : "text-wafuu-ai",
+                            )}
+                            aria-hidden="true"
+                        >
+                            {isSente ? "☗" : "☖"}
+                        </span>
+                        <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
+                            {name}
+                        </span>
                     </span>
                     {rate !== undefined && (
                         <span className="flex-none text-xs tabular-nums text-wafuu-sumi-light">
