@@ -911,6 +911,7 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
                 manifestUrl="/nnue/manifest.json"
                 apiBaseUrl="https://example.com/api/v1"
                 fetchOverride={fetchOverride}
+                listLink={<a href="/rshogi-viewer">観戦の一覧へ</a>}
             />,
         );
 
@@ -924,7 +925,13 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
                 screen.getByText(/この対局が見つかりません。URL を確かめてください/),
             ).toBeTruthy();
         });
-        expect(document.body.textContent).not.toMatch(/MONITOR2|spectate target|エラー/);
+        expect(document.body.textContent).not.toMatch(
+            /MONITOR2|spectate target|エラー|切断|再接続/,
+        );
+        expect(screen.getByRole("link", { name: "観戦の一覧へ" })).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+        await waitFor(() => expect(MockWebSocket.instances).toHaveLength(2));
     });
 
     it("terminal snapshot 0手後の fallback 404 は再読み込み誘導ではなく未保存表示にする", async () => {

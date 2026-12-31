@@ -742,7 +742,8 @@ for (const [size, viewport] of entriesOf(SHEET_SIZES)) {
         for (const name of ["設定", "グラフ", "対局情報"] as const) {
             const opener = visibleButton(page, NAMES[name]);
             await opener.press("Enter");
-            await expect(sheet.locator(":focus"), `${name}の中`).toHaveCount(1);
+            // 設定は、シートそのものから始める。
+            await expect(name === "設定" ? sheet : sheet.locator(":focus")).toBeFocused();
             // 中の操作を使った後でも、開いたボタンへ戻る。
             await page.keyboard.press("Tab");
             await expect(sheet.locator(":focus"), `${name}の中`).toHaveCount(1);

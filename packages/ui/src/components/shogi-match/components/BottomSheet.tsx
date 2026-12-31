@@ -66,6 +66,14 @@ const heightClassName: Record<NonNullable<BottomSheetProps["height"]>, string> =
     // コンテンツが少ない場合は min-content で縮み、多い場合は 85dvh（高さ 600px 以下では画面いっぱい）でスクロール。
     auto: "h-auto max-h-[85vh] supports-[height:1dvh]:max-h-[85dvh] [@media(max-height:600px)]:max-h-[100vh] supports-[height:1dvh]:[@media(max-height:600px)]:max-h-[100dvh]",
 };
+
+/** `onOpenAutoFocus` に渡す。中の操作より先にシートの題を読み上げさせ、キーの操作はシートの先頭から始める。 */
+export function focusSheet(event: Event): void {
+    if (event.currentTarget instanceof HTMLElement) {
+        event.currentTarget.focus({ preventScroll: true });
+    }
+}
+
 /**
  * スマホ向けボトムシートコンポーネント
  * 設定パネルなどを下からスライドして表示する

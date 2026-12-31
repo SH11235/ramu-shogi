@@ -22,7 +22,7 @@ import {
     SettingsGearIcon,
 } from "../../line-icons";
 import { MobileReviewActionButton } from "../../mobile-review-action";
-import { BottomSheet } from "../components/BottomSheet";
+import { BottomSheet, focusSheet } from "../components/BottomSheet";
 import { ClockDisplay } from "../components/ClockDisplay";
 import { CurrentPositionAiHintPanel } from "../components/CurrentPositionAiHintPanel";
 import { PausedModeControls, PlayingModeControls } from "../components/GameModeControls";
@@ -356,7 +356,8 @@ export function MobileLayout({
             <BottomSheet
                 open={isSettingsOpen}
                 onOpenChange={setIsSettingsOpen}
-                autoFocus
+                // 先頭の選択欄へ移すと、指で開いたときも選んでいるように枠が付く。
+                onOpenAutoFocus={focusSheet}
                 onCloseAutoFocus={(event) => {
                     event.preventDefault();
                     settingsOpener.current?.focus();

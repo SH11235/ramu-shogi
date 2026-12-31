@@ -1663,13 +1663,15 @@ function LiveViewer({
         return (
             <div className="flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm text-wafuu-sumi-light">
                 {header}
-                <div className="flex items-center gap-2">
-                    <span
-                        className={`rounded px-2 py-0.5 text-xs ${CONNECTION_BADGE_CLASS[state.connectionState]}`}
-                    >
-                        {t(CONNECTION_LABEL[state.connectionState])}
-                    </span>
-                </div>
+                {!gameMissing && (
+                    <div className="flex items-center gap-2">
+                        <span
+                            className={`rounded px-2 py-0.5 text-xs ${CONNECTION_BADGE_CLASS[state.connectionState]}`}
+                        >
+                            {t(CONNECTION_LABEL[state.connectionState])}
+                        </span>
+                    </div>
+                )}
                 {state.connectionState !== "closed" && !state.staticFallback && (
                     <p>{t("viewer.live.waitingForPositionMessage")}</p>
                 )}
@@ -1679,7 +1681,7 @@ function LiveViewer({
                 {/* つなぎ直しの上限では、終局したとは限らない。 */}
                 {state.staticFallback?.status === "not-found" &&
                     state.staticFallback.reason !== "reconnect-limit-reached" && (
-                        <p className="text-destructive">
+                        <p className={gameMissing ? "text-wafuu-sumi" : "text-destructive"}>
                             {gameMissing
                                 ? t("viewer.live.gameMissingMessage")
                                 : t("viewer.live.finishedRecordMissingMessage")}
@@ -1693,11 +1695,18 @@ function LiveViewer({
                         {t("viewer.live.errorLabel", { detail: state.lastError })}
                     </p>
                 )}
-                {reconnect && (
-                    <Button className="self-start" variant="outline" size="sm" onClick={reconnect}>
-                        {t("viewer.live.reconnectButton")}
-                    </Button>
-                )}
+                <div className="flex flex-wrap gap-2">
+                    {gameMissing && listLink && (
+                        <Button asChild variant="outline" size="sm">
+                            {listLink}
+                        </Button>
+                    )}
+                    {reconnect && (
+                        <Button variant="outline" size="sm" onClick={reconnect}>
+                            {t(gameMissing ? "common.retryButton" : "viewer.live.reconnectButton")}
+                        </Button>
+                    )}
+                </div>
             </div>
         );
     }
