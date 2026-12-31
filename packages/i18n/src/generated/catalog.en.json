@@ -2180,7 +2180,7 @@
     "match.setup.opponentHeading": "Opponent",
     "match.setup.opponentLabel": "Opponent",
     "match.setup.passRightsNotice": "Pass rights on (Sente: {sente, plural, one {# pass} other {# passes}}, Gote: {gote, plural, one {# pass} other {# passes}})",
-    "match.setup.passRightsSummary": "Passes ☗{sente} · ☖{gote}",
+    "match.setup.passRightsSummary": "Passes ☗{sente} ☖{gote}",
     "match.setup.playerSideLabel": "Your side",
     "match.setup.playerTimeDialogTitle": "Set your main time",
     "match.setup.playerTimeLabel": "Your time",

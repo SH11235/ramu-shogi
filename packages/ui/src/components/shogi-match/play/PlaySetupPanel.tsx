@@ -827,7 +827,7 @@ export function PlaySetupPanel({
             )}
         >
             {/* 詳細設定への入口は、見出しの右に見える大きさで置く。 */}
-            <div className="flex items-center gap-2 landscape-phone:col-span-2">
+            <div className="flex items-center gap-2 max-[359px]:gap-1 landscape-phone:col-span-2">
                 <h1
                     id="play-setup-heading"
                     data-play-heading

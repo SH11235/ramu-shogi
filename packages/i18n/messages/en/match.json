@@ -740,7 +740,7 @@
     "positionEditor.sideInCheckError": "{side} is in check. Change who moves first",
     "positionEditor.bothKingsInCheckError": "Both kings are in check",
     "positionEditor.unmovablePieceError": "{side} has a stuck piece, so no game",
-    "setup.passRightsSummary": "Passes ☗{sente} · ☖{gote}",
+    "setup.passRightsSummary": "Passes ☗{sente} ☖{gote}",
     "setup.twoDownloadsNote": "{first} and {second} require a one-time download of {size} in total.",
     "setup.furigomaYourTurnResult": "{side} · Your turn",
     "setup.furigomaOpponentTurnResult": "{side} · Opponent''s turn",
