@@ -98,7 +98,11 @@ function chunkName(id: string): string | undefined {
     // shogi-match/hooks 配下にあるが app-shell の useUserSettingsSync(eager)からも
     // 使われる。shogi-match chunk に含めると eager path が重い shogi-match を丸ごと
     // 引くため、起動時に必ず読む ui-base に入れる(shogi-match ルールより前に判定する)。
-    if (normalizedId.endsWith("/packages/ui/src/components/shogi-match/hooks/useLocalStorage.ts")) {
+    // useMediaQuery も react のみ依存の leaf で、詰将棋の画面が対局の chunk を読まずに使う。
+    if (
+        normalizedId.endsWith("/packages/ui/src/components/shogi-match/hooks/useLocalStorage.ts") ||
+        normalizedId.endsWith("/packages/ui/src/components/shogi-match/hooks/useMediaQuery.ts")
+    ) {
         return "ui-base";
     }
 
