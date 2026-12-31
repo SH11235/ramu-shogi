@@ -284,12 +284,18 @@ async function loadWorkerBody(): Promise<(shell: string, path: string) => string
     }
 }
 
+/** 配備した環境は Worker が本文を入れて返すので、その応答のまま確かめる */
+const servedByWorker =
+    process.env.LAYOUT_BASE_URL !== undefined &&
+    !["localhost", "127.0.0.1"].includes(new URL(process.env.LAYOUT_BASE_URL).hostname);
+
 let withWorkerBody: Awaited<ReturnType<typeof loadWorkerBody>>;
 test.beforeAll(async () => {
-    withWorkerBody = await loadWorkerBody();
+    if (!servedByWorker) withWorkerBody = await loadWorkerBody();
 });
 
 async function serveWorkerBody(page: Page, path: string): Promise<void> {
+    if (servedByWorker) return;
     await page.route(
         (url) => url.pathname === path,
         async (route) => {
