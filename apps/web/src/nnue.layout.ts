@@ -58,6 +58,13 @@ async function openLibrary(page: Page, baseURL: string | undefined): Promise<Fil
     return files;
 }
 
+/** 対局の詳細設定から、AI の一覧のダイアログを開く。 */
+async function openLibraryInPlay(page: Page): Promise<void> {
+    await page.getByRole("button", { name: /詳細設定/ }).click();
+    await page.getByRole("tab", { name: "AI・ルール" }).click();
+    await page.getByRole("button", { name: "AI（評価関数）" }).click();
+}
+
 const rowButton = (scope: Page | Locator, key: string, action: string) =>
     scope.locator(`[data-nnue-row="${key}"] [data-row-action="${action}"]`);
 const addButton = (scope: Page | Locator) =>
@@ -364,8 +371,7 @@ for (const [size, viewport] of ALL_SIZES) {
             const files = await openLibrary(page, baseURL);
             await saveModels(page, [LONG_NAME]);
             await page.goto("/play");
-            await page.getByRole("button", { name: /詳細設定/ }).click();
-            await page.getByRole("button", { name: "AI（評価関数）" }).click();
+            await openLibraryInPlay(page);
             const dialog = page.getByRole("dialog", { name: "AI（評価関数）" });
             await expect(rowButton(dialog, "ramu", "primary")).toBeVisible();
             const close = {
@@ -510,8 +516,7 @@ for (const [kind, prefix, tails] of [
             await expectTails(page);
 
             await page.goto("/play");
-            await page.getByRole("button", { name: /詳細設定/ }).click();
-            await page.getByRole("button", { name: "AI（評価関数）" }).click();
+            await openLibraryInPlay(page);
             const dialog = page.getByRole("dialog", { name: "AI（評価関数）" });
             await expect(rowButton(dialog, "ramu", "primary")).toBeVisible();
             await expectTails(dialog);
