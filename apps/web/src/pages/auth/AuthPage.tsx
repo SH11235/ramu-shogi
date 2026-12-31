@@ -37,10 +37,8 @@ function AuthenticatedProfileSection({
     const [savedDisplayName, setSavedDisplayName] = useState(displayName);
     const [profileDisplayName, setProfileDisplayName] = useState(displayName);
     if (savedDisplayName !== displayName) {
-        // 編集していない欄と、保存した欄 (前後の空白はサーバーが除く) だけを新しい名前に合わせる
-        if (profileDisplayName === savedDisplayName || profileDisplayName.trim() === displayName) {
-            setProfileDisplayName(displayName);
-        }
+        // 書きかけの欄は残し、編集していない欄だけを新しい名前に合わせる
+        if (profileDisplayName === savedDisplayName) setProfileDisplayName(displayName);
         setSavedDisplayName(displayName);
     }
     // 確かめ直している間に保存すると、替わった後の利用者の名前を書き換えかねない。
@@ -73,7 +71,11 @@ function AuthenticatedProfileSection({
             <form
                 onSubmit={(event) => {
                     event.preventDefault();
-                    if (!isBusy) void onSaveDisplayName(profileDisplayName);
+                    if (isBusy) return;
+                    // サーバーは前後の空白を除いて保存する。欄も揃えないと、保存した後も編集中とみなされる
+                    const trimmedDisplayName = profileDisplayName.trim();
+                    setProfileDisplayName(trimmedDisplayName);
+                    void onSaveDisplayName(trimmedDisplayName);
                 }}
                 className="flex flex-col gap-3 landscape-phone:flex-row landscape-phone:items-end"
             >

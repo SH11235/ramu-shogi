@@ -254,6 +254,24 @@ describe("AuthPage", () => {
             expect(input.value).toBe("もう一度変えた名前");
         });
 
+        it("前後の空白だけを足して保存すると、欄も保存される名前に揃い、その後に変わった名前を出す", async () => {
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async () => Response.json({ user: {} })),
+            );
+            session = signedInAs("user-1", "ラム");
+            const { rerender } = render(<AuthPage />);
+            fireEvent.change(nameInput(), { target: { value: " ラム " } });
+            fireEvent.click(screen.getByRole("button", { name: "ユーザー名を保存" }));
+
+            expect(await screen.findByText("ユーザー名を更新しました。")).toBeTruthy();
+            expect(nameInput().value).toBe("ラム");
+
+            session = signedInAs("user-1", "別の端末で変えた名前");
+            rerender(<AuthPage />);
+            expect(nameInput().value).toBe("別の端末で変えた名前");
+        });
+
         it("別の利用者に替わったら、前の利用者の編集中の名前を出さない", () => {
             editThenReload()(signedInAs("user-2", "ココ"));
             expect(nameInput().value).toBe("ココ");
