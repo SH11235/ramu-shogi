@@ -65,7 +65,7 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
         ];
         const narrow = items.filter((item) => !item.classList.contains("max-sm:hidden"));
         expect(narrow).toHaveLength(3);
-        expect(narrow[0].textContent).toMatch(/^2026-04-2\d \d{2}:\d{2}$/);
+        expect(narrow[0].textContent).toMatch(/^2026\/04\/2\d \d{1,2}:\d{2}$/);
         expect(narrow[1].textContent).toContain("aliceの勝ち");
         expect(narrow[2].textContent).toBe("142手");
     });

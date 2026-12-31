@@ -1,5 +1,6 @@
+import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { returnToListRow, showListTop } from "./list-scroll";
+import { returnToListRow, showListTop, useListTopOnChange } from "./list-scroll";
 
 /** 上端 100・下端 500 の欄と、その中の高さ 50 の行を作る。 */
 function setUp(overflowY: string) {
@@ -52,4 +53,41 @@ it("showListTop は送った欄を先頭に戻す", () => {
     list.scrollTop = 300;
     showListTop(list);
     expect(list.scrollTop).toBe(0);
+});
+
+describe("useListTopOnChange", () => {
+    const render = (list: HTMLElement, initial: string | null) =>
+        renderHook(({ shown }) => useListTopOnChange({ current: list }, shown), {
+            initialProps: { shown: initial },
+        });
+
+    it("出している内容が替わったら先頭へ戻し、同じ内容の描き直しでは位置を保つ", () => {
+        const list = document.createElement("div");
+        const { rerender } = render(list, "1");
+        list.scrollTop = 300;
+        rerender({ shown: "1" });
+        expect(list.scrollTop).toBe(300);
+        rerender({ shown: "2" });
+        expect(list.scrollTop).toBe(0);
+    });
+
+    it("最初に届いた内容では、復元した位置を保つ", () => {
+        const list = document.createElement("div");
+        const { rerender } = render(list, null);
+        list.scrollTop = 300;
+        rerender({ shown: "2" });
+        expect(list.scrollTop).toBe(300);
+    });
+
+    it("開いた行へ戻したときは、内容が替わってもその位置を保つ", () => {
+        const { row } = setUp("auto");
+        const list = row.parentElement as HTMLElement;
+        const { rerender } = render(list, "1");
+        list.scrollTop = 300;
+        returnToListRow(row, 240);
+        rerender({ shown: "2" });
+        expect(list.scrollTop).toBe(300);
+        document.body.replaceChildren();
+        vi.unstubAllGlobals();
+    });
 });

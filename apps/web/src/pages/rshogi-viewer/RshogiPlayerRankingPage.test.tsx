@@ -98,7 +98,7 @@ describe("RshogiPlayerRankingPage", () => {
                 pageSize: 50,
             }),
         );
-        expect(screen.getAllByText(/2026年/)).toHaveLength(2);
+        expect(screen.getAllByText(/2026\/\d{2}\/\d{2}/)).toHaveLength(2);
 
         fireEvent.click(screen.getByRole("button", { name: "下位 →" }));
         await waitFor(() =>

@@ -1,15 +1,16 @@
 import type { GameRecordSummary } from "@shogi/api-contract";
 import { t } from "@shogi/i18n";
-import { ListFooterText, ListMoreButton, ListNotice } from "@shogi/ui/components/list-footer";
+import { ListNotice } from "@shogi/ui/components/list-footer";
 import { ListFrame } from "@shogi/ui/components/list-frame";
 import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
-import { getRouteApi, Link } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
+import { type ReactElement, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
 import { PageHeading } from "../../components/PageHeading";
 import { useListReturn } from "../../hooks/useListReturn";
+import { GameListFooter } from "./GameListFooter";
 import { GameRecordSummaryContent } from "./GameRecordSummaryContent";
 import { useGameListPages } from "./useGameListPages";
 
@@ -19,12 +20,19 @@ export default function PublicGamesPage(): ReactElement {
     const loaderData = routeApi.useLoaderData() as {
         games: GameRecordSummary[];
         nextCursor: string | null;
+        failed?: boolean;
     };
-    const { games, nextCursor, isLoadingMore, loadFailed, handleLoadMore } = useGameListPages(
-        "/api/public/games",
-        loaderData,
-    );
+    const router = useRouter();
+    const [isRetrying, setIsRetrying] = useState(false);
+    const pages = useGameListPages("/api/public/games", loaderData);
+    const { games } = pages;
     const { selectedId, remember, restore } = useListReturn();
+
+    const retry = async (): Promise<void> => {
+        setIsRetrying(true);
+        await router.invalidate();
+        setIsRetrying(false);
+    };
 
     return (
         <>
@@ -38,24 +46,7 @@ export default function PublicGamesPage(): ReactElement {
             <PageContainer fill>
                 <PageHeading title={t("seo.publicGames.label")} />
 
-                <ListFrame
-                    footer={
-                        <>
-                            <ListFooterText isError={loadFailed}>
-                                {loadFailed
-                                    ? t("games.pagination.loadError")
-                                    : games.length > 0 &&
-                                      t("games.list.visibleCount", { count: games.length })}
-                            </ListFooterText>
-                            <ListMoreButton
-                                hasMore={nextCursor !== null}
-                                isLoading={isLoadingMore}
-                                failed={loadFailed}
-                                onLoadMore={() => void handleLoadMore()}
-                            />
-                        </>
-                    }
-                >
+                <ListFrame footer={<GameListFooter pages={pages} loginNextPath="/public/games" />}>
                     {games.length > 0 ? (
                         <ListRows>
                             {games.map((game) => {
@@ -80,6 +71,12 @@ export default function PublicGamesPage(): ReactElement {
                                 );
                             })}
                         </ListRows>
+                    ) : isRetrying ? (
+                        <ListNotice>{t("common.loadingMessage")}</ListNotice>
+                    ) : loaderData.failed ? (
+                        <ListNotice isError onRetry={() => void retry()}>
+                            {t("app.router.loadPublicGamesError")}
+                        </ListNotice>
                     ) : (
                         <ListNotice>{t("games.publicList.emptyMessage")}</ListNotice>
                     )}

@@ -87,6 +87,24 @@ describe("router: rshogi viewer", () => {
     });
 });
 
+describe("router: 公開棋譜の一覧", () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it("取得に失敗しても一覧の画面を開き、失敗したことだけを渡す", async () => {
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response(null, { status: 503 })),
+        );
+        const location = await load("/public/games");
+        expect(location.pathname).toBe("/public/games");
+        const match = router.state.matches.at(-1);
+        expect(match?.status).toBe("success");
+        expect(match?.loaderData).toEqual({ games: [], nextCursor: null, failed: true });
+    });
+});
+
 describe("router: ログイン後の戻り先", () => {
     const GAME_ID = "11111111-2222-4333-8444-555555555555";
 

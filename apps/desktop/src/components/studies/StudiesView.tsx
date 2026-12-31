@@ -317,18 +317,8 @@ export function StudiesView({
                                                 title={<span title={item.title}>{item.title}</span>}
                                                 meta={
                                                     <>
-                                                        {opening && (
-                                                            <span className="text-wafuu-sumi">
-                                                                {opening}
-                                                            </span>
-                                                        )}
+                                                        {/* 入りきらない項目は後ろから省かれるので、見分けるための手順と日時を先に出す。 */}
                                                         {firstMoves && <span>{firstMoves}</span>}
-                                                        {players &&
-                                                            !studyTitleRepeatsPlayers(
-                                                                item.title,
-                                                                item.meta,
-                                                            ) && <span>{players}</span>}
-                                                        <span>{progressLabel(item)}</span>
                                                         <span>
                                                             {t("desktop.studies.updatedAt", {
                                                                 date: formatDateTime(
@@ -343,6 +333,17 @@ export function StudiesView({
                                                                 ),
                                                             })}
                                                         </span>
+                                                        {opening && (
+                                                            <span className="text-wafuu-sumi">
+                                                                {opening}
+                                                            </span>
+                                                        )}
+                                                        {players &&
+                                                            !studyTitleRepeatsPlayers(
+                                                                item.title,
+                                                                item.meta,
+                                                            ) && <span>{players}</span>}
+                                                        <span>{progressLabel(item)}</span>
                                                         {originLabel && <span>{originLabel}</span>}
                                                     </>
                                                 }

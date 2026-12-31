@@ -2,7 +2,7 @@ import type { GameRecordSummary } from "@shogi/api-contract";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import { ChoiceGroup } from "@shogi/ui/components/choice-group";
-import { ListFooterText, ListMoreButton, ListNotice } from "@shogi/ui/components/list-footer";
+import { ListFooterText, ListNotice } from "@shogi/ui/components/list-footer";
 import { ListFrame } from "@shogi/ui/components/list-frame";
 import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
 import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
@@ -16,6 +16,7 @@ import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
 import { useListReturn } from "../../hooks/useListReturn";
 import { useLocalGames } from "../../hooks/useLocalGames";
 import { MAX_LOCAL_GAMES } from "../../lib/localGames";
+import { GameListFooter } from "./GameListFooter";
 import { GameRecordSummaryContent } from "./GameRecordSummaryContent";
 import { LocalGameRows } from "./LocalGamesSection";
 import { useGameListPages } from "./useGameListPages";
@@ -33,8 +34,8 @@ export default function GamesPage(): ReactElement {
     const navigate = routeApi.useNavigate();
     const router = useRouter();
     const [isRetrying, setIsRetrying] = useState(false);
-    const { needsAuth, games, nextCursor, isLoadingMore, loadFailed, handleLoadMore } =
-        useGameListPages("/api/games", loaderData);
+    const pages = useGameListPages("/api/games", loaderData);
+    const { needsAuth, games } = pages;
     const accountFailed = loaderData.accountFailed === true;
     const { games: localGames, inPlay } = useLocalGames();
     const listReturn = useListReturn();
@@ -66,22 +67,7 @@ export default function GamesPage(): ReactElement {
     const accountFrame = (
         <ListFrame
             key="account"
-            footer={
-                <>
-                    <ListFooterText isError={loadFailed}>
-                        {loadFailed
-                            ? t("games.pagination.loadError")
-                            : games.length > 0 &&
-                              t("games.list.visibleCount", { count: games.length })}
-                    </ListFooterText>
-                    <ListMoreButton
-                        hasMore={nextCursor !== null}
-                        isLoading={isLoadingMore}
-                        failed={loadFailed}
-                        onLoadMore={() => void handleLoadMore()}
-                    />
-                </>
-            }
+            footer={<GameListFooter pages={pages} loginNextPath="/games?from=account" />}
         >
             {games.length > 0 ? (
                 <ListRows aria-label={t("games.local.accountHeading")}>

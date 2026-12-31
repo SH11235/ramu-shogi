@@ -61,6 +61,7 @@ const UI_PRIMITIVES = [
     "dialog",
     "heading-styles",
     "input",
+    "list-date-time",
     "list-footer",
     "list-frame",
     "list-row",

@@ -9,6 +9,9 @@ import { SteadyLabel } from "./steady-label";
  *
  * 足は左に件数、右に操作を置く。続きや前後のページを読めなかったときは、件数の場所に理由を出し、押したボタンを
  * 「再試行」に替える。どの状態でも行の高さとボタンの幅は変えない。
+ *
+ * 押せない間も `disabled` にせず `aria-disabled` で止める。`disabled` にすると、キーボードで押したボタンから
+ * フォーカスが外れ、続きが届いた後や失敗した後に足の場所を失う。
  */
 
 /** 足の左側。件数か、続きを読めなかった理由。 */
@@ -23,7 +26,7 @@ export function ListFooterText({
         <p
             role={isError ? "alert" : undefined}
             className={cn(
-                "min-w-0 text-xs tabular-nums",
+                "min-w-0 pl-2 text-xs tabular-nums",
                 isError ? "text-destructive" : "text-wafuu-sumi-light",
             )}
         >
@@ -32,13 +35,23 @@ export function ListFooterText({
     );
 }
 
-function FooterButton({ className, ...props }: ComponentProps<typeof Button>): ReactElement {
+function FooterButton({
+    className,
+    inactive,
+    onClick,
+    ...props
+}: Omit<ComponentProps<typeof Button>, "disabled"> & { inactive: boolean }): ReactElement {
     return (
         <Button
             type="button"
             variant="outline"
             size="sm"
-            className={cn("shrink-0 text-wafuu-sumi max-md:h-10", className)}
+            aria-disabled={inactive || undefined}
+            onClick={inactive ? undefined : onClick}
+            className={cn(
+                "shrink-0 text-wafuu-sumi aria-disabled:pointer-events-none aria-disabled:opacity-50 max-md:h-10",
+                className,
+            )}
             {...props}
         />
     );
@@ -50,7 +63,6 @@ interface ListMoreButtonProps {
     /** 直前の続きの読み込みに失敗したか。押すと同じ続きを読み直す。 */
     failed: boolean;
     onLoadMore: () => void;
-    label?: string;
     "data-usage-action"?: string;
 }
 
@@ -60,17 +72,20 @@ export function ListMoreButton({
     isLoading,
     failed,
     onLoadMore,
-    label = t("common.loadMoreButton"),
     ...props
 }: ListMoreButtonProps): ReactElement {
     return (
         <FooterButton
             {...props}
-            disabled={!hasMore || isLoading}
+            inactive={!hasMore || isLoading}
             onClick={onLoadMore}
             className="min-w-36"
         >
-            {isLoading ? t("common.loadingMessage") : failed ? t("common.retryButton") : label}
+            {isLoading
+                ? t("common.loadingMessage")
+                : failed
+                  ? t("common.retryButton")
+                  : t("common.loadMoreButton")}
         </FooterButton>
     );
 }
@@ -113,14 +128,14 @@ export function ListPageButtons({
     return (
         <div className="flex shrink-0 gap-2">
             <FooterButton
-                disabled={!hasPrevious || isLoading}
+                inactive={!hasPrevious || isLoading}
                 onClick={onPrevious}
                 className="min-w-24 px-2 sm:px-3"
             >
                 {labelOf("previous", previousLabel)}
             </FooterButton>
             <FooterButton
-                disabled={!hasNext || isLoading}
+                inactive={!hasNext || isLoading}
                 onClick={onNext}
                 className="min-w-24 px-2 sm:px-3"
             >

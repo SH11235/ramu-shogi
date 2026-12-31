@@ -4,12 +4,14 @@ import type { ReactNode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 
 const useLoaderData = vi.fn();
+const invalidate = vi.fn();
 vi.mock("@tanstack/react-router", () => ({
     useLocation: (options?: { select: (location: unknown) => unknown }) => {
         const location = { state: { __TSR_key: undefined, __TSR_index: 0 } };
         return options ? options.select(location) : location;
     },
     getRouteApi: () => ({ useLoaderData }),
+    useRouter: () => ({ invalidate }),
     Link: ({ children }: { children: ReactNode }) => <a href="/public/games/test">{children}</a>,
 }));
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
@@ -53,7 +55,9 @@ it.each([
     await screen.findByRole("link", { name: /次の棋譜/ });
     expect(screen.getAllByRole("link")).toHaveLength(2);
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.getByRole("button", { name: "もっと見る" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "もっと見る" }).getAttribute("aria-disabled")).toBe(
+        "true",
+    );
     expect(fetch.mock.calls).toEqual([
         [
             "/api/public/games?cursor=page%2F2",
@@ -64,4 +68,14 @@ it.each([
             { credentials: "same-origin", signal: expect.any(AbortSignal) },
         ],
     ]);
+});
+
+it("最初の一覧を読めなかったら、画面を残して欄の中の再試行で読み直す", async () => {
+    useLoaderData.mockReturnValue({ games: [], nextCursor: null, failed: true });
+    invalidate.mockResolvedValue(undefined);
+    render(<PublicGamesPage />);
+    expect(screen.getByRole("alert").textContent).toContain("公開棋譜");
+    fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    await screen.findByRole("alert");
 });

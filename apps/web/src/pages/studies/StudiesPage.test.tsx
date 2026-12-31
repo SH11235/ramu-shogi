@@ -136,6 +136,7 @@ describe("StudiesPage", () => {
         const api = createOfflineApi();
         const listLocal = vi.spyOn(currentSync, "listLocal");
         const view = render(<StudiesPage api={api} />);
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を取り込む" }));
         const input = await screen.findByRole("textbox", { name: "棋譜のテキスト" });
         fireEvent.change(input, { target: { value: CSA } });
 
@@ -147,6 +148,28 @@ describe("StudiesPage", () => {
             expect(screen.getByRole("textbox", { name: "棋譜のテキスト" })).toBe(input),
         );
         expect((input as HTMLTextAreaElement).value).toBe(CSA);
+    });
+
+    it("クラウドの一覧が届くまでは 0 件の画面を出さず、作る操作は初めから置く", async () => {
+        auth = authSignedIn("user-1");
+        const api = createOfflineApi();
+        let deliver: (page: Awaited<ReturnType<typeof api.list>>) => void = () => {};
+        vi.spyOn(api, "list").mockReturnValue(
+            new Promise((resolve) => {
+                deliver = resolve;
+            }),
+        );
+        render(<StudiesPage api={api} />);
+        const start = screen.getByRole("button", { name: "平手から研究ノートを作る" });
+        await act(async () => {});
+        expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
+        expect(screen.getByText("読み込み中...")).toBeTruthy();
+
+        await act(async () =>
+            deliver({ ok: true, status: 200, data: { studies: [], nextCursor: null } }),
+        );
+        expect(await screen.findByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "平手から研究ノートを作る" })).toBe(start);
     });
 
     it("確認中をはさんで別のアカウントに替わったら、前のアカウントのブラウザ内のノートを見せない", async () => {
@@ -361,7 +384,7 @@ describe("StudiesPage", () => {
         const local = screen.getByRole("link", { name: /ブラウザのノート/ });
         expect(local.textContent).not.toContain("未解析");
         expect(local.querySelector("svg, span[aria-hidden='true']")).toBeNull();
-        expect(screen.getByText("2 件")).toBeTruthy();
+        expect(screen.getByText("2件を表示中")).toBeTruthy();
         // 一覧があるときは、取り込みは重ねて開く。
         expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "棋譜を取り込む" }));
@@ -525,7 +548,7 @@ describe("StudiesPage", () => {
         fails = false;
         fireEvent.click(screen.getByRole("button", { name: "再試行" }));
         await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(4));
-        expect(screen.getByText("4 件")).toBeTruthy();
+        expect(screen.getByText("4件を表示中")).toBeTruthy();
     });
 
     it("続きから開いたノートから履歴で戻ると、同じところまで読み直して押した行へフォーカスを戻す", async () => {

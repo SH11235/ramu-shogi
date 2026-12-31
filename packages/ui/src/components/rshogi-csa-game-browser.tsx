@@ -38,11 +38,16 @@ import { useRshogiLiveGameList } from "../hooks/useRshogiLiveGameList";
 import { Button } from "./button";
 import { ChoiceGroup } from "./choice-group";
 import { Input } from "./input";
+import { formatListDay } from "./list-date-time";
 import { ListFooterText, ListMoreButton, ListNotice, ListPageButtons } from "./list-footer";
 import { ListFrame } from "./list-frame";
-import { showListTop } from "./list-scroll";
+import { showListTop, useListTopOnChange } from "./list-scroll";
 import { NativeSelect } from "./native-select";
-import { findRshogiEventMeta, RshogiEventLinks } from "./rshogi-csa-event-meta";
+import {
+    findRshogiEventMeta,
+    RshogiEventLinks,
+    RshogiEventLinksRow,
+} from "./rshogi-csa-event-meta";
 import { RshogiCsaGameList, type RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import {
     MAX_TEXT_LENGTH,
@@ -191,6 +196,9 @@ export interface RshogiGameBrowserChangeOptions {
 interface RshogiCsaGameBrowserProps {
     returnFocus?: RshogiGameRowFocus & { live: boolean };
     initialRecentGames?: RshogiGameListPage;
+    /** 新着順の一覧を最初に読んだとき。 */
+    onLoadRecentGames?: (page: RshogiGameListPage) => void;
+    /** 新着順の一覧の続きを読み足したとき。 */
     onExpandRecentGames?: (page: RshogiGameListPage) => void;
     /** rshogi 配信 API のベース URL。空のときはモック fixture を使う。 */
     apiBaseUrl?: string;
@@ -218,11 +226,18 @@ function countDetailConditions(search: RshogiGameBrowserSearch): number {
 
 type ConditionKey = Exclude<keyof RshogiGameBrowserSearch, "page" | "live">;
 
+interface AppliedCondition {
+    key: ConditionKey;
+    label: string;
+    /** 狭い幅で出す短い文。省けば `label` をそのまま出す。 */
+    shortLabel?: string;
+}
+
 function describeConditions(
     conditions: RshogiGameBrowserSearch,
     events: RshogiGameEventSummary[],
-): { key: ConditionKey; label: string }[] {
-    const items: { key: ConditionKey; label: string }[] = [];
+): AppliedCondition[] {
+    const items: AppliedCondition[] = [];
     if (conditions.venue) {
         const venue = RSHOGI_VENUE_FILTERS.find((filter) => filter.kind === conditions.venue);
         items.push({
@@ -239,24 +254,37 @@ function describeConditions(
         });
     if (conditions.event) {
         const label = findRshogiEventMeta(events, conditions.event)?.title ?? conditions.event;
-        items.push({ key: "event", label: t("viewer.search.eventFilterLabel", { event: label }) });
+        items.push({
+            key: "event",
+            label: t("viewer.search.eventFilterLabel", { event: label }),
+            shortLabel: label,
+        });
     }
     if (conditions.result) {
-        const result = RESULT_OPTIONS.find((option) => option.value === conditions.result);
+        const option = RESULT_OPTIONS.find(({ value }) => value === conditions.result);
+        const result = option ? t(option.label) : conditions.result;
         items.push({
             key: "result",
-            label: t("viewer.search.resultFilterLabel", {
-                result: result ? t(result.label) : conditions.result,
-            }),
+            label: t("viewer.search.resultFilterLabel", { result }),
+            shortLabel: result,
         });
     }
-    if (conditions.from)
+    if (conditions.from) {
+        const date = formatListDay(conditions.from);
         items.push({
             key: "from",
-            label: t("viewer.search.fromFilterLabel", { date: conditions.from }),
+            label: t("viewer.search.fromFilterLabel", { date }),
+            shortLabel: t("viewer.search.fromFilterShortLabel", { date }),
         });
-    if (conditions.to)
-        items.push({ key: "to", label: t("viewer.search.toFilterLabel", { date: conditions.to }) });
+    }
+    if (conditions.to) {
+        const date = formatListDay(conditions.to);
+        items.push({
+            key: "to",
+            label: t("viewer.search.toFilterLabel", { date }),
+            shortLabel: t("viewer.search.toFilterShortLabel", { date }),
+        });
+    }
     return items;
 }
 
@@ -276,27 +304,33 @@ function SearchButton({ className, ...props }: ComponentPropsWithRef<typeof Butt
     );
 }
 
-/** 適用中の条件の印。1 行に並べ、入りきらないときは対局者名とイベントだけを縮める（狭い幅では縮めず、行ごと横に送る）。 */
+/**
+ * 適用中の条件の印。1 行に並べ、入りきらないときはイベント、対局者名の順に、読める幅まで縮める。
+ *
+ * 幅 1024px 未満では、すぐ上の欄に出ている対局場所と対局者名の印を省き、幅 768px 未満では残りも短い文にする。
+ */
 function AppliedConditions({
     conditions,
     onRemove,
 }: {
-    conditions: { key: ConditionKey; label: string }[];
+    conditions: AppliedCondition[];
     onRemove: (key: ConditionKey) => void;
 }): ReactElement {
     return (
         <ul
             aria-label={t("viewer.search.activeFiltersLabel")}
-            className="flex gap-2 max-md:shrink-0 md:min-w-0"
+            className="flex min-w-0 gap-1 md:gap-2"
         >
             {conditions.map((condition) => (
                 <li
                     key={condition.key}
                     className={cn(
                         "flex max-w-64 shrink-0",
-                        // 終わり方と日付は、省略すると値が読めなくなる。比を大きく離し、イベントを縮めきるまで名前を縮めない。
-                        condition.key === "event" && "md:min-w-32 md:shrink-[9999]",
-                        condition.key === "name" && "md:min-w-0 md:shrink",
+                        // 日付は、省略すると値が読めなくなる。比を大きく離し、イベントを縮めきるまでほかを縮めない。
+                        condition.key === "event" && "min-w-12 shrink-[9999] md:min-w-32",
+                        condition.key === "result" && "max-md:min-w-12 max-md:shrink",
+                        condition.key === "name" && "min-w-28 shrink max-lg:hidden",
+                        condition.key === "venue" && "max-lg:hidden",
                     )}
                 >
                     <button
@@ -306,9 +340,12 @@ function AppliedConditions({
                             filter: condition.label,
                         })}
                         title={condition.label}
-                        className="flex h-8 min-w-0 items-center gap-1 rounded-full border border-border bg-background px-3 text-xs text-wafuu-sumi hover:border-wafuu-shu hover:text-wafuu-shu focus-visible:focus-ring-inset"
+                        className="flex h-8 min-w-0 items-center gap-1 rounded-full border border-border bg-background px-1.5 text-xs text-wafuu-sumi hover:border-wafuu-shu hover:text-wafuu-shu focus-visible:focus-ring-inset md:px-3"
                     >
-                        <span className="truncate">{condition.label}</span>
+                        <span className="truncate max-md:hidden">{condition.label}</span>
+                        <span className="truncate md:hidden">
+                            {condition.shortLabel ?? condition.label}
+                        </span>
                         <span aria-hidden="true">×</span>
                     </button>
                 </li>
@@ -321,6 +358,7 @@ export function RshogiCsaGameBrowser({
     returnFocus,
     apiBaseUrl,
     initialRecentGames,
+    onLoadRecentGames,
     onExpandRecentGames,
     search,
     onSearchChange,
@@ -429,8 +467,11 @@ export function RshogiCsaGameBrowser({
             return;
         pendingPageFocusRef.current = null;
         resultsRef.current?.focus({ preventScroll: true });
-        showListTop(listRef.current);
     }, [shownSearch, searchKey]);
+
+    const reportRecentGames = useEffectEvent((page: RshogiGameListPage) =>
+        onLoadRecentGames?.(page),
+    );
 
     // 新着順の一覧。検索と進行中の対局のあいだは使わないので取得しない (検索結果の画面に、裏で
     // 走った新着一覧の取得失敗が出ることも無くなる)。新着順に戻したときに未取得なら取得する。
@@ -472,6 +513,7 @@ export function RshogiCsaGameBrowser({
                 setRecentFailure(null);
                 setGames(page.games);
                 setNextCursor(page.nextCursor);
+                reportRecentGames(page);
                 setShownSearch(null);
                 settleStatusOperation(
                     statusOperationRef,
@@ -587,16 +629,13 @@ export function RshogiCsaGameBrowser({
         setSearchForm((form) => (removed ? { ...form, [removed]: "" } : toFormValues(conditions)));
     }, [conditionsKey]);
 
-    /** 出している一覧がどの条件のものか。最初の一覧が出るまでは null。 */
-    const shownListKey =
-        shownSearch?.conditionsKey ?? (!isSearchMode && games.length > 0 ? "recent" : null);
-    const topListKeyRef = useRef(shownListKey);
-    useEffect(() => {
-        if (shownListKey === null || shownListKey === topListKeyRef.current) return;
-        // 最初に出したときは、前に見ていた位置へ戻す側 (returnFocus) に任せる。
-        if (topListKeyRef.current !== null) showListTop(listRef.current);
-        topListKeyRef.current = shownListKey;
-    }, [shownListKey]);
+    /** 出している一覧がどの条件の何ページ目か。最初の一覧が出るまでは null。 */
+    const shownListKey = shownSearch
+        ? `${shownSearch.conditionsKey}/${shownSearch.page.page}`
+        : !isSearchMode && games.length > 0
+          ? "recent"
+          : null;
+    useListTopOnChange(listRef, shownListKey);
 
     const runSearchFromUrl = useEffectEvent(runSearch);
     useEffect(() => {
@@ -683,6 +722,7 @@ export function RshogiCsaGameBrowser({
         }
         if (JSON.stringify(formSearch) === searchKey) {
             // 条件が同じままの再検索 (エラー後のやり直しなど)。
+            showListTop(listRef.current);
             startStatusOperation(formSearch, true);
             void runSearch(formSearch, 1);
             return;
@@ -817,14 +857,13 @@ export function RshogiCsaGameBrowser({
         <>
             <ListFooterText isError={failure === "more"}>
                 {failure === "more"
-                    ? t("viewer.search.listError")
+                    ? t("common.loadMoreError")
                     : displayedGames.length > 0 &&
                       !isStale &&
                       t("games.list.visibleCount", { count: displayedGames.length })}
             </ListFooterText>
             <ListMoreButton
                 data-usage-action="viewer.load_more"
-                label={t("viewer.navigation.loadMoreButton")}
                 hasMore={!isListFailed && nextCursor !== undefined}
                 isLoading={isLoading}
                 failed={failure === "more"}
@@ -833,22 +872,25 @@ export function RshogiCsaGameBrowser({
         </>
     );
 
+    const conditions = describeConditions(appliedConditions, events);
+    /** 大会のリンクを条件の行に出すか。印が多いと入りきらないので、詳細条件の面に移す。 */
+    const showsLinksInRow = conditions.length <= 3;
     const conditionsRow = dateRangeErrorVisible ? (
-        <p id={DATE_ERROR_ID} role="alert" className="text-xs text-destructive">
+        <p id={DATE_ERROR_ID} role="alert" className="line-clamp-2 text-xs text-destructive">
             {t("viewer.search.invalidDateRangeError")}
         </p>
     ) : isSearchMode ? (
         <>
-            <AppliedConditions
-                conditions={describeConditions(appliedConditions, events)}
-                onRemove={handleRemoveCondition}
-            />
-            {appliedEventMeta && <RshogiEventLinks meta={appliedEventMeta} />}
+            <AppliedConditions conditions={conditions} onRemove={handleRemoveCondition} />
+            {appliedEventMeta && showsLinksInRow && <RshogiEventLinksRow meta={appliedEventMeta} />}
         </>
     ) : (
         <p
             id={searchHintId}
-            className={cn("text-xs text-wafuu-sumi-light", !needsSearchCondition && "invisible")}
+            className={cn(
+                "line-clamp-2 text-xs text-wafuu-sumi-light",
+                !needsSearchCondition && "invisible",
+            )}
         >
             {t("viewer.search.noFiltersHint")}
         </p>
@@ -993,10 +1035,8 @@ export function RshogiCsaGameBrowser({
                                 </SearchButton>
                             </div>
                         </div>
-                        {/* 高さを決めておき、条件の数・誤り・リンクが届くかどうかで一覧を動かさない。狭い幅では行ごと横に送る。 */}
-                        <div className="relative flex h-8 items-center gap-3 whitespace-nowrap max-md:overflow-x-auto max-md:overflow-y-hidden max-md:[scrollbar-width:none]">
-                            {conditionsRow}
-                        </div>
+                        {/* 高さを決めておき、条件の数・誤り・リンクが届くかどうかで一覧を動かさない。 */}
+                        <div className="flex h-8 items-center gap-3">{conditionsRow}</div>
                         <div
                             id="rshogi-search-detail"
                             hidden={!isDetailOpen}
@@ -1090,6 +1130,16 @@ export function RshogiCsaGameBrowser({
                                     className="h-10 min-w-0 text-sm md:h-9"
                                 />
                             </label>
+                            {appliedEventMeta && (
+                                <div
+                                    className={cn(
+                                        "col-span-full flex flex-wrap items-center gap-x-3 gap-y-1 text-xs",
+                                        showsLinksInRow && "lg:hidden",
+                                    )}
+                                >
+                                    <RshogiEventLinks meta={appliedEventMeta} />
+                                </div>
+                            )}
                         </div>
                     </form>
 

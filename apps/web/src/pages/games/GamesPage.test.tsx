@@ -103,7 +103,7 @@ describe("GamesPage keyset pagination", () => {
         });
         expect(screen.getByText("先手1")).toBeTruthy();
         expect(screen.getByText("2件を表示中")).toBeTruthy();
-        expect(moreButton().disabled).toBe(true);
+        expect(moreButton().getAttribute("aria-disabled")).toBe("true");
     });
 
     it("元の履歴で追加ページを再取得し、新しい入口では先頭ページから開く", async () => {
@@ -181,7 +181,7 @@ describe("GamesPage keyset pagination", () => {
         const button = moreButton();
         fireEvent.click(button);
 
-        expect((await screen.findByRole("alert")).textContent).toBe("棋譜の追加取得に失敗しました");
+        expect((await screen.findByRole("alert")).textContent).toBe("続きを読み込めませんでした");
         expect(button.textContent).toBe("再試行");
         fireEvent.click(button);
         expect(await screen.findByText("先手2")).toBeTruthy();
@@ -189,17 +189,21 @@ describe("GamesPage keyset pagination", () => {
         expect(screen.queryByRole("alert")).toBeNull();
     });
 
-    it("追加取得中にsessionが切れた場合は認証要求表示へ戻す", async () => {
+    it("続きを読む間にログインが切れても、見ていた行を残してログインし直せる", async () => {
         vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 401 }));
+        useLocalGames.mockReturnValue({ games: ["端末の対局"], inPlay: null });
 
         render(<GamesPage />);
-        fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+        moreButton().focus();
+        fireEvent.click(moreButton());
 
-        await waitFor(() => expect(screen.queryByText("先手1")).toBeNull());
-        expect(screen.getByText("認証が必要です")).toBeTruthy();
-        expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.queryByRole("button", { name: "もっと見る" })).toBeNull();
-        expect(screen.queryByText("0件を表示中")).toBeNull();
+        expect((await screen.findByRole("alert")).textContent).toBe("ログインが切れました");
+        const link = screen.getByRole("link", { name: "ログインし直す" });
+        expect(link.getAttribute("href")).toContain(encodeURIComponent("/games"));
+        expect(document.activeElement).toBe(link);
+        expect(screen.getByText("先手1")).toBeTruthy();
+        expect(screen.queryByText("端末の対局")).toBeNull();
+        expect(navigate).not.toHaveBeenCalled();
     });
 
     it("対局の詳細へ移り始めて履歴のキーが先に変わっても、戻ると追加のページを読み直す", async () => {
@@ -243,7 +247,7 @@ describe("GamesPage keyset pagination", () => {
 
         await screen.findByText("再検証後");
         expect(screen.queryByText("先手1")).toBeNull();
-        expect(moreButton().disabled).toBe(true);
+        expect(moreButton().getAttribute("aria-disabled")).toBe("true");
 
         resolveRequest?.(
             new Response(

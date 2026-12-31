@@ -4,7 +4,7 @@ import type { RshogiPlayerDetail } from "@shogi/match-client";
 import { fetchRshogiPlayerDetail, RshogiPlayerNotFoundError } from "@shogi/match-client";
 import { ListFooterText, ListNotice, ListPageButtons } from "@shogi/ui/components/list-footer";
 import { ListFrame } from "@shogi/ui/components/list-frame";
-import { showListTop } from "@shogi/ui/components/list-scroll";
+import { useListTopOnChange } from "@shogi/ui/components/list-scroll";
 import { RshogiCsaGameList } from "@shogi/ui/components/rshogi-csa-game-list";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
@@ -147,8 +147,8 @@ export default function RshogiPlayerDetailPage(): ReactElement {
             return;
         pendingPageFocusRef.current = null;
         archiveRef.current?.focus({ preventScroll: true });
-        showListTop(listRef.current);
     }, [detail, playerId]);
+    useListTopOnChange(listRef, detail && `${detail.player.playerId}/${detail.page}`);
 
     const requestPage = (nextPage: number): void => {
         pendingPageFocusRef.current = { playerId, page: nextPage };

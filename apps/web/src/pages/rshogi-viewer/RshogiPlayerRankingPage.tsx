@@ -1,10 +1,11 @@
 import { cn } from "@shogi/design-system";
-import { formatDateTime, formatNumber, t } from "@shogi/i18n";
+import { formatNumber, t } from "@shogi/i18n";
 import type { RshogiPlayerList, RshogiPlayerSummary } from "@shogi/match-client";
 import { fetchRshogiPlayerList } from "@shogi/match-client";
+import { formatListDateTime } from "@shogi/ui/components/list-date-time";
 import { ListFooterText, ListNotice, ListPageButtons } from "@shogi/ui/components/list-footer";
 import { ListFrame } from "@shogi/ui/components/list-frame";
-import { showListTop } from "@shogi/ui/components/list-scroll";
+import { useListTopOnChange } from "@shogi/ui/components/list-scroll";
 import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
@@ -32,15 +33,7 @@ const winRate = (player: RshogiPlayerSummary): string => {
 
 const lastPlayed = (value: number | undefined): string => {
     if (value === undefined) return t("viewerPage.ranking.noGamesMessage");
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return t("viewerPage.ranking.unknownDate");
-    return formatDateTime(date, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-    });
+    return formatListDateTime(value) ?? t("viewerPage.ranking.unknownDate");
 };
 
 const COLUMNS_CLASS =
@@ -115,14 +108,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
         return () => controller.abort();
     }, [apiBaseUrl, page, navigate, attempt]);
 
-    // 別のページに入れ替わったら先頭から見せる。最初に出したときは、戻ってきた行の位置を保つ。
-    const shownPage = ranking?.page;
-    const topPageRef = useRef<number | undefined>(undefined);
-    useEffect(() => {
-        if (shownPage === undefined || shownPage === topPageRef.current) return;
-        if (topPageRef.current !== undefined) showListTop(listRef.current);
-        topPageRef.current = shownPage;
-    }, [shownPage]);
+    useListTopOnChange(listRef, ranking && `${ranking.page}`);
 
     const totalPages = ranking ? Math.max(1, Math.ceil(ranking.totalCount / ranking.pageSize)) : 1;
     const firstRank = ranking ? (ranking.page - 1) * ranking.pageSize + 1 : 1;

@@ -95,6 +95,27 @@ async function loadGamesPage(): Promise<GamesRouteLoaderData> {
     }
 }
 
+interface PublicGamesRouteLoaderData {
+    games: GameRecordSummary[];
+    nextCursor: string | null;
+    /** 取得できなかったか。画面は出し、一覧の欄の中から取り直せるようにする */
+    failed?: boolean;
+}
+
+async function loadPublicGamesPage(): Promise<PublicGamesRouteLoaderData> {
+    try {
+        const response = await fetch("/api/public/games");
+        handleLoaderResponse(response, {
+            errorMessage: t("app.router.loadPublicGamesError"),
+        });
+        const { games, nextCursor } = (await response.json()) as ListPublicGamesResponse;
+        return { games, nextCursor };
+    } catch (error) {
+        console.error("公開棋譜の取得に失敗", error);
+        return { games: [], nextCursor: null, failed: true };
+    }
+}
+
 async function fetchGamesLoaderData(): Promise<GamesRouteLoaderData> {
     const response = await fetch("/api/games", {
         credentials: "same-origin",
@@ -213,19 +234,7 @@ const publicGamesRoute = createRoute({
             heading={t("seo.publicGames.label")}
         />
     ),
-    loader: async () => {
-        const response = await fetch("/api/public/games");
-
-        handleLoaderResponse(response, {
-            errorMessage: t("app.router.loadPublicGamesError"),
-        });
-
-        const payload = (await response.json()) as ListPublicGamesResponse;
-        return {
-            games: payload.games,
-            nextCursor: payload.nextCursor,
-        };
-    },
+    loader: loadPublicGamesPage,
 });
 
 const publicGameRoute = createRoute({

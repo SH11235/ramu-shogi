@@ -12,6 +12,7 @@ import { t, tRich } from "@shogi/i18n";
 
 import type { RshogiGameSummary, RshogiTimeControl } from "@shogi/match-client";
 import type { ReactElement } from "react";
+import { formatListDateTime } from "./list-date-time";
 import { ListRow, ListRows } from "./list-row";
 import { RshogiMatchup } from "./rshogi-csa-matchup";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
@@ -43,15 +44,8 @@ interface RshogiCsaGameListProps {
     onSelectEvent?: (event: string) => void;
 }
 
-const pad2 = (n: number): string => n.toString().padStart(2, "0");
-
-/** 数字だけの日時 (言語によらず同じ書き方。一覧の幅を言語で変えない)。ローカル時刻 */
-const formatStartedAt = (epochMs: number | undefined): string => {
-    if (epochMs === undefined) return t("viewer.metadata.unknownLabel");
-    const d = new Date(epochMs);
-    if (Number.isNaN(d.getTime())) return t("viewer.metadata.unknownLabel");
-    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-};
+const formatStartedAt = (epochMs: number | undefined): string =>
+    formatListDateTime(epochMs) ?? t("viewer.metadata.unknownLabel");
 
 const formatClockSummary = (clock: RshogiTimeControl | undefined): string =>
     clock ? formatRshogiTimeControl(clock) : t("viewer.metadata.unknownTimeControlLabel");

@@ -9,6 +9,9 @@ interface GameListPage {
     needsAuth?: boolean;
 }
 
+/** 続きを読めなかった理由。`expired` はログインが切れていて、読み直すにはログインが要る。 */
+export type LoadMoreFailure = "failed" | "expired";
+
 const previousDepth = new Map<Endpoint, { key: string; pages: number }>();
 
 export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
@@ -17,7 +20,7 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
     const [listPathname] = useState(pathname);
     const [page, setPage] = useState(firstPage);
     const [isLoadingMore, setLoading] = useState(false);
-    const [loadFailed, setFailed] = useState(false);
+    const [failure, setFailure] = useState<LoadMoreFailure | null>(null);
     const request = useRef<AbortController | null>(null);
     const loadedPages = useRef(1);
 
@@ -26,7 +29,7 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
         const controller = new AbortController();
         request.current = controller;
         setLoading(true);
-        setFailed(false);
+        setFailure(null);
         try {
             let nextCursor: string | null = cursor;
             for (let n = 0; n < count && nextCursor; n++) {
@@ -37,8 +40,8 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
                 });
                 if (controller.signal.aborted) return;
                 if (endpoint === "/api/games" && response.status === 401) {
-                    previousDepth.delete(endpoint);
-                    setPage({ needsAuth: true, games: [], nextCursor: null });
+                    // 見ていた棋譜は残し、続きが読めない理由だけを出す。
+                    setFailure("expired");
                     return;
                 }
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -60,7 +63,7 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
                 }
             }
         } catch {
-            if (!controller.signal.aborted) setFailed(true);
+            if (!controller.signal.aborted) setFailure("failed");
         } finally {
             if (request.current === controller) {
                 request.current = null;
@@ -77,7 +80,7 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
 
     useEffect(() => {
         setPage(firstPage);
-        setFailed(false);
+        setFailure(null);
         setLoading(false);
         loadedPages.current = 1;
         restorePages();
@@ -97,7 +100,7 @@ export function useGameListPages(endpoint: Endpoint, firstPage: GameListPage) {
     return {
         ...page,
         isLoadingMore,
-        loadFailed,
+        failure,
         handleLoadMore: () => page.nextCursor && appendPages(page.nextCursor, 1),
     };
 }

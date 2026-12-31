@@ -3,9 +3,9 @@ import { cn } from "@shogi/design-system";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import { fetchRshogiGame, type RshogiGameListPage } from "@shogi/match-client";
 import { ChoiceGroup } from "@shogi/ui/components/choice-group";
-import { ListFooterText, ListMoreButton, ListNotice } from "@shogi/ui/components/list-footer";
+import { ListFooterText, ListNotice } from "@shogi/ui/components/list-footer";
 import { ListFrame } from "@shogi/ui/components/list-frame";
-import { OverlayError } from "@shogi/ui/components/overlay-notice";
+import { OverlayError, OverlayNotice } from "@shogi/ui/components/overlay-notice";
 import { RshogiCsaGameBrowser, type RshogiGameBrowserSearch } from "@shogi/ui/game-viewer/browser";
 import { ListRow, ListRows, listRowTargetClassName } from "@shogi/ui/primitives/list-row";
 import { getRouteApi, useLocation, useNavigate } from "@tanstack/react-router";
@@ -28,6 +28,7 @@ import {
     openStudyFromLocalGame,
     openStudyFromRshogiGame,
 } from "../../lib/studyEntry";
+import { GameListFooter } from "../games/GameListFooter";
 import { GameRecordSummaryContent } from "../games/GameRecordSummaryContent";
 import { LocalGameRowText } from "../games/LocalGamesSection";
 import { localGameTitle } from "../games/localGameText";
@@ -89,19 +90,29 @@ export default function NewStudyFromGamePage(): ReactElement {
     const saved = useSavedGames(source === "games");
     const localGames = useLocalGames();
     const isLoginOnly = saved.needsLogin && localGames.games.length === 0;
-    const view =
-        savedView ??
-        (localGames.games.length === 0 || saved.isAuthenticated
+    const suggestedView =
+        localGames.games.length === 0 || saved.isAuthenticated
             ? "account"
             : saved.isCheckingLogin
               ? null
-              : "local");
+              : "local";
+    // 選んでいない間の側は、最初に分かったログイン状態で決める。見ている途中で入れ替えない。
+    const [defaultView, setDefaultView] = useState<SavedGamesView | null>(null);
+    if (source === "games" && defaultView === null && suggestedView !== null)
+        setDefaultView(suggestedView);
+    const view = savedView ?? defaultView ?? suggestedView;
     const rshogiApiBaseUrl = resolveRshogiApiBaseUrl();
 
     const openRshogiGame = (gameId: string): void => {
-        void openStudy(async () =>
-            openStudyFromRshogiGame(await fetchRshogiGame(gameId, { baseUrl: rshogiApiBaseUrl })),
-        );
+        void openStudy(async () => {
+            const game = await fetchRshogiGame(gameId, { baseUrl: rshogiApiBaseUrl }).catch(
+                (failure: unknown) => {
+                    console.error("棋譜の取得に失敗", failure);
+                    throw new Error(t("studiesPage.fromGame.loadRecordError"));
+                },
+            );
+            return openStudyFromRshogiGame(game);
+        });
     };
     const openLocalGame = (game: LocalGame): void => {
         void openStudy(async () => {
@@ -221,16 +232,15 @@ export default function NewStudyFromGamePage(): ReactElement {
                     )}
                 </div>
 
-                {/* 用意している間の知らせ。一覧の上に場所を取らないよう、画面の上に重ねる。 */}
                 {isBusy && (
-                    <div className="pointer-events-none fixed inset-x-0 top-12 z-notice flex justify-center px-3">
+                    <OverlayNotice>
                         <output
                             aria-live="polite"
                             className="rounded-lg border border-border bg-card px-4 py-2 text-sm text-wafuu-sumi shadow-panel"
                         >
                             {t("studiesPage.fromGame.preparingMessage")}
                         </output>
-                    </div>
+                    </OverlayNotice>
                 )}
                 <OverlayError message={error} onDismiss={dismissError} />
 
@@ -249,7 +259,8 @@ export default function NewStudyFromGamePage(): ReactElement {
                             apiBaseUrl={rshogiApiBaseUrl}
                             search={rshogiSearch}
                             onSearchChange={setRshogiSearch}
-                            initialRecentGames={initial?.recent}
+                            initialRecentGames={recent}
+                            onLoadRecentGames={setRecent}
                             onExpandRecentGames={setRecent}
                             returnFocus={
                                 listReturn.selectedId?.startsWith(RSHOGI_ROW_PREFIX)
@@ -428,33 +439,12 @@ function AccountGamesFrame({
     listReturn: ListReturn;
     onSelectGame: (gameId: string) => void;
 }): ReactElement {
-    const { games, nextCursor, needsAuth, isLoadingMore, loadFailed, handleLoadMore } =
-        useGameListPages("/api/games", firstPage);
+    const pages = useGameListPages("/api/games", firstPage);
+    const { games } = pages;
     return (
-        <ListFrame
-            footer={
-                <>
-                    <ListFooterText isError={loadFailed}>
-                        {loadFailed
-                            ? t("studiesPage.fromGame.loadMoreError")
-                            : games.length > 0 &&
-                              t("games.list.visibleCount", { count: games.length })}
-                    </ListFooterText>
-                    <ListMoreButton
-                        hasMore={nextCursor !== null}
-                        isLoading={isLoadingMore}
-                        failed={loadFailed}
-                        onLoadMore={() => void handleLoadMore()}
-                    />
-                </>
-            }
-        >
+        <ListFrame footer={<GameListFooter pages={pages} loginNextPath={SAVED_GAMES_PATH} />}>
             {games.length === 0 ? (
-                <ListNotice>
-                    {needsAuth
-                        ? t("games.list.accountLoginHint")
-                        : t("studiesPage.fromGame.emptyMessage")}
-                </ListNotice>
+                <ListNotice>{t("studiesPage.fromGame.emptyMessage")}</ListNotice>
             ) : (
                 <ListRows aria-label={t("games.local.accountHeading")}>
                     {games.map((game) => {

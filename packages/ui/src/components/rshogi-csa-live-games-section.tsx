@@ -1,3 +1,4 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 /**
  * 棋譜の一覧の「進行中の対局」側（Web / Desktop 共通）。
@@ -15,10 +16,18 @@ import { RshogiCsaLiveGameList } from "./rshogi-csa-live-game-list";
 
 type LiveGames = ReturnType<typeof useRshogiLiveGameList>;
 
-/** 自動更新の状態と「更新」。取り直しに失敗しても、出ている行はそのまま残る。 */
+/**
+ * 自動更新の状態と「更新」。取り直しに失敗しても、出ている行はそのまま残る。行が 1 つも無い失敗では、欄の中央に
+ * 理由と「再試行」が出るので、場所だけを残して隠す。
+ */
 export function RshogiLiveGamesRefresh({ live }: { live: LiveGames }): ReactElement {
     return (
-        <div className="flex items-center justify-between gap-3 max-sm:w-full">
+        <div
+            className={cn(
+                "flex items-center justify-between gap-3 max-sm:w-full",
+                live.failure === "refresh" && live.games.length === 0 && "invisible",
+            )}
+        >
             <span className="text-xs text-wafuu-sumi-light">
                 {live.failure === "refresh"
                     ? t("viewer.liveSection.staleMessage")
@@ -63,12 +72,11 @@ export function RshogiCsaLiveGamesSection({
                     <>
                         <ListFooterText isError={live.failure === "more"}>
                             {live.failure === "more"
-                                ? t("viewer.liveSection.staleMessage")
+                                ? t("common.loadMoreError")
                                 : !isEmpty &&
                                   t("games.list.visibleCount", { count: live.games.length })}
                         </ListFooterText>
                         <ListMoreButton
-                            label={t("viewer.navigation.loadMoreButton")}
                             hasMore={live.hasMore}
                             isLoading={live.isLoading}
                             failed={live.failure === "more"}
