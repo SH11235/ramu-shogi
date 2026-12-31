@@ -294,7 +294,7 @@ export function TsumeBoard({
                 </div>
                 <span
                     role="status"
-                    className="ml-auto shrink-0 whitespace-nowrap pr-1 text-sm font-semibold text-wafuu-sumi @max-[16.5rem]/hand:pr-0"
+                    className="ml-auto shrink-0 whitespace-nowrap pr-1 text-sm font-semibold text-wafuu-sumi @max-[17.75rem]/hand:pr-0"
                 >
                     {/* 目に見える形は、詰みは盤の判子、外れの理由は下の行に出す */}
                     <span
@@ -341,7 +341,7 @@ export function TsumeBoard({
                             <Button
                                 variant="outline"
                                 size="sm"
-                                className="max-lg:px-2 @max-[16.5rem]/hand:px-1"
+                                className="max-lg:px-2 @max-[17.75rem]/hand:px-1"
                                 onClick={() => {
                                     undo();
                                     // 押したボタンは消えるので、隣に残る「答え」へフォーカスを移す
@@ -356,7 +356,7 @@ export function TsumeBoard({
                             variant="outline"
                             size="sm"
                             aria-disabled={playing}
-                            className="aria-disabled:opacity-50 max-lg:px-2 @max-[16.5rem]/hand:px-1"
+                            className="aria-disabled:opacity-50 max-lg:px-2 @max-[17.75rem]/hand:px-1"
                             data-usage-action="tsume.solution"
                             onClick={() => playing || isDoubleTap() || restart(true)}
                         >
