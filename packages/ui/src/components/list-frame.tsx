@@ -3,7 +3,7 @@ import type { ReactElement, ReactNode, Ref } from "react";
 
 interface ListFrameProps {
     children: ReactNode;
-    /** 一覧の下にいつも見せておく行（件数・前へ・次へ・さらに読み込む）。続きが無くても、押せない形で残す。 */
+    /** 一覧の下にいつも見せておく行（件数・前へ・次へ・さらに読み込む）。中身が無くても、行の高さは変わらない。 */
     footer: ReactNode;
     /** 送る欄。ページを移ったら `scrollTo({ top: 0 })` で先頭へ戻す。 */
     scrollRef?: Ref<HTMLDivElement>;

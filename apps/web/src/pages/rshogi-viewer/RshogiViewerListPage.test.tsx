@@ -75,6 +75,7 @@ describe("RshogiViewerListPage", () => {
             games: [game("search-1", { source: "wdoor" })],
             page: 1,
             pageSize: 20,
+            hasNext: false,
             totalCount: 1,
         });
         fetchRshogiGameEvents.mockResolvedValue([{ event: "WCSC36", source: "upload", games: 3 }]);
@@ -201,7 +202,8 @@ describe("RshogiViewerListPage", () => {
             games: [game("one")],
             page: number,
             pageSize: 20,
-            totalCount: 23,
+            hasNext: number < 2,
+            totalCount: number < 2 ? 21 : 23,
         });
         fetchRshogiGameSearch.mockResolvedValueOnce(page(1));
         const { rerender } = render(<RshogiViewerListPage />);
@@ -256,24 +258,15 @@ describe("RshogiViewerListPage", () => {
         expect(screen.queryByRole("link", { name: /second-sente/ })).toBeNull();
     });
 
-    it("検索していない入力は、棋譜を開いて戻っても残り、違う条件や開き直した一覧には出さない", async () => {
-        const name = () => screen.getByLabelText<HTMLInputElement>("名前").value;
+    it("一覧に効いていない日付と名前は、棋譜を開いて戻ると残らない", async () => {
+        const from = () => screen.getByLabelText<HTMLInputElement>("終局した日（この日から）");
         const initial = render(<RshogiViewerListPage />);
-        fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RA" } });
+        fireEvent.change(from(), { target: { value: "0020-12-20" } });
+        fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RA" } });
         initial.unmount();
-        const returned = render(<RshogiViewerListPage />);
-        expect(name()).toBe("RA");
-        returned.unmount();
-
-        currentSearch = { name: "Panda" };
-        const other = render(<RshogiViewerListPage />);
-        expect(name()).toBe("Panda");
-        other.unmount();
-
-        currentSearch = {};
-        entryKey = crypto.randomUUID();
         render(<RshogiViewerListPage />);
-        expect(name()).toBe("");
+        expect(from().value).toBe("");
+        expect(screen.getByLabelText<HTMLInputElement>("対局者名").value).toBe("");
         await screen.findByRole("link", { name: /recent-1-sente/ });
     });
 
@@ -316,11 +309,11 @@ describe("RshogiViewerListPage", () => {
         await screen.findByRole("link", { name: /recent-1-sente vs.*recent-1-gote/ });
 
         fireEvent.change(screen.getByLabelText("対局場所"), { target: { value: "floodgate" } });
-        fireEvent.click(screen.getByRole("button", { name: "検索" }));
 
         expect(navigate).toHaveBeenCalledWith({
             to: "/rshogi-viewer",
             search: { venue: "floodgate" },
+            resetScroll: false,
         });
     });
 
@@ -330,6 +323,7 @@ describe("RshogiViewerListPage", () => {
             games: [],
             page: 999,
             pageSize: 20,
+            hasNext: false,
             totalCount: 23,
         });
         render(<RshogiViewerListPage />);
@@ -349,6 +343,7 @@ describe("RshogiViewerListPage", () => {
             games: [],
             page: 1,
             pageSize: 20,
+            hasNext: true,
             totalCount: 23,
         });
         render(<RshogiViewerListPage />);
@@ -358,6 +353,7 @@ describe("RshogiViewerListPage", () => {
             games: [],
             page: 2,
             pageSize: 20,
+            hasNext: false,
             totalCount: 23,
         });
         fireEvent.click(next);
@@ -377,6 +373,7 @@ describe("RshogiViewerListPage", () => {
             games: [],
             page: 1,
             pageSize: 20,
+            hasNext: true,
             totalCount: 23,
         });
         render(<RshogiViewerListPage />);
@@ -386,6 +383,7 @@ describe("RshogiViewerListPage", () => {
             games: [],
             page: 2,
             pageSize: 20,
+            hasNext: false,
             totalCount: 23,
         });
         fireEvent.click(next);
@@ -449,12 +447,12 @@ describe("RshogiViewerListPage", () => {
         expect((screen.getByLabelText("対局場所") as HTMLSelectElement).value).toBe("");
     });
 
-    it("クリアでクエリを空にする", async () => {
+    it("すべて外すとクエリを空にする", async () => {
         currentSearch = { event: "WCSC36" };
         render(<RshogiViewerListPage />);
         await screen.findByRole("link", { name: /search-1-sente vs.*search-1-gote/ });
 
-        fireEvent.click(screen.getByRole("button", { name: "クリア" }));
+        fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
 
         expect(navigate).toHaveBeenCalledWith({
             to: "/rshogi-viewer",

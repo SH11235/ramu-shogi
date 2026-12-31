@@ -103,14 +103,14 @@ export function RshogiEventMetaDetail({ meta }: { meta: RshogiGameEventMeta }): 
 }
 
 /**
- * 絞り込んでいるイベントの主催と、公式ページ・棋譜の出典へのリンク。正式名称は絞り込みの欄と適用中の条件の印に
- * 出るので繰り返さない。
+ * 絞り込んでいるイベントの主催と、公式ページ・棋譜の出典へのリンク。正式名称は絞り込みの欄に出るので
+ * 繰り返さない。折り返す並びの中に置くと、主催が 1 行を取る。
  */
 export function RshogiEventLinks({ meta }: { meta: RshogiGameEventMeta }): ReactElement {
     return (
         <>
             {meta.organizer && (
-                <span className="text-wafuu-sumi-light">
+                <span title={meta.organizer} className="basis-full truncate text-wafuu-sumi-light">
                     {t("viewer.event.organizerLabel", { organizer: meta.organizer })}
                 </span>
             )}
@@ -118,30 +118,5 @@ export function RshogiEventLinks({ meta }: { meta: RshogiGameEventMeta }): React
                 <RshogiEventLink key={item.key} item={item} />
             ))}
         </>
-    );
-}
-
-/** 適用中の条件と同じ行の右に寄せて出す形。幅 1024px 未満では印だけで埋まるので出さない。 */
-export function RshogiEventLinksRow({ meta }: { meta: RshogiGameEventMeta }): ReactElement | null {
-    const links = eventLinkItems(meta);
-    if (links.length === 0 && !meta.organizer) return null;
-    return (
-        <p
-            data-testid="rshogi-event-links"
-            className="flex min-w-max flex-1 items-center justify-end gap-3 text-xs max-lg:hidden"
-        >
-            {meta.organizer && (
-                // 入りきらない主催は、途中で切らずに次の行へ折り返させ、高さで隠す。
-                <span className="flex h-4 w-0 flex-1 flex-wrap justify-end overflow-hidden text-wafuu-sumi-light">
-                    <span className="h-4 w-0" />
-                    <span className="shrink-0">
-                        {t("viewer.event.organizerLabel", { organizer: meta.organizer })}
-                    </span>
-                </span>
-            )}
-            {links.map((item) => (
-                <RshogiEventLink key={item.key} item={item} />
-            ))}
-        </p>
     );
 }

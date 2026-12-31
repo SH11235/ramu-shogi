@@ -45,7 +45,8 @@ describe("RshogiViewerListPage と履歴", () => {
             games: [game(`page-${page}`)],
             page,
             pageSize: 20,
-            totalCount: 60,
+            hasNext: page < 3,
+            totalCount: page < 3 ? page * 20 + 1 : 60,
         }));
     });
 

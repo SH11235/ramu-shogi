@@ -747,7 +747,7 @@
     "playControls.resumeLaterNote": "You can quit and resume later",
     "playControls.yourTurnShortLabel": "Your turn",
     "playControls.opponentTurnShortLabel": "Opponent",
-    "playControls.sideTurnShortLabel": "{side} to move",
+    "playControls.sideTurnShortLabel": "{side}'s turn",
     "playControls.checkShortLabel": "Check",
     "advancedSettings.exactTimeHeading": "Set exact time",
     "advancedSettings.mainTimeMinutesLabel": "Main time (min)",

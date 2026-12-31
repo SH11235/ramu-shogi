@@ -26,7 +26,7 @@ export interface PageFrame {
  * 置き換わるときに本文の上端が動く。
  */
 export const PUBLIC_LIST_FRAMES = {
-    viewer: { width: "standard", fill: true },
+    viewer: { width: "wide", fill: true },
     players: { width: "wide", fill: true },
     publicGames: { width: "standard", fill: true },
 } as const satisfies Record<string, PageFrame>;

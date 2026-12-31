@@ -43,6 +43,9 @@ export const MOBILE_QUERY = `(max-width: 767px), ${LANDSCAPE_PHONE_QUERY}`;
 /** 一覧だけを送り、見出しと足を画面に固定する枠が入る大きさ。 */
 export const PAGE_FILL_QUERY = "(min-width: 768px) and (min-height: 600px)";
 
+/** 棋譜の一覧の左に、条件の欄を並べて出せる大きさ。これより小さい画面では、条件を下から出す面に入れる。 */
+export const SIDE_FILTERS_QUERY = "(min-width: 1024px) and (min-height: 600px)";
+
 /** AI との対局で、盤の横に操作の列が入らない幅。 */
 export const PLAY_STACKED_QUERY = "(width < 1000px)";
 
