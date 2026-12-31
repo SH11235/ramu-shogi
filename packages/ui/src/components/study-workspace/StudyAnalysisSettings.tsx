@@ -441,7 +441,12 @@ function startNote({ reason, stopsReading, count }: StudyFullAnalysisStart): Rea
 
 function StartButton({ start }: { start: StudyFullAnalysisStart }): ReactElement {
     return (
-        <Button type="button" onClick={start.onStart} disabled={start.disabled || !start.count}>
+        <Button
+            type="button"
+            data-full-analysis-start=""
+            onClick={start.onStart}
+            disabled={start.disabled || !start.count}
+        >
             {start.count === null
                 ? t("study.analysisSettings.countingPositionsLabel")
                 : start.count === 0

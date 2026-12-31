@@ -2,10 +2,12 @@ import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import { hasMissingRouteFile } from "./platform/lazy-route-component";
 import { initLocale } from "./platform/locale";
 import { initializePositionService } from "./platform/position-service-bootstrap";
 import {
     installStaleDeployReloadHandlers,
+    reloadForStaleDeploy,
     reloadOnStaleAsset,
     showStartupFailure,
 } from "./platform/stale-deploy-reload";
@@ -27,15 +29,28 @@ if (!rootElement) {
     throw new Error("Root element not found");
 }
 
-// 表示言語の辞書を読んでから描く (公開ページは Worker が書いた本文を、それまで出しておく)
+const render = () =>
+    createRoot(rootElement).render(
+        <StrictMode>
+            <RouterProvider router={router} />
+        </StrictMode>,
+    );
+
+/**
+ * 公開ページは Worker が書いた本文を、画面の JS とデータがそろうまで出しておき、そこから画面へ 1 回で
+ * 置き換える。待つ時間に上限は無い (本文は読めて、リンクも押せる)。
+ */
+const renderAfterLoad = async () => {
+    // 失敗しても描く。画面ごとのエラーは load が投げずに持ち、ここに来るのはそれ以外だけ
+    await router.load().catch(console.error);
+    // 消えた JS を取り直すために読み直すときも、読み直すまで本文を残す
+    if (hasMissingRouteFile() && reloadForStaleDeploy(true)) return;
+    render();
+};
+
+// 表示言語の辞書を読んでから描く
 initLocale().then(
-    () => {
-        createRoot(rootElement).render(
-            <StrictMode>
-                <RouterProvider router={router} />
-            </StrictMode>,
-        );
-    },
+    () => (rootElement.hasChildNodes() ? renderAfterLoad() : render()),
     (error: unknown) => {
         console.error(error);
         // デプロイで辞書のファイルが消えていれば新しい版を読み直す

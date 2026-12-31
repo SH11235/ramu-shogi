@@ -3,6 +3,7 @@ import { Button } from "@shogi/ui/primitives/button";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useEffect } from "react";
+import { HeaderNav } from "./HeaderNav";
 import { PageContainer } from "./PageContainer";
 import { PageHeader } from "./PageHeader";
 import { PAGE_TITLE_CLASS } from "./PageHeading";
@@ -14,7 +15,6 @@ interface NotFoundPageProps {
     parent?: { to: "/online"; label: string };
     description?: ReactNode;
     note?: ReactNode;
-    headerRight?: ReactNode;
 }
 
 export function NotFoundPage({
@@ -24,7 +24,6 @@ export function NotFoundPage({
     parent,
     description = <p>{t("app.notFound.description")}</p>,
     note,
-    headerRight,
 }: NotFoundPageProps) {
     useEffect(() => {
         const meta = document.createElement("meta");
@@ -41,9 +40,9 @@ export function NotFoundPage({
                     { label: t("seo.siteName"), to: "/" },
                     ...(parent ? [parent] : []),
                     // 狭い幅で長い現在地が切れないよう、そこでは上の画面までにして現在地は見出しに任せる
-                    { label: title, hideOnMobile: parent !== undefined },
+                    { label: title, hideOnMobile: true },
                 ]}
-                right={headerRight}
+                right={<HeaderNav />}
             />
             <PageContainer width="form">
                 <h1 className={PAGE_TITLE_CLASS}>{title}</h1>

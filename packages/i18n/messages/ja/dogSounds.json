@@ -11,6 +11,7 @@
     "page.playButton": "{soundId} を再生",
     "page.playbackError": "再生できませんでした。再試行できます。",
     "page.recordingHeading": "録音{recording, number}",
+    "page.recordingsLabel": "録音",
     "page.clipDetails": "{soundId} ・ {start} 秒から ・ {duration, number} ms",
     "page.clipDetailsWithNote": "{soundId} ・ {start} 秒から ・ {duration, number} ms ・ {note}",
     "clips.bark1.voice": "ワン！（鋭い）",

@@ -3,6 +3,7 @@
 // 文は訳文の ID で持ち、表示言語の Translator で引く。
 
 import { type Locale, localizePath, type SimpleMessageId, type Translator } from "@shogi/i18n";
+import type { PageFrame } from "../components/pageFrame";
 
 export const SITE_ORIGIN = "https://ramu-shogi.sh11235.com";
 
@@ -28,6 +29,11 @@ interface PublicRouteDef {
     entries?: readonly HomeEntry[];
     paragraphs: readonly SimpleMessageId[];
     links: readonly RouteLinkDef[];
+    /**
+     * 画面の本文の枠。画面が渡す `PageContainer` の値と同じにして、起動して画面に置き換わるときに
+     * 見出しの場所を変えない (盤の画面は見出しが盤の横に来るので、上端だけを揃える)
+     */
+    frame: PageFrame;
 }
 
 export interface PublicRouteMeta {
@@ -37,6 +43,7 @@ export interface PublicRouteMeta {
     description: string;
     paragraphs: readonly string[];
     links: readonly RouteLink[];
+    frame: PageFrame;
 }
 
 export interface HomeEntry {
@@ -110,6 +117,7 @@ function linksExcept(path: string): readonly RouteLinkDef[] {
 const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     {
         path: "/",
+        frame: { width: "wide", className: "py-4 sm:px-8 sm:pt-10" },
         label: "seo.siteName",
         heading: "seo.siteName",
         description: "seo.home.description",
@@ -119,6 +127,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/play",
+        frame: { width: "wide", className: "py-3" },
         label: "seo.feature.play.label",
         heading: "seo.feature.play.label",
         description: "seo.play.description",
@@ -127,6 +136,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/rshogi-viewer",
+        frame: { width: "standard" },
         label: "seo.record.viewer.label",
         heading: "seo.record.viewer.label",
         description: "seo.viewer.description",
@@ -139,6 +149,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/rshogi-viewer/players",
+        frame: { width: "wide", className: "gap-5" },
         label: "seo.players.label",
         heading: "seo.players.heading",
         description: "seo.players.description",
@@ -151,6 +162,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/public/games",
+        frame: { width: "standard" },
         label: "seo.publicGames.label",
         heading: "seo.publicGames.label",
         description: "seo.publicGames.description",
@@ -159,6 +171,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/tsume",
+        frame: { width: "wide", className: "py-4 sm:pt-10" },
         label: "seo.tsume.label",
         heading: "seo.tsume.label",
         description: "seo.tsume.description",
@@ -167,6 +180,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/nnue",
+        frame: { width: "standard" },
         label: "seo.feature.nnue.label",
         heading: "seo.feature.nnue.label",
         description: "seo.nnue.description",
@@ -175,6 +189,7 @@ const PUBLIC_ROUTES: readonly PublicRouteDef[] = [
     },
     {
         path: "/privacy",
+        frame: { width: "narrow" },
         label: "seo.privacy.label",
         heading: "seo.privacy.label",
         description: "seo.privacy.description",
@@ -247,6 +262,7 @@ export function resolvePublicRouteMeta(pathname: string, tr: Translator): Public
     });
     return {
         path: route.path,
+        frame: route.frame,
         label: tr.t(route.label),
         heading: tr.t(route.heading),
         description: tr.t(route.description),

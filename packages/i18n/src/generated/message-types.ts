@@ -42,7 +42,9 @@ export interface MessageArgs {
     "app.settingsSync.clockLabel": undefined;
     "app.settingsSync.conflictError": { "setting": string | number };
     "app.settingsSync.displayLabel": undefined;
+    "app.settingsSync.errorLabel": undefined;
     "app.settingsSync.passRightsLabel": undefined;
+    "app.settingsSync.recheckingMessage": undefined;
     "app.settingsSync.sessionError": undefined;
     "app.settingsSync.syncError": undefined;
     "app.studyImport.importError": undefined;
@@ -1322,6 +1324,7 @@ export interface MessageArgs {
     "dogSounds.page.playbackError": undefined;
     "dogSounds.page.promotionLabel": undefined;
     "dogSounds.page.recordingHeading": { "recording": number };
+    "dogSounds.page.recordingsLabel": undefined;
     "engine.commandError.analysisSessionUnavailable": undefined;
     "engine.commandError.batchAnalysisRunning": undefined;
     "engine.commandError.batchConcurrencyLimit": undefined;
