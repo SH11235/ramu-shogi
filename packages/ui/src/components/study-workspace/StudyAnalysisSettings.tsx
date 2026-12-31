@@ -107,7 +107,7 @@ type SettingsLayout = "rows" | "stack";
 const LABEL_CLASS = "text-sm font-medium";
 /** `rows` の項目の間。余りのある画面では空け、低い画面では詰めて、送らずに全部見せる。 */
 const ROW_GAP_CLASS =
-    "[@media(min-height:601px)_and_(max-height:649px)]:gap-y-1 [@media(min-height:650px)]:gap-y-2";
+    "[@media(min-height:601px)_and_(max-height:649px)]:gap-y-0.5 [@media(min-height:650px)]:gap-y-2";
 /** 1 行の高さ。幅 320px の画面は説明が折り返して増えるので、その分を詰めて送らずに収める。 */
 const ROW_HEIGHT_CLASS = "min-h-10 [@media(max-width:340px)]:min-h-9";
 
