@@ -211,6 +211,30 @@ describe("usePlayScreen の研究ノートで開く", () => {
     });
 });
 
+describe("usePlayScreen の研究ノートの局面を並べる編集", () => {
+    const onCancel = vi.fn();
+    const studyPosition = { creating: false, onCancel };
+
+    it("盤を読み込む前から編集の画面にし、対局の設定を挟まない", () => {
+        const { hook } = renderPlayScreen({ studyPosition, positionReady: false });
+        expect(hook.result.current?.phase).toBe("editing");
+    });
+
+    it("やめると、盤を戻さず開いた側へ知らせる", () => {
+        const { hook, options } = renderPlayScreen({ studyPosition, playPhase: "editing" });
+        act(() => hook.result.current?.cancelPositionEditor());
+        expect(onCancel).toHaveBeenCalledOnce();
+        expect(options.applyEditedPosition).not.toHaveBeenCalled();
+    });
+
+    it("読み直した後も、平手から変えてあれば、やめる前に確かめられる", () => {
+        const { hook, options } = renderPlayScreen({ studyPosition, playPhase: "editing" });
+        expect(hook.result.current?.hasEdits).toBe(false);
+        hook.rerender({ ...options, startSfen: "4k4/9/9/9/9/9/9/9/4K4 b - 1" });
+        expect(hook.result.current?.hasEdits).toBe(true);
+    });
+});
+
 describe("usePlayScreen の開始ボタンの待ちの理由", () => {
     it("駒落ちなどの開始局面を選ぶと、読み込みが済むまで「読み込み中」で押せない", async () => {
         const { hook, imported } = renderPlayScreen();

@@ -42,6 +42,7 @@ import {
     PlayResumeLaterNote,
     PlayTurnStatus,
     usePlayPhaseFocus,
+    usePositionEditorHeading,
 } from "./PlayControls";
 import { PlayEndStamp } from "./PlayEndStamp";
 import { HINT_CANDIDATE_REM, PlayHintCard, usePlayHintMove } from "./PlayHintCard";
@@ -64,6 +65,7 @@ export function PlayPCLayout({
     devTools,
 }: PlayPCLayoutProps): ReactElement {
     const { play } = useShogiMatchConfig();
+    const editorHeading = usePositionEditorHeading();
     const hintMove = usePlayHintMove();
     const rootRef = usePlayPhaseFocus<HTMLElement>(play?.phase ?? "setup");
     const {
@@ -376,7 +378,7 @@ export function PlayPCLayout({
             {editsBelowBoard && (
                 <>
                     <h1 data-play-heading tabIndex={-1} className="sr-only">
-                        {t("match.playControls.editPositionButton")}
+                        {editorHeading}
                     </h1>
                     <PlayPositionEditorPanel layout="bar" className="mx-auto w-full max-w-md" />
                 </>

@@ -755,5 +755,11 @@
     "advancedSettings.mainTimeMinutesLabel": "持ち時間（分）",
     "advancedSettings.mainTimeSecondsLabel": "持ち時間（秒）",
     "setup.incrementOnlyError": "{target}が加算だけです。持ち時間も入れてください",
-    "setup.zeroTimeError": "{target}が 0 秒です。時間を入れてください"
+    "setup.zeroTimeError": "{target}が 0 秒です。時間を入れてください",
+    "studyPosition.heading": "研究ノートの局面を並べる",
+    "studyPosition.turnLabel": "手番",
+    "studyPosition.createButton": "この局面で研究ノートを作る",
+    "studyPosition.cancelDescription": "並べた駒は残らず、元の画面に戻ります。",
+    "studyPosition.noKingsError": "玉を置くと、研究ノートを作れます",
+    "studyPosition.sideInCheckError": "{side}の玉に王手。手番を替えてください"
 }

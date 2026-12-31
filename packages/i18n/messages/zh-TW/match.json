@@ -755,5 +755,11 @@
     "advancedSettings.mainTimeMinutesLabel": "基本時間（分）",
     "advancedSettings.mainTimeSecondsLabel": "基本時間（秒）",
     "setup.incrementOnlyError": "{target}只設了加秒，請同時設定基本時間",
-    "setup.zeroTimeError": "{target}為 0 秒，請設定時間"
+    "setup.zeroTimeError": "{target}為 0 秒，請設定時間",
+    "studyPosition.heading": "擺研究筆記的局面",
+    "studyPosition.turnLabel": "輪走方",
+    "studyPosition.createButton": "用此局面建立研究筆記",
+    "studyPosition.cancelDescription": "已擺的棋子不會保留，將返回原來的畫面。",
+    "studyPosition.noKingsError": "放置玉將後即可建立研究筆記",
+    "studyPosition.sideInCheckError": "{side}玉將正被將軍，請更換輪走方"
 }

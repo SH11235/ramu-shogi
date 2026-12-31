@@ -21,7 +21,9 @@ export function readPageRoutes(routerSource: string): PageRoute[] {
         .slice(1)
         .flatMap((block) => {
             const routePath = /\bpath: "([^"]+)"/.exec(block)?.[1];
-            const module = /lazyRouteComponent\(\s*\(\) => import\("\.([^"]+)"\)/.exec(block)?.[1];
+            const module = /lazyRouteComponent\(\s*\(\) =>\s*import\("\.([^"]+)"\)/.exec(
+                block,
+            )?.[1];
             return routePath ? [{ path: routePath, module: module && `/src${module}` }] : [];
         });
 }

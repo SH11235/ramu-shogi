@@ -55,7 +55,6 @@ import { PageHeader } from "../../components/PageHeader";
 import { Section } from "../../components/Section";
 import { dispatchAuthSessionSyncEvent, useAuthSession } from "../../hooks/useAuthSession";
 import { useListReturn } from "../../hooks/useListReturn";
-import { useOpenPositionEditor } from "../../hooks/useOpenPositionEditor";
 import { buildLoginHref } from "../../lib/loginReturn";
 import { removeStudyCommentDrafts } from "../../lib/studyDrafts";
 import { createStudyFromKifuSource, type StudyCreateSource } from "../../lib/studyEntry";
@@ -168,7 +167,6 @@ interface StudiesPageProps {
 
 export default function StudiesPage({ api, verifySession }: StudiesPageProps): ReactElement {
     const navigate = useNavigate();
-    const openPositionEditor = useOpenPositionEditor();
     const { session, isLoadingSession, sessionError } = useAuthSession();
     // 取り直しに失敗して前の値が残っているだけのときは、その値を同期エンジンへ伝え直さない。
     const sessionConfirmed = sessionError === null;
@@ -602,7 +600,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                             variant="outline"
                             data-usage-action="studies.set_up_position"
                             disabled={isImporting || isReadingFile}
-                            onClick={openPositionEditor}
+                            onClick={() => void navigate({ to: "/studies/position" })}
                             className={CREATE_BUTTON_CLASS}
                         >
                             {t("study.create.setUpPositionButton")}

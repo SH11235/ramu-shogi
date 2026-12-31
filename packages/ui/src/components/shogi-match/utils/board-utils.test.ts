@@ -1,5 +1,5 @@
 import type { Hands, PositionState, Square } from "@shogi/app-core";
-import { createInitialPositionState } from "@shogi/app-core";
+import { createInitialPositionState, parseStudySfen } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import {
     addToHand,
@@ -8,6 +8,7 @@ import {
     countPieces,
     countTotalPieces,
     matchStartProblem,
+    studyPositionProblem,
     validateEditedPosition,
 } from "./boardUtils";
 
@@ -307,4 +308,21 @@ describe("validateEditedPosition", () => {
 
         expect(validateEditedPosition(position)).toBe("玉はそれぞれ1枚まで配置できます。");
     });
+});
+
+const studyProblem = (sfen: string) => studyPositionProblem(parseStudySfen(sfen));
+
+it("対局は始められない局面でも、研究ノートにできるなら止めない", () => {
+    expect(studyProblem("4k4/9/4P4/9/9/9/9/9/9 b G 1")).toBeNull();
+    expect(studyProblem("4k4/9/9/9/4P4/4P4/9/9/4K4 b - 1")).toBeNull();
+    expect(studyProblem("4k3P/9/9/9/9/9/9/9/4K4 b - 1")).toBeNull();
+});
+
+it("玉が無い・手番でない側に王手がかかっている局面は、直し方か理由を返す", () => {
+    expect(studyProblem("9/9/9/9/9/9/9/9/9 b - 1")).toBe("玉を置くと、研究ノートを作れます");
+    expect(studyProblem("4k4/4G4/9/9/9/9/9/9/4K4 b - 1")).toBe(
+        "後手の玉に王手。手番を替えてください",
+    );
+    expect(studyProblem("4k4/4G4/9/9/9/9/9/9/4K4 w - 1")).toBeNull();
+    expect(studyProblem("4k4/4G4/9/9/9/9/9/4g4/4K4 b - 1")).toBe("両方の玉に王手がかかっています");
 });

@@ -16,9 +16,19 @@ import type { PlayHintSearchStatus } from "./hooks/usePlayHintSearch";
  */
 export type PlayPhase = "setup" | "editing" | "playing" | "paused" | "finished";
 
+/** 研究ノートの開始局面を並べるために開いた編集。対局の設定へは行かない。 */
+export interface StudyPositionEditing {
+    /** 並べた局面のノートを作って開いている最中か */
+    creating: boolean;
+    /** 並べるのをやめて、開いた元の画面へ戻る */
+    onCancel: () => void;
+}
+
 /** 対局画面（`screen="play"`）のレイアウトが使う状態と操作。 */
 export interface PlayScreenConfig {
     phase: PlayPhase;
+    /** 研究ノートの局面を並べる編集なら入る。対局の開始局面の編集では null */
+    studyPosition: StudyPositionEditing | null;
     /**
      * 「もう一局」を押してから、次の対局が動き出すまでの間か。この間の `phase` は "playing" で、盤を
      * 残したまま初形に戻す（設定の画面を挟まない）。

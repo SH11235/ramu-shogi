@@ -1,11 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearEditedStart, keepEditedStart, readEditedStart, readPlayOpening } from "./editedStart";
-import {
-    clearPlayHandoff,
-    requestPositionEditor,
-    requestResume,
-    savePlayHandoff,
-} from "./playHandoff";
+import { clearPlayHandoff, requestResume, savePlayHandoff } from "./playHandoff";
 
 const KEY = "ramu-play-edited-start";
 const TWO_KINGS = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
@@ -47,20 +42,6 @@ describe("選んだ対局の始まりの控え", () => {
         expect(readPlayOpening().review).toBeUndefined();
         clearPlayHandoff();
         expect(readPlayOpening().review).toEqual({ sfen: TWO_KINGS, moves: [] });
-    });
-
-    it("局面の編集を選んで来たら、前に並べた局面の続きを編集し、無ければ平手から編集する", () => {
-        requestPositionEditor();
-        expect(readPlayOpening()).toEqual({ restored: false, editing: "requested" });
-        keepEditedStart({ sfen: TWO_KINGS, moves: [], editing: false });
-        expect(readPlayOpening()).toEqual({
-            review: { sfen: TWO_KINGS, moves: [] },
-            restored: true,
-            editing: "requested",
-        });
-        clearPlayHandoff();
-        expect(readPlayOpening().editing).toBeUndefined();
-        expect(readEditedStart()).not.toBeNull();
     });
 
     it.each([

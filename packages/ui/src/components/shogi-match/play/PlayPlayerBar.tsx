@@ -206,6 +206,7 @@ export function PlayPlayerBar({
                 </span>
             )}
             <span
+                hidden={Boolean(play?.studyPosition)}
                 className={cn(
                     "shrink-0 whitespace-nowrap text-sm tabular-nums",
                     passText && "@max-[12rem]/player-bar:tracking-tight",

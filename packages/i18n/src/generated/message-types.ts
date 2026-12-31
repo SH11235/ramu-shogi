@@ -24,7 +24,6 @@ export interface MessageArgs {
     "app.play.studySuggestion": undefined;
     "app.playHandoff.errorTitle": undefined;
     "app.playHandoff.storageError": undefined;
-    "app.positionEditor.openErrorTitle": undefined;
     "app.router.createRoomButton": undefined;
     "app.router.errorBreadcrumbLabel": undefined;
     "app.router.gameNotFoundHeading": undefined;
@@ -2240,6 +2239,12 @@ export interface MessageArgs {
     "match.studyLaunch.loadingPositionMessage": undefined;
     "match.studyLaunch.positionDescription": undefined;
     "match.studyLaunch.recordDescription": { "count": number };
+    "match.studyPosition.cancelDescription": undefined;
+    "match.studyPosition.createButton": undefined;
+    "match.studyPosition.heading": undefined;
+    "match.studyPosition.noKingsError": undefined;
+    "match.studyPosition.sideInCheckError": { "side": string | number };
+    "match.studyPosition.turnLabel": undefined;
     "match.threadOptions.autoCompactOption": { "count": number };
     "match.threadOptions.autoOption": undefined;
     "match.threadOptions.autoRecommendedOption": { "count": number };
@@ -2877,6 +2882,7 @@ export interface MessageArgs {
     "studiesPage.list.signInToSaveLink": undefined;
     "studiesPage.list.updatedAt": { "date": string | number };
     "studiesPage.list.viewerRecordsLink": undefined;
+    "studiesPage.position.breadcrumbLabel": undefined;
     "studiesPage.share.deletedMessage": undefined;
     "studiesPage.share.description": undefined;
     "studiesPage.share.heading": undefined;

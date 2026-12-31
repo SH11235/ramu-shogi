@@ -109,5 +109,6 @@
     "import.scoresIncludedStatus": "評価値あり",
     "import.scoresMissingStatus": "評価値なし",
     "list.cloudUnavailableMessage": "クラウドのノートを読めませんでした",
-    "list.openingMoves": "{count, plural, other {# 手}} {moves}"
+    "list.openingMoves": "{count, plural, other {# 手}} {moves}",
+    "position.breadcrumbLabel": "局面を並べる"
 }

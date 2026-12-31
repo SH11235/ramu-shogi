@@ -73,7 +73,11 @@ import { usePositionEditHistory } from "./shogi-match/hooks/usePositionEditHisto
 import { useUIState } from "./shogi-match/hooks/useUIState";
 import { ShogiMatchLayout } from "./shogi-match/layouts/ShogiMatchLayout";
 import { usePlaySetupFrom } from "./shogi-match/play/usePlaySetup";
-import { type PlayPhase, ShogiMatchProvider } from "./shogi-match/ShogiMatchContext";
+import {
+    type PlayPhase,
+    ShogiMatchProvider,
+    type StudyPositionEditing,
+} from "./shogi-match/ShogiMatchContext";
 import type {
     AnalysisSnapshotDraft,
     AnalysisSnapshotEntryDraft,
@@ -106,6 +110,11 @@ import { undoMoveCount } from "./shogi-match/utils/undoMoveCount";
 import { TooltipProvider } from "./tooltip";
 
 const EMPTY_ANALYSIS_MARKERS: Array<{ seat: "b" | "w"; ply: number }> = [];
+
+const STUDY_POSITION_SIDES: { sente: SideSetting; gote: SideSetting } = {
+    sente: { role: "human" },
+    gote: { role: "human" },
+};
 
 interface ShogiMatchProps {
     engineOptions: EngineOption[];
@@ -171,6 +180,11 @@ interface ShogiMatchProps {
      * いまの局面のヒントだけにする。省略時は、対局と検討を兼ねた画面。
      */
     screen?: "play";
+    /**
+     * `screen="play"` の盤と駒箱で、研究ノートの開始局面を並べる。編集の画面だけを出し、保存してある対局の
+     * 設定（先後・相手）は使わず、書き換えもしない。並べた局面は `onOpenAsStudy` で受け取る。
+     */
+    studyPosition?: StudyPositionEditing;
     /** 対局の進み具合（設定・対局中・終局後など）が変わったときに呼ぶ。 */
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     /** 対局画面の盤の準備ができ、`initialReview` があればその取り込みも終えたときに呼ぶ。 */
@@ -275,6 +289,7 @@ export function ShogiMatch({
     spectateMode,
     viewerMode = false,
     screen,
+    studyPosition,
     playSetupFooter,
     onPlayPhaseChange,
     onPlayReady,
@@ -303,7 +318,7 @@ export function ShogiMatch({
         getAllSquares().map((sq) => [sq, null]),
     ) as BoardState;
     const {
-        sides,
+        sides: savedSides,
         setSides,
         timeSettings,
         setTimeSettings,
@@ -322,13 +337,16 @@ export function ShogiMatch({
         engineSearchLimits,
         setEngineSearchLimits,
     } = useMatchPreferences({
-        screen,
+        // 対局画面の設定は、初めて開いたときに既定値を書き込む。局面を並べるだけのときは触らせない。
+        screen: studyPosition ? undefined : screen,
+        keepSides: studyPosition !== undefined,
         spectateMode,
         defaultSides,
         initialMainTimeMs,
         initialByoyomiMs,
         engineOptions,
     });
+    const sides = studyPosition ? STUDY_POSITION_SIDES : savedSides;
 
     // 盤面状態管理（統合フック）
     const {
@@ -1584,6 +1602,7 @@ export function ShogiMatch({
     // 対局画面（screen="play"）の進行と操作
     const playConfig = usePlayScreen({
         isPlayScreen,
+        studyPosition,
         playPhase,
         onPlayPhaseChange,
         onPlayReady,

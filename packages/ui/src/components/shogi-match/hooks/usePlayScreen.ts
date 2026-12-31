@@ -7,7 +7,7 @@ import { useScreenWakeLock } from "../../../hooks/useScreenWakeLock";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import type { PlayRecord } from "../../../record/playRecord";
 import { findStartPosition, isHirateStart } from "../play/startPositions";
-import type { PlayPhase, PlayScreenConfig } from "../ShogiMatchContext";
+import type { PlayPhase, PlayScreenConfig, StudyPositionEditing } from "../ShogiMatchContext";
 import type { EngineOption, SideSetting } from "../types";
 import { matchStartEvent } from "../usageEvents";
 import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
@@ -38,6 +38,8 @@ interface UsePlayScreenOptions
         | "setShowResultDialog"
     > {
     isPlayScreen: boolean;
+    /** 研究ノートの局面を並べるために開いた編集。設定・対局には進まず、いつも編集の画面を出す */
+    studyPosition?: StudyPositionEditing;
     playPhase: PlayPhase;
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     onPlayReady?: () => void;
@@ -116,6 +118,7 @@ export interface EditedStart {
  */
 export function usePlayScreen({
     isPlayScreen,
+    studyPosition,
     playPhase,
     onPlayPhaseChange,
     onPlayReady,
@@ -578,7 +581,14 @@ export function usePlayScreen({
     }, [pendingPlayStartCapture, isPlayStarting, isMatchRunning]);
     return isPlayScreen
         ? {
-              phase: rematch ? "playing" : restoringFinished ? "finished" : playPhase,
+              phase: studyPosition
+                  ? "editing"
+                  : rematch
+                    ? "playing"
+                    : restoringFinished
+                      ? "finished"
+                      : playPhase,
+              studyPosition: studyPosition ?? null,
               preparingRematch: rematch !== null && !isMatchRunning,
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),
@@ -617,8 +627,9 @@ export function usePlayScreen({
                   setStartChosen(true);
                   closeEditor(editOriginal === null);
               },
-              cancelPositionEditor: () => closeEditor(true),
-              hasEdits: editOriginal !== null,
+              cancelPositionEditor: studyPosition?.onCancel ?? (() => closeEditor(true)),
+              // 研究ノートの局面は、読み直した後の編集でも、平手から並べた分が失われる。
+              hasEdits: studyPosition ? editedStart !== null : editOriginal !== null,
               resetToStartpos: () => {
                   if (!positionReady || isPlayResetting || isPlayStarting) return;
                   setStartChosen(true);

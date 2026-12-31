@@ -35,6 +35,7 @@ import {
     PlayPositionEditorPanel,
     PlayTurnStatus,
     usePlayPhaseFocus,
+    usePositionEditorHeading,
 } from "./PlayControls";
 import { PlayEndStamp } from "./PlayEndStamp";
 import { PlayKifuSheetButton, PlayKifuStrip } from "./PlayEngineReading";
@@ -87,6 +88,7 @@ export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProp
     const { navigationState, navigationHandlers } = useNavigation();
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
     const compactResult = useMediaQuery("(max-height: 600px)");
+    const editorHeading = usePositionEditorHeading();
     const hintMove = usePlayHintMove();
     const rootRef = usePlayPhaseFocus<HTMLDivElement>(play?.phase ?? "setup");
 
@@ -234,11 +236,7 @@ export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProp
                 {setupPanel}
                 {(isEditing || phase === "playing" || phase === "paused") && (
                     <h1 data-play-heading tabIndex={-1} className="sr-only">
-                        {t(
-                            isEditing
-                                ? "match.playControls.editPositionButton"
-                                : "match.playLayout.inProgressHeading",
-                        )}
+                        {isEditing ? editorHeading : t("match.playLayout.inProgressHeading")}
                     </h1>
                 )}
                 {/* 設定中は隠すだけにして、対局や編集を始めたときに盤を作り直さない。 */}
@@ -360,7 +358,7 @@ export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProp
                 見出しは段階が変わったときのフォーカスの行き先として、読み上げにだけ残す。 */}
             {isEditing && (
                 <h1 data-play-heading tabIndex={-1} className="sr-only">
-                    {t("match.playControls.editPositionButton")}
+                    {editorHeading}
                 </h1>
             )}
             {inGame && (

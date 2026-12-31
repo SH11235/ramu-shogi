@@ -109,5 +109,6 @@
     "import.scoresIncludedStatus": "含評估值",
     "import.scoresMissingStatus": "無評估值",
     "list.cloudUnavailableMessage": "無法載入雲端筆記",
-    "list.openingMoves": "{count, plural, other {# 手}} {moves}"
+    "list.openingMoves": "{count, plural, other {# 手}} {moves}",
+    "position.breadcrumbLabel": "擺局面"
 }

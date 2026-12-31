@@ -755,5 +755,11 @@
     "advancedSettings.mainTimeMinutesLabel": "基本用时（分）",
     "advancedSettings.mainTimeSecondsLabel": "基本用时（秒）",
     "setup.incrementOnlyError": "{target}只设了加秒，请同时设置基本用时",
-    "setup.zeroTimeError": "{target}为 0 秒，请设置时间"
+    "setup.zeroTimeError": "{target}为 0 秒，请设置时间",
+    "studyPosition.heading": "摆研究笔记的局面",
+    "studyPosition.turnLabel": "轮走方",
+    "studyPosition.createButton": "用此局面创建研究笔记",
+    "studyPosition.cancelDescription": "已摆的棋子不会保留，将返回原来的画面。",
+    "studyPosition.noKingsError": "放置玉将后即可创建研究笔记",
+    "studyPosition.sideInCheckError": "{side}玉将正被将军，请更换轮走方"
 }

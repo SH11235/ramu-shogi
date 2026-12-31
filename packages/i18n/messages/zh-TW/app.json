@@ -21,7 +21,6 @@
     "openStudy.openError": "無法開啟研究筆記：{detail}",
     "playHandoff.errorTitle": "無法銜接局面",
     "playHandoff.storageError": "無法使用瀏覽器的儲存空間。",
-    "positionEditor.openErrorTitle": "無法開啟局面編輯",
     "studyLink.tooLargeError": "此棋譜過大（展開後的上限為 4 MB）。",
     "studyLink.unsupportedError": "不支援此匯入連結的格式。",
     "studyLink.missingRecordError": "匯入連結中沒有棋譜。",

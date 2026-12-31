@@ -71,7 +71,7 @@ export { RshogiCsaViewer } from "./components/rshogi-csa-viewer";
 export type { PlayFromPosition } from "./components/rshogi-play-from-position";
 export { ShogiMatch } from "./components/shogi-match";
 export { StoredBoardPatternProvider } from "./components/shogi-match/hooks/useBoardPattern";
-export type { EditedStart, OpenEditorOnReady } from "./components/shogi-match/hooks/usePlayScreen";
+export type { EditedStart } from "./components/shogi-match/hooks/usePlayScreen";
 export type { EngineOption } from "./components/shogi-match/types";
 export type { KifEnding } from "./components/shogi-match/utils/kifFormat";
 export { formatEval, formatUsiMateScore } from "./components/shogi-match/utils/kifFormat";
@@ -83,6 +83,7 @@ export type {
     StudyWorkspaceViewState,
 } from "./components/study-workspace";
 export { StudyWorkspace } from "./components/study-workspace";
+export { StudyPositionEditor } from "./components/study-workspace/StudyPositionEditor";
 export {
     applyOptimisticStudyOps,
     createStudyWriteProgress,

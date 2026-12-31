@@ -2,9 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     clearPlayHandoff,
     readPlayHandoff,
-    readPositionEditorRequest,
     readResumeRequest,
-    requestPositionEditor,
     requestResume,
     savePlayHandoff,
 } from "./playHandoff";
@@ -36,18 +34,13 @@ describe("playHandoff", () => {
         expect(readPlayHandoff()).toBeUndefined();
     });
 
-    it("編集を開く指定は、読んでも消えず、消すか別の引き継ぎを置くと無くなる", () => {
-        expect(readPositionEditorRequest()).toBe(false);
-        requestResume("game");
-        expect(requestPositionEditor()).toBe(true);
-        expect(readResumeRequest()).toBeNull();
-        expect(readPositionEditorRequest()).toBe(true);
-        expect(readPositionEditorRequest()).toBe(true);
-        clearPlayHandoff();
-        expect(readPositionEditorRequest()).toBe(false);
-        requestPositionEditor();
+    it("局面と対局の指定は、後に置いた方だけが残る", () => {
         savePlayHandoff({ sfen: "startpos", moves: [] });
-        expect(readPositionEditorRequest()).toBe(false);
+        requestResume("game");
+        expect(readPlayHandoff()).toBeUndefined();
+        expect(readResumeRequest()).toBe("game");
+        savePlayHandoff({ sfen: "startpos", moves: [] });
+        expect(readResumeRequest()).toBeNull();
     });
 
     it("何も置かれていなければ undefined", () => {
@@ -73,9 +66,5 @@ describe("playHandoff", () => {
             throw new Error("QuotaExceededError");
         });
         expect(savePlayHandoff({ sfen: "startpos", moves: [] })).toBe(false);
-        vi.spyOn(window.sessionStorage, "setItem").mockImplementationOnce(() => {
-            throw new Error("QuotaExceededError");
-        });
-        expect(requestPositionEditor()).toBe(false);
     });
 });

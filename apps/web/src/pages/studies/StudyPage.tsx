@@ -42,7 +42,6 @@ import { LoadingIndicator } from "../../components/PageLoading";
 import { Section } from "../../components/Section";
 import { useAccountNnue } from "../../hooks/useAccountNnue";
 import { dispatchAuthSessionSyncEvent, useAuthSession } from "../../hooks/useAuthSession";
-import { useOpenPositionEditor } from "../../hooks/useOpenPositionEditor";
 import { usePlayFromPosition } from "../../hooks/usePlayFromPosition";
 import { resolveBuiltinEngineIdentity } from "../../lib/builtinEngine";
 import { buildLoginHref } from "../../lib/loginReturn";
@@ -147,7 +146,6 @@ export default function StudyPage(): ReactElement {
     const navigate = useNavigate();
     const isMobile = useIsMobile();
     const playFromPosition = usePlayFromPosition();
-    const openPositionEditor = useOpenPositionEditor();
     // 作り終えたときに、作り始めたノートをまだ開いていれば、新しいノートへ移る（保存を待つ間に
     // 別の画面へ移っていたら、そこから勝手に動かさない）。
     const shownStudyRef = useRef<string | null>(studyId);
@@ -200,7 +198,8 @@ export default function StudyPage(): ReactElement {
             });
             await openCreated(startedFrom, created, shouldOpen);
         },
-        onSetUpPosition: openPositionEditor,
+        onSetUpPosition: () =>
+            void navigate({ to: "/studies/position", search: { from: studyId } }),
     };
     const { session, isLoadingSession, sessionError, refreshSession } = useAuthSession();
     // 取り直しに失敗して前の値が残っているだけのときは、その値を同期エンジンへ伝え直さない。

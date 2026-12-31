@@ -3,7 +3,6 @@ import { createMemoryStudyStore, createStudySync, type StudySync } from "@shogi/
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentProps, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readPositionEditorRequest } from "../../lib/playHandoff";
 import {
     AUTH_SIGNED_OUT,
     authSignedIn,
@@ -111,12 +110,10 @@ describe("StudiesPage", () => {
         );
     });
 
-    it("局面を並べて作るを押すと、編集を開く指定を置いて対局画面へ移る", async () => {
-        sessionStorage.clear();
+    it("局面を並べて作るを押すと、研究ノートの局面を並べる画面へ移る", async () => {
         render(<StudiesPage api={createOfflineApi()} />);
         fireEvent.click(screen.getByRole("button", { name: "局面を並べて作る" }));
-        expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/play" });
-        expect(readPositionEditorRequest()).toBe(true);
+        expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/studies/position" });
         await screen.findByRole("textbox", { name: "棋譜のテキスト" });
     });
 
