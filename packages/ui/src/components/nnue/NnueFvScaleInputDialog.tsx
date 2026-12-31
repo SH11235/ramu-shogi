@@ -1,6 +1,6 @@
 import { type LayerStacksConfig, validateLayerStacks } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useId, useRef, useState } from "react";
 import {
     AlertDialog,
@@ -26,8 +26,8 @@ interface NnueFvScaleInputDialogProps {
     embeddedRouting?: boolean;
     requireLayerStacks?: boolean;
     retainDraftWhileSaving?: boolean;
-    /** 見出しの下に出す案内（同じファイルが追加済み、など）。`shortText` は中の名前を縮めた文 */
-    notice?: { text: string; shortText?: string };
+    /** 見出しの下に出す案内（同じファイルが追加済み、など） */
+    notice?: ReactNode;
     /** 閉じた後のフォーカスの行き先を決める */
     onCloseAutoFocus?: (event: Event) => void;
     /** 確定時のコールバック */
@@ -150,10 +150,9 @@ export function NnueFvScaleInputDialog({
                     {notice && (
                         <p
                             role="status"
-                            title={notice.text}
-                            className="line-clamp-2 break-all text-sm font-medium text-wafuu-sumi"
+                            className="min-w-0 text-sm font-medium text-wafuu-sumi landscape-phone:flex-1"
                         >
-                            {notice.shortText ?? notice.text}
+                            {notice}
                         </p>
                     )}
                 </AlertDialogHeader>

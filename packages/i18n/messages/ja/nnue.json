@@ -41,7 +41,7 @@
     "dialog.missingAnalysisMessage": "解析に使う AI がまだダウンロードされていません。",
     "dialog.title": "AI（評価関数）",
     "dialog.dismissMessageButton": "メッセージを閉じる",
-    "dialog.lockedMessage": "対局中は変更できません",
+    "dialog.lockedMessage": "対局中は設定・削除できません",
     "dialog.busyCloseHint": "処理が終わると閉じられます",
     "speed.navigationAbortMessage": "画面を離れたので、測るのをやめました。",
     "speed.engineBusyAbortMessage": "対局・解析が始まったので、測るのをやめました。",

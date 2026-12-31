@@ -2322,7 +2322,7 @@
     "nav.siteNavigation": "站內導覽",
     "nnue.dialog.busyCloseHint": "處理完成後即可關閉",
     "nnue.dialog.dismissMessageButton": "關閉訊息",
-    "nnue.dialog.lockedMessage": "對局中無法變更",
+    "nnue.dialog.lockedMessage": "對局中無法變更設定或刪除",
     "nnue.dialog.missingAnalysisMessage": "尚未下載用於分析的 AI。",
     "nnue.dialog.missingGoteMessage": "尚未下載後手的 AI。",
     "nnue.dialog.missingSenteMessage": "尚未下載先手的 AI。",

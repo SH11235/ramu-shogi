@@ -41,7 +41,7 @@
     "dialog.missingAnalysisMessage": "用于分析的 AI 尚未下载。",
     "dialog.title": "AI（评估函数）",
     "dialog.dismissMessageButton": "关闭消息",
-    "dialog.lockedMessage": "对局中无法更改",
+    "dialog.lockedMessage": "对局中无法更改设置或删除",
     "dialog.busyCloseHint": "处理完成后可关闭",
     "speed.navigationAbortMessage": "已离开页面，已停止测速。",
     "speed.engineBusyAbortMessage": "对局或分析已开始，已停止测速。",

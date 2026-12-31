@@ -75,7 +75,8 @@ export function PresetRow({
     fallbackIconUrl,
     progress,
     disabled,
-    lockedReason,
+    locked,
+    lockedReasonId,
     speedLine,
     isDeleting,
     failure,
@@ -87,7 +88,10 @@ export function PresetRow({
     fallbackIconUrl?: string;
     progress: NnueDownloadProgress | null;
     disabled: boolean;
-    lockedReason?: string;
+    /** 対局中など、端末の AI を消せないとき */
+    locked: boolean;
+    /** 消せない理由を出している要素 */
+    lockedReasonId?: string;
     speedLine: ReactNode;
     isDeleting: boolean;
     /** この AI のダウンロードの失敗（通信が止まった・切れた・確かめられなかった） */
@@ -174,10 +178,10 @@ export function PresetRow({
                             "px-2 [@media(pointer:coarse)]:h-10",
                             !removable && "invisible",
                         )}
-                        disabled={!removable || disabled || Boolean(lockedReason)}
+                        disabled={!removable || disabled || locked}
                         aria-hidden={!removable || undefined}
                         tabIndex={removable ? undefined : -1}
-                        title={lockedReason}
+                        aria-describedby={removable ? lockedReasonId : undefined}
                         aria-label={t("nnue.library.deleteModelButtonLabel", {
                             name: config.displayName,
                         })}

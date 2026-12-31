@@ -41,7 +41,7 @@
     "dialog.missingAnalysisMessage": "尚未下載用於分析的 AI。",
     "dialog.title": "AI（評估函數）",
     "dialog.dismissMessageButton": "關閉訊息",
-    "dialog.lockedMessage": "對局中無法變更",
+    "dialog.lockedMessage": "對局中無法變更設定或刪除",
     "dialog.busyCloseHint": "處理完成後即可關閉",
     "speed.navigationAbortMessage": "因離開畫面，已停止測速。",
     "speed.engineBusyAbortMessage": "因開始對局或分析，已停止測速。",

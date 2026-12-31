@@ -200,6 +200,7 @@ export function NnueSpeedTable({
     support,
     benchmark,
     disabledReason,
+    blockedReasonId,
 }: {
     /** 表の領域名に使う AI の名前 */
     name: string;
@@ -210,6 +211,8 @@ export function NnueSpeedTable({
     benchmark: Benchmark;
     /** 測れない理由（対局中・ほかの処理中など） */
     disabledReason?: string;
+    /** 測れない理由を画面に出している要素 */
+    blockedReasonId?: string;
 }): ReactElement | null {
     const data = useSyncExternalStore(nnueSpeedStore.subscribe, nnueSpeedStore.getSnapshot);
     const rowsOf = (threaded: boolean) =>
@@ -311,6 +314,7 @@ export function NnueSpeedTable({
                             data-row-action="measure"
                             className="shrink-0 px-2 tabular-nums [@media(pointer:coarse)]:h-10"
                             disabled={running !== null || blockedReason !== undefined}
+                            aria-describedby={blockedReasonId}
                             title={
                                 blockedReason ??
                                 t("nnue.speed.startHint", { seconds: totalSeconds })

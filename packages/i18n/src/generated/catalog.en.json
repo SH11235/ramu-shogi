@@ -2322,7 +2322,7 @@
     "nav.siteNavigation": "Site navigation",
     "nnue.dialog.busyCloseHint": "Can close when finished",
     "nnue.dialog.dismissMessageButton": "Dismiss message",
-    "nnue.dialog.lockedMessage": "Locked during a game",
+    "nnue.dialog.lockedMessage": "No changes during a game",
     "nnue.dialog.missingAnalysisMessage": "The AI used for analysis has not been downloaded yet.",
     "nnue.dialog.missingGoteMessage": "Gote AI has not been downloaded yet.",
     "nnue.dialog.missingSenteMessage": "Sente AI has not been downloaded yet.",

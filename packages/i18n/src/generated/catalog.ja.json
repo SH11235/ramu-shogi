@@ -2322,7 +2322,7 @@
     "nav.siteNavigation": "サイト内ナビゲーション",
     "nnue.dialog.busyCloseHint": "処理が終わると閉じられます",
     "nnue.dialog.dismissMessageButton": "メッセージを閉じる",
-    "nnue.dialog.lockedMessage": "対局中は変更できません",
+    "nnue.dialog.lockedMessage": "対局中は設定・削除できません",
     "nnue.dialog.missingAnalysisMessage": "解析に使う AI がまだダウンロードされていません。",
     "nnue.dialog.missingGoteMessage": "後手の AI がまだダウンロードされていません。",
     "nnue.dialog.missingSenteMessage": "先手の AI がまだダウンロードされていません。",

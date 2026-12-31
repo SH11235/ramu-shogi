@@ -2,7 +2,7 @@ import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 import { Button } from "../button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../dialog";
+import { Dialog, DialogContent, DialogTitle } from "../dialog";
 import { NnueLibrary } from "./NnueLibrary";
 import type { NnueAccountStore, NnueSpeedSupport } from "./types";
 
@@ -16,7 +16,7 @@ interface NnueLibraryDialogProps {
     /** 開いた理由（解析用の AI が未ダウンロードなど） */
     openReason?: string;
     onClearOpenReason?: () => void;
-    /** 対局中は、使っている AI を消せないようにする */
+    /** 対局中は、使っている AI の設定と削除を止め、その理由を見出しの横に出す */
     isMatchActive?: boolean;
     speed?: NnueSpeedSupport;
 }
@@ -64,11 +64,9 @@ export function NnueLibraryDialog({
                 }}
                 className="flex h-[min(560px,calc(100dvh-24px))] max-h-none w-[min(760px,calc(100%-24px))] flex-col gap-2 overflow-hidden p-4 sm:p-5"
             >
-                <DialogHeader className="text-left">
-                    <DialogTitle>{t("nnue.dialog.title")}</DialogTitle>
-                </DialogHeader>
                 <NnueLibrary
                     {...libraryProps}
+                    heading={<DialogTitle>{t("nnue.dialog.title")}</DialogTitle>}
                     lockedReason={isMatchActive ? t("nnue.dialog.lockedMessage") : undefined}
                     onBusyChange={setIsBusy}
                     processingNotice={t("nnue.dialog.busyCloseHint")}

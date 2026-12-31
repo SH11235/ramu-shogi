@@ -156,7 +156,7 @@ describe("LayerStacks model settings", () => {
         render(
             <NnueFvScaleInputDialog
                 fileName="model.nnue"
-                notice={{ text: "すでに追加されています" }}
+                notice="すでに追加されています"
                 onConfirm={vi.fn()}
                 onCancel={() => {}}
             />,

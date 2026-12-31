@@ -1,3 +1,4 @@
+import { engineActivity } from "@shogi/app-controller";
 import { NnueError, type NnueMeta, type NnueStorage, type PresetWithStatus } from "@shogi/app-core";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -999,13 +1000,51 @@ describe("NnueLibrary", () => {
         expect(short.getAttribute("aria-hidden")).toBe("true");
     });
 
-    it("対局中は設定と削除を止める", () => {
+    it("対局中は設定と削除を止め、理由を見出しの横に出す", () => {
         storage.nnueList = [meta({})];
-        render(<NnueLibrary lockedReason="対局中は変更できません" />);
+        const { rerender } = render(<NnueLibrary heading="見出し" lockedReason="対局中です" />);
+        const reason = screen.getByText("対局中です");
         const settings = screen.getByRole("button", { name: "「my-net」の設定" });
         const remove = screen.getByRole("button", { name: "「my-net」を削除" });
         expect((settings as HTMLButtonElement).disabled).toBe(true);
         expect((remove as HTMLButtonElement).disabled).toBe(true);
+        expect(settings.getAttribute("aria-describedby")).toBe(reason.id);
+        expect(remove.getAttribute("aria-describedby")).toBe(reason.id);
+        // 終局すると、理由の入れ物を残したまま文だけが消える。
+        rerender(<NnueLibrary heading="見出し" />);
+        expect(reason.isConnected).toBe(true);
+        expect(reason.textContent).toBe("");
+        expect(settings.hasAttribute("aria-describedby")).toBe(false);
+        expect((settings as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("ほかのエンジンが探索している間は、測れない理由を見出しの横に出す", () => {
+        storage.nnueList = [meta({})];
+        const engine = Symbol("analysis");
+        render(
+            <NnueLibrary
+                heading="見出し"
+                speed={{
+                    environment: { engineVersion: "wasm:test", threaded: true },
+                    createBenchmarkClient: vi.fn(),
+                    maxThreads: 1,
+                }}
+            />,
+        );
+        const measure = screen.getByRole("button", { name: "測る" }) as HTMLButtonElement;
+        expect(measure.disabled).toBe(false);
+        act(() => engineActivity.setSearching(engine, true));
+        try {
+            expect(measure.disabled).toBe(true);
+            const reason = screen.getByText("対局・解析中は測れません");
+            expect(measure.getAttribute("aria-describedby")).toBe(reason.id);
+            // 測れないだけで、設定は変えられる。
+            const settings = screen.getByRole("button", { name: "「my-net」の設定" });
+            expect(settings.hasAttribute("aria-describedby")).toBe(false);
+        } finally {
+            act(() => engineActivity.setSearching(engine, false));
+        }
+        expect(screen.queryByText("対局・解析中は測れません")).toBeNull();
     });
 
     it("アカウントへの保存は読み出し中から二重に押せず、読み出せなければ知らせる", async () => {

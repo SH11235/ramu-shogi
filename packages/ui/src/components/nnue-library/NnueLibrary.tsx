@@ -12,7 +12,7 @@ import {
 import { cn } from "@shogi/design-system";
 import { formatNumber, sentenceSeparator, t, tRich } from "@shogi/i18n";
 import type { DragEvent, ReactElement, ReactNode } from "react";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { checkNnueHeader } from "../../adapters/nnue-header-check";
 import { useNnueStorage } from "../../hooks/useNnueStorage";
 import { usePresetManager } from "../../hooks/usePresetManager";
@@ -36,6 +36,7 @@ import { MatchNnueDownloadDialog } from "../shogi-match/components/MatchNnueDown
 import { StableText } from "../stable-text";
 import { AddedRow } from "./AddedRow";
 import { DeleteModelDialog, type DeleteScope, type PendingDelete } from "./DeleteModelDialog";
+import { FittedName } from "./FittedName";
 import { formatLabel } from "./formatLabel";
 import { LibraryStatus, type StatusText } from "./LibraryStatus";
 import { NnueSpeedTable, useNnueSpeedBenchmark } from "./NnueSpeed";
@@ -54,6 +55,8 @@ interface NnueLibraryProps {
     onRequestFilePath?: () => Promise<string | null>;
     /** 途中で画面を閉じると結果が分からなくなる処理（追加・削除・アップロード）の途中かが変わったとき */
     onBusyChange?: (busy: boolean) => void;
+    /** ダイアログの見出し。渡すと、押せない操作があるときの理由を同じ行の右に出す（出し入れで一覧は動かない） */
+    heading?: ReactNode;
     /** この端末の AI を変えられない理由（対局中など）。指定時は設定と削除を止める */
     lockedReason?: string;
     /** 渡すと、端末にある AI の行にこの端末での速さ（NPS）を出し、測れるようにする */
@@ -121,6 +124,7 @@ export function NnueLibrary({
     fallbackIconUrl,
     account,
     onRequestFilePath,
+    heading,
     lockedReason,
     onBusyChange,
     speed,
@@ -193,6 +197,14 @@ export function NnueLibrary({
     const speedBenchmark = useNnueSpeedBenchmark(speed);
     // 測っている AI を消したり設定を変えたりしないよう、測っている間はほかの操作を止める。
     const controlsDisabled = isBusy || speedBenchmark.isRunning;
+    const blockedReasonId = useId();
+    const blockedReason =
+        lockedReason ??
+        (speed?.createBenchmarkClient && speedBenchmark.isEngineBusy && !speedBenchmark.isRunning
+            ? t("nnue.speed.engineBusyHint")
+            : undefined);
+    const blockedBy = blockedReason && heading ? blockedReasonId : undefined;
+    const lockedBy = lockedReason && blockedBy;
     // 測るにはダウンロードが要る配布 AI。確かめてから落とし、終われば測る。
     const [pendingMeasure, setPendingMeasure] = useState<{
         preset: PresetConfig;
@@ -224,6 +236,7 @@ export function NnueLibrary({
                 prepare={prepare}
                 support={speed}
                 benchmark={speedBenchmark}
+                blockedReasonId={blockedBy}
                 disabledReason={
                     lockedReason ?? (isBusy ? t("nnue.library.busyMessage") : undefined)
                 }
@@ -672,7 +685,7 @@ export function NnueLibrary({
                     data-row-action="settings"
                     className="[@media(pointer:coarse)]:h-10"
                     disabled={controlsDisabled || Boolean(lockedReason)}
-                    title={lockedReason}
+                    aria-describedby={lockedBy}
                     aria-label={t("nnue.library.modelSettingsButtonLabel", {
                         name: meta.displayName,
                     })}
@@ -689,7 +702,7 @@ export function NnueLibrary({
                     data-row-action="delete"
                     className="px-2 [@media(pointer:coarse)]:h-10"
                     disabled={controlsDisabled || Boolean(lockedReason)}
-                    title={lockedReason}
+                    aria-describedby={lockedBy}
                     aria-label={t("nnue.library.deleteModelButtonLabel", {
                         name: meta.displayName,
                     })}
@@ -836,6 +849,17 @@ export function NnueLibrary({
             }}
             onDrop={handleDrop}
         >
+            {heading && (
+                <div className="flex min-h-8 shrink-0 items-center gap-3">
+                    <div className="shrink-0">{heading}</div>
+                    <p
+                        id={blockedReasonId}
+                        className="min-w-0 flex-1 text-balance text-xs leading-4 text-wafuu-sumi"
+                    >
+                        {blockedReason}
+                    </p>
+                </div>
+            )}
             <div
                 className={cn(
                     "flex shrink-0 items-center gap-2",
@@ -978,7 +1002,8 @@ export function NnueLibrary({
                                                     : null
                                             }
                                             disabled={controlsDisabled}
-                                            lockedReason={lockedReason}
+                                            locked={Boolean(lockedReason)}
+                                            lockedReasonId={lockedBy}
                                             speedLine={presetSpeedTable(preset)}
                                             isDeleting={busyId === preset.config.presetKey}
                                             failure={
@@ -1148,11 +1173,12 @@ export function NnueLibrary({
                 <NnueFvScaleInputDialog
                     editing
                     notice={
-                        editing.duplicate
-                            ? namedText(editing.meta.displayName, (name) =>
-                                  t("nnue.library.duplicateFileMessage", { name }),
-                              )
-                            : undefined
+                        editing.duplicate && (
+                            <FittedName
+                                name={editing.meta.displayName}
+                                format={(name) => t("nnue.library.duplicateFileMessage", { name })}
+                            />
+                        )
                     }
                     requireLayerStacks={requiresLayerStacks(editing.meta.format)}
                     embeddedRouting={editing.meta.format?.embeddedRouting}

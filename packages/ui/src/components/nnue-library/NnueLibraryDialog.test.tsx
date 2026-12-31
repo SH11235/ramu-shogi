@@ -4,11 +4,13 @@ import { NnueLibraryDialog } from "./NnueLibraryDialog";
 
 vi.mock("./NnueLibrary", () => ({
     NnueLibrary: ({
+        heading,
         onBusyChange,
         openNotice,
         processingNotice,
         footerAction,
     }: {
+        heading: React.ReactNode;
         onBusyChange: (busy: boolean) => void;
         openNotice?: { text: string };
         processingNotice?: string;
@@ -16,6 +18,7 @@ vi.mock("./NnueLibrary", () => ({
     }) => {
         return (
             <>
+                {heading}
                 <button type="button" onClick={() => onBusyChange(true)}>
                     追加を始める
                 </button>

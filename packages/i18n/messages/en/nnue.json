@@ -41,7 +41,7 @@
     "dialog.missingAnalysisMessage": "The AI used for analysis has not been downloaded yet.",
     "dialog.title": "AI (Evaluation)",
     "dialog.dismissMessageButton": "Dismiss message",
-    "dialog.lockedMessage": "Locked during a game",
+    "dialog.lockedMessage": "No changes during a game",
     "dialog.busyCloseHint": "Can close when finished",
     "speed.navigationAbortMessage": "Stopped because you left the page.",
     "speed.engineBusyAbortMessage": "Stopped because a game or analysis started.",
