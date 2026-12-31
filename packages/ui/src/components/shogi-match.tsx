@@ -54,7 +54,7 @@ import { useMatchMoves } from "./shogi-match/hooks/useMatchMoves";
 import { useMatchNnueDownload } from "./shogi-match/hooks/useMatchNnueDownload";
 import { useMatchPreferences } from "./shogi-match/hooks/useMatchPreferences";
 import { useMatchSounds } from "./shogi-match/hooks/useMatchSounds";
-import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
+import { useIsMobile, useViewerColumns } from "./shogi-match/hooks/useMediaQuery";
 import { useMoveExecution } from "./shogi-match/hooks/useMoveExecution";
 import { useMoveShadow } from "./shogi-match/hooks/useMoveShadow";
 import { useNnueManager } from "./shogi-match/hooks/useNnueManager";
@@ -203,6 +203,10 @@ interface ShogiMatchProps {
     evalGraphPinned?: boolean;
     /** 棋譜検討モード時に左サイドバー位置に表示するコンテンツ */
     reviewLeftContent?: React.ReactNode;
+    /** 棋譜検討モードの主な操作（「研究ノートで開く」）。PC では対局情報の下か、狭い窓では盤の上の行に出す */
+    reviewPrimaryAction?: React.ReactNode;
+    /** 棋譜検討モードのほかの操作（「この局面から対局」など）。PC の対局情報の下に出す */
+    reviewSecondaryActions?: React.ReactNode;
     /** 棋譜検討モード時に 3 カラムの上部へ全幅で表示するコンテンツ（観戦スコアボード等） */
     reviewTopContent?: React.ReactNode;
     /** 外部エンジン管理パネルを開くコールバック（Desktop用） */
@@ -264,6 +268,8 @@ export function ShogiMatch({
     mobileReviewActions,
     evalGraphPinned = false,
     reviewLeftContent,
+    reviewPrimaryAction,
+    reviewSecondaryActions,
     reviewTopContent,
     onOpenEngineManager,
     onOpenEngineSettings,
@@ -374,7 +380,9 @@ export function ShogiMatch({
         pushLiveInfo,
     } = useLiveSearchInfo({ isMatchRunning });
     // モバイル判定
-    const isMobile = useIsMobile();
+    const isMobileScreen = useIsMobile();
+    const viewerColumns = useViewerColumns();
+    const isMobile = viewerMode ? viewerColumns === "stacked" : isMobileScreen;
     // 検討モード: 編集モードでも対局中でも一時停止中でもない状態
     // 自由に棋譜を閲覧し、分岐を作成できる
     const isReviewMode = !isEditMode && !isMatchRunning && !isPaused;
@@ -1458,6 +1466,8 @@ export function ShogiMatch({
         onPassRightsSettingsOpenChange: setIsPassRightsSettingsOpen,
         reviewMode,
         reviewLeftContent,
+        reviewPrimaryAction,
+        reviewSecondaryActions,
         reviewTopContent,
     };
 

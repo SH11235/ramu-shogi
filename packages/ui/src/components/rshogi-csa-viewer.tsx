@@ -43,7 +43,7 @@ import {
 } from "./rshogi-play-from-position";
 import { ShogiMatch } from "./shogi-match";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
-import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
+import { useViewerColumns } from "./shogi-match/hooks/useMediaQuery";
 import type { EngineOption } from "./shogi-match/types";
 import { csaParseErrorText } from "./shogi-match/utils/csaParseErrorText";
 import { csaAnnotationsToMoveData } from "./shogi-match/utils/kifuImport";
@@ -65,12 +65,13 @@ interface RshogiCsaViewerProps {
     isDevMode?: boolean;
     /**
      * この画面の主な操作（「研究ノートで開く」など）。読み込んだ棋譜を受け取って描く。
-     * PC では左の対局情報の下に出す。スマホでは盤の下の評価値の行に `compact: true` で出す
-     * （最初の画面で見えるように）。対局情報のシートの中にも出す。
+     * PC では左の対局情報の下に出し、狭い窓では盤の上の行に `inline: true` で出す（行の高さに合わせる）。
+     * スマホでは盤の下の評価値の行に `compact: true` で出す（最初の画面で見えるように）。
+     * 対局情報のシートの中にも出す。
      */
     renderGameAction?: (
         game: RshogiGame,
-        options: { compact: boolean; getPosition: () => PlayFromPosition },
+        options: { compact: boolean; inline: boolean; getPosition: () => PlayFromPosition },
     ) => ReactNode;
     /** 棋譜の読み込みに成功したときに 1 回呼ぶ（ページの題名を対局者名にするのに使う）。 */
     onGameLoaded?: (game: RshogiGame) => void;
@@ -81,6 +82,10 @@ interface RshogiCsaViewerProps {
      */
     onPlayFromPosition?: (position: PlayFromPosition) => void;
     unavailableAction?: ReactNode;
+    /** 最初に開く手数（前に見ていた手へ戻るとき）。省略時は開始局面から開く。 */
+    initialPly?: number;
+    /** いま見ている手数が変わるたびに呼ぶ。 */
+    onPlyChange?: (ply: number) => void;
 }
 
 interface LoadState {
@@ -344,11 +349,13 @@ export function RshogiCsaViewer({
     onGameLoaded,
     onPlayFromPosition,
     unavailableAction,
+    initialPly,
+    onPlyChange,
 }: RshogiCsaViewerProps): ReactElement {
     const [state, setState] = useState<LoadState>({ status: "loading" });
     const [request, setRequest] = useState({ gameId });
     if (request.gameId !== gameId) setRequest({ gameId });
-    const isMobile = useIsMobile();
+    const columns = useViewerColumns();
     const [events, setEvents] = useState<RshogiGameEventSummary[]>([]);
     const shownPosition = useShownPosition();
     const resetShownPosition = useEffectEvent(shownPosition.reset);
@@ -507,18 +514,21 @@ export function RshogiCsaViewer({
     // 対局者は横に長いので、左の対局情報ではなく盤の上に出す（スマホは対局情報のシートの中）。
     const playersBar = <RshogiPlayersBar meta={game.meta} rates={rates} />;
 
-    const metaContent = (
-        <div className="flex flex-col gap-2">
-            <RshogiGameMetaPanel
-                checkmatedSide={state.checkmatedSide}
-                game={game}
-                eventMeta={findRshogiEventMeta(events, game.meta.event, game.meta.source)}
-            />
-            {/* 主は「研究ノートで開く」、従は「この局面から対局」。続けて並べる。 */}
-            {renderGameAction?.(game, {
-                compact: false,
-                getPosition: () => shownPosition.getShownPosition(startSfen),
-            })}
+    const gameInfo = (
+        <RshogiGameMetaPanel
+            checkmatedSide={state.checkmatedSide}
+            game={game}
+            eventMeta={findRshogiEventMeta(events, game.meta.event, game.meta.source)}
+        />
+    );
+    // 主は「研究ノートで開く」、従は「この局面から対局」。続けて並べる。
+    const renderPrimaryAction = (size: { compact: boolean; inline: boolean }) =>
+        renderGameAction?.(game, {
+            ...size,
+            getPosition: () => shownPosition.getShownPosition(startSfen),
+        });
+    const secondaryActions = (
+        <>
             {onPlayFromPosition && (
                 <PlayFromPositionButton
                     onClick={() => onPlayFromPosition(shownPosition.getShownPosition(startSfen))}
@@ -533,7 +543,7 @@ export function RshogiCsaViewer({
             >
                 {t("viewer.record.downloadCsaButton")}
             </Button>
-        </div>
+        </>
     );
 
     return (
@@ -555,7 +565,7 @@ export function RshogiCsaViewer({
                     sfen: startSfen,
                     moves,
                     moveData,
-                    openAt: "start",
+                    openAt: initialPly ?? "start",
                     record: rshogiReviewRecord(game.meta, startSfen, moves.length),
                 }}
                 reviewMode={true}
@@ -567,23 +577,32 @@ export function RshogiCsaViewer({
                 mobileHeaderContent={<RshogiPlayersInline meta={game.meta} />}
                 // 対局中ではないので、評価値グラフは隠さず常に出す（折りたたみの操作も出さない）。
                 evalGraphPinned={true}
-                onPositionSnapshot={shownPosition.handlePositionSnapshot}
+                onPositionSnapshot={(position) => {
+                    shownPosition.handlePositionSnapshot(position);
+                    if (position.sfen === startSfen) onPlyChange?.(position.moves.length);
+                }}
                 // 棋譜に評価値が入っているときは、観戦と同じく評価値の列とグラフを最初から出す。
                 spectateMode={hasRecordedEval}
-                reviewLeftContent={metaContent}
+                reviewLeftContent={gameInfo}
+                reviewPrimaryAction={renderPrimaryAction({
+                    compact: false,
+                    inline: columns === "two",
+                })}
+                reviewSecondaryActions={secondaryActions}
                 // スマホには左カラムが無いので、主な操作と対局情報（シートで開く）は、最初の画面に
                 // 収まる評価値の行に置く。
                 mobileReviewActions={
-                    isMobile ? (
+                    columns === "stacked" ? (
                         <>
-                            {renderGameAction?.(game, {
-                                compact: true,
-                                getPosition: () => shownPosition.getShownPosition(startSfen),
-                            })}
+                            {renderPrimaryAction({ compact: true, inline: false })}
                             <MobileGameInfo>
                                 <div className="flex flex-col gap-3">
                                     {playersBar}
-                                    {metaContent}
+                                    <div className="flex flex-col gap-2">
+                                        {gameInfo}
+                                        {renderPrimaryAction({ compact: false, inline: false })}
+                                        {secondaryActions}
+                                    </div>
                                 </div>
                             </MobileGameInfo>
                         </>

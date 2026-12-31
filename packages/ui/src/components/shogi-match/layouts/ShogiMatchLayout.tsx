@@ -258,6 +258,8 @@ export function ShogiMatchLayout({
         onPassRightsSettingsOpenChange,
         reviewMode,
         reviewLeftContent,
+        reviewPrimaryAction,
+        reviewSecondaryActions,
         reviewTopContent,
     } = pcSpecificProps;
 
@@ -671,7 +673,10 @@ export function ShogiMatchLayout({
                                         }
                                         reviewMode={reviewMode}
                                         reviewLeftContent={reviewLeftContent}
+                                        reviewPrimaryAction={reviewPrimaryAction}
+                                        reviewSecondaryActions={reviewSecondaryActions}
                                         reviewTopContent={reviewTopContent}
+                                        onOpenAbout={() => setIsAboutOpen(true)}
                                     />
                                 )}
                             </NavigationProvider>
@@ -680,8 +685,9 @@ export function ShogiMatchLayout({
                 </MatchSettingsProvider>
             )}
 
-            {/* 画面右下固定のAboutリンク（PC版のみ）。/play では設定や操作に重なるので、詳細設定の中に置く */}
-            {!isMobile && !isPlayScreen && (
+            {/* 画面右下固定のAboutリンク（PC版のみ）。/play では設定や操作に重なるので、詳細設定の中に、
+                棋譜を見る画面では対局情報の下に置く */}
+            {!isMobile && !isPlayScreen && !reviewMode && (
                 <button
                     type="button"
                     onClick={() => setIsAboutOpen(true)}

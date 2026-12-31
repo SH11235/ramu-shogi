@@ -15,8 +15,11 @@ interface OpenStudyButtonProps {
     label?: string;
     /** 見た目。`primary` は主ボタン、`outline` は枠線の控えめなボタン。 */
     variant?: "primary" | "outline";
-    /** `compact` は、スマホの盤の下の操作の行 (グラフ・対局情報と並ぶ) に置くボタン。 */
-    size?: "default" | "compact";
+    /**
+     * `compact` は、スマホの盤の下の操作の行 (グラフ・対局情報と並ぶ) に置くボタン。
+     * `inline` は、PC の盤の上の行 (高さ 32px) に置くボタン。
+     */
+    size?: "default" | "compact" | "inline";
     className?: string;
 }
 
@@ -36,20 +39,21 @@ export function OpenStudyButton({
     const { openStudy, isBusy, error } = useOpenStudy();
 
     const compact = size === "compact";
+    const inRow = size !== "default";
     // 小さいボタンのエラーは盤や移動のボタンに重なるので、しばらくしたら消す（押し直せばまた出る）。
     const [compactErrorHidden, setCompactErrorHidden] = useState(false);
     useEffect(() => {
         setCompactErrorHidden(false);
-        if (!compact || !error) return;
+        if (!inRow || !error) return;
         const timer = setTimeout(() => setCompactErrorHidden(true), COMPACT_ERROR_MS);
         return () => clearTimeout(timer);
-    }, [compact, error]);
-    const errorAlert = error && !(compact && compactErrorHidden) && (
+    }, [inRow, error]);
+    const errorAlert = error && !(inRow && compactErrorHidden) && (
         <p
             role="alert"
             className={cn(
                 "text-xs text-destructive",
-                compact &&
+                inRow &&
                     // 行の中ほどの列に置くので、ボタンの中央を基準にし、320px の画面でも左右に出ない幅にする。
                     "pointer-events-none absolute top-full left-1/2 z-30 mt-1 w-max max-w-48 -translate-x-1/2 rounded-md border border-border bg-card px-2 py-1 shadow-popover",
             )}
@@ -76,13 +80,14 @@ export function OpenStudyButton({
         );
     }
     return (
-        <div className="flex flex-col gap-1">
+        <div className={inRow ? "relative" : "flex flex-col gap-1"}>
             <button
                 type="button"
                 onClick={() => void openStudy(open)}
                 disabled={isBusy}
                 className={cn(
-                    "rounded-md px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+                    inRow ? "h-8 whitespace-nowrap px-3" : "px-4 py-2",
+                    "rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
                     variant === "primary"
                         ? "bg-primary text-primary-foreground shadow hover:bg-primary/90"
                         : "border border-input bg-background text-wafuu-sumi hover:bg-muted/50",

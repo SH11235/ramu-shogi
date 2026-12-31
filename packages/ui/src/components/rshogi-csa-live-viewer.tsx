@@ -1403,29 +1403,37 @@ function LiveViewerSession({
     function renderGameInfo(
         meta: RshogiGameMeta,
         result: RshogiGameResult | undefined,
-        startSfen: string,
         latestPv?: string[],
         recordLink?: ReactElement,
     ): ReactElement | null {
-        if (!result && !latestPv?.length && !onPlayFromPosition && !recordLink) return null;
+        if (!result && !latestPv?.length && !recordLink) return null;
         return (
-            <div className="flex flex-col gap-2">
-                <RshogiLiveMetaPanel
-                    meta={meta}
-                    result={result}
-                    latestPv={latestPv}
-                    savedRecordLink={recordLink}
-                />
-                {onPlayFromPosition && (
-                    <PlayFromPositionButton
-                        onClick={() =>
-                            onPlayFromPosition(shownPosition.getShownPosition(startSfen))
-                        }
-                    />
-                )}
-            </div>
+            <RshogiLiveMetaPanel
+                meta={meta}
+                result={result}
+                latestPv={latestPv}
+                savedRecordLink={recordLink}
+            />
         );
     }
+    const renderPlayAction = (startSfen: string): ReactElement | undefined =>
+        onPlayFromPosition && (
+            <PlayFromPositionButton
+                onClick={() => onPlayFromPosition(shownPosition.getShownPosition(startSfen))}
+            />
+        );
+    const renderMobileGameInfo = (
+        gameInfo: ReactElement | null,
+        playAction: ReactElement | undefined,
+    ): ReactElement | undefined =>
+        gameInfo || playAction ? (
+            <MobileGameInfo>
+                <div className="flex flex-col gap-2">
+                    {gameInfo}
+                    {playAction}
+                </div>
+            </MobileGameInfo>
+        ) : undefined;
 
     if (state.staticFallback?.status === "ready") {
         const { game, startSfen, moves, moveData, checkmatedSide } = state.staticFallback;
@@ -1435,7 +1443,8 @@ function LiveViewerSession({
             game.meta.endedAtMs !== undefined ||
             state.staticFallback.reason === "terminal-snapshot";
         const recordLink = finished ? savedRecordLink : undefined;
-        const gameInfo = renderGameInfo(game.meta, result, startSfen, undefined, recordLink);
+        const gameInfo = renderGameInfo(game.meta, result, undefined, recordLink);
+        const playAction = renderPlayAction(startSfen);
         return (
             <div className="flex flex-col gap-2" data-static-fallback={state.staticFallback.reason}>
                 {header}
@@ -1475,7 +1484,8 @@ function LiveViewerSession({
                         />
                     }
                     reviewLeftContent={gameInfo}
-                    mobileReviewActions={gameInfo && <MobileGameInfo>{gameInfo}</MobileGameInfo>}
+                    reviewSecondaryActions={playAction}
+                    mobileReviewActions={renderMobileGameInfo(gameInfo, playAction)}
                 />
             </div>
         );
@@ -1544,13 +1554,8 @@ function LiveViewerSession({
     const meta = state.snapshot.meta;
     const liveStartSfen = state.snapshot.startSfen;
     const recordLink = state.savedRecordReady ? savedRecordLink : undefined;
-    const gameInfo = renderGameInfo(
-        meta,
-        displayedResult,
-        liveStartSfen,
-        state.latestPv,
-        recordLink,
-    );
+    const gameInfo = renderGameInfo(meta, displayedResult, state.latestPv, recordLink);
+    const playAction = renderPlayAction(liveStartSfen);
     // key は snapshotEpoch のみ。broadcast move では key を変えず初期 review prop の
     // 更新で反映するため、`<ShogiMatch>` を毎手 remount せずちらつきが起きない。
     const matchKey = String(state.snapshotEpoch);
@@ -1640,8 +1645,9 @@ function LiveViewerSession({
                 // 観戦は見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
                 viewerMode={true}
                 onPositionSnapshot={shownPosition.handlePositionSnapshot}
-                mobileReviewActions={gameInfo && <MobileGameInfo>{gameInfo}</MobileGameInfo>}
+                mobileReviewActions={renderMobileGameInfo(gameInfo, playAction)}
                 reviewLeftContent={gameInfo}
+                reviewSecondaryActions={playAction}
             />
         </div>
     );
