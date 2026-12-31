@@ -40,6 +40,7 @@ export function EvalGraphSheet({
         <BottomSheet
             open={open}
             onOpenChange={onOpenChange}
+            autoFocus
             onCloseAutoFocus={onCloseAutoFocus}
             trigger={trigger}
             title={title}

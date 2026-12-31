@@ -699,6 +699,27 @@ for (const [size, viewport] of entriesOf(SHEET_SIZES)) {
         });
     }
 
+    test(`シートをキーボードで開くとフォーカスが中へ移り、閉じると開いたボタンへ戻る ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(viewport);
+        await openViewer(page, baseURL, SCREENS.再生.path);
+        await waitForRecord(page);
+        const sheet = page.getByRole("dialog");
+        for (const name of ["設定", "グラフ", "対局情報"] as const) {
+            const opener = visibleButton(page, NAMES[name]);
+            await opener.press("Enter");
+            await expect(sheet.locator(":focus"), `${name}の中`).toHaveCount(1);
+            // 中の操作を使った後でも、開いたボタンへ戻る。
+            await page.keyboard.press("Tab");
+            await expect(sheet.locator(":focus"), `${name}の中`).toHaveCount(1);
+            await page.keyboard.press("Escape");
+            await expect(sheet).toHaveCount(0);
+            await expect(opener, name).toBeFocused();
+        }
+    });
+
     test(`グラフのシートで手を送っても、手送りとシートが動かず「盤面で確認」が見えている ${size}`, async ({
         page,
         baseURL,

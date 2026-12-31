@@ -11,7 +11,7 @@
 
 import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
-import type { ReactElement, ReactNode } from "react";
+import type { MouseEvent, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { KifuKeyboardHelpButton } from "../../KifuKeyboardHelp";
 import {
@@ -218,6 +218,12 @@ export function MobileLayout({
     const landscapeViewer = viewerMode && isLandscapePhone;
     // 設定BottomSheetの状態
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    // 開くボタンは画面の状態によって別の場所にあるので、押されたものを覚えておく。
+    const settingsOpener = useRef<HTMLButtonElement>(null);
+    const openSettings = (event: MouseEvent<HTMLButtonElement>) => {
+        settingsOpener.current = event.currentTarget;
+        setIsSettingsOpen(true);
+    };
     const [isAiHintOpen, setIsAiHintOpen] = useState(false);
 
     // 「{t("match.mobileAnalysis.title")}」シートの状態。指し手を押しただけでは開かない（評価値の行のボタンから開く）。
@@ -277,10 +283,7 @@ export function MobileLayout({
             <SoundToggle />
             {/* 時計を並べる画面では、この行に余裕が無いので評価値の行に置く。 */}
             {showsReviewNavigation && viewerMode && (
-                <MobileSettingsActions
-                    variant="header"
-                    onSettingsClick={() => setIsSettingsOpen(true)}
-                />
+                <MobileSettingsActions variant="header" onSettingsClick={openSettings} />
             )}
         </>
     );
@@ -318,7 +321,7 @@ export function MobileLayout({
             )}
             {!viewerMode && (
                 <MobileReviewActionButton
-                    onClick={() => setIsSettingsOpen(true)}
+                    onClick={openSettings}
                     aria-label={t("match.mobileSettingsActions.openMatchSettingsLabel")}
                     icon={<SettingsGearIcon className="h-5 w-5" />}
                     label={t("match.mobileSettingsActions.settingsButton")}
@@ -353,6 +356,11 @@ export function MobileLayout({
             <BottomSheet
                 open={isSettingsOpen}
                 onOpenChange={setIsSettingsOpen}
+                autoFocus
+                onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    settingsOpener.current?.focus();
+                }}
                 title={t("match.mobileSettingsActions.settingsButton")}
                 height={viewerMode ? "auto" : "full"}
                 className="gap-0"
@@ -757,7 +765,7 @@ export function MobileLayout({
                             {/* 設定・NNUE管理ボタン */}
                             <MobileSettingsActions
                                 variant="navigation"
-                                onSettingsClick={() => setIsSettingsOpen(true)}
+                                onSettingsClick={openSettings}
                                 onNnueManagerClick={onOpenNnueManager}
                             />
                         </div>
@@ -780,7 +788,7 @@ export function MobileLayout({
                 <div className="flex justify-end gap-2 py-4">
                     <MobileSettingsActions
                         variant="fab"
-                        onSettingsClick={() => setIsSettingsOpen(true)}
+                        onSettingsClick={openSettings}
                         onNnueManagerClick={onOpenNnueManager}
                     />
                 </div>
