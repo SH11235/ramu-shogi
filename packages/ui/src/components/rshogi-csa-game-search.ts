@@ -46,8 +46,12 @@ const normalizeText = (value: unknown): string | undefined => {
     return trimmed;
 };
 
-const normalizeDate = (value: unknown): string | undefined => {
-    if (typeof value !== "string" || !DATE_PATTERN.test(value)) return undefined;
+/** 日付の欄は、年を打っている途中も 0002 年のような正しい日付を返す。 */
+const FIRST_YEAR = "1900";
+
+export const normalizeDate = (value: unknown): string | undefined => {
+    if (typeof value !== "string" || !DATE_PATTERN.test(value) || value < FIRST_YEAR)
+        return undefined;
     return Number.isNaN(new Date(`${value}T00:00:00`).getTime()) ? undefined : value;
 };
 

@@ -1,16 +1,22 @@
+import { cn } from "@shogi/design-system";
 import { type ReactElement, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { shortenNameToFit } from "./shortenName";
 
 /**
- * 2 行に入る分だけ見せる、利用者の付けた名前（入らなければ中ほどを省く）。`format` で名前を文に入れる。
+ * 決めた行数 (`lines`) に入る分だけ見せる長い名前（入らなければ中ほどを省く）。`format` で名前を文に入れる。
+ * 語の切れ目に関わらず折り返す。語で折り返すときは `className` に渡す。
  * 入る字数は、字の種類（全角・半角）と行の幅で変わるので、同じ幅の見えない見本に流し込んで決める。
  */
 export function FittedName({
     name,
     format = (shown) => shown,
+    lines = 2,
+    className,
 }: {
     name: string;
     format?: (name: string) => string;
+    lines?: 1 | 2;
+    className?: string;
 }): ReactElement {
     const sampleRef = useRef<HTMLSpanElement>(null);
     const [shown, setShown] = useState(name);
@@ -42,16 +48,17 @@ export function FittedName({
     }, [name]);
 
     const isShortened = shown !== name;
+    const clampClass = lines === 1 ? "line-clamp-1" : "line-clamp-2";
     return (
-        <span className="relative block break-all">
-            <span aria-hidden={isShortened || undefined} className="line-clamp-2">
+        <span className={cn("relative block", className ?? "break-all")}>
+            <span aria-hidden={isShortened || undefined} className={clampClass}>
                 {format(shown)}
             </span>
             {isShortened && <span className="sr-only">{format(name)}</span>}
             <span
                 ref={sampleRef}
                 aria-hidden
-                className="invisible absolute inset-x-0 top-0 line-clamp-2"
+                className={cn("invisible absolute inset-x-0 top-0", clampClass)}
             />
         </span>
     );

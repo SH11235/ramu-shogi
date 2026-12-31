@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { type ReactElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UsageTrackingProvider } from "../providers/UsageContext";
 import type { RshogiGameBrowserSearch } from "./rshogi-csa-game-browser";
 
 const fetchRshogiGameList = vi.fn();
@@ -56,6 +57,20 @@ function Harness({ initial = {} }: { initial?: RshogiGameBrowserSearch }): React
         />
     );
 }
+
+/** 対局者名の欄で Enter を押したとき。 */
+const submitForm = (): void => {
+    fireEvent.submit(screen.getByRole("form", { name: "棋譜検索" }));
+};
+
+/** 条件の欄を一覧の横に置けない画面にする。 */
+const stubNarrowScreen = (): void => {
+    vi.stubGlobal("matchMedia", () => ({
+        matches: false,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+    }));
+};
 
 const gameIds = (): string[] =>
     within(screen.getByRole("list", { name: "棋譜一覧" }))
@@ -262,34 +277,16 @@ describe("RshogiCsaGameBrowser", () => {
     });
 
     describe("対局場所フィルタ", () => {
-        it("検索条件が空の間だけ検索ボタンに条件の入れ方を結び付ける", async () => {
-            render(<Harness />);
-            await screen.findByText("もっと見る");
-
-            const description = "条件を 1 つ入れると検索できます";
-            const search = screen.getByRole<HTMLButtonElement>("button", {
-                name: "検索",
-                description,
-            });
-            expect(search.disabled).toBe(true);
-            fireEvent.change(screen.getByRole("textbox", { name: "名前" }), {
-                target: { value: "先手" },
-            });
-            expect(search.disabled).toBe(false);
-            expect(search.hasAttribute("aria-describedby")).toBe(false);
-            expect(screen.getByText(description).classList.contains("invisible")).toBe(true);
-        });
-
         it("選択肢は「すべて / rshogi サーバー / Floodgate / その他」", async () => {
             render(<Harness />);
             await screen.findByText("もっと見る");
 
             const select = screen.getByLabelText("対局場所") as HTMLSelectElement;
             expect([...select.options].map((option) => option.textContent)).toEqual([
-                "対局場所: すべて",
-                "対局場所: rshogi サーバー",
-                "対局場所: Floodgate",
-                "対局場所: その他",
+                "すべて",
+                "rshogi サーバー",
+                "Floodgate",
+                "その他",
             ]);
         });
 
@@ -297,19 +294,21 @@ describe("RshogiCsaGameBrowser", () => {
             ["rshogi", ["kifu", "floodgate"]],
             ["floodgate", ["wdoor"]],
             ["other", ["upload"]],
-        ])("対局場所 %s を選ぶと検索 API に source=%j を渡す", async (venue, sources) => {
-            render(<Harness />);
-            await screen.findByText("もっと見る");
+        ])(
+            "対局場所 %s を選ぶと、決定を押さなくても検索 API に source=%j を渡す",
+            async (venue, sources) => {
+                render(<Harness />);
+                await screen.findByText("もっと見る");
 
-            fireEvent.change(screen.getByLabelText("対局場所"), { target: { value: venue } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+                fireEvent.change(screen.getByLabelText("対局場所"), { target: { value: venue } });
 
-            await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1));
-            expect(fetchRshogiGameSearch).toHaveBeenCalledWith(
-                expect.objectContaining({ source: sources, page: 1, pageSize: 20 }),
-            );
-            expect(onSearchChange).toHaveBeenCalledWith({ venue });
-        });
+                await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1));
+                expect(fetchRshogiGameSearch).toHaveBeenCalledWith(
+                    expect.objectContaining({ source: sources, page: 1, pageSize: 20 }),
+                );
+                expect(onSearchChange).toHaveBeenCalledWith({ venue }, { keepScroll: true });
+            },
+        );
     });
 
     describe("イベントタグ", () => {
@@ -374,22 +373,21 @@ describe("RshogiCsaGameBrowser", () => {
             });
         });
 
-        it("イベントを選んで検索すると event を完全一致で渡す", async () => {
+        it("イベントを選ぶと event を完全一致で渡す", async () => {
             render(<Harness />);
             await screen.findByText("WCSC36（120局）");
 
             fireEvent.change(screen.getByLabelText("イベント"), { target: { value: "WCSC36" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
 
             await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1));
             expect(fetchRshogiGameSearch).toHaveBeenCalledWith(
                 expect.objectContaining({ event: "WCSC36", source: undefined }),
             );
-            expect(onSearchChange).toHaveBeenCalledWith({ event: "WCSC36" });
+            expect(onSearchChange).toHaveBeenCalledWith({ event: "WCSC36" }, { keepScroll: true });
         });
 
         it.each([true, false])(
-            "API にない大会を表示中の棋譜から補い、詳細条件で検索できる（API 失敗: %s）",
+            "API にない大会を表示中の棋譜から補い、選んで検索できる（API 失敗: %s）",
             async (apiFails) => {
                 if (apiFails) {
                     fetchRshogiGameEvents.mockRejectedValue(new Error("events API down"));
@@ -408,7 +406,6 @@ describe("RshogiCsaGameBrowser", () => {
                 });
 
                 render(<Harness />);
-                fireEvent.click(screen.getByRole("button", { name: /詳細条件/ }));
                 const select = screen.getByRole<HTMLSelectElement>("combobox", {
                     name: "イベント",
                 });
@@ -421,7 +418,6 @@ describe("RshogiCsaGameBrowser", () => {
                 );
 
                 fireEvent.change(select, { target: { value: "DR2" } });
-                fireEvent.click(screen.getByRole("button", { name: "検索" }));
 
                 await waitFor(() =>
                     expect(fetchRshogiGameSearch).toHaveBeenCalledWith(
@@ -484,7 +480,7 @@ describe("RshogiCsaGameBrowser", () => {
         ];
         const metaLine = () => screen.queryByTestId("rshogi-event-links");
 
-        it("イベントで絞り込んでいるとき、一覧の上に主催・公式ページ・棋譜の出典を出す", async () => {
+        it("イベントで絞り込んでいるとき、条件の欄に主催・公式ページ・棋譜の出典を出す", async () => {
             fetchRshogiGameEvents.mockResolvedValue(eventsWithMeta);
 
             render(<Harness initial={{ event: "WCSC36" }} />);
@@ -505,22 +501,9 @@ describe("RshogiCsaGameBrowser", () => {
             });
             expect(kifuSource.getAttribute("href")).toBe(WCSC_META.kifuSourceUrl);
             expect(kifuSource.getAttribute("rel")).toBe("noopener noreferrer");
-            // 一覧の上に置く
-            const list = screen.getByRole("list", { name: "棋譜一覧" });
-            expect(
-                line.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING,
-            ).toBeTruthy();
+            expect(screen.getByRole("form", { name: "棋譜検索" }).contains(line)).toBe(true);
             // 利用条件のメモは出さない
             expect(screen.queryByText(/大会名を明記/)).toBeNull();
-        });
-
-        it("イベント情報の行は見出し扱いで、背景や枠の付いたカードにしない", async () => {
-            fetchRshogiGameEvents.mockResolvedValue(eventsWithMeta);
-
-            render(<Harness initial={{ event: "WCSC36" }} />);
-
-            const line = await screen.findByTestId("rshogi-event-links");
-            expect(line.className).not.toMatch(/(^|\s)(bg-|border|rounded|shadow)/);
         });
 
         it("イベントで絞り込んでいないとき・メタの無いイベントで絞り込んだときは、行を出さない", async () => {
@@ -560,7 +543,7 @@ describe("RshogiCsaGameBrowser", () => {
             expect(screen.queryByRole("alert")).toBeNull();
         });
 
-        it("詳細条件のイベントの選択肢は正式名称をラベルにし、値はタグのままにする", async () => {
+        it("イベントの選択肢は正式名称をラベルにし、値はタグのままにする", async () => {
             fetchRshogiGameEvents.mockResolvedValue(eventsWithMeta);
 
             render(<Harness initial={{ event: "WCSC36" }} />);
@@ -578,24 +561,33 @@ describe("RshogiCsaGameBrowser", () => {
             expect(plain.value).toBe("floodgate-300-10F");
         });
 
-        it("カードのイベントタグは短いタグのままにする", async () => {
-            fetchRshogiGameEvents.mockResolvedValue(eventsWithMeta);
-            fetchRshogiGameSearch.mockResolvedValue({
-                games: [game("search-1", { source: "upload", event: "WCSC36" })],
-                page: 1,
-                pageSize: 20,
-                totalCount: 1,
+        it("イベントで絞り込んだ一覧では、どの行も同じになるイベントのタグを出さない", async () => {
+            const tagged = (id: string, event: string) => game(id, { source: "upload", event });
+            fetchRshogiGameList.mockResolvedValue({
+                games: [tagged("a", "WCSC36"), tagged("b", "DR10")],
             });
+            let finish: ((page: unknown) => void) | undefined;
+            fetchRshogiGameSearch.mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        finish = resolve;
+                    }),
+            );
+            const tags = () =>
+                within(screen.getByRole("list", { name: "棋譜一覧" }))
+                    .queryAllByRole("button", { name: /で絞り込む$/ })
+                    .map((button) => button.textContent);
+            render(<Harness />);
+            await waitFor(() => expect(tags()).toEqual(["WCSC36", "DR10"]));
 
-            render(<Harness initial={{ event: "WCSC36" }} />);
+            fireEvent.change(screen.getByLabelText("イベント"), { target: { value: "WCSC36" } });
+            // 結果が届くまでは前の一覧なので、タグも残す。
+            await waitFor(() => expect(finish).toBeDefined());
+            expect(tags()).toEqual(["WCSC36", "DR10"]);
 
-            await screen.findByTestId("rshogi-event-links");
-            const list = screen.getByRole("list", { name: "棋譜一覧" });
-            expect(
-                within(list).getByRole("button", { name: "イベント「WCSC36」で絞り込む" })
-                    .textContent,
-            ).toBe("WCSC36");
-            expect(within(list).queryByText(/第36回/)).toBeNull();
+            finish?.({ games: [tagged("c", "WCSC36")], page: 1, pageSize: 20, totalCount: 1 });
+            await waitFor(() => expect(gameIds()).toEqual(["c"]));
+            expect(tags()).toEqual([]);
         });
     });
 
@@ -633,7 +625,7 @@ describe("RshogiCsaGameBrowser", () => {
                 finishOldSearch({ games: [game("stale")], page: 1, pageSize: 20, totalCount: 1 });
             });
             expect(gameIds()).toEqual(["search-1"]);
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            submitForm();
             await screen.findByText("23件中 1-20件");
             expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(3);
         });
@@ -669,67 +661,254 @@ describe("RshogiCsaGameBrowser", () => {
         });
     });
 
-    describe("終了日の範囲が逆のとき", () => {
-        const fillReversedRange = () => {
-            fireEvent.change(screen.getByLabelText("終局した日（この日から）"), {
+    describe("条件の欄", () => {
+        const from = () => screen.getByLabelText<HTMLInputElement>("終局した日（この日から）");
+        const to = () => screen.getByLabelText<HTMLInputElement>("終局した日（この日まで）");
+        const fill = (input: HTMLElement, value: string) =>
+            fireEvent.change(input, { target: { value } });
+        const REVERSED = "「この日から」が「この日まで」より後です。";
+        const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+        });
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it("日付は手を止めてから検索し、年を打っている途中の日付では検索しない", async () => {
+            render(<Harness />);
+            await wait(0);
+
+            fill(from(), "0202-10-01");
+            await wait(2000);
+            expect(onSearchChange).not.toHaveBeenCalled();
+            fill(from(), "2026-10-01");
+            await wait(500);
+            expect(onSearchChange).not.toHaveBeenCalled();
+            await wait(200);
+            expect(onSearchChange.mock.calls).toEqual([
+                [{ from: "2026-10-01" }, { keepScroll: true }],
+            ]);
+
+            // 同じ欄を続けて直した分は、「戻る」1 回で直す前に戻る。
+            fill(to(), "2026-10-20");
+            await wait(700);
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { from: "2026-10-01", to: "2026-10-20" },
+                { keepScroll: true, replace: true },
+            );
+            fireEvent.blur(to());
+            fill(to(), "2026-10-31");
+            await wait(700);
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { from: "2026-10-01", to: "2026-10-31" },
+                { keepScroll: true },
+            );
+        });
+
+        it("日付の欄を離れるか Enter を押せば、待たずに検索する", async () => {
+            render(<Harness />);
+            await wait(0);
+            fill(from(), "2026-10-01");
+            fireEvent.blur(from(), { relatedTarget: to() });
+            expect(onSearchChange).not.toHaveBeenCalled();
+            fireEvent.blur(from());
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { from: "2026-10-01" },
+                { keepScroll: true },
+            );
+            await wait(1000);
+            fill(to(), "2026-10-02");
+            submitForm();
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { from: "2026-10-01", to: "2026-10-02" },
+                { keepScroll: true },
+            );
+            await wait(1000);
+            expect(onSearchChange).toHaveBeenCalledTimes(2);
+        });
+
+        it("途中の日付で欄を離れると、効いている日付に戻すか、途中だと伝える", async () => {
+            render(<Harness initial={{ from: "2026-10-01" }} />);
+            await wait(0);
+            fill(from(), "0002-10-01");
+            fill(to(), "0002-10-01");
+            fireEvent.blur(to());
+            expect(from().value).toBe("2026-10-01");
+            expect(screen.getByText("日付の入力が途中です。")).toBeTruthy();
+            await wait(1000);
+            expect(onSearchChange).not.toHaveBeenCalled();
+        });
+
+        it("逆の日付では検索せずに一覧を残し、直すと検索する", async () => {
+            render(<Harness initial={{ from: "2026-10-05" }} />);
+            await wait(0);
+            fill(to(), "2026-10-01");
+            await wait(700);
+            const alert = screen.getByRole("alert");
+            expect(alert.textContent).toBe(REVERSED);
+            expect(to().getAttribute("aria-invalid")).toBe("true");
+            expect(to().getAttribute("aria-describedby")).toBe(alert.id);
+            expect(onSearchChange).not.toHaveBeenCalled();
+            expect(gameIds()).toEqual(["search-1"]);
+
+            fill(to(), "2026-10-06");
+            expect(screen.queryByText(REVERSED)).toBeNull();
+            await wait(700);
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { from: "2026-10-05", to: "2026-10-06" },
+                { keepScroll: true },
+            );
+        });
+
+        it("別の条件を選ぶと、打ちかけの名前も効かせる。逆の日付は効かせない", async () => {
+            render(<Harness />);
+            await wait(0);
+            fill(screen.getByLabelText("対局者名"), " RAMU ");
+            fireEvent.blur(screen.getByLabelText("対局者名"));
+            await wait(1000);
+            expect(onSearchChange).not.toHaveBeenCalled();
+            fill(from(), "2026-10-05");
+            fill(to(), "2026-10-01");
+            fill(screen.getByLabelText("終わり方"), "resignation");
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { name: "RAMU", result: "resignation" },
+                { keepScroll: true },
+            );
+            expect(screen.getByRole("alert").textContent).toBe(REVERSED);
+            expect(from().value).toBe("2026-10-05");
+        });
+
+        it("閉じた選択欄をキーで続けて送っても、「戻る」は 1 回分にまとめる", async () => {
+            render(<Harness />);
+            await wait(0);
+            fill(screen.getByLabelText("終わり方"), "resignation");
+            await wait(300);
+            fill(screen.getByLabelText("終わり方"), "time_expired");
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { result: "time_expired" },
+                { keepScroll: true, replace: true },
+            );
+            await wait(1500);
+            fill(screen.getByLabelText("終わり方"), "draw");
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { result: "draw" },
+                { keepScroll: true },
+            );
+        });
+
+        it("検索するたびに、利用状況を 1 回だけ数える", async () => {
+            const track = vi.fn();
+            render(
+                <UsageTrackingProvider track={track}>
+                    <Harness />
+                </UsageTrackingProvider>,
+            );
+            await wait(0);
+            submitForm();
+            expect(track).not.toHaveBeenCalled();
+            fill(screen.getByLabelText("対局者名"), "RAMU");
+            submitForm();
+            fill(screen.getByLabelText("対局場所"), "floodgate");
+            await wait(0);
+            fireEvent.click(screen.getByRole("button", { name: "対局場所: Floodgate を外す" }));
+            fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
+            expect(track.mock.calls).toEqual([
+                ["ui_action", { action: "viewer.search" }],
+                ["ui_action", { action: "viewer.search" }],
+            ]);
+        });
+    });
+
+    describe("条件の欄が一覧の横に入らない画面", () => {
+        const openFilters = async () => {
+            const button = document.querySelector<HTMLButtonElement>(
+                '[data-usage-action="viewer.search_detail"]',
+            );
+            if (!button) throw new Error("条件の箱がありません");
+            fireEvent.click(button);
+            return { button, sheet: await screen.findByRole("dialog") };
+        };
+        beforeEach(stubNarrowScreen);
+
+        it("今の条件を 1 つの箱に全部出し、欄は開くまで置かない", async () => {
+            render(
+                <Harness
+                    initial={{
+                        venue: "floodgate",
+                        name: "RAMU",
+                        event: "WCSC36",
+                        result: "resignation",
+                        from: "2026-10-01",
+                        to: "2026-12-31",
+                    }}
+                />,
+            );
+            await screen.findByText("23件中 1-20件");
+            expect(screen.queryByLabelText("対局者名")).toBeNull();
+            const { button, sheet } = await openFilters();
+            expect(button.textContent).toBe(
+                "適用中の条件 5 件 RAMU投了2026/10/01〜12/31FloodgateWCSC36",
+            );
+            expect(within(sheet).getByLabelText<HTMLInputElement>("対局者名").value).toBe("RAMU");
+        });
+
+        it("決定するまで検索せず、閉じると変えた値を捨てる", async () => {
+            render(<Harness />);
+            await screen.findByText("もっと見る");
+            const { button, sheet } = await openFilters();
+            fireEvent.change(within(sheet).getByLabelText("終わり方"), {
+                target: { value: "resignation" },
+            });
+            fireEvent.click(within(sheet).getByRole("button", { name: "キャンセル" }));
+            await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+            await waitFor(() => expect(document.activeElement).toBe(button));
+            expect(onSearchChange).not.toHaveBeenCalled();
+
+            const reopened = (await openFilters()).sheet;
+            const result = within(reopened).getByLabelText<HTMLSelectElement>("終わり方");
+            expect(result.value).toBe("");
+            fireEvent.change(result, { target: { value: "resignation" } });
+            fireEvent.change(within(reopened).getByLabelText("対局者名"), {
+                target: { value: "RAMU" },
+            });
+            submitForm();
+            expect(onSearchChange.mock.calls).toEqual([[{ name: "RAMU", result: "resignation" }]]);
+            await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+            await waitFor(() =>
+                expect(document.activeElement).toBe(
+                    screen.getByRole("region", { name: "検索結果" }),
+                ),
+            );
+        });
+
+        it("逆の日付で決定すると、面を開いたまま理由を出す", async () => {
+            render(<Harness />);
+            await screen.findByText("もっと見る");
+            const { sheet } = await openFilters();
+            fireEvent.change(within(sheet).getByLabelText("終局した日（この日から）"), {
                 target: { value: "2026-10-05" },
             });
-            fireEvent.change(screen.getByLabelText("終局した日（この日まで）"), {
+            fireEvent.change(within(sheet).getByLabelText("終局した日（この日まで）"), {
                 target: { value: "2026-10-01" },
             });
-        };
-        const detailToggle = () => screen.getByRole("button", { name: /詳細条件/ });
-        const detailPanel = () => document.getElementById("rshogi-search-detail") as HTMLElement;
-
-        it("詳細条件を畳んだまま検索を押すと、検索せずに詳細条件を開いて理由を出す", async () => {
-            render(<Harness />);
-            await screen.findByText("もっと見る");
-
-            fireEvent.click(detailToggle());
-            fillReversedRange();
-            fireEvent.click(detailToggle());
-            expect(detailPanel().hidden).toBe(true);
-            expect(screen.queryByText("「この日から」が「この日まで」より後です。")).toBeNull();
-
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
-
-            expect(detailPanel().hidden).toBe(false);
-            expect(detailToggle().getAttribute("aria-expanded")).toBe("true");
-            const alert = screen.getByRole("alert");
-            expect(alert.textContent).toBe("「この日から」が「この日まで」より後です。");
-            const to = screen.getByLabelText("終局した日（この日まで）");
-            expect(to.getAttribute("aria-invalid")).toBe("true");
-            expect(to.getAttribute("aria-describedby")).toBe(alert.id);
+            expect(within(sheet).queryByRole("alert")).toBeNull();
+            submitForm();
+            expect(within(sheet).getByRole("alert").textContent).toBe(
+                "「この日から」が「この日まで」より後です。",
+            );
             expect(onSearchChange).not.toHaveBeenCalled();
-            expect(fetchRshogiGameSearch).not.toHaveBeenCalled();
+            fireEvent.click(within(sheet).getByRole("button", { name: "終局した日 を外す" }));
+            expect(within(sheet).queryByRole("alert")).toBeNull();
         });
 
-        it("ブラウザの標準の入力検証には任せない（非表示の欄で黙って止まらないように）", async () => {
-            render(<Harness />);
-            await screen.findByText("もっと見る");
-
-            expect(screen.getByRole("form", { name: "棋譜検索" }).hasAttribute("novalidate")).toBe(
-                true,
-            );
-        });
-
-        it("範囲を直すとメッセージが消え、検索できる", async () => {
-            render(<Harness />);
-            await screen.findByText("もっと見る");
-            fireEvent.click(detailToggle());
-            fillReversedRange();
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
-            expect(screen.getByText("「この日から」が「この日まで」より後です。")).toBeTruthy();
-
-            fireEvent.change(screen.getByLabelText("終局した日（この日まで）"), {
-                target: { value: "2026-10-06" },
-            });
-            expect(screen.queryByText("「この日から」が「この日まで」より後です。")).toBeNull();
-
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
-            expect(onSearchChange).toHaveBeenCalledWith(
-                expect.objectContaining({ from: "2026-10-05", to: "2026-10-06" }),
-            );
+        it("すべて外すと、面を開かずに新着順の一覧へ戻る", async () => {
+            render(<Harness initial={{ name: "RAMU", result: "resignation" }} />);
+            await screen.findByText("23件中 1-20件");
+            fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
+            expect(onSearchChange).toHaveBeenLastCalledWith({}, { keepScroll: true });
+            await waitFor(() => expect(gameIds()).toEqual(["recent-1"]));
         });
     });
 
@@ -746,7 +925,7 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness initial={{ event: "WCSC36" }} />);
             await screen.findByText("23件中 1-20件");
 
-            fireEvent.click(screen.getByRole("button", { name: "クリア" }));
+            fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
 
             await waitFor(() => expect(fetchRshogiGameList).toHaveBeenCalledTimes(1));
             await waitFor(() => expect(gameIds()).toEqual(["recent-1"]));
@@ -757,10 +936,10 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness />);
             await screen.findByText("もっと見る");
 
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
             await screen.findByText("23件中 1-20件");
-            fireEvent.click(screen.getByRole("button", { name: "クリア" }));
+            fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
 
             await waitFor(() => expect(gameIds()).toEqual(["recent-1"]));
             expect(fetchRshogiGameList).toHaveBeenCalledTimes(1);
@@ -779,8 +958,8 @@ describe("RshogiCsaGameBrowser", () => {
             const recentSignal = fetchRshogiGameList.mock.calls[0]?.[0]?.signal as AbortSignal;
 
             // 新着順の一覧が返る前に検索する。
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
             await screen.findByText("23件中 1-20件");
             expect(recentSignal.aborted).toBe(true);
 
@@ -805,8 +984,8 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness />);
             await waitFor(() => expect(fetchRshogiGameList).toHaveBeenCalledTimes(1));
 
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
             await screen.findByText("23件中 1-20件");
 
             await act(async () => {
@@ -823,13 +1002,13 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness />);
             await screen.findByText("もっと見る");
 
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
             expect((await screen.findByRole("alert")).textContent).toBe(
                 "棋譜検索に失敗しました再試行",
             );
 
-            fireEvent.click(screen.getByRole("button", { name: "クリア" }));
+            fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
 
             await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
             expect(gameIds()).toEqual(["recent-1"]);
@@ -841,8 +1020,8 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness />);
             await screen.findByText("もっと見る");
 
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
 
             await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1));
             expect(fetchRshogiGameSearch).toHaveBeenCalledWith(
@@ -863,8 +1042,8 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness />);
             await screen.findByText("もっと見る");
 
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
 
             const alert = await screen.findByRole("alert");
             expect(alert.textContent).toBe("棋譜検索に失敗しました再試行");
@@ -889,8 +1068,8 @@ describe("RshogiCsaGameBrowser", () => {
             await screen.findByText("もっと見る");
             listScroller().scrollTop = 500;
 
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
             await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1));
             expect(gameIds()).toEqual(["recent-1"]);
             expect(screen.queryByText("この条件に合う棋譜はありません。")).toBeNull();
@@ -925,11 +1104,11 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness />);
             await screen.findByText("もっと見る");
 
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
             await screen.findByText("23件中 1-20件");
 
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "OTHER" } });
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "OTHER" } });
             listScroller().scrollTop = 500;
             fireEvent.click(screen.getByRole("button", { name: "次へ" }));
 
@@ -964,7 +1143,7 @@ describe("RshogiCsaGameBrowser", () => {
                 { name: "RAMU" },
                 { keepScroll: true, isResponse: true },
             );
-            expect((screen.getByLabelText("名前") as HTMLInputElement).value).toBe("OTHER");
+            expect((screen.getByLabelText("対局者名") as HTMLInputElement).value).toBe("OTHER");
         });
 
         it("URL のページから検索し、条件変更で先頭に戻る", async () => {
@@ -987,9 +1166,12 @@ describe("RshogiCsaGameBrowser", () => {
             expect(document.activeElement).not.toBe(
                 screen.getByRole("region", { name: "検索結果" }),
             );
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "OTHER" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
-            expect(onSearchChange).toHaveBeenLastCalledWith({ name: "OTHER" });
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "OTHER" } });
+            submitForm();
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { name: "OTHER" },
+                { keepScroll: true },
+            );
             await waitFor(() =>
                 expect(fetchRshogiGameSearch).toHaveBeenLastCalledWith(
                     expect.objectContaining({ name: "OTHER", page: 1 }),
@@ -1041,7 +1223,7 @@ describe("RshogiCsaGameBrowser", () => {
                 .mockResolvedValueOnce(page(1));
             render(<Harness initial={{ name: "RAMU", page: 3 }} />);
             await screen.findByText("100件中 41-60件");
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            submitForm();
             await screen.findByRole("alert");
             expect(gameIds()).toEqual(["page-3"]);
 
@@ -1112,7 +1294,7 @@ describe("RshogiCsaGameBrowser", () => {
             );
             expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1);
 
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            submitForm();
             await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2));
             expect(onSearchChange).toHaveBeenCalledTimes(1);
             const retry = fetchRshogiGameSearch.mock.calls[1][0];
@@ -1221,7 +1403,7 @@ describe("RshogiCsaGameBrowser", () => {
                 expect(button.getAttribute("aria-disabled")).toBe("true");
         });
 
-        it("結果があっても適用中の条件を並べ、1 つずつ外せる", async () => {
+        it("条件は欄ごとに 1 つずつ外せる。日付は範囲ごと外す", async () => {
             render(
                 <Harness
                     initial={{
@@ -1234,30 +1416,22 @@ describe("RshogiCsaGameBrowser", () => {
                     }}
                 />,
             );
-            const conditions = await screen.findByRole("list", { name: "適用中の条件" });
-            await screen.findByRole("button", { name: "イベント: WCSC36 を外す" });
+            await screen.findByText("23件中 1-20件");
             expect(
-                within(conditions)
-                    .getAllByRole("button")
-                    .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+                screen
+                    .getAllByRole("button", { name: /を外す$/ })
+                    .map((button) => button.getAttribute("aria-label")),
             ).toEqual([
-                "対局場所: Floodgate を外す",
                 "対局者名: RAMU を外す",
                 "イベント: WCSC36 を外す",
+                "対局場所: Floodgate を外す",
                 "終わり方: 投了 を外す",
-                "2026/10/01 から を外す",
-                "2026/10/02 まで を外す",
+                "終局した日 を外す",
             ]);
 
-            fireEvent.click(screen.getByRole("button", { name: "対局者名: RAMU を外す" }));
+            fireEvent.click(screen.getByRole("button", { name: "終局した日 を外す" }));
             expect(onSearchChange).toHaveBeenLastCalledWith(
-                {
-                    venue: "floodgate",
-                    event: "WCSC36",
-                    result: "resignation",
-                    from: "2026-10-01",
-                    to: "2026-10-02",
-                },
+                { venue: "floodgate", event: "WCSC36", name: "RAMU", result: "resignation" },
                 { keepScroll: true },
             );
         });
@@ -1266,7 +1440,7 @@ describe("RshogiCsaGameBrowser", () => {
             ["1 件", { games: [game("found")], page: 1, pageSize: 20, totalCount: 1 }],
             ["再び 0 件", { games: [], page: 1, pageSize: 20, totalCount: 0 }],
         ] as const)(
-            "条件を外すと、再検索のあいだも結果欄にフォーカスを残し、詳細条件の開閉を変えず、結果 (%s) を読み上げる",
+            "条件を外すと、再検索のあいだも結果欄にフォーカスを残し、結果 (%s) を読み上げる",
             async (_label, finished) => {
                 let finish: ((page: unknown) => void) | undefined;
                 fetchRshogiGameSearch
@@ -1278,14 +1452,10 @@ describe("RshogiCsaGameBrowser", () => {
                             }),
                     );
                 render(<Harness initial={{ name: "RAMU", result: "resignation" }} />);
-                const detailToggle = screen.getByRole("button", { name: /詳細条件/ });
                 const status = screen.getByRole("status");
                 await screen.findByText("この条件に合う棋譜はありません。");
                 // URL から開いたときの検索は利用者の操作ではないので読み上げない。
                 expect(status.textContent).toBe("");
-                // 一覧に重ねて出す欄なので、条件つきのリンクから開いても閉じている。
-                expect(detailToggle.textContent).toContain("1");
-                expect(detailToggle.getAttribute("aria-expanded")).toBe("false");
 
                 fireEvent.click(screen.getByRole("button", { name: "対局者名: RAMU を外す" }));
 
@@ -1293,20 +1463,18 @@ describe("RshogiCsaGameBrowser", () => {
                 expect(document.activeElement).toBe(
                     screen.getByRole("region", { name: "検索結果" }),
                 );
-                expect(detailToggle.getAttribute("aria-expanded")).toBe("false");
                 expect(screen.getByRole("status")).toBe(status);
                 expect(status.textContent).toBe("検索しています。");
                 finish?.(finished);
                 await waitFor(() =>
                     expect(status.textContent).toBe(`検索結果は ${finished.totalCount} 件です。`),
                 );
-                expect(detailToggle.getAttribute("aria-expanded")).toBe("false");
             },
         );
 
         it.each([
             ["最後の条件を外す", { name: "RAMU" }, "対局者名: RAMU を外す"],
-            ["クリア", { name: "RAMU", venue: "other" }, "クリア"],
+            ["すべて外す", { name: "RAMU", venue: "other" }, "すべて外す"],
         ] as const)(
             "%sと、新着一覧の読み込み中と表示完了を読み上げ、追加読み込みは読み上げない",
             async (_label, initial, buttonName) => {
@@ -1373,8 +1541,8 @@ describe("RshogiCsaGameBrowser", () => {
                 "棋譜一覧の取得に失敗しました",
             );
 
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
             await waitFor(() => expect(status.textContent).toBe("検索結果は 0 件です。"));
 
             // 途中で一瞬だけ入った文も読み上げられるので、変化をすべて記録する。
@@ -1420,36 +1588,16 @@ describe("RshogiCsaGameBrowser", () => {
             const status = screen.getByRole("status");
             await screen.findByText("この条件に合う棋譜はありません。");
 
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            submitForm();
             expect(status.textContent).toBe("検索しています。");
             await screen.findByRole("alert");
             expect(status.textContent).toBe("");
 
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            submitForm();
             await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(3));
             expect(status.textContent).toBe("検索しています。");
             finishSearch?.({ games: [], page: 1, pageSize: 20, totalCount: 0 });
             await waitFor(() => expect(status.textContent).toBe("検索結果は 0 件です。"));
-        });
-
-        it("適用済みのイベントのタグを押しても、取得は走らず読み上げも変えない", async () => {
-            fetchRshogiGameSearch.mockResolvedValue({
-                games: [game("search-1", { source: "upload", event: "WCSC36" })],
-                page: 1,
-                pageSize: 20,
-                totalCount: 1,
-            });
-            render(<Harness initial={{ event: "WCSC36" }} />);
-            const status = screen.getByRole("status");
-            fireEvent.click(
-                await screen.findByRole("button", { name: "イベント「WCSC36」で絞り込む" }),
-            );
-
-            expect(onSearchChange).toHaveBeenLastCalledWith({ event: "WCSC36" });
-            expect(status.textContent).toBe("");
-            await act(async () => {});
-            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1);
-            expect(status.textContent).toBe("");
         });
 
         it("検索の応答を待つあいだに戻る・進むと、中断した操作の結果を読み上げない", async () => {
@@ -1474,9 +1622,9 @@ describe("RshogiCsaGameBrowser", () => {
             const status = screen.getByRole("status");
             await screen.findByText("もっと見る");
 
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
-            expect(navigate).toHaveBeenLastCalledWith({ name: "RAMU" });
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
+            expect(navigate).toHaveBeenLastCalledWith({ name: "RAMU" }, { keepScroll: true });
             rerender(view({ name: "RAMU" }));
             await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1));
             expect(status.textContent).toBe("検索しています。");
@@ -1515,7 +1663,7 @@ describe("RshogiCsaGameBrowser", () => {
             expect(status.textContent).toBe("新着の棋譜を 1 件表示しました。");
         });
 
-        it("条件のチップを外しても、他の欄の送信していない入力は残す", async () => {
+        it("条件を外しても、他の欄の送信していない入力は残す", async () => {
             fetchRshogiGameSearch.mockResolvedValue({
                 games: [],
                 page: 1,
@@ -1523,8 +1671,8 @@ describe("RshogiCsaGameBrowser", () => {
                 totalCount: 0,
             });
             render(<Harness initial={{ name: "RAMU", venue: "floodgate" }} />);
-            await screen.findByRole("list", { name: "適用中の条件" });
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "OTHER" } });
+            await screen.findByText("この条件に合う棋譜はありません。");
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "OTHER" } });
 
             fireEvent.click(screen.getByRole("button", { name: "対局場所: Floodgate を外す" }));
 
@@ -1533,7 +1681,7 @@ describe("RshogiCsaGameBrowser", () => {
                     expect.objectContaining({ name: "RAMU", source: undefined }),
                 ),
             );
-            expect((screen.getByLabelText("名前") as HTMLInputElement).value).toBe("OTHER");
+            expect((screen.getByLabelText("対局者名") as HTMLInputElement).value).toBe("OTHER");
             expect((screen.getByLabelText("対局場所") as HTMLSelectElement).value).toBe("");
         });
 
@@ -1546,14 +1694,11 @@ describe("RshogiCsaGameBrowser", () => {
             });
             render(<Harness initial={{ name: "RAMU", page: 2 }} />);
 
-            const conditions = await screen.findByRole("list", { name: "適用中の条件" });
-            fireEvent.click(
-                within(conditions).getByRole("button", { name: "対局者名: RAMU を外す" }),
-            );
+            fireEvent.click(await screen.findByRole("button", { name: "対局者名: RAMU を外す" }));
             expect(onSearchChange).toHaveBeenLastCalledWith({}, { keepScroll: true });
         });
 
-        it("イベントのチップは正式名称を使い、無ければタグをそのまま出す", async () => {
+        it("イベントの欄は正式名称を使い、無ければタグをそのまま出す", async () => {
             fetchRshogiGameSearch.mockResolvedValue({
                 games: [],
                 page: 1,
@@ -1593,66 +1738,34 @@ describe("RshogiCsaGameBrowser", () => {
             render(<Harness initial={{ name: "RAMU" }} />);
             await screen.findByText("この条件に合う棋譜はありません。");
 
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            submitForm();
 
             await screen.findByRole("alert");
             expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2);
             expect(screen.queryByText("この条件に合う棋譜はありません。")).toBeNull();
         });
 
-        it("詳細条件の面に隠れた行へフォーカスが移ると、面を閉じる", async () => {
-            render(<Harness />);
-            const row = await screen.findByRole("button", { name: /recent-1-sente/ });
-            const toggle = screen.getByRole("button", { name: /詳細条件/ });
-            fireEvent.click(toggle);
-            act(() => screen.getByLabelText("イベント").focus());
-            expect(toggle.getAttribute("aria-expanded")).toBe("true");
-            act(() => row.focus());
-            expect(toggle.getAttribute("aria-expanded")).toBe("false");
-        });
-
-        it("詳細条件は Esc で閉じて開いたボタンへ戻り、検索を押したときも閉じる", async () => {
+        it("すべて外すは条件が無ければ押せない形で残る", async () => {
             render(<Harness />);
             await screen.findByText("もっと見る");
-            const toggle = screen.getByRole("button", { name: /詳細条件/ });
-
-            fireEvent.click(toggle);
-            fireEvent.change(screen.getByLabelText("終わり方"), {
-                target: { value: "resignation" },
-            });
-            expect(toggle.getAttribute("aria-expanded")).toBe("true");
-            fireEvent.keyDown(screen.getByLabelText("終わり方"), { key: "Escape" });
-            expect(toggle.getAttribute("aria-expanded")).toBe("false");
-            expect(document.activeElement).toBe(toggle);
-
-            fireEvent.click(toggle);
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
-            expect(toggle.getAttribute("aria-expanded")).toBe("false");
-            await screen.findByText("23件中 1-20件");
-            expect(onSearchChange).toHaveBeenLastCalledWith({ result: "resignation" });
-        });
-
-        it("クリアは条件が無ければ押せない形で残る", async () => {
-            render(<Harness />);
-            await screen.findByText("もっと見る");
-            const clear = screen.getByRole<HTMLButtonElement>("button", { name: "クリア" });
+            const clear = screen.getByRole<HTMLButtonElement>("button", { name: "すべて外す" });
             expect(clear.disabled).toBe(true);
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
             expect(clear.disabled).toBe(false);
         });
 
-        it("クリアで検索条件とページ送りを消し、新着順の一覧へ戻る", async () => {
+        it("すべて外すで検索条件とページ送りを消し、新着順の一覧へ戻る", async () => {
             render(<Harness />);
             await screen.findByText("もっと見る");
-            fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RAMU" } });
-            fireEvent.click(screen.getByRole("button", { name: "検索" }));
+            fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RAMU" } });
+            submitForm();
             await screen.findByText("23件中 1-20件");
 
-            fireEvent.click(screen.getByRole("button", { name: "クリア" }));
+            fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
 
             expect(onSearchChange).toHaveBeenLastCalledWith({}, { keepScroll: true });
             await waitFor(() =>
-                expect((screen.getByLabelText("名前") as HTMLInputElement).value).toBe(""),
+                expect((screen.getByLabelText("対局者名") as HTMLInputElement).value).toBe(""),
             );
             expect(screen.queryByText("23件中 1-20件")).toBeNull();
             expect(screen.getByText("もっと見る")).toBeTruthy();

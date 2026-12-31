@@ -57,6 +57,15 @@ export function CheckIcon({ className }: { className?: string }): ReactElement {
     );
 }
 
+export function SearchIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="m16 16 4.5 4.5" />
+        </LineIcon>
+    );
+}
+
 export function EvalChartIcon({ className }: { className?: string }): ReactElement {
     return (
         <LineIcon className={className}>

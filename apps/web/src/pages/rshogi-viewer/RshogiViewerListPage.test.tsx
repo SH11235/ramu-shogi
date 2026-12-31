@@ -257,9 +257,9 @@ describe("RshogiViewerListPage", () => {
     });
 
     it("検索していない入力は、棋譜を開いて戻っても残り、違う条件や開き直した一覧には出さない", async () => {
-        const name = () => screen.getByLabelText<HTMLInputElement>("名前").value;
+        const name = () => screen.getByLabelText<HTMLInputElement>("対局者名").value;
         const initial = render(<RshogiViewerListPage />);
-        fireEvent.change(screen.getByLabelText("名前"), { target: { value: "RA" } });
+        fireEvent.change(screen.getByLabelText("対局者名"), { target: { value: "RA" } });
         initial.unmount();
         const returned = render(<RshogiViewerListPage />);
         expect(name()).toBe("RA");
@@ -316,11 +316,11 @@ describe("RshogiViewerListPage", () => {
         await screen.findByRole("link", { name: /recent-1-sente vs.*recent-1-gote/ });
 
         fireEvent.change(screen.getByLabelText("対局場所"), { target: { value: "floodgate" } });
-        fireEvent.click(screen.getByRole("button", { name: "検索" }));
 
         expect(navigate).toHaveBeenCalledWith({
             to: "/rshogi-viewer",
             search: { venue: "floodgate" },
+            resetScroll: false,
         });
     });
 
@@ -449,12 +449,12 @@ describe("RshogiViewerListPage", () => {
         expect((screen.getByLabelText("対局場所") as HTMLSelectElement).value).toBe("");
     });
 
-    it("クリアでクエリを空にする", async () => {
+    it("すべて外すとクエリを空にする", async () => {
         currentSearch = { event: "WCSC36" };
         render(<RshogiViewerListPage />);
         await screen.findByRole("link", { name: /search-1-sente vs.*search-1-gote/ });
 
-        fireEvent.click(screen.getByRole("button", { name: "クリア" }));
+        fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
 
         expect(navigate).toHaveBeenCalledWith({
             to: "/rshogi-viewer",

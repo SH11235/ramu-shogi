@@ -42,6 +42,8 @@ interface RshogiCsaGameListProps {
      * 渡さなければ押せないラベルとして表示する。
      */
     onSelectEvent?: (event: string) => void;
+    /** 一覧がこのイベントだけの棋譜のとき。どの行も同じ名前になるので、行には出さない。 */
+    filteredEvent?: string;
 }
 
 const formatStartedAt = (epochMs: number | undefined): string =>
@@ -226,6 +228,7 @@ export function RshogiCsaGameList({
     onSelect,
     getGameHref,
     onSelectEvent,
+    filteredEvent,
 }: RshogiCsaGameListProps): ReactElement {
     return (
         <ListRows aria-label={t("viewer.search.recordsLabel")}>
@@ -287,6 +290,7 @@ export function RshogiCsaGameList({
                             <span>{formatClockSummary(game.timeControl)}</span>
                         </span>
                         {game.event &&
+                            game.event !== filteredEvent &&
                             (onSelectEvent ||
                                 !rshogiEventRepeatsVenueAndClock(
                                     game.event,

@@ -191,7 +191,7 @@ export default function NewStudyFromGamePage(): ReactElement {
                 ]}
                 right={<HeaderNav />}
             />
-            <PageContainer fill className="landscape-phone:gap-2 landscape-phone:pt-2">
+            <PageContainer fill width="wide" className="landscape-phone:gap-2 landscape-phone:pt-2">
                 <div className="flex shrink-0 flex-col gap-x-4 gap-y-1 md:flex-row md:items-baseline">
                     {/* 狭い幅と高さの無い画面では一覧を広く見せるため、現在地はパンくずに任せる。 */}
                     <h1 className={cn(PAGE_TITLE_CLASS, "max-sm:sr-only landscape-phone:sr-only")}>

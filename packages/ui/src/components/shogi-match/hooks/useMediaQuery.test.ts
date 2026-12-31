@@ -8,6 +8,7 @@ import {
     ONLINE_TWO_COLUMNS_QUERY,
     PAGE_FILL_QUERY,
     PLAY_STACKED_QUERY,
+    SIDE_FILTERS_QUERY,
     useIsLandscapePhone,
     useIsMobile,
 } from "./useMediaQuery";
@@ -54,6 +55,17 @@ describe("並びの境目", () => {
         expect(matches(ONLINE_TWO_COLUMNS_QUERY)).toBe(onlineTwo);
         expect(matches(ONLINE_THREE_COLUMNS_QUERY)).toBe(onlineThree);
         expect(matches(ONLINE_TALL_QUERY)).toBe(onlineTall);
+    });
+
+    it.each([
+        [1024, 600, true],
+        [1023, 768, false],
+        [1366, 599, false],
+        [768, 1024, false],
+    ])("%i×%i: 条件の欄を一覧の横に置く=%s。置く画面では一覧だけを送る", (width, height, side) => {
+        setViewport(width, height);
+        expect(matches(SIDE_FILTERS_QUERY)).toBe(side);
+        if (side) expect(matches(PAGE_FILL_QUERY)).toBe(true);
     });
 
     it("CSS の変種は、JS と同じ境目を使う", () => {
