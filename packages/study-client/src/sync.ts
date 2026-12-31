@@ -408,6 +408,11 @@ interface Entry {
     pendingCount: number;
     status: StudySaveStatus;
     storageError: StudyStorageErrorCode | null;
+    /**
+     * `storageError` が利用者の編集の書き込みで起きたか。編集が残っていないことを表すので、
+     * 送信の手順が成功しても消さず、次の書き込みが通ったときに消す。
+     */
+    writeFailed: boolean;
     retrying: boolean;
     message: string | null;
     attempt: number;
@@ -505,6 +510,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                 pendingCount: 0,
                 status: INITIAL_STATUS,
                 storageError: null,
+                writeFailed: false,
                 retrying: false,
                 message: null,
                 attempt: 0,
@@ -1592,8 +1598,10 @@ export function createStudySync(options: StudySyncOptions): StudySync {
                     }
                     entry.attempt = 0;
                     entry.retrying = false;
-                    entry.message = null;
-                    entry.storageError = null;
+                    if (!entry.writeFailed) {
+                        entry.message = null;
+                        entry.storageError = null;
+                    }
                     refreshStatus(studyId);
                 } while (entry.rerun && !disposed);
             } finally {
@@ -1664,6 +1672,7 @@ export function createStudySync(options: StudySyncOptions): StudySync {
         const entry = entryOf(studyId);
         const next = error instanceof StudyStorageError ? error.code : null;
         if (error !== null && next === null) return;
+        entry.writeFailed = next !== null;
         if (entry.storageError === next) return;
         entry.storageError = next;
         if (next !== null) entry.message = (error as Error).message;
