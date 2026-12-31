@@ -14,7 +14,13 @@ import { installLayoutHooks, routeApi } from "./layout-setup";
 
 installLayoutHooks();
 
-const ALL_SIZES = { ...SIZES, wide: { width: 1920, height: 1080 }, ...LANDSCAPE_SIZES };
+const ALL_SIZES = {
+    ...SIZES,
+    wide: { width: 1920, height: 1080 },
+    ...LANDSCAPE_SIZES,
+    "landscape-640": { width: 640, height: 360 },
+    "landscape-568": { width: 568, height: 320 },
+};
 /** 暦を日付のボタンから重ねて出す大きさ */
 const POPOVER_SIZES = {
     sp: SIZES.sp,
@@ -24,6 +30,9 @@ const POPOVER_SIZES = {
     small: SIZES.small,
     window: { width: 960, height: 650 },
     ...LANDSCAPE_SIZES,
+    // ブラウザのバーが出た横向きと、文字を大きくしたスマートフォン
+    "landscape-300": { width: 740, height: 300 },
+    "low-small": { width: 320, height: 480 },
 };
 const PC_SIZES = { pc: SIZES.pc, hd: SIZES.hd, laptop: SIZES.laptop };
 
@@ -68,10 +77,37 @@ async function open(page: Page, path: string, locale: Locale): Promise<void> {
 }
 
 /** 盤のマスが、指で押し分けられる大きさを保っている */
-async function expectCellSize(page: Page): Promise<void> {
+async function expectCellSize(page: Page, min: number): Promise<void> {
     const box = await square(page, "5e").locator("..").boundingBox();
-    expect(box?.width).toBeGreaterThanOrEqual(26);
+    expect(box?.width).toBeGreaterThanOrEqual(min);
 }
+
+/** 盤の外の筋と段の数字が、全部見えている */
+async function expectBoardLabels(page: Page): Promise<void> {
+    const labels = page.locator("main section div.visible > span > span:last-child");
+    await expect(labels).toHaveText([
+        ...[..."９８７６５４３２１"].map((digit, i) => new RegExp(`^(${digit}|${9 - i})$`)),
+        ...[..."一二三四五六七八九"].map((kanji, i) => new RegExp(`^(${kanji}|${i + 1})$`)),
+    ]);
+    await expectReachable(await each("筋と段の数字", labels));
+}
+
+/** 手数の文字と、ボタンの枠の内側との間がいちばん狭い所 (px) */
+const lengthPadding = (page: Page): Promise<number> =>
+    lengths(page).evaluateAll((buttons) =>
+        Math.min(
+            ...buttons.flatMap((button) => {
+                const text = document.createRange();
+                text.selectNodeContents(button.firstChild ?? button);
+                const inner = text.getBoundingClientRect();
+                const outer = button.getBoundingClientRect();
+                return [
+                    inner.left - outer.left - button.clientLeft,
+                    outer.right - inner.right - button.clientLeft,
+                ];
+            }),
+        ),
+    );
 
 /** 文字が欄からはみ出した操作を返す。 */
 const clipped = (page: Page): Promise<(string | null)[]> =>
@@ -117,7 +153,9 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                     これまでの詰将棋: page.locator('[data-usage-action="home.tsume"]'),
                     ...entries,
                 });
-                await expectCellSize(page);
+                await expectBoardLabels(page);
+                await expectCellSize(page, 26);
+                expect(await lengthPadding(page)).toBeGreaterThanOrEqual(4);
                 expect(await clipped(page)).toEqual([]);
                 await expectNoPageScroll(page);
             });
@@ -187,8 +225,17 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                     ...(await each("持ち駒", hand(page))),
                     答え: answer(page),
                 });
-                await expectCellSize(page);
+                await expectBoardLabels(page);
+                // 幅 320px と横向きは、画面の幅や高さがこの大きさに足りない
+                await expectCellSize(page, /^(small|landscape)/.test(size) ? 26 : 30);
+                expect(await lengthPadding(page)).toBeGreaterThanOrEqual(4);
                 expect(await clipped(page)).toEqual([]);
+                const pageName = page.locator("header nav > span").last().locator("span.truncate");
+                await expect(pageName).toHaveText(t("seo.tsume.label"));
+                expect(
+                    await pageName.evaluate((name) => name.scrollWidth - name.clientWidth),
+                    "上の帯の画面の名前が切れない",
+                ).toBeLessThanOrEqual(0);
                 await expectNoPageScroll(page);
 
                 const takeBack = page.getByRole("button", { name: t("tsume.takeBack") });
@@ -230,16 +277,11 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                 await page.addInitScript(() =>
                     localStorage.setItem("shogi-tsume-solved", JSON.stringify({ 30: [3, 5, 7] })),
                 );
-                for (const [path, next] of [
-                    [
-                        "/",
-                        page
-                            .locator("main")
-                            .getByRole("link", { name: t("tsume.archive") })
-                            .last(),
-                    ],
-                    ["/tsume", page.getByRole("button", { name: t("tsume.previousDay") })],
+                for (const [path, role] of [
+                    ["/tsume", "button"],
+                    ["/", "link"],
                 ] as const) {
+                    const next = page.getByRole(role, { name: t("tsume.previousDay") });
                     await open(page, path, locale);
                     await playAnswer(page);
                     await expectReachable({
@@ -250,6 +292,12 @@ for (const [size, viewport] of Object.entries(ALL_SIZES)) {
                     expect(await clipped(page)).toEqual([]);
                     await expectNoPageScroll(page);
                 }
+                // トップからは、見出しの下の入口と違う行き先へ進む
+                await expect(
+                    page.locator("main").getByRole("link", { name: t("tsume.archive") }),
+                ).toHaveCount(1);
+                await page.getByRole("link", { name: t("tsume.previousDay") }).click();
+                await expect(page).toHaveURL(/\/tsume\?date=2026-12-30/);
             });
 
             test(`問題を読み込めなくても、読み直しと手数と日付が届く ${locale} ${size}`, async ({
