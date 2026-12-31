@@ -34,6 +34,7 @@ interface MatchSettingsProviderProps {
     passRightsSettings: PassRightsSettings;
     onPassRightsSettingsChange: (settings: PassRightsSettings) => void;
     settingsLocked: boolean;
+    passRightsLocked: boolean;
     isDevMode: boolean;
     engineThreads: EngineThreadSettings;
     onEngineThreadsChange: (threads: EngineThreadSettings) => void;
@@ -69,7 +70,6 @@ interface MatchSettingsProviderProps {
     // ダイアログ制御
     onOpenNnueManager: () => void;
     onOpenDisplaySettings: () => void;
-    onOpenPassRightsSettings: () => void;
 
     children: ReactNode;
 }
@@ -85,6 +85,7 @@ export function MatchSettingsProvider({
     passRightsSettings,
     onPassRightsSettingsChange,
     settingsLocked,
+    passRightsLocked,
     isDevMode,
     engineThreads,
     onEngineThreadsChange,
@@ -105,7 +106,6 @@ export function MatchSettingsProvider({
     onOpenEngineSettings,
     onOpenNnueManager,
     onOpenDisplaySettings,
-    onOpenPassRightsSettings,
     children,
 }: MatchSettingsProviderProps): ReactNode {
     const value: MatchSettingsContextValue = {
@@ -116,6 +116,7 @@ export function MatchSettingsProvider({
         passRightsSettings,
         onPassRightsSettingsChange,
         settingsLocked,
+        passRightsLocked,
         isDevMode,
         engineThreads,
         onEngineThreadsChange,
@@ -136,7 +137,6 @@ export function MatchSettingsProvider({
         onOpenEngineSettings,
         onOpenNnueManager,
         onOpenDisplaySettings,
-        onOpenPassRightsSettings,
     };
 
     return <MatchSettingsContext.Provider value={value}>{children}</MatchSettingsContext.Provider>;

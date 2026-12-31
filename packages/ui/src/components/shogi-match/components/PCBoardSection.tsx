@@ -11,6 +11,7 @@ import { FlipBoardIcon } from "../../line-icons";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { remainingPassRights } from "../utils/passRightsSettings";
 import { remainingInBox } from "../utils/pieceBox";
 import { ClockDisplay } from "./ClockDisplay";
 import { MatchControls } from "./MatchControls";
@@ -51,6 +52,7 @@ export function PCBoardSection({
         clocks,
         isMatchRunning,
         moves,
+        canUndo,
         position,
         sides,
         flipBoard,
@@ -90,7 +92,6 @@ export function PCBoardSection({
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
     } = useMatchState();
 
     const topHandInfo = getHandInfo("top");
@@ -210,7 +211,11 @@ export function PCBoardSection({
                         topHand={topHandInfo}
                         bottomHand={bottomHandInfo}
                         passRightsSettings={passRightsSettings}
-                        passRights={position.passRights}
+                        passRights={
+                            viewerMode || !passRightsSettings
+                                ? position.passRights
+                                : remainingPassRights(position, passRightsSettings)
+                        }
                         turn={position.turn}
                         // 棋譜を見るだけの画面は、盤を画面の高さに収めるため、持ち駒を盤の左右に置く。
                         {...(viewerMode && {
@@ -230,11 +235,7 @@ export function PCBoardSection({
                         onEnterEditMode={isPaused ? enterEditModeFromPaused : handleEnterEditMode}
                         onResign={handleResign}
                         onUndo={handleUndo}
-                        canUndo={
-                            moves.length > 0 &&
-                            !(sides.sente.role === "engine" && sides.gote.role === "engine") &&
-                            sides[position.turn].role === "human"
-                        }
+                        canUndo={canUndo}
                         isMatchRunning={isMatchRunning}
                         gameMode={gameMode}
                         message={message}
@@ -246,9 +247,6 @@ export function PCBoardSection({
                                       canPass: canMakePassMove,
                                       disabledReason: passButtonDisabledReason,
                                       onPass: handlePassMove,
-                                      remainingPassRights:
-                                          position.passRights?.[position.turn] ?? 0,
-                                      showConfirmDialog: shouldShowPassConfirm,
                                   }
                                 : undefined
                         }

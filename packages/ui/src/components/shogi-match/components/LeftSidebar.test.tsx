@@ -1,11 +1,13 @@
 import type { NnueMeta, NnueSelection } from "@shogi/app-core";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LeftSidebar } from "./LeftSidebar";
 
 const settings = vi.hoisted(() => ({
     nnueList: [] as NnueMeta[],
     isPresetsLoading: false,
+    passRightsLocked: false,
+    onPassRightsSettingsChange: vi.fn(),
     sente: { presetKey: "ramu", nnueId: null } as NnueSelection,
 }));
 vi.mock("../contexts/MatchSettingsContext", () => ({
@@ -16,8 +18,10 @@ vi.mock("../contexts/MatchSettingsContext", () => ({
             onSidesChange: vi.fn(),
             timeSettings: { sente: time, gote: time },
             onTimeSettingsChange: vi.fn(),
-            passRightsSettings: { enabled: false, senteInitial: 0, goteInitial: 0 },
+            passRightsSettings: { enabled: false, senteInitialCount: 3, goteInitialCount: 1 },
+            onPassRightsSettingsChange: settings.onPassRightsSettingsChange,
             settingsLocked: false,
+            passRightsLocked: settings.passRightsLocked,
             engineThreads: { sente: 0, gote: 0 },
             onEngineThreadsChange: vi.fn(),
             internalEngineId: "internal",
@@ -53,4 +57,21 @@ describe("LeftSidebar の AI の選択欄", () => {
         render(<LeftSidebar />);
         expect(screen.getAllByRole("combobox")[0]?.textContent).toContain(label);
     });
+});
+
+it.each([false, true])("指しかけの対局がある間は、パス権の設定を変えさせない（%s）", (locked) => {
+    settings.passRightsLocked = locked;
+    render(<LeftSidebar />);
+    expect(screen.getByRole<HTMLButtonElement>("switch", { name: "パス権" }).disabled).toBe(locked);
+});
+
+it.each([
+    [false, [[{ enabled: false, senteInitialCount: 1, goteInitialCount: 3 }]]],
+    [true, []],
+])("先後を入れ替えても、指しかけの対局のパス権の回数は変えない（%s）", (locked, changes) => {
+    settings.passRightsLocked = locked;
+    settings.onPassRightsSettingsChange.mockClear();
+    render(<LeftSidebar />);
+    fireEvent.click(screen.getByRole("button", { name: "⇄" }));
+    expect(settings.onPassRightsSettingsChange.mock.calls).toEqual(changes);
 });

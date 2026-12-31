@@ -54,8 +54,8 @@ function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}, reactStric
         isEditMode: false,
         editAllowed: true,
         setPositionEditOpen: vi.fn(),
-        playStartPly: 0,
-        setPlayStartPly: vi.fn(),
+        matchStartPly: 0,
+        setMatchStartPly: vi.fn(),
         gameResult: null,
         setGameResult: vi.fn(),
         showResultDialog: false,
@@ -136,6 +136,24 @@ describe("usePlayScreen phase transitions", () => {
             expect(options.cancelPendingStart).not.toHaveBeenCalled();
         },
     );
+});
+
+it("パスできない知らせは、選んでいる駒をそのままにして、しばらくしたら消す", () => {
+    vi.useFakeTimers();
+    try {
+        const { hook, options } = renderPlayScreen({ playPhase: "playing" });
+        vi.mocked(options.setSelection).mockClear();
+        vi.mocked(options.setMessage).mockClear();
+        hook.rerender({
+            ...options,
+            message: { type: "error", code: "passRefused", text: "パス権がありません" },
+        });
+        vi.advanceTimersByTime(10_000);
+        expect(options.setMessage).toHaveBeenCalledExactlyOnceWith(null);
+        expect(options.setSelection).not.toHaveBeenCalled();
+    } finally {
+        vi.useRealTimers();
+    }
 });
 
 it("盤の準備と引き継いだ局面の取り込みが済んだら、1 度だけ知らせる", () => {
@@ -439,7 +457,7 @@ describe("usePlayScreen の対局の記録", () => {
         const restored = { ...result, startSfen: saved.startSfen, moves: ["7g7f"] };
         expect(options.setGameResult).toHaveBeenCalledExactlyOnceWith(restored);
         expect(options.setShowResultDialog).toHaveBeenLastCalledWith(false);
-        expect(options.setPlayStartPly).toHaveBeenLastCalledWith(0);
+        expect(options.setMatchStartPly).toHaveBeenLastCalledWith(0);
 
         await act(async () =>
             hook.rerender({
@@ -759,7 +777,7 @@ it("振り駒の結果は、引き継いだ手順の長さによらず、この�
             ...options,
             playPhase: "playing",
             isMatchRunning: true,
-            playStartPly: 2,
+            matchStartPly: 2,
             moves,
         });
         return hook.result.current?.startNotice;

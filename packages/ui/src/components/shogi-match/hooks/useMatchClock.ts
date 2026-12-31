@@ -66,7 +66,7 @@ export function useMatchClock({
             setMessage({ text, type: "error" });
         },
     });
-    const { clocksRef, hasExpiredAtMove, resetClocks } = clock;
+    const { hasExpiredAtMove, resetClocks } = clock;
     const resetClocksBeforeMatch = useEffectEvent(() => resetClocks(false));
 
     /** 指す前に時間が切れていた手、終局後に届いた手なら、手を適用しない（true を返す）。 */
@@ -76,21 +76,6 @@ export function useMatchClock({
         if (isTimeExemptAi(mover) || !hasExpiredAtMove(mover)) return false;
         void handleTimeExpired(mover);
         return true;
-    };
-
-    const getRemainingTimeMs = (side: Player) => {
-        const clockState = clocksRef.current;
-        const state = clockState[side];
-        if (!state) return 0;
-        const isTicking = clockState.ticking === side;
-        const elapsed = isTicking ? Date.now() - clockState.lastUpdatedAt : 0;
-        const mainLeft = Math.max(0, state.mainMs - elapsed);
-        const overMain = Math.max(0, elapsed - state.mainMs);
-        const byoyomiLeft =
-            state.mainMs === 0 && isTicking
-                ? Math.max(0, state.byoyomiMs - elapsed)
-                : Math.max(0, state.byoyomiMs - overMain);
-        return mainLeft + byoyomiLeft;
     };
 
     // 対局前に時間設定が変わったら時計を合わせる。
@@ -108,5 +93,5 @@ export function useMatchClock({
         }
     }, [isMatchRunning, isPaused, settingsKey]);
 
-    return { ...clock, endIfFlaggedBeforeMove, getRemainingTimeMs };
+    return { ...clock, endIfFlaggedBeforeMove };
 }

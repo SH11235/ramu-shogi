@@ -1,6 +1,7 @@
 import {
     createEmptyHands,
     createInitialBoard,
+    createKifuTree,
     NnueError,
     type NnueMeta,
     type PositionState,
@@ -225,10 +226,10 @@ describe("match download consent", () => {
 /** 対局の操作に要る最小限の props（局面の更新や時計は記録するだけ）。 */
 function gameControlsProps(position: PositionState): Parameters<typeof useGameControls>[0] {
     return {
-        position,
         positionRef: { current: position },
         navigation: {
             state: { currentPly: 0 },
+            tree: createKifuTree(position, "startpos"),
             reset: vi.fn(),
         } as unknown as UseKifuNavigationResult,
         isMatchRunning: false,
@@ -254,6 +255,7 @@ function gameControlsProps(position: PositionState): Parameters<typeof useGameCo
         setIsMatchRunning: vi.fn(),
         setIsPaused: vi.fn(),
         setIsEditMode: vi.fn(),
+        setMatchStartPly: vi.fn(),
         setPosition: vi.fn(),
         setBasePosition: vi.fn(),
         setInitialBoard: vi.fn(),

@@ -2,7 +2,7 @@
  * 対局の設定（対局画面の最初の画面）。
  *
  * 「誰と・どちらの手番で・どのくらいの時間で指すか」を決めて「対局開始」を押す、だけの欄。
- * 細かい設定（端数のある時間、変則ルール、評価関数の管理、表示）は詳細設定に置く。
+ * 細かい設定（端数のある時間、パス権、評価関数の管理、表示）は詳細設定に置く。
  */
 
 import { formatFileSize, type Player } from "@shogi/app-core";
@@ -446,7 +446,7 @@ export function PlaySetupPanel({
         }
     };
 
-    // 変則ルールが効いていることを、盤も対局者の帯も見えないときに知らせる。
+    // パス権があることを、盤も対局者の帯も見えないときに知らせる。
     const passCounts =
         passRightsSettings.enabled && !boardVisible
             ? {
@@ -827,7 +827,7 @@ export function PlaySetupPanel({
             )}
         >
             {/* 詳細設定への入口は、見出しの右に見える大きさで置く。 */}
-            <div className="flex items-center gap-2 landscape-phone:col-span-2">
+            <div className="flex items-center gap-2 max-[359px]:gap-1 landscape-phone:col-span-2">
                 <h1
                     id="play-setup-heading"
                     data-play-heading

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildPassRightsOptionForLegalMoves } from "./passRightsSettings";
+import { DEFAULT_PASS_RIGHTS_SETTINGS } from "../types";
+import {
+    buildPassRightsOptionForLegalMoves,
+    isSamePassRightsSettings,
+    normalizePassRightsSettings,
+} from "./passRightsSettings";
 
 const disabled = { enabled: false, senteInitialCount: 2, goteInitialCount: 2 };
 
@@ -30,5 +35,26 @@ describe("buildPassRightsOptionForLegalMoves", () => {
                 buildPassRightsOptionForLegalMoves(disabled, ["pass", "5i5h", "pass"], startSfen),
             ).toEqual({ passRights: { sente: 1, gote: 3 } });
         }
+    });
+});
+
+describe("normalizePassRightsSettings", () => {
+    const current = { enabled: true, senteInitialCount: 3, goteInitialCount: 1 };
+
+    it("知らない項目が残った保存値も読め、書き直しが要る違いとは数えない", () => {
+        const stored = { ...current, confirmDialogThresholdMs: 10_000 };
+        const read = normalizePassRightsSettings(stored, DEFAULT_PASS_RIGHTS_SETTINGS);
+        expect(read).toEqual(current);
+        expect(isSamePassRightsSettings(read, stored)).toBe(true);
+    });
+
+    it("使えない値だけを既定値で補う", () => {
+        const broken = { enabled: true, senteInitialCount: -1, goteInitialCount: "2" };
+        expect(
+            normalizePassRightsSettings(
+                broken as unknown as typeof current,
+                DEFAULT_PASS_RIGHTS_SETTINGS,
+            ),
+        ).toEqual({ enabled: true, senteInitialCount: 2, goteInitialCount: 2 });
     });
 });

@@ -2,6 +2,7 @@
  * パス権設定のユーティリティ関数
  */
 
+import type { PassRightsState, PositionState } from "@shogi/app-core";
 import type { PassRightsSettings } from "../types";
 
 /**
@@ -11,15 +12,6 @@ function normalizePassRightsCount(value: unknown, fallback: number): number {
     if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
     if (value < 0) return fallback;
     return Math.trunc(value);
-}
-
-/**
- * パス権確認ダイアログしきい値を正規化
- */
-function normalizePassRightsThreshold(value: unknown, fallback: number): number {
-    if (typeof value !== "number" || Number.isNaN(value)) return fallback;
-    if (value < 0) return fallback;
-    return value;
 }
 
 /**
@@ -50,11 +42,20 @@ export function normalizePassRightsSettings(
             settings.goteInitialCount,
             defaults.goteInitialCount,
         ),
-        confirmDialogThresholdMs: normalizePassRightsThreshold(
-            settings.confirmDialogThresholdMs,
-            defaults.confirmDialogThresholdMs,
-        ),
     };
+}
+
+/** 画面に出す残りの回数。対局を始めるまで局面には回数が無いので、設定した初めの回数を出す。 */
+export function remainingPassRights(
+    position: Pick<PositionState, "passRights">,
+    settings: PassRightsSettings,
+): PassRightsState {
+    return (
+        position.passRights ?? {
+            sente: settings.senteInitialCount,
+            gote: settings.goteInitialCount,
+        }
+    );
 }
 
 /**
@@ -72,8 +73,7 @@ export function isSamePassRightsSettings(
     return (
         a.enabled === b.enabled &&
         a.senteInitialCount === b.senteInitialCount &&
-        a.goteInitialCount === b.goteInitialCount &&
-        a.confirmDialogThresholdMs === b.confirmDialogThresholdMs
+        a.goteInitialCount === b.goteInitialCount
     );
 }
 

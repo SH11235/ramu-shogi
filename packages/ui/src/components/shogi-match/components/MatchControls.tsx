@@ -90,10 +90,6 @@ interface MatchControlsProps {
         disabledReason?: PassDisabledReason;
         /** パスボタン押下時のコールバック */
         onPass: () => void;
-        /** 残りパス権数 */
-        remainingPassRights: number;
-        /** 確認ダイアログを表示するかどうか */
-        showConfirmDialog?: boolean;
     };
 }
 
@@ -149,8 +145,6 @@ export function MatchControls({
                                 canPass={passProps.canPass}
                                 disabledReason={passProps.disabledReason}
                                 onPass={passProps.onPass}
-                                remainingPassRights={passProps.remainingPassRights}
-                                showConfirmDialog={passProps.showConfirmDialog}
                             />
                         )}
                     </>
