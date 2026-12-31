@@ -16,13 +16,15 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../button";
 import {
     Dialog,
-    DialogClose,
+    DialogBody,
     DialogContent,
     DialogDescription,
     DialogHeader,
     DialogTitle,
 } from "../dialog";
-import { StudyImportForm, type StudyImportOperation } from "./StudyImportForm";
+import { SteadyLabel } from "../steady-label";
+import { StudyDialogActions, StudyImportDialogForm } from "./StudyImportDialog";
+import { type StudyImportOperation, useStudyKifuImport } from "./StudyImportForm";
 import { StudyCreationCancelledError } from "./studyEntry";
 import { studyErrorText } from "./studyErrorText";
 import type { StudyKifuSource } from "./studyImport";
@@ -103,7 +105,8 @@ export function StudyNewNoteDialog({
             }}
         >
             <DialogContent
-                className="flex max-h-[calc(100dvh-24px)] w-[min(560px,calc(100%-24px))] flex-col gap-4 overflow-y-auto"
+                // 高さ 600px 以下では、余白を詰めて全部の選択肢を送らずに見せる。
+                className="max-h-[calc(100dvh-24px)] w-[min(720px,calc(100%-24px))] gap-3 max-sm:p-4 [@media(max-height:640px)]:max-h-[calc(100dvh-8px)] [@media(max-height:640px)]:gap-2 [@media(max-height:640px)]:p-3"
                 hasDescription
                 // 開くボタンは Radix の Trigger ではないので、閉じたら開く前のフォーカスへ戻す。
                 onOpenAutoFocus={() => {
@@ -186,6 +189,25 @@ function NewNoteBody({
         setTab(next);
         tabRefs.current[next]?.focus();
     };
+    const importControl = useStudyKifuImport({
+        onImport: async (source) => {
+            // ファイルを読んでいる間に閉じられたら、作らない。
+            if (!shouldOpen()) return;
+            try {
+                await onImport(source, { shouldOpen });
+            } catch (error) {
+                // 棋譜を確かめている間に閉じられて、保存をやめた。
+                if (error instanceof StudyCreationCancelledError) return;
+                throw error;
+            }
+            if (shouldOpen()) onDone();
+        },
+        activeOperation: importOperation,
+        onOperationChange,
+        busy,
+        error: importError,
+        onErrorChange: onImportErrorChange,
+    });
     return (
         <>
             <div
@@ -215,7 +237,7 @@ function NewNoteBody({
                             event.preventDefault();
                         }}
                         className={cn(
-                            "flex-1 border-r border-wafuu-border px-2 py-2 text-sm text-wafuu-sumi-light transition-colors last:border-r-0 hover:bg-muted/60 focus-visible:relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+                            "flex-1 border-r border-wafuu-border px-2 py-2 text-sm text-wafuu-sumi-light [@media(max-height:640px)]:py-1.5 transition-colors last:border-r-0 hover:bg-muted/60 focus-visible:relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
                             tab === item.id &&
                                 "bg-wafuu-kin/20 font-bold text-wafuu-sumi hover:bg-wafuu-kin/20",
                         )}
@@ -224,61 +246,46 @@ function NewNoteBody({
                     </button>
                 ))}
             </div>
-            <div
-                role="tabpanel"
-                id={`${tabsId}-note-panel`}
-                aria-labelledby={`${tabsId}-note`}
-                hidden={tab !== "note"}
-            >
-                <FromNoteForm
-                    {...noteProps}
-                    shouldOpen={shouldOpen}
-                    busy={busy}
-                    copying={operation === "copy"}
-                    onBusyChange={(copying) => {
-                        if (copying) onImportErrorChange(null);
-                        onOperationChange(copying ? "copy" : null);
-                    }}
-                    error={createError}
-                    onErrorChange={onCreateErrorChange}
-                    onDone={onDone}
-                />
-            </div>
-            <div
-                role="tabpanel"
-                id={`${tabsId}-import-panel`}
-                aria-labelledby={`${tabsId}-import`}
-                hidden={tab !== "import"}
-                className="flex flex-col gap-3"
-            >
-                <StudyImportForm
-                    onImport={async (source) => {
-                        // ファイルを読んでいる間に閉じられたら、作らない。
-                        if (!shouldOpen()) return;
-                        try {
-                            await onImport(source, { shouldOpen });
-                        } catch (error) {
-                            // 棋譜を確かめている間に閉じられて、保存をやめた。
-                            if (error instanceof StudyCreationCancelledError) return;
-                            throw error;
-                        }
-                        if (shouldOpen()) onDone();
-                    }}
-                    activeOperation={importOperation}
-                    onOperationChange={onOperationChange}
-                    busy={busy}
-                    error={importError}
-                    onErrorChange={onImportErrorChange}
-                    submitLabel={t("study.newNote.submitButton")}
-                    storageNote={storageNote}
-                />
-                <div className="flex justify-end">
-                    <DialogClose asChild>
-                        <Button type="button" variant="outline">
-                            {t("common.dismissButton")}
-                        </Button>
-                    </DialogClose>
-                </div>
+            {/* 2 つの面を同じ場所に重ね、箱の高さを大きい方で決める（切り替えても見出しと決定の行を動かさない）。 */}
+            <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)]">
+                {TABS.map(({ id }) => (
+                    <div
+                        key={id}
+                        role="tabpanel"
+                        id={`${tabsId}-${id}-panel`}
+                        aria-labelledby={`${tabsId}-${id}`}
+                        inert={tab !== id}
+                        style={tab === id ? undefined : { visibility: "hidden" }}
+                        className="col-start-1 row-start-1 flex min-h-0 min-w-0 flex-col"
+                    >
+                        {id === "note" ? (
+                            <FromNoteForm
+                                {...noteProps}
+                                shouldOpen={shouldOpen}
+                                busy={busy}
+                                copying={operation === "copy"}
+                                onBusyChange={(copying) => {
+                                    if (copying) onImportErrorChange(null);
+                                    onOperationChange(copying ? "copy" : null);
+                                }}
+                                error={createError}
+                                onErrorChange={onCreateErrorChange}
+                                onDone={onDone}
+                            />
+                        ) : (
+                            <StudyImportDialogForm
+                                control={importControl}
+                                submitLabel={t("study.newNote.submitButton")}
+                            >
+                                {storageNote && (
+                                    <p className="line-clamp-2 min-w-0 text-xs text-wafuu-sumi-light">
+                                        {storageNote}
+                                    </p>
+                                )}
+                            </StudyImportDialogForm>
+                        )}
+                    </div>
+                ))}
             </div>
         </>
     );
@@ -291,9 +298,15 @@ function defaultTitle(title: string, suffix: string): string {
 }
 
 const RANGE_TITLE_SUFFIX: Record<StudyCopyRange, (ply: number) => string> = {
-    upto: (ply) => (ply === 0 ? "（開始局面）" : `（${ply} 手目まで）`),
-    all: () => "（写し）",
-    here: (ply) => (ply === 0 ? "（開始局面から）" : `（${ply} 手目から）`),
+    upto: (ply) =>
+        ply === 0
+            ? t("study.newNote.startTitleSuffix")
+            : t("study.newNote.throughMoveTitleSuffix", { ply }),
+    all: () => t("study.newNote.copyTitleSuffix"),
+    here: (ply) =>
+        ply === 0
+            ? t("study.newNote.fromStartTitleSuffix")
+            : t("study.newNote.fromMoveTitleSuffix", { ply }),
 };
 
 function FromNoteForm({
@@ -385,136 +398,200 @@ function FromNoteForm({
 
     return (
         <form
-            className="flex flex-col gap-4"
+            className="flex min-h-0 flex-1 flex-col gap-3 [@media(max-height:640px)]:gap-2"
             onSubmit={(event) => {
                 event.preventDefault();
                 void create();
             }}
         >
-            <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-                <legend className="mb-1.5 p-0 text-xs text-wafuu-sumi-light">
-                    {t("study.newNote.extentLegend")}
-                </legend>
-                {ranges.map((option) => (
-                    <label
-                        key={option.id}
-                        className={cn(
-                            "flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 text-sm",
-                            range === option.id
-                                ? "border-wafuu-sumi bg-wafuu-washi-warm ring-1 ring-inset ring-wafuu-sumi"
-                                : "border-wafuu-border hover:bg-wafuu-washi-warm",
-                        )}
-                    >
+            <DialogBody className="grid content-start gap-4 sm:grid-cols-2 [@media(max-height:640px)]:gap-2 landscape-phone:gap-4">
+                <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0 [@media(max-height:640px)]:gap-1">
+                    <legend className={LEGEND_CLASS}>{t("study.newNote.extentLegend")}</legend>
+                    {ranges.map((option) => (
+                        <label
+                            key={option.id}
+                            className={cn(
+                                "flex cursor-pointer items-start gap-2.5 rounded-md border px-3 py-2 text-sm [@media(max-height:640px)]:py-1",
+                                range === option.id
+                                    ? "border-wafuu-sumi bg-wafuu-washi-warm ring-1 ring-inset ring-wafuu-sumi"
+                                    : "border-wafuu-border hover:bg-wafuu-washi-warm",
+                            )}
+                        >
+                            <input
+                                type="radio"
+                                name={radioName}
+                                className="mt-1 accent-wafuu-sumi"
+                                checked={range === option.id}
+                                onChange={() => setRange(option.id)}
+                            />
+                            <span className="flex min-w-0 flex-col">
+                                <span className="font-medium text-wafuu-sumi">{option.label}</span>
+                                <span className="text-xs text-wafuu-sumi-light">{option.note}</span>
+                            </span>
+                        </label>
+                    ))}
+                </fieldset>
+
+                <div className="flex min-w-0 flex-col gap-4">
+                    <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+                        <legend className={LEGEND_CLASS}>
+                            {t("study.newNote.contentsLegend")}
+                        </legend>
+                        <label
+                            className={cn(
+                                "flex items-start gap-2 text-sm",
+                                variationsDisabled
+                                    ? "cursor-not-allowed text-wafuu-sumi-light"
+                                    : "cursor-pointer text-wafuu-sumi",
+                            )}
+                        >
+                            <input
+                                type="checkbox"
+                                className="mt-1 accent-wafuu-sumi"
+                                checked={includeVariations && !variationsDisabled}
+                                disabled={variationsDisabled}
+                                onChange={(event) => setIncludeVariations(event.target.checked)}
+                            />
+                            <span className="flex min-w-0 flex-col">
+                                {t("study.newNote.includeVariationsLabel")}
+                                <SteadyHint
+                                    candidates={[
+                                        t("study.newNote.noMovesHint"),
+                                        t("study.newNote.earlierVariationsHint"),
+                                        t("study.newNote.allVariationsHint"),
+                                        noVariationsText("upto"),
+                                        noVariationsText("all"),
+                                    ]}
+                                >
+                                    {variationsDisabled
+                                        ? t("study.newNote.noMovesHint")
+                                        : includeVariations && includedVariations(summary) === 0
+                                          ? noVariationsText(range)
+                                          : range === "upto"
+                                            ? t("study.newNote.earlierVariationsHint")
+                                            : t("study.newNote.allVariationsHint")}
+                                </SteadyHint>
+                            </span>
+                        </label>
+                        <label className="flex cursor-pointer items-start gap-2 text-sm text-wafuu-sumi">
+                            <input
+                                type="checkbox"
+                                className="mt-1 accent-wafuu-sumi"
+                                checked={includeAnalysis}
+                                onChange={(event) => setIncludeAnalysis(event.target.checked)}
+                            />
+                            <span className="flex min-w-0 flex-col">
+                                {t("study.newNote.includeAnalysisLabel")}
+                                <SteadyHint
+                                    candidates={[
+                                        t("study.newNote.positionAnalysisHint"),
+                                        t("study.newNote.lineAnalysisHint"),
+                                    ]}
+                                >
+                                    {range === "here"
+                                        ? t("study.newNote.positionAnalysisHint")
+                                        : t("study.newNote.lineAnalysisHint")}
+                                </SteadyHint>
+                            </span>
+                        </label>
+                    </fieldset>
+
+                    <CopyDiagram summary={summary} range={range} />
+                    <p className="sr-only">
+                        {tRich("study.newNote.contentsSummary", {
+                            label: (chunks) => <span key="label">{chunks}</span>,
+                            contents: describeCopy(
+                                summary,
+                                range,
+                                includeVariations,
+                                includeAnalysis,
+                            ),
+                        })}
+                    </p>
+                </div>
+            </DialogBody>
+
+            <StudyDialogActions
+                lead={
+                    <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+                        <span className="shrink-0 text-xs text-wafuu-sumi-light">
+                            {t("study.newNote.titleLabel")}
+                        </span>
                         <input
-                            type="radio"
-                            name={radioName}
-                            className="mt-1 accent-wafuu-sumi"
-                            checked={range === option.id}
-                            onChange={() => setRange(option.id)}
+                            type="text"
+                            aria-label={t("study.newNote.titleInputLabel")}
+                            value={title}
+                            onChange={(event) => setEditedTitle(event.target.value)}
+                            className="h-10 min-w-0 flex-1 rounded-md border border-wafuu-border bg-background px-3 text-base text-wafuu-sumi focus:outline-none focus:ring-2 focus:ring-ring md:text-sm"
                         />
-                        <span className="flex min-w-0 flex-col">
-                            <span className="font-medium text-wafuu-sumi">{option.label}</span>
-                            <span className="text-xs text-wafuu-sumi-light">{option.note}</span>
-                        </span>
                     </label>
-                ))}
-            </fieldset>
-
-            <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-                <legend className="mb-1.5 p-0 text-xs text-wafuu-sumi-light">
-                    {t("study.newNote.contentsLegend")}
-                </legend>
-                <label
-                    className={cn(
-                        "flex items-start gap-2 text-sm",
-                        variationsDisabled
-                            ? "cursor-not-allowed text-wafuu-sumi-light"
-                            : "cursor-pointer text-wafuu-sumi",
-                    )}
-                >
-                    <input
-                        type="checkbox"
-                        className="mt-1 accent-wafuu-sumi"
-                        checked={includeVariations && !variationsDisabled}
-                        disabled={variationsDisabled}
-                        onChange={(event) => setIncludeVariations(event.target.checked)}
-                    />
-                    <span className="flex flex-col">
-                        {t("study.newNote.includeVariationsLabel")}
-                        <span className="text-xs text-wafuu-sumi-light">
-                            {variationsDisabled
-                                ? t("study.newNote.noMovesHint")
-                                : range === "upto"
-                                  ? t("study.newNote.earlierVariationsHint")
-                                  : t("study.newNote.allVariationsHint")}
-                        </span>
-                    </span>
-                </label>
-                <label className="flex cursor-pointer items-start gap-2 text-sm text-wafuu-sumi">
-                    <input
-                        type="checkbox"
-                        className="mt-1 accent-wafuu-sumi"
-                        checked={includeAnalysis}
-                        onChange={(event) => setIncludeAnalysis(event.target.checked)}
-                    />
-                    <span className="flex flex-col">
-                        {t("study.newNote.includeAnalysisLabel")}
-                        <span className="text-xs text-wafuu-sumi-light">
-                            {range === "here"
-                                ? t("study.newNote.positionAnalysisHint")
-                                : t("study.newNote.lineAnalysisHint")}
-                        </span>
-                    </span>
-                </label>
-            </fieldset>
-
-            <CopyDiagram summary={summary} range={range} />
-            <p className="rounded-md bg-muted/50 px-3 py-2 text-xs text-wafuu-sumi">
-                {tRich("study.newNote.contentsSummary", {
-                    label: (chunks) => (
-                        <span key="label" className="font-medium">
-                            {chunks}
-                        </span>
-                    ),
-                    contents: describeCopy(summary, range, includeAnalysis),
-                })}
-            </p>
-
-            <label className="flex items-center gap-2 text-sm">
-                <span className="shrink-0 text-xs text-wafuu-sumi-light">
-                    {t("study.newNote.titleLabel")}
-                </span>
-                <input
-                    type="text"
-                    aria-label={t("study.newNote.titleInputLabel")}
-                    value={title}
-                    onChange={(event) => setEditedTitle(event.target.value)}
-                    className="h-10 min-w-0 flex-1 rounded-md border border-wafuu-border bg-background px-3 text-base text-wafuu-sumi focus:outline-none focus:ring-2 focus:ring-ring md:text-sm"
-                />
-            </label>
-
-            {/* 失敗の理由が出入りしても「ノートを作る」が動かないよう、1 行ぶんの高さを取っておく。 */}
-            <p role={error ? "alert" : undefined} className="min-h-5 text-sm text-destructive">
-                {error}
-            </p>
-            <div className="flex justify-end gap-2">
-                <DialogClose asChild>
-                    <Button type="button" variant="outline">
-                        {t("common.dismissButton")}
+                }
+                message={
+                    // 失敗の理由が出入りしても「ノートを作る」が動かないよう、場所を取っておく。
+                    <div className="grid min-h-8 content-center">
+                        <p
+                            role={error ? "alert" : undefined}
+                            title={error ?? undefined}
+                            className="line-clamp-2 text-xs text-destructive"
+                        >
+                            {error}
+                        </p>
+                    </div>
+                }
+                submit={
+                    <Button type="submit" disabled={busy || title.trim() === ""}>
+                        <SteadyLabel label={t("study.newNote.submitButton")}>
+                            {copying && t("study.newNote.creatingLabel")}
+                        </SteadyLabel>
                     </Button>
-                </DialogClose>
-                <Button type="submit" disabled={busy || title.trim() === ""}>
-                    {copying ? t("study.newNote.creatingLabel") : t("study.newNote.submitButton")}
-                </Button>
-            </div>
+                }
+            />
         </form>
     );
 }
+
+const LEGEND_CLASS = "mb-1.5 p-0 text-xs text-wafuu-sumi-light [@media(max-height:640px)]:sr-only";
+
+/** 選び方で替わる説明。いちばん長い文の高さを取り、選び直しても下の行を動かさない。 */
+function SteadyHint({
+    candidates,
+    children,
+}: {
+    candidates: readonly string[];
+    children: string;
+}): ReactElement {
+    return (
+        <span className="grid text-xs text-wafuu-sumi-light">
+            {candidates
+                .filter((text) => text !== children)
+                .map((text) => (
+                    <span
+                        key={text}
+                        aria-hidden="true"
+                        className="invisible col-start-1 row-start-1"
+                    >
+                        {text}
+                    </span>
+                ))}
+            <span className="col-start-1 row-start-1">{children}</span>
+        </span>
+    );
+}
+
+const includedVariations = ({ variationsBefore, variationsAfter }: StudyCopySummary): number =>
+    variationsBefore.included + variationsAfter.included;
+
+/** 「変化も入れる」に印があっても、その範囲に変化が無いときの説明。 */
+const noVariationsText = (range: Exclude<StudyCopyRange, "here">): string =>
+    range === "upto"
+        ? t("study.create.noVariationsBeforeMessage")
+        : t("study.create.noVariationsInNoteMessage");
 
 /** 「入るもの」の文。図と同じことを言葉で言う（図を見られない読み上げにも届く）。 */
 function describeCopy(
     summary: StudyCopySummary,
     range: StudyCopyRange,
+    includeVariations: boolean,
     includeAnalysis: boolean,
 ): string {
     const here =
@@ -529,23 +606,21 @@ function describeCopy(
     } else {
         parts.push(t("study.newNote.lineSummary", { ply: summary.plies }));
     }
-    const { variationsBefore: before, variationsAfter: after } = summary;
-    if (range !== "here" && before.total + after.total > 0) {
-        if (before.included + after.included === 0) {
+    if (range !== "here") {
+        const count = includedVariations(summary);
+        if (!includeVariations) {
             parts.push(t("study.newNote.excludeVariationsSummary"));
+        } else if (count === 0) {
+            parts.push(noVariationsText(range));
         } else if (range === "upto") {
             parts.push(
                 t("study.newNote.earlierVariationsSummary", {
                     position: here,
-                    count: before.included,
+                    count,
                 }),
             );
         } else {
-            parts.push(
-                t("study.newNote.allVariationsSummary", {
-                    count: before.included + after.included,
-                }),
-            );
+            parts.push(t("study.newNote.allVariationsSummary", { count }));
         }
     }
     parts.push(
@@ -561,6 +636,9 @@ function describeCopy(
 /**
  * 入る手順の図。本譜を開始局面・いまの局面・表示中の手順の末端の 3 点で描き、いまの局面より手前・先で
  * 分かれる変化を枝で描く。入るところを金、入らないところを薄い線にする。
+ *
+ * 文字が実寸に近い大きさで出るよう、描く幅を置き場所の幅（約 300px）に合わせる。2 つの枝は、文言が長くても
+ * 重ならないよう段を変える。
  */
 function CopyDiagram({
     summary,
@@ -570,36 +648,57 @@ function CopyDiagram({
     range: StudyCopyRange;
 }): ReactElement {
     const { currentPly, linePlies, variationsBefore, variationsAfter } = summary;
-    const startX = 36;
-    const endX = 484;
-    const mainY = 44;
-    const branchY = 104;
+    const width = 300;
+    const startX = 12;
+    const endX = width - startX;
+    const mainY = 32;
+    const showsBefore = currentPly > 0 && variationsBefore.total > 0;
+    const showsAfter = variationsAfter.total > 0;
+    const laterY = 66;
+    const earlierY = showsAfter ? laterY + 36 : laterY;
+    const height = showsBefore ? earlierY + 28 : showsAfter ? laterY + 28 : 60;
     const hasBefore = currentPly > 0;
     const hasAfter = linePlies > currentPly;
-    const currentX = !hasBefore ? startX : hasAfter ? 260 : endX;
+    const currentX = !hasBefore ? startX : hasAfter ? width / 2 : endX;
     const on = "stroke-wafuu-kin";
     const off = "stroke-border";
     const dot = (included: boolean) => (included ? "fill-wafuu-kin" : "fill-muted");
     const beforeIn = range !== "here";
     const afterIn = range === "all";
-    const branch = (fromX: number, count: number, included: boolean, label: string) => (
+    const branch = (
+        fromX: number,
+        y: number,
+        anchor: "start" | "end",
+        count: number,
+        included: boolean,
+        label: string,
+    ) => (
         <g>
             <path
-                d={`M${fromX} ${mainY} L${fromX + 28} ${branchY} H${fromX + 120}`}
+                d={`M${fromX} ${mainY} L${fromX + 20} ${y} H${fromX + 80}`}
                 className={cn("fill-none", included ? on : off)}
-                strokeWidth={included ? 5 : 3}
+                strokeWidth={included ? 4 : 2}
                 strokeLinecap="round"
                 strokeLinejoin="round"
             />
-            <circle cx={fromX + 120} cy={branchY} r={6} className={dot(included)} />
-            <text x={fromX + 34} y={branchY + 22} className="fill-wafuu-sumi-light text-sm">
+            <circle cx={fromX + 80} cy={y} r={5} className={dot(included)} />
+            <text
+                x={anchor === "start" ? startX : endX}
+                y={y + 20}
+                textAnchor={anchor}
+                className="fill-wafuu-sumi-light text-sm"
+            >
                 {t("study.newNote.branchCountLabel", { count, location: label })}
             </text>
         </g>
     );
     return (
-        <figure className="m-0 rounded-md border border-wafuu-border bg-background p-2">
-            <svg viewBox="0 0 520 140" className="block h-auto w-full" aria-hidden="true">
+        <figure className="m-0 max-sm:hidden landscape-phone:hidden rounded-md border border-wafuu-border bg-background p-2">
+            <svg
+                viewBox={`0 0 ${width} ${height}`}
+                className="block h-auto w-full"
+                aria-hidden="true"
+            >
                 {hasBefore && (
                     <line
                         x1={startX}
@@ -607,7 +706,7 @@ function CopyDiagram({
                         x2={currentX}
                         y2={mainY}
                         className={beforeIn ? on : off}
-                        strokeWidth={beforeIn ? 5 : 3}
+                        strokeWidth={beforeIn ? 4 : 2}
                         strokeLinecap="round"
                     />
                 )}
@@ -618,37 +717,42 @@ function CopyDiagram({
                         x2={endX}
                         y2={mainY}
                         className={afterIn ? on : off}
-                        strokeWidth={afterIn ? 5 : 3}
+                        strokeWidth={afterIn ? 4 : 2}
                         strokeLinecap="round"
                     />
                 )}
-                {hasBefore &&
-                    variationsBefore.total > 0 &&
+                {showsBefore &&
                     branch(
-                        (startX + currentX) / 2 - 40,
+                        (startX + Math.min(currentX, width / 2)) / 2 - 24,
+                        earlierY,
+                        "start",
                         variationsBefore.total,
                         variationsBefore.included > 0,
                         t("study.newNote.earlierBranchesLabel"),
                     )}
-                {variationsAfter.total > 0 &&
+                {showsAfter &&
                     branch(
-                        hasAfter ? (currentX + endX) / 2 - 40 : currentX - 80,
+                        hasAfter
+                            ? (Math.max(currentX, width / 2) + endX) / 2 - 24
+                            : Math.max(currentX - 80, startX),
+                        laterY,
+                        "end",
                         variationsAfter.total,
                         variationsAfter.included > 0,
                         t("study.newNote.laterBranchesLabel"),
                     )}
-                {hasBefore && <circle cx={startX} cy={mainY} r={7} className={dot(beforeIn)} />}
-                {hasAfter && <circle cx={endX} cy={mainY} r={7} className={dot(afterIn)} />}
+                {hasBefore && <circle cx={startX} cy={mainY} r={6} className={dot(beforeIn)} />}
+                {hasAfter && <circle cx={endX} cy={mainY} r={6} className={dot(afterIn)} />}
                 <circle
                     cx={currentX}
                     cy={mainY}
-                    r={8}
+                    r={7}
                     className={cn(dot(true), "stroke-wafuu-sumi")}
                     strokeWidth={2.5}
                 />
                 <text
                     x={currentX}
-                    y={mainY - 18}
+                    y={mainY - 16}
                     textAnchor={
                         currentX === startX ? "start" : currentX === endX ? "end" : "middle"
                     }
@@ -658,9 +762,9 @@ function CopyDiagram({
                 </text>
                 {hasBefore && (
                     <text
-                        x={startX}
-                        y={mainY + 26}
-                        textAnchor="middle"
+                        x={startX - 6}
+                        y={mainY + 22}
+                        textAnchor="start"
                         className="fill-wafuu-sumi-light text-sm"
                     >
                         {t("study.newNote.rootMarker")}
@@ -669,7 +773,7 @@ function CopyDiagram({
                 {hasAfter && (
                     <text
                         x={endX}
-                        y={mainY + 26}
+                        y={mainY + 22}
                         textAnchor="end"
                         className="fill-wafuu-sumi-light text-sm"
                     >

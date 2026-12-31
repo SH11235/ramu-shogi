@@ -14,7 +14,7 @@ interface ListFrameProps {
  * 長い一覧と、その足の行。高さを決めた縦並びの中（`PageContainer` の `fill`）に置く。
  *
  * 幅 768px 以上かつ高さ 600px 以上では一覧の欄の中だけを送る。それより小さい画面ではページを送り、足は画面の
- * 下端に貼り付く。
+ * 下端に貼り付く。その足は、置き場所（`PageContainer`）の左右の余白 1rem とノッチの分まで地を広げ、画面の端で切る。
  */
 export function ListFrame({
     children,
@@ -34,7 +34,7 @@ export function ListFrame({
             </div>
             <div
                 data-list-footer
-                className="sticky bottom-0 z-10 flex min-h-[calc(52px+env(safe-area-inset-bottom))] shrink-0 items-center justify-between gap-2 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] page-fill:static page-fill:h-11 page-fill:min-h-0 page-fill:pb-0"
+                className="sticky bottom-0 z-10 -ml-[calc(1rem+env(safe-area-inset-left))] -mr-[calc(1rem+env(safe-area-inset-right))] flex min-h-[calc(52px+env(safe-area-inset-bottom))] shrink-0 items-center justify-between gap-2 border-t border-border bg-background pb-[env(safe-area-inset-bottom)] pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] page-fill:static page-fill:mx-0 page-fill:h-11 page-fill:min-h-0 page-fill:px-0 page-fill:pb-0"
             >
                 {footer}
             </div>

@@ -323,6 +323,7 @@ for (const [path, file] of [
     ["/privacy", "PrivacyPage"],
     ["/nnue", "NnueFilesPage"],
     ["/public/games", "PublicGamesPage"],
+    ["/rshogi-viewer", "RshogiViewerListPage"],
     ["/rshogi-viewer/players", "RshogiPlayerRankingPage"],
     ["/play", "App"],
 ] as const) {

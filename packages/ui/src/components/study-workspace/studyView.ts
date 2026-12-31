@@ -41,9 +41,11 @@ import {
 } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
 import {
+    convertPvToDisplay,
     formatRecordMove,
     type MoveDisplayNotation,
     parseToSquare,
+    pvMoveText,
 } from "../../notation/moveDisplay";
 import { translateSavedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
@@ -612,6 +614,20 @@ const OPENING_LABELS: Record<StudyOpening, SimpleMessageId> = {
     black_ranging: "study.opening.blackRanging",
     white_ranging: "study.opening.whiteRanging",
 };
+
+/** 本譜の手数と最初の手（「12 手 ☗7六歩 ☖3四歩 ☗2六歩」）。手の無いノートでは null。 */
+export function studyFirstMovesLabel(
+    preview: StudyPreview,
+    notation: MoveDisplayNotation,
+): string | null {
+    if (preview.firstMoves.length === 0) return null;
+    return t("studiesPage.list.openingMoves", {
+        count: preview.plies,
+        moves: convertPvToDisplay(preview.firstMoves, parseStudySfen(preview.startSfen), notation)
+            .map((move) => pvMoveText(move.displayText))
+            .join(" "),
+    });
+}
 
 /** 戦型の表示（例: `角換わり`）。戦型が決まっていなければ null。 */
 export function studyOpeningLabel(openings: readonly StudyOpening[]): string | null {

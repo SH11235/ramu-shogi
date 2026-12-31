@@ -1,7 +1,7 @@
 import { createStudyDocumentFromMoves } from "@shogi/app-core";
 import { createMemoryStudyStore, createStudySync, type StudySync } from "@shogi/study-client";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
     AUTH_SIGNED_OUT,
@@ -17,6 +17,7 @@ const router = { subscribe: () => () => {} };
 let currentSync: StudySync;
 let auth: TestAuthState = AUTH_SIGNED_OUT;
 const dispatchAuthSessionSyncEvent = vi.fn();
+let historyState: { __TSR_key: string; __TSR_index: number };
 
 vi.mock("@tanstack/react-router", () => ({
     Link: ({
@@ -24,15 +25,24 @@ vi.mock("@tanstack/react-router", () => ({
         params,
         search,
         children,
+        ...anchor
     }: {
         to: string;
         params?: { studyId?: string };
         search?: Record<string, string>;
         children: ReactNode;
-    }) => {
+    } & ComponentProps<"a">) => {
         const path = params?.studyId ? to.replace("$studyId", params.studyId) : to;
         const query = search ? new URLSearchParams(search).toString() : "";
-        return <a href={query ? `${path}?${query}` : path}>{children}</a>;
+        return (
+            <a {...anchor} href={query ? `${path}?${query}` : path}>
+                {children}
+            </a>
+        );
+    },
+    useLocation: ({ select }: { select?: (location: unknown) => unknown } = {}) => {
+        const location = { pathname: "/studies", state: historyState };
+        return select ? select(location) : location;
     },
     useNavigate: () => navigate,
     useRouter: () => router,
@@ -56,11 +66,29 @@ const CSA = ["V2.2", "N+RAMU", "N-Panda", "PI", "+", "+7776FU", "-3334FU"].join(
 const LOCAL_ID = "11111111-1111-4111-8111-111111111111";
 const CLOUD_ID = "22222222-2222-4222-8222-222222222222";
 
+/** クラウドの一覧の 1 ページ。`start` 番からの連番のノートを返す。 */
+const cloudPage = (start: number, count: number, nextCursor: string | null) => ({
+    studies: Array.from({ length: count }, (_, index) => ({
+        id: `33333333-3333-4333-8333-${String(start + index).padStart(12, "0")}`,
+        title: `クラウド ${start + index} 番`,
+        origin: { kind: "paste" as const, ref: null },
+        meta: {},
+        visibility: "private" as const,
+        revision: 1,
+        nodeCount: 10,
+        layerCount: 0,
+        resultCount: 0,
+        updatedAt: "2026-10-01T00:00:00.000Z",
+    })),
+    nextCursor,
+});
+
 describe("StudiesPage", () => {
     beforeEach(() => {
         navigate.mockClear();
         dispatchAuthSessionSyncEvent.mockClear();
         auth = AUTH_SIGNED_OUT;
+        historyState = { __TSR_key: crypto.randomUUID(), __TSR_index: 1 };
         localStorage.clear();
         resetStudySyncForTest();
         currentSync = createTestSync();
@@ -108,6 +136,7 @@ describe("StudiesPage", () => {
         const api = createOfflineApi();
         const listLocal = vi.spyOn(currentSync, "listLocal");
         const view = render(<StudiesPage api={api} />);
+        fireEvent.click(screen.getByRole("button", { name: "棋譜を取り込む" }));
         const input = await screen.findByRole("textbox", { name: "棋譜のテキスト" });
         fireEvent.change(input, { target: { value: CSA } });
 
@@ -119,6 +148,28 @@ describe("StudiesPage", () => {
             expect(screen.getByRole("textbox", { name: "棋譜のテキスト" })).toBe(input),
         );
         expect((input as HTMLTextAreaElement).value).toBe(CSA);
+    });
+
+    it("クラウドの一覧が届くまでは 0 件の画面を出さず、作る操作は初めから置く", async () => {
+        auth = authSignedIn("user-1");
+        const api = createOfflineApi();
+        let deliver: (page: Awaited<ReturnType<typeof api.list>>) => void = () => {};
+        vi.spyOn(api, "list").mockReturnValue(
+            new Promise((resolve) => {
+                deliver = resolve;
+            }),
+        );
+        render(<StudiesPage api={api} />);
+        const start = screen.getByRole("button", { name: "平手から研究ノートを作る" });
+        await act(async () => {});
+        expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
+        expect(screen.getByText("読み込み中...")).toBeTruthy();
+
+        await act(async () =>
+            deliver({ ok: true, status: 200, data: { studies: [], nextCursor: null } }),
+        );
+        expect(await screen.findByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "平手から研究ノートを作る" })).toBe(start);
     });
 
     it("確認中をはさんで別のアカウントに替わったら、前のアカウントのブラウザ内のノートを見せない", async () => {
@@ -158,8 +209,9 @@ describe("StudiesPage", () => {
         fireEvent.change(screen.getByLabelText(/^棋譜のファイル（/), {
             target: { files: [file] },
         });
-        fireEvent.click(toggle);
-        expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(toggle));
         fireEvent.click(toggle);
         expect(textInput().value).toBe(CSA);
         expect(
@@ -178,8 +230,9 @@ describe("StudiesPage", () => {
         fireEvent.change(screen.getByRole("textbox", { name: "棋譜のテキスト" }), {
             target: { value: CSA },
         });
-        fireEvent.click(toggle);
-        expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        await waitFor(() => expect(document.activeElement).toBe(toggle));
         fireEvent.click(toggle);
         fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
 
@@ -197,9 +250,7 @@ describe("StudiesPage", () => {
         });
         fireEvent.click(screen.getByRole("button", { name: "研究ノートを作る" }));
 
-        expect((await screen.findByRole("alert")).textContent).toContain(
-            "棋譜の形式を判別できませんでした",
-        );
+        expect((await screen.findByRole("alert")).textContent).toContain("棋譜として読めません");
         expect(navigate).not.toHaveBeenCalled();
     });
 
@@ -259,9 +310,7 @@ describe("StudiesPage", () => {
             auth = authSignedIn("user-1");
             view.rerender(<StudiesPage api={api} />);
 
-            expect(
-                await screen.findByText(/クラウドに保存した研究ノートを読み込めませんでした/),
-            ).toBeTruthy();
+            expect(await screen.findByText("クラウドのノートを読めませんでした")).toBeTruthy();
             expect(api.list).toHaveBeenCalledTimes(2);
             expect(dispatchAuthSessionSyncEvent).toHaveBeenCalledTimes(1);
         });
@@ -335,8 +384,8 @@ describe("StudiesPage", () => {
         const local = screen.getByRole("link", { name: /ブラウザのノート/ });
         expect(local.textContent).not.toContain("未解析");
         expect(local.querySelector("svg, span[aria-hidden='true']")).toBeNull();
-        expect(screen.getByText("2 件")).toBeTruthy();
-        // 一覧があるときは、取り込みは畳んでおく。
+        expect(screen.getByText("2件を表示中")).toBeTruthy();
+        // 一覧があるときは、取り込みは重ねて開く。
         expect(screen.queryByRole("textbox", { name: "棋譜のテキスト" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "棋譜を取り込む" }));
         expect(screen.getByRole("textbox", { name: "棋譜のテキスト" })).toBeTruthy();
@@ -432,7 +481,8 @@ describe("StudiesPage", () => {
         render(<StudiesPage api={api} />);
 
         const link = await screen.findByRole("link", { name: /ブラウザのノート/ });
-        expect(link.textContent).toContain("このブラウザに保存");
+        expect(link.textContent).not.toContain("このブラウザに保存");
+        expect(screen.getByText("いまはこのブラウザの中にだけ保存されています。")).toBeTruthy();
         expect(
             screen
                 .getByRole("link", { name: "ログインするとクラウドにも保存できます" })
@@ -441,11 +491,182 @@ describe("StudiesPage", () => {
         expect(api.list).not.toHaveBeenCalled();
     });
 
+    it("保存できていない知らせは、未ログインでも行の先頭に出す", async () => {
+        await currentSync.createStudy(createTestDoc(LOCAL_ID, "ブラウザのノート"));
+        const [summary] = await currentSync.listLocal();
+        vi.spyOn(currentSync, "listLocal").mockResolvedValue([
+            { ...summary, status: { state: "limit_exceeded" } as typeof summary.status },
+        ]);
+        render(<StudiesPage api={createOfflineApi()} />);
+        const row = await screen.findByRole("link", { name: /ブラウザのノート/ });
+        const notice = within(row).getByText("クラウドの上限超過");
+        expect(notice.parentElement?.firstElementChild).toBe(notice);
+    });
+
+    it("クラウドの一覧を読めなくても端末のノートを残し、同じ場所の再試行で読み直す", async () => {
+        auth = authSignedIn("user-1");
+        currentSync.setSession({ userId: "user-1" });
+        await currentSync.createStudy(createTestDoc(LOCAL_ID, "ブラウザのノート"));
+        let fails = true;
+        const api = createOfflineApi({
+            list: vi.fn(async () =>
+                fails
+                    ? { ok: false as const, status: 500, error: {} }
+                    : { ok: true as const, status: 200, data: cloudPage(1, 1, null) },
+            ),
+        });
+        render(<StudiesPage api={api} />);
+        expect((await screen.findByRole("alert")).textContent).toBe(
+            "クラウドのノートを読めませんでした",
+        );
+        expect(screen.getByRole("link", { name: /ブラウザのノート/ })).toBeTruthy();
+
+        fails = false;
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+        expect(await screen.findByRole("link", { name: /クラウド 1 番/ })).toBeTruthy();
+        await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+        expect(screen.getByRole("link", { name: /ブラウザのノート/ })).toBeTruthy();
+    });
+
+    it("続きを読めなかったときは、読めた行を残して足のボタンで読み直せる", async () => {
+        auth = authSignedIn("user-1");
+        let fails = true;
+        const api = createOfflineApi({
+            list: vi.fn(async (params) => {
+                if (params?.cursor === undefined)
+                    return { ok: true as const, status: 200, data: cloudPage(1, 2, "c1") };
+                return fails
+                    ? { ok: false as const, status: 500, error: {} }
+                    : { ok: true as const, status: 200, data: cloudPage(3, 2, null) };
+            }),
+        });
+        render(<StudiesPage api={api} />);
+        fireEvent.click(await screen.findByRole("button", { name: "もっと見る" }));
+        expect((await screen.findByRole("alert")).textContent).toBe("続きを読み込めませんでした");
+        expect(screen.getAllByRole("listitem")).toHaveLength(2);
+
+        fails = false;
+        fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+        await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(4));
+        expect(screen.getByText("4件を表示中")).toBeTruthy();
+    });
+
+    it("続きから開いたノートから履歴で戻ると、同じところまで読み直して押した行へフォーカスを戻す", async () => {
+        auth = authSignedIn("user-1");
+        const api = createOfflineApi({
+            list: vi.fn(async (params) => ({
+                ok: true as const,
+                status: 200,
+                data: params?.cursor === undefined ? cloudPage(1, 2, "c1") : cloudPage(3, 2, "c2"),
+            })),
+        });
+        const entry = historyState;
+        const first = render(<StudiesPage api={api} />);
+        fireEvent.click(await screen.findByRole("button", { name: "もっと見る" }));
+        fireEvent.click(await screen.findByRole("link", { name: /クラウド 4 番/ }));
+        first.unmount();
+
+        // リンクで開き直した一覧は、最初のページから始める。
+        historyState = { __TSR_key: crypto.randomUUID(), __TSR_index: 3 };
+        const fresh = render(<StudiesPage api={api} />);
+        expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+        // ここで続きを読んでも、元の場所で読んだところは残る。
+        fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+        await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(4));
+        fresh.unmount();
+
+        historyState = entry;
+        render(<StudiesPage api={api} />);
+        const row = await screen.findByRole("link", { name: /クラウド 4 番/ });
+        await waitFor(() => expect(document.activeElement).toBe(row));
+        expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    });
+
+    describe("戻ったときに続きを読めなかった", () => {
+        const PAGES: Record<string, ReturnType<typeof cloudPage>> = {
+            "": cloudPage(1, 2, "c1"),
+            c1: cloudPage(3, 2, "c2"),
+            c2: cloudPage(5, 2, "c3"),
+        };
+        let failsWith: number | null = null;
+        const createApi = () =>
+            createOfflineApi({
+                list: vi.fn(async ({ cursor = "" } = {}) =>
+                    failsWith !== null && cursor !== ""
+                        ? { ok: false as const, status: failsWith, error: {} }
+                        : { ok: true as const, status: 200, data: PAGES[cursor] },
+                ),
+            });
+
+        /** 3 ページ目まで読んで 6 番を開き、続きが読めない間に戻る。 */
+        const returnWhileFailing = async (status: number) => {
+            auth = authSignedIn("user-1");
+            failsWith = null;
+            const api = createApi();
+            const first = render(<StudiesPage api={api} />);
+            fireEvent.click(await screen.findByRole("button", { name: "もっと見る" }));
+            await screen.findByRole("link", { name: /クラウド 4 番/ });
+            fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+            fireEvent.click(await screen.findByRole("link", { name: /クラウド 6 番/ }));
+            first.unmount();
+            failsWith = status;
+            return { api, view: render(<StudiesPage api={api} />) };
+        };
+
+        it("理由を足に出し、再試行で前に読んだところまで読む", async () => {
+            await returnWhileFailing(500);
+            expect((await screen.findByRole("alert")).textContent).toBe(
+                "続きを読み込めませんでした",
+            );
+            expect(screen.getAllByRole("listitem")).toHaveLength(2);
+            expect(dispatchAuthSessionSyncEvent).not.toHaveBeenCalled();
+
+            failsWith = null;
+            fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+            await screen.findByRole("link", { name: /クラウド 6 番/ });
+            expect(screen.queryByRole("alert")).toBeNull();
+        });
+
+        it("ログインが切れていたら、ログイン状態を 1 回だけ取り直す", async () => {
+            const { api, view } = await returnWhileFailing(401);
+            await waitFor(() => expect(dispatchAuthSessionSyncEvent).toHaveBeenCalledTimes(1));
+
+            // 取り直しても同じユーザーのままで、続きは 401 が続いた。
+            auth = { ...authSignedIn("user-1"), isLoadingSession: true };
+            view.rerender(<StudiesPage api={api} />);
+            auth = authSignedIn("user-1");
+            view.rerender(<StudiesPage api={api} />);
+            expect((await screen.findByRole("alert")).textContent).toBe(
+                "続きを読み込めませんでした",
+            );
+            expect(dispatchAuthSessionSyncEvent).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it("対局者名の無いノートは、手数と最初の手で見分けられる", async () => {
+        await currentSync.createStudy(
+            createStudyDocumentFromMoves({
+                id: LOCAL_ID,
+                title: "平手からの研究（12/31 10:00）",
+                origin: { kind: "paste", ref: null },
+                startSfen: "startpos",
+                moves: ["7g7f", "3c3d", "2g2f", "8c8d"],
+                meta: {},
+            }),
+        );
+        render(<StudiesPage api={createOfflineApi()} />);
+        const row = await screen.findByRole("link", { name: /平手からの研究/ });
+        expect(row.textContent).toContain("4 手 ☗7六歩 ☖3四歩 ☗2六歩");
+        expect(row.textContent).not.toContain("5 局面");
+    });
+
     it("削除は確認してから行う", async () => {
         await currentSync.createStudy(createTestDoc(LOCAL_ID, "消すノート"));
         render(<StudiesPage api={createOfflineApi()} />);
 
-        fireEvent.click(await screen.findByRole("button", { name: "「消すノート」を削除" }));
+        fireEvent.click(
+            await screen.findByRole("button", { name: /^「消すノート」（.+）を削除$/ }),
+        );
         const dialog = await screen.findByRole("alertdialog");
         expect(dialog.textContent).toContain("元に戻せません");
         expect(await currentSync.listLocal()).toHaveLength(1);
@@ -466,7 +687,7 @@ describe("StudiesPage", () => {
         await currentSync.createStudy(createTestDoc(LOCAL_ID, "消すノート"));
         await currentSync.createStudy(createTestDoc(CLOUD_ID, "残すノート"));
         render(<StudiesPage api={createOfflineApi()} />);
-        const opener = await screen.findByRole("button", { name: "「消すノート」を削除" });
+        const opener = await screen.findByRole("button", { name: /^「消すノート」（.+）を削除$/ });
         fireEvent.click(opener);
         fireEvent.click(
             within(await screen.findByRole("alertdialog")).getByRole("button", {
@@ -481,7 +702,9 @@ describe("StudiesPage", () => {
             }),
         );
         await waitFor(() =>
-            expect(screen.queryByRole("button", { name: "「消すノート」を削除" })).toBeNull(),
+            expect(
+                screen.queryByRole("button", { name: /^「消すノート」（.+）を削除$/ }),
+            ).toBeNull(),
         );
         await waitFor(() =>
             expect(document.activeElement).toBe(screen.getByRole("link", { name: /残すノート/ })),
@@ -528,7 +751,7 @@ describe("StudiesPage", () => {
             );
             render(<StudiesPage api={cloudApi()} verifySession={verifySession} />);
             fireEvent.click(
-                await screen.findByRole("button", { name: "「クラウドのノート」を削除" }),
+                await screen.findByRole("button", { name: /^「クラウドのノート」（.+）を削除$/ }),
             );
             const dialog = await screen.findByRole("alertdialog");
             fireEvent.click(within(dialog).getByRole("button", { name: "削除する" }));
@@ -576,7 +799,7 @@ describe("StudiesPage", () => {
             );
             const view = render(<StudiesPage api={api} verifySession={verifySession} />);
             fireEvent.click(
-                await screen.findByRole("button", { name: "「クラウドのノート」を削除" }),
+                await screen.findByRole("button", { name: /^「クラウドのノート」（.+）を削除$/ }),
             );
             await screen.findByRole("alertdialog");
 
