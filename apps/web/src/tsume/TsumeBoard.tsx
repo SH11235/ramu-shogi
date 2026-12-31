@@ -7,7 +7,14 @@ import { ShogiBoard } from "@shogi/ui/components/shogi-board";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { getPieceImagePath, PIECE_LABELS } from "@shogi/ui/components/shogi-match/utils/constants";
 import { boardToGrid } from "@shogi/ui/components/shogi-match/utils/positionUtils";
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+    type ReactElement,
+    type ReactNode,
+    type RefObject,
+    useEffect,
+    useRef,
+    useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { stampOffset } from "./stampOffset";
 import { TsumeSteps } from "./TsumeSteps";
@@ -48,6 +55,8 @@ interface TsumeBoardProps {
     onMiss: () => void;
     /** 自分で詰ませたとき (答えを見たときは呼ばない) */
     onSolved: () => void;
+    /** 操作のボタンが入れ替わった時刻。次へ進むと盤が作り直されるので、親が持つ */
+    changedAtRef: RefObject<number>;
     /** 次へ進むと押したボタンごと盤が作り直されるので、フォーカスの行き先を親に決めてもらう */
     onLeave: () => void;
     /** 詰んだあとに出す、次へ進む操作。答えを見て終えたときは控えめに出す */
@@ -65,6 +74,7 @@ export function TsumeBoard({
     onTry,
     onMiss,
     onSolved,
+    changedAtRef,
     onLeave,
     next,
 }: TsumeBoardProps): ReactElement {
@@ -74,22 +84,16 @@ export function TsumeBoard({
     const [solution] = useState(() => solutionStates(problem));
     /** 解き終えるか答えを見るまでは null */
     const [review, setReview] = useState<Review | null>(null);
-    const changedAt = useRef(0);
     const boardRef = useRef<HTMLDivElement>(null);
     const solutionRef = useRef<HTMLButtonElement>(null);
     const { phase } = play;
     const { position, lastMove } = review ? solution[review.ply] : play;
     const lastPly = problem.line.length;
     const solvedByUser = phase === "solved";
-    const reviewing = review !== null;
     const playing = review?.playing ?? false;
     const mated = review?.ply === lastPly;
     const moveNotation = useMoveDisplayNotation();
     useMoveSlide(boardRef, lastMove, review?.forward ?? true);
-
-    useEffect(() => {
-        changedAt.current = performance.now();
-    }, [reviewing]);
 
     useEffect(() => {
         if (phase === "defend") {
@@ -137,7 +141,7 @@ export function TsumeBoard({
             onSolved();
         }
     };
-    const isDoubleTap = () => performance.now() - changedAt.current < DOUBLE_TAP_MS;
+    const isDoubleTap = () => performance.now() - changedAtRef.current < DOUBLE_TAP_MS;
     // 問題図にある駒は、使い切ってもほかの駒が残る間は場所を残す。途中で取った駒はその後ろに足す
     const initialHand = solution[0].position.hands.sente;
     const hand = position.hands.sente;
@@ -159,11 +163,12 @@ export function TsumeBoard({
         if (before.missed) return;
         // 押したボタンが消えるので、隣に残る「答え」へフォーカスを移す
         solutionRef.current?.focus({ preventScroll: true });
-        changedAt.current = performance.now();
+        changedAtRef.current = performance.now();
     };
     const restart = (showAnswer: boolean) => {
         clearSelection();
         if (showAnswer) onTry("answer");
+        else changedAtRef.current = performance.now();
         setReview(showAnswer ? { ply: 0, playing: true, forward: true } : null);
         setPlay(startTsume(problem));
     };
@@ -335,7 +340,13 @@ export function TsumeBoard({
                         >
                             {t("tsume.retry")}
                         </Button>
-                        <span className="contents" onClickCapture={onLeave}>
+                        <span
+                            className="contents"
+                            onClickCapture={() => {
+                                changedAtRef.current = performance.now();
+                                onLeave();
+                            }}
+                        >
                             {next(solvedByUser)}
                         </span>
                     </>

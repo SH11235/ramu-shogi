@@ -14,12 +14,11 @@ const mates = (position: PositionState): boolean =>
 it("次の 1 手で詰まされない応手を選ぶ", () => {
     // 1 一の玉は 2 一・2 二・1 二へ動ける
     const position = parseStudySfen("8k/9/7G1/9/9/9/9/9/9 w Gr2b2g4s4n4l18p 1");
+    const matedAfter = (move: string) => mates(applyMoveWithState(position, move).next);
+    const kingMoves = listLegalMoves(position).filter((move) => move.startsWith("1a"));
+    expect(kingMoves.some(matedAfter)).toBe(true);
     const reply = chooseDefense(position);
-    const losing = listLegalMoves(position).filter((move) =>
-        mates(applyMoveWithState(position, move).next),
-    );
-    expect(losing.length).toBeGreaterThan(0);
-    expect(losing).not.toContain(reply);
+    expect(reply && matedAfter(reply)).toBe(false);
 });
 
 it("王手の駒をただで取れるなら取る", () => {

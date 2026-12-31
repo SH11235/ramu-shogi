@@ -43,6 +43,7 @@ function renderBoard(problem = PROBLEM) {
             onMiss={onMiss}
             onTry={onTry}
             onSolved={onSolved}
+            changedAtRef={{ current: Number.NEGATIVE_INFINITY }}
             onLeave={() => {}}
             next={() => <button type="button">次</button>}
         />,
