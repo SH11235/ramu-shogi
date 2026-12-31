@@ -6,7 +6,7 @@
  */
 
 import { t, tRich } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { FlipBoardIcon } from "../../line-icons";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
@@ -31,9 +31,15 @@ interface PCBoardSectionProps {
     candidateNote: string | null;
     /** 盤上部の対局時計を隠す（観戦/検討モードでは時計をスコアボードに集約するため） */
     hideClock?: boolean;
+    /** 手番・反転の行の左に置く操作 */
+    statusActions?: ReactNode;
 }
 
-export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps): ReactElement {
+export function PCBoardSection({
+    candidateNote,
+    hideClock,
+    statusActions,
+}: PCBoardSectionProps): ReactElement {
     // 対局設定を取得
     const { timeSettings } = useMatchSettings();
     const { viewerMode, boardTopContent } = useShogiMatchConfig();
@@ -117,6 +123,11 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
 
                     {/* ステータス行: [手数] [手番] [反転ボタン] */}
                     <div className="flex items-center justify-end w-full gap-4">
+                        {statusActions && (
+                            <div className="mr-auto flex min-w-0 items-center gap-2">
+                                {statusActions}
+                            </div>
+                        )}
                         {/* 棋譜を見るだけの画面では、手数は棋譜の欄の移動の欄で見せる。移動の欄の手数は
                             読み上げられないので、観戦で手が届いたときの通知のためにここは隠して残す。 */}
                         <output
@@ -201,6 +212,13 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                         passRightsSettings={passRightsSettings}
                         passRights={position.passRights}
                         turn={position.turn}
+                        // 棋譜を見るだけの画面は、盤を画面の高さに収めるため、持ち駒を盤の左右に置く。
+                        {...(viewerMode && {
+                            handPlacement: "sides" as const,
+                            handSize: "medium" as const,
+                            handFrame: "outline" as const,
+                            balanceBottomLabelSpace: false,
+                        })}
                     />
 
                     {/* 対局コントロール（盤面の下） */}

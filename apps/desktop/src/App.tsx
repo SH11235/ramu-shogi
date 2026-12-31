@@ -370,7 +370,8 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
     if (appMode === "rshogi-viewer-detail" && rshogiViewerGameId) {
         return (
             <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
-                <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
+                {/* 80px: 上下の余白 32px と、戻るボタンの行 36px とその下の間 12px。 */}
+                <main className="mx-auto flex max-w-[1280px] flex-col gap-3 p-4 [--viewer-outside-height:80px]">
                     <RshogiViewerView
                         engineOption={native}
                         gameId={rshogiViewerGameId}
@@ -434,7 +435,8 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
     if (appMode === "rshogi-viewer-live" && rshogiViewerGameId) {
         return (
             <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
-                <main className="mx-auto flex max-w-[1100px] flex-col gap-3 p-4 md:px-5">
+                {/* 80px: 上下の余白 32px と、戻るボタンの行 36px とその下の間 12px。 */}
+                <main className="mx-auto flex max-w-[1280px] flex-col gap-3 p-4 [--viewer-outside-height:80px]">
                     <RshogiViewerLiveView
                         engineOption={native}
                         gameId={rshogiViewerGameId}

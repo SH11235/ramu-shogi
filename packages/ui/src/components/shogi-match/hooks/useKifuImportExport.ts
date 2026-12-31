@@ -123,7 +123,8 @@ interface UseKifuImportExportReturn {
         sfen: string,
         movesToLoad: string[],
         options?: {
-            gotoPly?: number;
+            /** 開く手。取り込みの間に手送りされることがあるときは関数で渡し、入れ替える直前に決める。 */
+            gotoPly?: number | (() => number | undefined);
             isStale?: () => boolean;
             strictMoves?: boolean;
             /** `movesToLoad` と同じ index で対応する評価値・消費時間 (先手視点)。 */
@@ -271,7 +272,8 @@ export function useKifuImportExport({
         sfen: string,
         movesToLoad: string[],
         options?: {
-            gotoPly?: number;
+            /** 開く手。取り込みの間に手送りされることがあるときは関数で渡し、入れ替える直前に決める。 */
+            gotoPly?: number | (() => number | undefined);
             isStale?: () => boolean;
             strictMoves?: boolean;
             moveData?: (ReviewMoveEval | undefined)[];
@@ -317,7 +319,9 @@ export function useKifuImportExport({
                 };
             });
             const tree = addMoves(createKifuTree(newPosition, sfen), line);
-            const ply = Math.max(0, Math.min(options?.gotoPly ?? line.length, line.length));
+            const gotoPly =
+                typeof options?.gotoPly === "function" ? options.gotoPly() : options?.gotoPly;
+            const ply = Math.max(0, Math.min(gotoPly ?? line.length, line.length));
             const selected = goToPly(tree, ply);
             navigation.loadTree(selected);
             setLastAddedBranchInfo(null);

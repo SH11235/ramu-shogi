@@ -11,7 +11,7 @@
 
 import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
-import type { ReactElement, ReactNode } from "react";
+import type { MouseEvent, ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { KifuKeyboardHelpButton } from "../../KifuKeyboardHelp";
 import {
@@ -22,7 +22,7 @@ import {
     SettingsGearIcon,
 } from "../../line-icons";
 import { MobileReviewActionButton } from "../../mobile-review-action";
-import { BottomSheet } from "../components/BottomSheet";
+import { BottomSheet, focusSheet } from "../components/BottomSheet";
 import { ClockDisplay } from "../components/ClockDisplay";
 import { CurrentPositionAiHintPanel } from "../components/CurrentPositionAiHintPanel";
 import { PausedModeControls, PlayingModeControls } from "../components/GameModeControls";
@@ -35,17 +35,22 @@ import { MobileNavigation } from "../components/MobileNavigation";
 import { MobileSettingsActions } from "../components/MobileSettingsActions";
 import { MobileSettingsSheet } from "../components/MobileSettingsSheet";
 import { PassButton } from "../components/PassButton";
+import { PCBoardContent } from "../components/PCBoardContent";
 import { SoundToggle } from "../components/SoundToggle";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useNavigation } from "../contexts/NavigationContext";
 import { useFitBoardWidth } from "../hooks/useFitBoardWidth";
+import { useIsLandscapePhone } from "../hooks/useMediaQuery";
+import { MoveList } from "../play/PlayMoveList";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { formatEval } from "../utils/kifFormat";
 import type { ImportKifHandler, ImportSfenHandler } from "../utils/kifuImport";
 
 // 棋譜を見るだけの画面で、盤の下の行まで最初の画面に入れるために盤を絞るときのマスの下限。
 const VIEWER_MIN_CELL_SIZE = 20;
+// 低い画面でも、入るかぎり保つマス。罫線の 1px を除いて 26px になる。
+const VIEWER_PREFERRED_CELL_SIZE = 27;
 
 export function formatMobileCompactEval(evalCp?: number, evalMate?: number): string {
     return formatEval(evalCp, evalMate) || "-";
@@ -96,7 +101,8 @@ export function MobileLayout({
     const navigation = useNavigation();
     // 棋譜を見るだけの画面（棋譜ビューア・観戦）では、対局を始める・棋譜を読み込む・
     // 局面を編集する・{t("match.playControls.resetPositionButton")}操作を出さない。
-    const { viewerMode, mobileHeaderContent, mobileReviewActions } = useShogiMatchConfig();
+    const { viewerMode, reviewLoading, reviewEmptyNote, mobileHeaderContent, mobileReviewActions } =
+        useShogiMatchConfig();
 
     // MatchStateContext から取得
     const {
@@ -207,8 +213,17 @@ export function MobileLayout({
     const handleFlipBoard = () => {
         onFlipBoardChange(!flipBoard);
     };
+    const isLandscapePhone = useIsLandscapePhone();
+    // 横に倒したスマホで棋譜を見るときは、左に盤、右に棋譜と操作を置く。
+    const landscapeViewer = viewerMode && isLandscapePhone;
     // 設定BottomSheetの状態
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    // 開くボタンは画面の状態によって別の場所にあるので、押されたものを覚えておく。
+    const settingsOpener = useRef<HTMLButtonElement>(null);
+    const openSettings = (event: MouseEvent<HTMLButtonElement>) => {
+        settingsOpener.current = event.currentTarget;
+        setIsSettingsOpen(true);
+    };
     const [isAiHintOpen, setIsAiHintOpen] = useState(false);
 
     // 「{t("match.mobileAnalysis.title")}」シートの状態。指し手を押しただけでは開かない（評価値の行のボタンから開く）。
@@ -217,10 +232,11 @@ export function MobileLayout({
     const [mainElement, setMainElement] = useState<HTMLElement | null>(null);
     const [reviewControls, setReviewControls] = useState<HTMLDivElement | null>(null);
     const fitBoardMaxWidth = useFitBoardWidth({
-        enabled: viewerMode,
+        enabled: viewerMode && !landscapeViewer,
         board: mainElement,
         bottom: reviewControls,
         minCellSize: VIEWER_MIN_CELL_SIZE,
+        preferredCellSize: VIEWER_PREFERRED_CELL_SIZE,
     });
     // いま見ている手と、その手が指された後の局面（シートの読み筋用）。
     // ply は 1 始まり、positionHistory は「その手が指された後の局面」を 0 始まりで持つ。
@@ -267,18 +283,256 @@ export function MobileLayout({
             <SoundToggle />
             {/* 時計を並べる画面では、この行に余裕が無いので評価値の行に置く。 */}
             {showsReviewNavigation && viewerMode && (
-                <MobileSettingsActions
-                    variant="header"
-                    onSettingsClick={() => setIsSettingsOpen(true)}
-                />
+                <MobileSettingsActions variant="header" onSettingsClick={openSettings} />
             )}
         </>
     );
 
+    // 盤の下の操作（グラフ・この画面の主な操作・設定など）。横に倒したスマホでは右の列に置く。
+    const reviewActionButtons = (
+        <>
+            <MobileReviewActionButton
+                onClick={() => setIsAnalysisSheetOpen(true)}
+                ref={analysisSheetTrigger}
+                aria-haspopup="dialog"
+                icon={<EvalChartIcon className="h-5 w-5" />}
+                label={t("match.mobileAnalysis.buttonLabel")}
+            />
+            {/* 棋譜を見るだけの画面では、解析（ヒント）は出さない。 */}
+            {!viewerMode && (
+                <MobileReviewActionButton
+                    onClick={() => setIsAiHintOpen(true)}
+                    icon={<HintIcon className="h-5 w-5" />}
+                    label={t("match.mobileLayout.hintLabel")}
+                />
+            )}
+            {mobileReviewActions}
+            {/* 指で操作する端末ではキーが使えないので出さない。 */}
+            {viewerMode && (
+                <KifuKeyboardHelpButton className="size-11 [@media(pointer:coarse)]:hidden" />
+            )}
+            {!viewerMode && onOpenNnueManager && (
+                <MobileReviewActionButton
+                    onClick={onOpenNnueManager}
+                    aria-label={t("match.mobileSettingsActions.openModelLabel")}
+                    icon={<ModelFolderIcon className="h-5 w-5" />}
+                    label={t("match.mobileLayout.modelLabel")}
+                />
+            )}
+            {!viewerMode && (
+                <MobileReviewActionButton
+                    onClick={openSettings}
+                    aria-label={t("match.mobileSettingsActions.openMatchSettingsLabel")}
+                    icon={<SettingsGearIcon className="h-5 w-5" />}
+                    label={t("match.mobileSettingsActions.settingsButton")}
+                />
+            )}
+        </>
+    );
+    // 棋譜の欄に、指し手の代わりに出すもの。
+    const emptyRecordNote = reviewLoading
+        ? t("viewer.record.loadingMessage")
+        : totalPly === 0
+          ? (reviewEmptyNote ?? undefined)
+          : undefined;
+    const reviewNavigation = (className?: string) => (
+        <MobileNavigation
+            currentPly={currentPly}
+            totalPly={totalPly}
+            onBack={goBack}
+            onForward={goForward}
+            onToStart={goToStart}
+            onToEnd={goToEnd}
+            onBackTen={goBackTen}
+            onForwardTen={goForwardTen}
+            canGoForward={navigationState.canGoForward}
+            className={className}
+            center={reviewLoading ? <span>{"\u00a0"}</span> : undefined}
+        />
+    );
+    const sheets = (
+        <>
+            {/* 設定BottomSheet */}
+            <BottomSheet
+                open={isSettingsOpen}
+                onOpenChange={setIsSettingsOpen}
+                // 先頭の選択欄へ移すと、指で開いたときも選んでいるように枠が付く。
+                onOpenAutoFocus={focusSheet}
+                onCloseAutoFocus={(event) => {
+                    event.preventDefault();
+                    settingsOpener.current?.focus();
+                }}
+                title={t("match.mobileSettingsActions.settingsButton")}
+                height={viewerMode ? "auto" : "full"}
+                className="gap-0"
+            >
+                <MobileSettingsSheet
+                    sides={sides}
+                    onSidesChange={onSidesChange}
+                    analysisEngineId={analysisEngineId}
+                    onAnalysisEngineIdChange={onAnalysisEngineIdChange}
+                    timeSettings={timeSettings}
+                    onTimeSettingsChange={onTimeSettingsChange}
+                    internalEngineId={internalEngineId}
+                    engineOptions={engineOptions}
+                    nnueList={nnueList}
+                    presets={presets}
+                    isPresetsLoading={isPresetsLoading}
+                    senteNnueSelection={senteNnueSelection}
+                    onSenteNnueSelectionChange={onSenteNnueSelectionChange}
+                    goteNnueSelection={goteNnueSelection}
+                    onGoteNnueSelectionChange={onGoteNnueSelectionChange}
+                    settingsLocked={settingsLocked}
+                    isDevMode={isDevMode}
+                    engineThreads={engineThreads}
+                    onEngineThreadsChange={onEngineThreadsChange}
+                    onOpenEngineManager={onOpenEngineManager}
+                    onOpenEngineSettings={onOpenEngineSettings}
+                    passRightsSettings={passRightsSettings}
+                    onPassRightsSettingsChange={onPassRightsSettingsChange}
+                    isMatchRunning={isMatchRunning}
+                    onStartMatch={
+                        viewerMode
+                            ? undefined
+                            : () => {
+                                  resumeAutoPlay();
+                                  setIsSettingsOpen(false);
+                              }
+                    }
+                    onStopMatch={pauseAutoPlay}
+                    onResetToStartpos={
+                        viewerMode
+                            ? undefined
+                            : () => {
+                                  handleResetToStartpos();
+                                  setIsSettingsOpen(false);
+                              }
+                    }
+                    displaySettings={displaySettings}
+                    onDisplaySettingsChange={onDisplaySettingsChange}
+                    onOpenAbout={onOpenAbout}
+                    onImportSfen={viewerMode ? undefined : onImportSfen}
+                    onImportKif={viewerMode ? undefined : onImportKif}
+                    positionReady={positionReady}
+                    viewerMode={viewerMode}
+                />
+            </BottomSheet>
+
+            <BottomSheet
+                open={isAiHintOpen}
+                onOpenChange={setIsAiHintOpen}
+                title={t("match.aiHint.heading")}
+                height="auto"
+            >
+                <CurrentPositionAiHintPanel title={t("match.aiHint.heading")} />
+            </BottomSheet>
+
+            {/* {t("match.mobileAnalysis.title")}（検討モード用） */}
+            <MobileAnalysisSheet
+                open={isReviewMode && isAnalysisSheetOpen}
+                onOpenChange={setIsAnalysisSheetOpen}
+                onCloseAutoFocus={(event) => {
+                    if (analysisSheetTrigger.current) {
+                        event.preventDefault();
+                        analysisSheetTrigger.current.focus();
+                    }
+                }}
+                evalHistory={displayEvalHistory}
+                currentPly={currentPly}
+                totalPly={totalPly}
+                move={currentMove}
+                position={currentMovePosition}
+                onPlySelect={handlePlySelect}
+                onBack={goBack}
+                onForward={goForward}
+                onToStart={goToStart}
+                onToEnd={goToEnd}
+                onBackTen={goBackTen}
+                onForwardTen={goForwardTen}
+                onAddBranch={viewerMode ? undefined : handleAddPvAsBranch}
+                onPreview={handlePreviewPv}
+                isOnMainLine={isOnMainLine}
+            />
+        </>
+    );
+
+    if (landscapeViewer) {
+        return (
+            // 対局の画面と同じ並び。盤は画面の高さに合わせ、狭い画面では右の列に 270px を残す。
+            <div className="flex min-h-[calc(100svh-53px)] w-full min-w-0 items-stretch justify-center gap-3 bg-background pt-1 pb-[max(env(safe-area-inset-bottom),8px)] pl-[max(env(safe-area-inset-left),8px)] pr-[max(env(safe-area-inset-right),8px)] text-wafuu-sumi [--shogi-cell-size:clamp(26px,min(calc((100svh-84px)/9),calc((100vw-385px)/10.6)),52px)]">
+                <main ref={boardSectionRef} className="relative w-fit shrink-0 self-start">
+                    <PCBoardContent
+                        readOnly
+                        grid={grid}
+                        flipBoard={flipBoard}
+                        lastMove={lastMove}
+                        selection={selection}
+                        promotionSelection={promotionSelection}
+                        displaySettings={displaySettings}
+                        isEditModeActive={false}
+                        isMatchRunning={isMatchRunning}
+                        hideEmptyHandPieces
+                        editFromSquare={null}
+                        candidateNote={candidateNote}
+                        onSquareSelect={handleSquareSelect}
+                        onPromotionChoice={handlePromotionChoice}
+                        onHandSelect={handleHandSelect}
+                        topHand={topHand}
+                        bottomHand={bottomHand}
+                        passRightsSettings={passRightsSettings}
+                        passRights={position.passRights}
+                        turn={position.turn}
+                        handSize="medium"
+                        handPlacement="sides"
+                        handFrame="outline"
+                        balanceBottomLabelSpace={false}
+                    />
+                </main>
+                {/* 上下を盤と揃え、高さの残りは棋譜の一覧だけが受け取る。 */}
+                <div className="flex min-w-0 max-w-md flex-1 flex-col gap-1">
+                    {/* 対局者名に 230px を取れない幅では、操作を次の行へ送る。 */}
+                    <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1">
+                        <div className="min-w-0 flex-1 basis-[230px]">{mobileHeaderContent}</div>
+                        <div className="ml-auto flex shrink-0 items-center gap-1">
+                            {headerControls}
+                        </div>
+                    </header>
+                    {message?.type === "error" && (
+                        <p role="alert" className="text-sm text-destructive">
+                            {message.text}
+                        </p>
+                    )}
+                    {emptyRecordNote ? (
+                        <div className="min-h-14 flex-1 basis-0 px-1 py-2 text-sm text-wafuu-sumi-light">
+                            {emptyRecordNote}
+                        </div>
+                    ) : (
+                        <MoveList
+                            kifMoves={fullKifMoves ?? []}
+                            currentPly={currentPly}
+                            onPlySelect={handlePlySelect}
+                            showEval={displayEvalHistory.some(
+                                (entry) => entry.evalCp != null || entry.evalMate != null,
+                            )}
+                            className="min-h-14 flex-1 basis-0"
+                        />
+                    )}
+                    <div className="flex h-11 shrink-0 items-stretch gap-1">
+                        {reviewActionButtons}
+                    </div>
+                    {reviewNavigation(
+                        "flex-nowrap [&>button]:min-w-0 [&>button]:max-w-10 [&>button]:flex-1",
+                    )}
+                </div>
+                {sheets}
+            </div>
+        );
+    }
+
     return (
         <div className="relative flex flex-col gap-1 w-full min-w-0 px-2 pb-[env(safe-area-inset-bottom)] bg-background text-wafuu-sumi">
             {/* === ヘッダー: クロック + 手数 + 反転ボタンを1行に統合 === */}
-            <header className="flex-shrink-0 pt-1">
+            <header className={cn("flex-shrink-0", viewerMode ? "pt-0.5" : "pt-1")}>
                 {viewerMode ? (
                     // 棋譜を見るだけの画面は対局しないので、時計（∞）は出さない。
                     // 左に対局者名などを小さく出し、上に別の行を取らない（盤を最初の画面に収める）。
@@ -299,14 +553,14 @@ export function MobileLayout({
 
             {/* === 盤面セクション: 固定サイズ、縮小しない === */}
             {/* 棋譜を見るだけの画面は、盤の下の行（評価値・主な操作・移動）まで最初の画面に収める。
-                盤の幅の上限は、測るまでは 85svh - 222px、測った後は盤の上端と下の行の高さから
+                盤の幅の上限は、測るまでは 85svh - 222px（低い画面ではマス 27px の幅）、測った後は盤の上端と下の行の高さから
                 useFitBoardWidth が決める（盤の上に案内や時計の行がある画面でも収まるように）。 */}
             <main
                 ref={setMainElement}
                 className={cn(
                     "flex-shrink-0 relative flex justify-center",
                     viewerMode &&
-                        "mx-auto w-full max-w-[calc(85vh-222px)] supports-[height:1svh]:max-w-[calc(85svh-222px)]",
+                        "mx-auto w-full max-w-[max(276px,calc(85vh-222px))] supports-[height:1svh]:max-w-[max(276px,calc(85svh-222px))]",
                 )}
                 style={fitBoardMaxWidth === null ? undefined : { maxWidth: fitBoardMaxWidth }}
             >
@@ -434,12 +688,16 @@ export function MobileLayout({
                 ) : isReviewMode ? (
                     /* 検討モード: 評価値 + ナビゲーション + 詳細ボタン（コンパクト） */
                     <div className="flex flex-col gap-1 flex-shrink-0">
-                        {kifMoves && kifMoves.length > 0 && (
+                        {/* 棋譜を見るだけの画面では、1 手目が届いたときに下の行が動かないよう、
+                            0 手でも帯の高さを取っておく。 */}
+                        {(kifMoves || viewerMode) && (
                             <MobileKifuBar
-                                moves={kifMoves}
+                                moves={kifMoves ?? []}
                                 currentPly={currentPly}
                                 onPlySelect={handlePlySelect}
                                 arrowNavigation
+                                emptyLabel={emptyRecordNote}
+                                className={viewerMode ? "h-8" : undefined}
                             />
                         )}
                         {/* 評価値と操作の行、手送りの行。操作の行は手送りの行と同じ幅に揃える
@@ -447,7 +705,10 @@ export function MobileLayout({
                             固定し、手を送って桁が変わっても操作のボタンが動かないようにする。 */}
                         <div
                             ref={setReviewControls}
-                            className="mx-auto flex w-fit flex-col gap-1.5"
+                            className={cn(
+                                "mx-auto flex w-fit flex-col",
+                                viewerMode ? "gap-1" : "gap-1.5",
+                            )}
                         >
                             <div className="flex h-11 w-0 min-w-full items-stretch gap-1">
                                 <div className="flex w-[4.5rem] shrink-0 flex-col justify-center leading-tight">
@@ -471,53 +732,9 @@ export function MobileLayout({
                                         ),
                                     })}
                                 </div>
-                                <MobileReviewActionButton
-                                    onClick={() => setIsAnalysisSheetOpen(true)}
-                                    ref={analysisSheetTrigger}
-                                    aria-haspopup="dialog"
-                                    icon={<EvalChartIcon className="h-5 w-5" />}
-                                    label={t("match.mobileAnalysis.buttonLabel")}
-                                />
-                                {/* 棋譜を見るだけの画面では、解析（ヒント）は出さない。 */}
-                                {!viewerMode && (
-                                    <MobileReviewActionButton
-                                        onClick={() => setIsAiHintOpen(true)}
-                                        icon={<HintIcon className="h-5 w-5" />}
-                                        label={t("match.mobileLayout.hintLabel")}
-                                    />
-                                )}
-                                {mobileReviewActions}
-                                {viewerMode && <KifuKeyboardHelpButton className="size-11" />}
-                                {!viewerMode && onOpenNnueManager && (
-                                    <MobileReviewActionButton
-                                        onClick={onOpenNnueManager}
-                                        aria-label={t("match.mobileSettingsActions.openModelLabel")}
-                                        icon={<ModelFolderIcon className="h-5 w-5" />}
-                                        label={t("match.mobileLayout.modelLabel")}
-                                    />
-                                )}
-                                {!viewerMode && (
-                                    <MobileReviewActionButton
-                                        onClick={() => setIsSettingsOpen(true)}
-                                        aria-label={t(
-                                            "match.mobileSettingsActions.openMatchSettingsLabel",
-                                        )}
-                                        icon={<SettingsGearIcon className="h-5 w-5" />}
-                                        label={t("match.mobileSettingsActions.settingsButton")}
-                                    />
-                                )}
+                                {reviewActionButtons}
                             </div>
-                            <MobileNavigation
-                                currentPly={currentPly}
-                                totalPly={totalPly}
-                                onBack={goBack}
-                                onForward={goForward}
-                                onToStart={goToStart}
-                                onToEnd={goToEnd}
-                                onBackTen={goBackTen}
-                                onForwardTen={goForwardTen}
-                                canGoForward={navigationState.canGoForward}
-                            />
+                            {reviewNavigation()}
                         </div>
                     </div>
                 ) : viewerMode ? null : (
@@ -549,7 +766,7 @@ export function MobileLayout({
                             {/* 設定・NNUE管理ボタン */}
                             <MobileSettingsActions
                                 variant="navigation"
-                                onSettingsClick={() => setIsSettingsOpen(true)}
+                                onSettingsClick={openSettings}
                                 onNnueManagerClick={onOpenNnueManager}
                             />
                         </div>
@@ -562,113 +779,23 @@ export function MobileLayout({
                 )}
             </footer>
 
-            {displaySettings.showSearchInfo && <div className="min-h-10 w-full">{searchInfo}</div>}
+            {/* 棋譜を見るだけの画面には AI の読みが無いので、空の段を取らない。 */}
+            {!viewerMode && displaySettings.showSearchInfo && (
+                <div className="min-h-10 w-full">{searchInfo}</div>
+            )}
 
             {/* 検討・編集以外の設定操作も通常フローに置き、盤や停止ボタンを覆わない。 */}
             {shouldShowFloatingSettings && (
                 <div className="flex justify-end gap-2 py-4">
                     <MobileSettingsActions
                         variant="fab"
-                        onSettingsClick={() => setIsSettingsOpen(true)}
+                        onSettingsClick={openSettings}
                         onNnueManagerClick={onOpenNnueManager}
                     />
                 </div>
             )}
 
-            {/* 設定BottomSheet */}
-            <BottomSheet
-                open={isSettingsOpen}
-                onOpenChange={setIsSettingsOpen}
-                title={t("match.mobileSettingsActions.settingsButton")}
-                height="full"
-            >
-                <MobileSettingsSheet
-                    sides={sides}
-                    onSidesChange={onSidesChange}
-                    analysisEngineId={analysisEngineId}
-                    onAnalysisEngineIdChange={onAnalysisEngineIdChange}
-                    timeSettings={timeSettings}
-                    onTimeSettingsChange={onTimeSettingsChange}
-                    internalEngineId={internalEngineId}
-                    engineOptions={engineOptions}
-                    nnueList={nnueList}
-                    presets={presets}
-                    isPresetsLoading={isPresetsLoading}
-                    senteNnueSelection={senteNnueSelection}
-                    onSenteNnueSelectionChange={onSenteNnueSelectionChange}
-                    goteNnueSelection={goteNnueSelection}
-                    onGoteNnueSelectionChange={onGoteNnueSelectionChange}
-                    settingsLocked={settingsLocked}
-                    isDevMode={isDevMode}
-                    engineThreads={engineThreads}
-                    onEngineThreadsChange={onEngineThreadsChange}
-                    onOpenEngineManager={onOpenEngineManager}
-                    onOpenEngineSettings={onOpenEngineSettings}
-                    passRightsSettings={passRightsSettings}
-                    onPassRightsSettingsChange={onPassRightsSettingsChange}
-                    isMatchRunning={isMatchRunning}
-                    onStartMatch={
-                        viewerMode
-                            ? undefined
-                            : () => {
-                                  resumeAutoPlay();
-                                  setIsSettingsOpen(false);
-                              }
-                    }
-                    onStopMatch={pauseAutoPlay}
-                    onResetToStartpos={
-                        viewerMode
-                            ? undefined
-                            : () => {
-                                  handleResetToStartpos();
-                                  setIsSettingsOpen(false);
-                              }
-                    }
-                    displaySettings={displaySettings}
-                    onDisplaySettingsChange={onDisplaySettingsChange}
-                    onOpenAbout={onOpenAbout}
-                    onImportSfen={viewerMode ? undefined : onImportSfen}
-                    onImportKif={viewerMode ? undefined : onImportKif}
-                    positionReady={positionReady}
-                    viewerMode={viewerMode}
-                />
-            </BottomSheet>
-
-            <BottomSheet
-                open={isAiHintOpen}
-                onOpenChange={setIsAiHintOpen}
-                title={t("match.aiHint.heading")}
-                height="auto"
-            >
-                <CurrentPositionAiHintPanel title={t("match.aiHint.heading")} />
-            </BottomSheet>
-
-            {/* {t("match.mobileAnalysis.title")}（検討モード用） */}
-            <MobileAnalysisSheet
-                open={isReviewMode && isAnalysisSheetOpen}
-                onOpenChange={setIsAnalysisSheetOpen}
-                onCloseAutoFocus={(event) => {
-                    if (analysisSheetTrigger.current) {
-                        event.preventDefault();
-                        analysisSheetTrigger.current.focus();
-                    }
-                }}
-                evalHistory={displayEvalHistory}
-                currentPly={currentPly}
-                totalPly={totalPly}
-                move={currentMove}
-                position={currentMovePosition}
-                onPlySelect={handlePlySelect}
-                onBack={goBack}
-                onForward={goForward}
-                onToStart={goToStart}
-                onToEnd={goToEnd}
-                onBackTen={goBackTen}
-                onForwardTen={goForwardTen}
-                onAddBranch={viewerMode ? undefined : handleAddPvAsBranch}
-                onPreview={handlePreviewPv}
-                isOnMainLine={isOnMainLine}
-            />
+            {sheets}
         </div>
     );
 }

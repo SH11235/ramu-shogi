@@ -19,6 +19,7 @@ import { GameResultDialog } from "../components/GameResultDialog";
 import { MoveDetailWindow } from "../components/MoveDetailWindow";
 import { PvPreviewDialog } from "../components/PvPreviewDialog";
 import { AnalysisProvider } from "../contexts/AnalysisContext";
+import { DetailPanelHostProvider } from "../contexts/DetailPanelHostContext";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
 import { MatchStateProvider } from "../contexts/MatchStateContext";
 import { NavigationProvider } from "../contexts/NavigationContext";
@@ -257,6 +258,8 @@ export function ShogiMatchLayout({
         onPassRightsSettingsOpenChange,
         reviewMode,
         reviewLeftContent,
+        reviewPrimaryAction,
+        reviewSecondaryActions,
         reviewTopContent,
     } = pcSpecificProps;
 
@@ -274,7 +277,7 @@ export function ShogiMatchLayout({
     );
 
     return (
-        <>
+        <DetailPanelHostProvider>
             {/* DnD ゴースト */}
             <DragGhost
                 ref={dndController.ghostRef as React.RefObject<HTMLDivElement>}
@@ -636,6 +639,7 @@ export function ShogiMatchLayout({
                                 handlePlySelect={handlePlySelect}
                                 handleCopyKif={handleCopyKif}
                                 handleMoveDetailSelect={handleMoveDetailSelect}
+                                openDetailPly={selectedMoveDetail?.move.ply ?? null}
                                 isMatchRunning={isMatchRunning}
                             >
                                 {isPlayScreen ? (
@@ -670,7 +674,10 @@ export function ShogiMatchLayout({
                                         }
                                         reviewMode={reviewMode}
                                         reviewLeftContent={reviewLeftContent}
+                                        reviewPrimaryAction={reviewPrimaryAction}
+                                        reviewSecondaryActions={reviewSecondaryActions}
                                         reviewTopContent={reviewTopContent}
+                                        onOpenAbout={() => setIsAboutOpen(true)}
                                     />
                                 )}
                             </NavigationProvider>
@@ -679,8 +686,9 @@ export function ShogiMatchLayout({
                 </MatchSettingsProvider>
             )}
 
-            {/* 画面右下固定のAboutリンク（PC版のみ）。/play では設定や操作に重なるので、詳細設定の中に置く */}
-            {!isMobile && !isPlayScreen && (
+            {/* 画面右下固定のAboutリンク（PC版のみ）。/play では設定や操作に重なるので、詳細設定の中に、
+                棋譜を見る画面では対局情報の下に置く */}
+            {!isMobile && !isPlayScreen && !reviewMode && (
                 <button
                     type="button"
                     onClick={() => setIsAboutOpen(true)}
@@ -691,6 +699,6 @@ export function ShogiMatchLayout({
             )}
 
             <AboutDialog open={isAboutOpen} onOpenChange={setIsAboutOpen} />
-        </>
+        </DetailPanelHostProvider>
     );
 }

@@ -54,7 +54,7 @@ import { useMatchMoves } from "./shogi-match/hooks/useMatchMoves";
 import { useMatchNnueDownload } from "./shogi-match/hooks/useMatchNnueDownload";
 import { useMatchPreferences } from "./shogi-match/hooks/useMatchPreferences";
 import { useMatchSounds } from "./shogi-match/hooks/useMatchSounds";
-import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
+import { useIsMobile, useViewerColumns } from "./shogi-match/hooks/useMediaQuery";
 import { useMoveExecution } from "./shogi-match/hooks/useMoveExecution";
 import { useMoveShadow } from "./shogi-match/hooks/useMoveShadow";
 import { useNnueManager } from "./shogi-match/hooks/useNnueManager";
@@ -137,7 +137,7 @@ interface ShogiMatchProps {
      * (先手視点)。ライブ観戦の評価値グラフ / 棋譜評価値カラム用。省略可 (後方互換)。
      */
     initialReview?: InitialReviewInput;
-    /** 現在局面のスナップショットを通知 */
+    /** 現在局面のスナップショットを通知。棋譜を見るだけの画面では、`initialReview` を取り込んでから知らせる。 */
     onPositionSnapshot?: (snapshot: { sfen: string; moves: string[]; label?: string }) => void;
     /** 現在の解析結果スナップショットを通知 */
     onAnalysisSnapshotChange?: (snapshot: AnalysisSnapshotDraft | null) => void;
@@ -203,6 +203,8 @@ interface ShogiMatchProps {
      * 「研究ノートで開く」など）。最初の画面に収まる位置なので、その画面の主な操作を置く。
      */
     mobileReviewActions?: React.ReactNode;
+    /** 棋譜を見るだけの画面で、指し手が無いときに棋譜の欄へ出す内容（高さ 36px に収める） */
+    reviewEmptyNote?: React.ReactNode;
     /**
      * 評価値グラフを常に出す（PC。折りたたみの操作を出さない）。棋譜ビューアのように、
      * 対局中ではなくグラフを隠す理由の無い画面で指定する。指定しない画面は、対局中だけ
@@ -211,6 +213,10 @@ interface ShogiMatchProps {
     evalGraphPinned?: boolean;
     /** 棋譜検討モード時に左サイドバー位置に表示するコンテンツ */
     reviewLeftContent?: React.ReactNode;
+    /** 棋譜検討モードの主な操作（「研究ノートで開く」）。PC では対局情報の上か、狭い窓では盤の上の行に出す */
+    reviewPrimaryAction?: React.ReactNode;
+    /** 棋譜検討モードのほかの操作（「この局面から対局」など）。PC の対局情報の上に出す */
+    reviewSecondaryActions?: React.ReactNode;
     /** 棋譜検討モード時に 3 カラムの上部へ全幅で表示するコンテンツ（観戦スコアボード等） */
     reviewTopContent?: React.ReactNode;
     /** 外部エンジン管理パネルを開くコールバック（Desktop用） */
@@ -271,8 +277,11 @@ export function ShogiMatch({
     boardTopContent,
     mobileHeaderContent,
     mobileReviewActions,
+    reviewEmptyNote,
     evalGraphPinned = false,
     reviewLeftContent,
+    reviewPrimaryAction,
+    reviewSecondaryActions,
     reviewTopContent,
     onOpenEngineManager,
     onOpenEngineSettings,
@@ -354,7 +363,7 @@ export function ShogiMatch({
     });
     const initializeBoardEvent = useEffectEvent(initializeBoard);
     const [isMatchRunning, setIsMatchRunning] = useState(false);
-    const [isEditMode, setIsEditMode] = useState(true);
+    const [isEditMode, setIsEditMode] = useState(!viewerMode);
     const isPlayScreen = screen === "play";
     // 対局画面では、利用者が「局面を変えて指す」を開いている間だけ盤を編集できる。
     const [positionEditOpen, setPositionEditOpen] = useState(false);
@@ -383,7 +392,9 @@ export function ShogiMatch({
         pushLiveInfo,
     } = useLiveSearchInfo({ isMatchRunning });
     // モバイル判定
-    const isMobile = useIsMobile();
+    const isMobileScreen = useIsMobile();
+    const viewerColumns = useViewerColumns();
+    const isMobile = viewerMode ? viewerColumns === "stacked" : isMobileScreen;
     // 検討モード: 編集モードでも対局中でも一時停止中でもない状態
     // 自由に棋譜を閲覧し、分岐を作成できる
     const isReviewMode = !isEditMode && !isMatchRunning && !isPaused;
@@ -543,15 +554,9 @@ export function ShogiMatch({
     // "main" モード時は本譜の評価値を表示
     // "branches" や "selectedBranch" モード時は現在の経路（分岐含む）の評価値を表示
     const displayEvalHistory = kifuViewMode === "main" ? mainLineEvalHistory : evalHistory;
-    useMatchSnapshotReports({
-        startSfen,
-        moves,
-        kifMoves,
-        analysisSettings,
-        onPositionSnapshot,
-        onAnalysisSnapshotChange,
-    });
 
+    // 読み筋のウィンドウは PC の並びの列に置く。スマホの並びでは置き場所が無く、盤に重なり、指では動かせない。
+    if (isMobile && selectedMoveDetailPly !== null) setSelectedMoveDetailPly(null);
     // 読み筋のウィンドウ（PC）に出す手。開いている間は、見ている手に追従する。
     const selectedMoveDetail = resolveMoveDetail({
         isOpen: selectedMoveDetailPly !== null,
@@ -1185,7 +1190,11 @@ export function ShogiMatch({
 
     // initialReview を取り込む。live 観戦では moves が逐次伸びた場合だけ importSfen で
     // 末尾まで再構築し、コメントだけが遅れて届いた場合は既存ノードへ差分適用する。
-    const playPositionReady = useInitialReviewSync({
+    const {
+        ready: playPositionReady,
+        loading: reviewLoading,
+        imported: reviewImported,
+    } = useInitialReviewSync({
         positionReady,
         initialReview,
         navigation,
@@ -1197,6 +1206,16 @@ export function ShogiMatch({
                       type: "error",
                   })
             : undefined,
+    });
+
+    useMatchSnapshotReports({
+        startSfen,
+        moves,
+        kifMoves,
+        analysisSettings,
+        positionLoaded: !viewerMode || !initialReview || reviewImported,
+        onPositionSnapshot,
+        onAnalysisSnapshotChange,
     });
 
     useInitialAnalysisEntries({
@@ -1258,7 +1277,9 @@ export function ShogiMatch({
         }
     };
 
-    const candidateNote = positionReady ? null : t("match.studyLaunch.loadingPositionMessage");
+    // 棋譜を見るだけの画面では、読み込み中の文を棋譜の欄に出す（盤には重ねない）。
+    const candidateNote =
+        positionReady || viewerMode ? null : t("match.studyLaunch.loadingPositionMessage");
     const isDraggingPiece =
         (editAllowed || draggingMoves) && activeDnd.dndController.state.isDragging;
     // 棋譜を見るだけの画面（ビューア）は、盤を操作させない。局面の編集も、駒を動かして変化を
@@ -1474,6 +1495,8 @@ export function ShogiMatch({
         onPassRightsSettingsOpenChange: setIsPassRightsSettingsOpen,
         reviewMode,
         reviewLeftContent,
+        reviewPrimaryAction,
+        reviewSecondaryActions,
         reviewTopContent,
     };
 
@@ -1657,6 +1680,8 @@ export function ShogiMatch({
                 viewerMode,
                 spectateMode,
                 reviewReady: playPositionReady,
+                reviewLoading: viewerMode && reviewLoading,
+                reviewEmptyNote,
                 boardTopContent,
                 mobileHeaderContent,
                 mobileReviewActions,

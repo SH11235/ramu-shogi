@@ -247,7 +247,11 @@ const publicGameRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/games/PublicGamePage")),
     pendingComponent: () => (
         <PageLoading
-            items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.publicGames.label") }]}
+            items={[
+                { label: t("seo.siteName"), to: "/" },
+                { label: t("seo.publicGames.label"), to: "/public/games" },
+                { label: t("games.detail.breadcrumbLabel") },
+            ]}
         />
     ),
     notFoundComponent: () => (

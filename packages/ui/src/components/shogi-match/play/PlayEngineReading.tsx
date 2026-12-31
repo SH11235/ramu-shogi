@@ -12,7 +12,7 @@ import type { Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import type { EngineInfoEvent } from "@shogi/engine-client";
 import { t, tRich } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { Fragment, useRef, useState } from "react";
 import { pvMoveText } from "../../../notation/moveDisplay";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
@@ -486,8 +486,29 @@ export function PlayKifuSheetButton({
 }): ReactElement {
     const stripProps = useStripProps();
     const { navigationState } = useNavigation();
+    return (
+        <KifuSheetButton
+            {...stripProps}
+            totalPly={navigationState.totalPly}
+            showReading={showReading}
+        >
+            {withCopy && <KifuCopyButtons variant="sheet" className="pt-3 pb-2" />}
+        </KifuSheetButton>
+    );
+}
+
+/** 棋譜の帯を置く高さの無い画面で、手送りの中央に置く手数のボタン。押すと帯をシートで開く。 */
+export function KifuSheetButton({
+    totalPly,
+    children,
+    ...stripProps
+}: Omit<KifuStripProps, "className"> & {
+    totalPly: number;
+    /** シートの中で、帯の下に置くもの */
+    children?: ReactNode;
+}): ReactElement {
     const [sheet, setSheet] = useState<"closed" | "moves" | "reading">("closed");
-    const count = `${navigationState.currentPly}/${navigationState.totalPly}`;
+    const count = `${stripProps.currentPly}/${totalPly}`;
     return (
         <BottomSheet
             open={sheet !== "closed"}
@@ -518,11 +539,10 @@ export function PlayKifuSheetButton({
         >
             <ControlledKifuStrip
                 {...stripProps}
-                showReading={showReading}
                 readingOpen={sheet === "reading"}
                 onReadingOpenChange={(open) => setSheet(open ? "reading" : "moves")}
             />
-            {withCopy && <KifuCopyButtons variant="sheet" className="pt-3 pb-2" />}
+            {children}
         </BottomSheet>
     );
 }

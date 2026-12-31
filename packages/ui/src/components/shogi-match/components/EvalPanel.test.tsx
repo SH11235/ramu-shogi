@@ -2,8 +2,25 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { EvalPanel } from "./EvalPanel";
 
-vi.mock("./EvalGraph", () => ({ EvalGraph: () => <div data-testid="eval-graph" /> }));
-vi.mock("./EvalGraphModal", () => ({ EvalGraphModal: () => null }));
+vi.mock("./EvalGraph", () => ({
+    EvalGraph: ({ onClick }: { onClick?: () => void }) => (
+        <canvas data-testid="eval-graph" onClick={onClick} />
+    ),
+}));
+vi.mock("./EvalGraphModal", () => ({
+    EvalGraphModal: ({
+        open,
+        onPlySelect,
+    }: {
+        open: boolean;
+        onPlySelect?: (ply: number) => void;
+    }) =>
+        open ? (
+            <button type="button" onClick={() => onPlySelect?.(60)}>
+                拡大の60手目
+            </button>
+        ) : null,
+}));
 
 afterEach(cleanup);
 
@@ -27,6 +44,35 @@ describe("EvalPanel", () => {
         expect(toggle()?.getAttribute("aria-expanded")).toBe("true");
         fireEvent.click(toggle() as HTMLElement);
         expect(toggle()?.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("拡大したグラフで選んだ手へ移り、拡大は開いたままにする", () => {
+        const onPlySelect = vi.fn();
+        render(<EvalPanel evalHistory={[]} currentPly={0} initialOpen onPlySelect={onPlySelect} />);
+        fireEvent.click(screen.getByTestId("eval-graph"));
+        fireEvent.click(screen.getByRole("button", { name: "拡大の60手目" }));
+        expect(onPlySelect).toHaveBeenCalledWith(60);
+        expect(screen.getByRole("button", { name: "拡大の60手目" })).toBeTruthy();
+    });
+
+    it("同じ場所をほかのものが使い始めたら拡大を閉じ、拡大し直したら知らせる", () => {
+        const onExpand = vi.fn();
+        const ui = (hideExpanded: boolean) => (
+            <EvalPanel
+                evalHistory={[]}
+                currentPly={0}
+                initialOpen
+                hideExpanded={hideExpanded}
+                onExpand={onExpand}
+            />
+        );
+        const { rerender } = render(ui(false));
+        fireEvent.click(screen.getByTestId("eval-graph"));
+        expect(onExpand).toHaveBeenCalledTimes(1);
+        rerender(ui(true));
+        expect(screen.queryByRole("button", { name: "拡大の60手目" })).toBeNull();
+        rerender(ui(false));
+        expect(screen.queryByRole("button", { name: "拡大の60手目" })).toBeNull();
     });
 
     it("collapsible=false なら常に開いていて、折りたたみの操作を出さない", () => {

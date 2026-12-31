@@ -2,14 +2,13 @@ import { useLayoutEffect, useState } from "react";
 import { BOARD_CELLS, BOARD_DECORATION_WIDTH } from "./useMobileCellSize";
 
 // 盤と持ち駒の間を詰めた盤の欄 (MobileBoardSection の compactVertical) の高さ。マスを c px とすると、
-// 持ち駒の段 2 つ (各 max(34, 0.8c + 10)) + 9 マス + 上の筋の行・段の間・盤の外周で 30px。
-const HAND_ROW_MIN_HEIGHT = 34;
+// 持ち駒の段 2 つ (各 0.8c + 10) + 9 マス + 上の筋の行・盤の外周で 22px。
 const HAND_ROW_PER_CELL = 0.8;
 const HAND_ROW_EXTRA = 10;
-const SECTION_FIXED_HEIGHT = 30;
+const SECTION_FIXED_HEIGHT = 22;
 
 function sectionHeight(cell: number): number {
-    const handRow = Math.max(HAND_ROW_MIN_HEIGHT, HAND_ROW_PER_CELL * cell + HAND_ROW_EXTRA);
+    const handRow = HAND_ROW_PER_CELL * cell + HAND_ROW_EXTRA;
     return 2 * handRow + BOARD_CELLS * cell + SECTION_FIXED_HEIGHT;
 }
 // 盤の上がアプリの帯と手番の行だけの画面で、盤の下の行まで収まる幅の上限 (85svh - 222px)。
@@ -20,7 +19,8 @@ const BASE_HEIGHT_OFFSET = 222;
 /**
  * 画面の高さ・盤の欄の上端・盤の欄の下に要る高さから、盤の欄の幅の上限を決める。
  * 85svh - 222px で収まる画面はその幅のまま返し (盤の位置を動かさない)、収まらない画面だけ
- * マスの刻みで絞る。マスは `minCellSize` より小さくしない (それでも入らない画面は縦に送る)。
+ * マスの刻みで絞る。低い画面では、入るかぎり `preferredCellSize` のマスまで広げる。
+ * マスは `minCellSize` より小さくしない (それでも入らない画面は縦に送る)。
  * 高さを測れないとき (0 や NaN) は null。
  */
 export function fitBoardWidth({
@@ -28,11 +28,13 @@ export function fitBoardWidth({
     boardTop,
     belowBoard,
     minCellSize,
+    preferredCellSize,
 }: {
     screenHeight: number;
     boardTop: number;
     belowBoard: number;
     minCellSize: number;
+    preferredCellSize: number;
 }): number | null {
     if (!(screenHeight > 0) || !Number.isFinite(boardTop) || !Number.isFinite(belowBoard)) {
         return null;
@@ -41,8 +43,8 @@ export function fitBoardWidth({
     const baseCell = Math.floor((base - BOARD_DECORATION_WIDTH) / BOARD_CELLS);
     const available = screenHeight - boardTop - belowBoard;
     const minWidth = minCellSize * BOARD_CELLS + BOARD_DECORATION_WIDTH;
-    if (sectionHeight(baseCell) <= available) return Math.max(base, minWidth);
-    let cell = baseCell;
+    let cell = Math.max(baseCell, preferredCellSize);
+    if (cell === baseCell && sectionHeight(cell) <= available) return Math.max(base, minWidth);
     while (cell > minCellSize && sectionHeight(cell) > available) cell -= 1;
     return Math.max(cell * BOARD_CELLS + BOARD_DECORATION_WIDTH, minWidth);
 }
@@ -64,11 +66,13 @@ export function useFitBoardWidth({
     board,
     bottom,
     minCellSize,
+    preferredCellSize,
 }: {
     enabled: boolean;
     board: HTMLElement | null;
     bottom: HTMLElement | null;
     minCellSize: number;
+    preferredCellSize: number;
 }): number | null {
     const [width, setWidth] = useState<number | null>(null);
 
@@ -88,6 +92,7 @@ export function useFitBoardWidth({
                 boardTop: boardRect.top + window.scrollY,
                 belowBoard: bottom.getBoundingClientRect().bottom - boardRect.bottom,
                 minCellSize,
+                preferredCellSize,
             });
             setWidth((prev) => (prev === next ? prev : next));
         };
@@ -101,7 +106,7 @@ export function useFitBoardWidth({
             observer.disconnect();
             probe.remove();
         };
-    }, [enabled, board, bottom, minCellSize]);
+    }, [enabled, board, bottom, minCellSize, preferredCellSize]);
 
     return enabled ? width : null;
 }

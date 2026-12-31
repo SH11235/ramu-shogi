@@ -1,24 +1,26 @@
 import { getLocale, type SimpleMessageId, t, tRich } from "@shogi/i18n";
+
 /**
  * rshogi 進行中対局 (live spectate) viewer。
  *
  * 静的単局 viewer (`RshogiCsaViewer`) と異なり、`subscribeRshogiLiveGame` を介して
  * WebSocket で server から snapshot + broadcast move を受信し、画面を逐次更新する。
  *
- * - snapshot 受信時のみ state を全置換し `<ShogiMatch>` を remount (key=snapshotEpoch)。
- *   broadcast move では key を変えず initialReview.moves を伸ばし、prop 更新で反映する
- *   (毎手 remount しないので盤・棋譜がちらつかない)。
+ * - snapshot でも broadcast move でも、棋譜は initialReview の更新として渡し、`<ShogiMatch>` は作り直さない
+ *   (つなぎ直しても、見ている手・盤の反転・開いたシートが残る)。
  * - 対局者・時計・手数・接続状態は上部のブロードキャスト・スコアボードに集約表示する。
  * - clock countdown は server の残時間を anchor に local timer で補間し、毎手の
  *   `##[CLOCK]` で権威値へ再同期する (旧 server は `T` から暫定計算)。
  * - 終局時に最終結果を表示する。
  */
 
+import { Slot } from "@radix-ui/react-slot";
 import {
     CSA_MATE_EVAL_THRESHOLD,
     isCheckmate,
     type Player,
     parseCsaGameRecord,
+    parseStudySfen,
     replayMoves,
 } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
@@ -32,6 +34,7 @@ import {
     type RshogiGameResult,
     type RshogiLiveCallbacks,
     type RshogiLiveConnectionState,
+    RshogiLiveGameNotFoundError,
     type RshogiLiveMove,
     RshogiLiveReconnectLimitError,
     RshogiLiveRoomFullError,
@@ -41,18 +44,14 @@ import {
     type RshogiTimeControl,
     subscribeRshogiLiveGame,
 } from "@shogi/match-client";
-import {
-    type ReactElement,
-    type ReactNode,
-    useEffect,
-    useEffectEvent,
-    useRef,
-    useState,
-} from "react";
+import { Fragment, type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
+import { convertPvToDisplay } from "../notation/moveDisplay";
 import { Button } from "./button";
 import { cardVariants } from "./card";
+import { NavRecordsIcon } from "./line-icons";
 import { MobileGameInfo } from "./mobile-game-info";
+import { MobileReviewActionButton } from "./mobile-review-action";
 import { resolveDisplayedResult, rshogiReviewRecord } from "./rshogi-csa-result";
 import { isRshogiDraw, rshogiResultReason } from "./rshogi-csa-result-label";
 import { formatRshogiTimeControl } from "./rshogi-csa-time-control";
@@ -71,6 +70,8 @@ import {
 } from "./rshogi-play-from-position";
 import { ShogiMatch } from "./shogi-match";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
+import { useViewerColumns } from "./shogi-match/hooks/useMediaQuery";
+import { useMoveDisplayNotation } from "./shogi-match/hooks/useMoveNotation";
 import type { EngineOption } from "./shogi-match/types";
 import { csaParseErrorText } from "./shogi-match/utils/csaParseErrorText";
 import { MATE_WITHOUT_PLY } from "./shogi-match/utils/kifFormat";
@@ -80,7 +81,9 @@ import { WinnerMark } from "./winner-mark";
 interface RshogiCsaLiveViewerProps {
     gameId: string;
     /** 保存済み棋譜の表示へ進むリンク。画面側のルーターから渡す。 */
-    savedRecordLink?: ReactElement;
+    savedRecordLink?: ReactElement<{ children?: ReactNode }>;
+    /** 観戦の一覧へのリンク。始まらない対局の案内に添える。 */
+    listLink?: ReactElement;
     engineOptions: EngineOption[];
     manifestUrl: string;
     /** rshogi 観戦 WS のベース URL (例: `wss://csa.example.com`)。空のときは MVP のフォールバックモード。 */
@@ -95,7 +98,7 @@ interface RshogiCsaLiveViewerProps {
     isDevMode?: boolean;
     /**
      * 「この局面から対局」を押したときに、いま表示している局面（現在の手数まで。分岐を見て
-     * いればその分岐の手順まで）を受け取る。指定したときだけ、PC の観戦情報の下にボタンを出す。
+     * いればその分岐の手順まで）を受け取る。指定したときだけボタンを出す（PC は観戦情報の上、スマホは対局情報のシートの下端）。
      */
     onPlayFromPosition?: (position: PlayFromPosition) => void;
 }
@@ -138,13 +141,6 @@ interface LiveState {
     result?: RshogiGameResult;
     /** 終局結果の確定時に判定した、詰まされた側。 */
     checkmatedSide?: Player;
-    /**
-     * snapshot 適用ごとに増えるカウンタ。`<ShogiMatch>` の key に使う。
-     * snapshot は全置換 (接続/再接続時のみ) なので remount してよいが、broadcast
-     * move では key を変えず prop 更新で反映する (毎手 remount を避けてちらつきを防ぐ)。
-     */
-    snapshotEpoch: number;
-    snapshotOpenPly?: number;
     /** 最後に server から受け取った clock 状態 (本体残時間 + 秒読みフラグ)。 */
     clocks: LiveClocks | null;
     /** clock を local timer で減算するための anchor (ms epoch)。 */
@@ -154,8 +150,6 @@ interface LiveState {
     lastError?: string;
     /** 最後に評価値を付けた手の評価値 (wire 値)。コメントの無い対局では undefined のまま。 */
     latestEvalCp?: number;
-    /** 最新コメントの読み筋 (CSA トークン列)。無ければ undefined。 */
-    latestPv?: string[];
     /** 直近手の消費秒数 (`,T` 由来)。旧サーバや未着手時は undefined。 */
     lastMoveElapsedSec?: number;
     /** 手番側が考え始めた時刻 (ms epoch)。途中から見始めた手番では分からないので undefined。 */
@@ -185,24 +179,10 @@ const initialLiveState: LiveState = {
     snapshot: null,
     moves: [],
     moveEvals: [],
-    snapshotEpoch: 0,
     clocks: null,
     clockAnchorAtMs: null,
     connectionState: "connecting",
 };
-
-export function getRewoundPly(
-    shown: PlayFromPosition | null,
-    previousStart: string | undefined,
-    previousMoves: string[],
-    next: Pick<RshogiLiveSnapshot, "startSfen" | "moves">,
-): number | undefined {
-    if (!shown || shown.sfen !== previousStart || shown.sfen !== next.startSfen) return;
-    if (shown.moves.length >= previousMoves.length) return;
-    if (shown.moves.every((move, i) => move === previousMoves[i] && move === next.moves[i])) {
-        return shown.moves.length;
-    }
-}
 
 /** snapshot の局面に受信済みの増分手を適用し、詰まされた側を求める。 */
 export function deriveLiveCheckmatedSide(
@@ -224,32 +204,14 @@ export function deriveLiveCheckmatedSide(
  */
 const MATE_EVAL_SENTINEL = CSA_MATE_EVAL_THRESHOLD;
 
-/** 最新の評価値 (wire 値) と最新 PV を保持する部分状態。 */
-interface LiveEvalState {
+/** snapshot の `moveDetails` から、最後に付いた評価値と直近消費秒を求める。 */
+export function summarizeMoveDetails(moveDetails: RshogiLiveMove[]): {
     latestEvalCp?: number;
-    latestPv?: string[];
-}
-
-/** 1 件の move コメントを部分状態に畳み込む。eval/pv が無ければ据え置く。 */
-export function applyMoveComment(
-    prev: LiveEvalState,
-    comment: { evalCp?: number; pv?: string[] },
-): LiveEvalState {
-    return {
-        latestEvalCp: comment.evalCp ?? prev.latestEvalCp,
-        latestPv: comment.pv && comment.pv.length > 0 ? comment.pv : prev.latestPv,
-    };
-}
-
-/** snapshot の `moveDetails` を畳み込み、最新 eval・最新 PV・直近消費秒を求める。 */
-export function summarizeMoveDetails(moveDetails: RshogiLiveMove[]): LiveEvalState & {
     lastMoveElapsedSec?: number;
 } {
-    const evalState = moveDetails.reduce<LiveEvalState>(
-        (acc, detail) => (detail.comment ? applyMoveComment(acc, detail.comment) : acc),
-        {},
-    );
-    return { ...evalState, lastMoveElapsedSec: moveDetails.at(-1)?.elapsedSec };
+    let latestEvalCp: number | undefined;
+    for (const { comment } of moveDetails) latestEvalCp = comment?.evalCp ?? latestEvalCp;
+    return { latestEvalCp, lastMoveElapsedSec: moveDetails.at(-1)?.elapsedSec };
 }
 
 /** CSA のセンチネル ±100000 を手数不明の mate に変換する。 */
@@ -454,13 +416,20 @@ const CONNECTION_LABEL: Record<RshogiLiveConnectionState, SimpleMessageId> = {
     closed: "viewer.live.disconnectedLabel",
 };
 
-/** 対局がまだ始まっていない部屋を見ているときの状態の表示。 */
-
 const CONNECTION_BADGE_CLASS: Record<RshogiLiveConnectionState, string> = {
     connecting: "bg-wafuu-kincha/30 text-wafuu-sumi",
     connected: "bg-wafuu-ai/20 text-wafuu-ai",
     reconnecting: "bg-wafuu-kincha/40 text-wafuu-sumi",
     closed: "bg-muted text-wafuu-sumi-light",
+};
+
+/** 対局者の並びに添える状態。見ている対局に変わりがなければ null。 */
+const liveStatusText = (
+    connectionState: RshogiLiveConnectionState,
+    waiting: boolean,
+): string | null => {
+    if (connectionState !== "connected") return t(CONNECTION_LABEL[connectionState]);
+    return waiting ? t("viewer.live.waitingToStartLabel") : null;
 };
 
 const formatResultText = (meta: RshogiGameMeta | undefined, result: RshogiGameResult): string => {
@@ -479,19 +448,21 @@ const formatResultText = (meta: RshogiGameMeta | undefined, result: RshogiGameRe
     return t("viewer.live.resultLabel", { winnerLabel, reason: rshogiResultReason(result) });
 };
 
-const formatTerminalSnapshotNotFoundText = (
-    reason: RshogiLiveStaticFallbackReason,
-    snapshot: RshogiLiveSnapshot | null,
-    result: RshogiGameResult | undefined,
-): string => {
-    if (reason !== "terminal-snapshot" || !snapshot || snapshot.moves.length > 0) {
-        return t("viewer.live.finishedRecordMissingMessage");
-    }
-    const resultText = result
-        ? formatResultText(snapshot.meta, result)
-        : t("viewer.result.finishedLabel");
-    return t("viewer.live.unsavedRecordMessage", { resultText });
-};
+/** 開始待ちの案内と、観戦の一覧へのリンク。 */
+function WaitingHint({ listLink }: { listLink?: ReactElement }): ReactElement {
+    return (
+        <span className="flex min-w-0 items-center justify-center gap-2 text-xs text-wafuu-sumi-light">
+            <span className="min-w-0 truncate landscape-phone:whitespace-normal">
+                {t("viewer.live.notStartingHint")}
+            </span>
+            {listLink && (
+                <Slot className="relative flex-none text-wafuu-ai underline underline-offset-2 after:absolute after:-inset-x-1 after:-inset-y-2.5 hover:text-wafuu-ai-light">
+                    {listLink}
+                </Slot>
+            )}
+        </span>
+    );
+}
 
 /** スコアボード片側分の表示用残時間 (本体 or 秒読み)。 */
 interface SideRemaining {
@@ -597,6 +568,7 @@ function ScoreboardSide({
     timeControl,
     active,
     won,
+    finished,
     clockHidden = false,
 }: {
     side: "sente" | "gote";
@@ -606,13 +578,15 @@ function ScoreboardSide({
     timeControl: RshogiTimeControl | undefined;
     active: boolean;
     won: boolean;
+    /** 終局後。止まった時計は、残りが少なくても朱にしない。 */
+    finished: boolean;
     /** 時計の値が無い（対局が始まる前）。場所は取ったまま見せない（始まったときに動かないように）。 */
     clockHidden?: boolean;
 }): ReactElement {
     const isSente = side === "sente";
     const sideLabel = isSente ? t("common.senteLabel") : t("common.goteLabel");
     const ratio = clockRatio(remaining, timeControl);
-    const low = isLowTime(ratio, remaining.inByoyomi);
+    const low = !finished && isLowTime(ratio, remaining.inByoyomi);
     return (
         <div
             data-side={side}
@@ -637,13 +611,8 @@ function ScoreboardSide({
                     {name || sideLabel}
                 </span>
                 {name && (
-                    // 狭い幅では、勝ちの印と先後の文字を両方出すと名前が切れる。先後は駒の印でも分かる。
-                    <span
-                        className={cn(
-                            "flex-none text-xs text-wafuu-sumi-light",
-                            won && "max-lg:sr-only",
-                        )}
-                    >
+                    // 狭い幅では、先後の文字を出すと名前が切れる。先後は駒の印でも分かる。
+                    <span className="flex-none text-xs text-wafuu-sumi-light max-[1279px]:sr-only">
                         {sideLabel}
                     </span>
                 )}
@@ -703,6 +672,10 @@ export function RshogiLiveScoreboard({
     lastMoveElapsedSec,
     thinkingMs,
     waiting = false,
+    archived = false,
+    notice,
+    onReconnect,
+    listLink,
 }: {
     meta: RshogiGameMeta;
     startSfen: string;
@@ -719,17 +692,28 @@ export function RshogiLiveScoreboard({
     thinkingMs?: number;
     /** 対局がまだ始まっていない（LIVE ではなく「開始待ち」と出す）。 */
     waiting?: boolean;
+    /** 保存済みの棋譜を出している（接続の状態は出さない）。 */
+    archived?: boolean;
+    /** 接続が切れた理由。考慮中の表示の場所に出す。 */
+    notice?: string;
+    /** つなぎ直す操作。接続が切れて、自動ではつなぎ直さないときだけ渡す。 */
+    onReconnect?: () => void;
+    /** 観戦の一覧へのリンク。開始待ちの案内に添える。 */
+    listLink?: ReactElement;
 }): ReactElement {
     const remaining = computeRemaining(clocks, elapsedSinceAnchor, meta.timeControl);
-    const isLive = connectionState === "connected" && !waiting && !result;
+    const finished = archived || result !== undefined;
+    // 終わった対局は勝った側の印で分かるので、状態は出さない。
+    const status = finished ? null : liveStatusText(connectionState, waiting);
     const renderSide = (side: "sente" | "gote") => (
         <ScoreboardSide
             side={side}
             name={side === "sente" ? meta.senteName : meta.goteName}
             remaining={remaining[side]}
             timeControl={meta.timeControl}
-            active={!result && clocks?.sideToMove === side}
+            active={!finished && clocks?.sideToMove === side}
             won={result?.winner === side}
+            finished={finished}
             clockHidden={clocks === null}
         />
     );
@@ -739,6 +723,10 @@ export function RshogiLiveScoreboard({
             className={cn(
                 cardVariants({ variant: "washi", elevation: "raised" }),
                 "grid grid-cols-[minmax(11rem,1fr)_minmax(0,28rem)_minmax(11rem,1fr)] items-center gap-x-4 px-4 py-3",
+                // 狭い幅では中央を詰め、長い名前に譲る。終局後は勝ちの印の分も空ける。
+                finished
+                    ? "max-[1279px]:grid-cols-[minmax(11rem,1fr)_minmax(0,17rem)_minmax(11rem,1fr)]"
+                    : "max-[1279px]:grid-cols-[minmax(11rem,1fr)_minmax(0,22rem)_minmax(11rem,1fr)]",
             )}
         >
             {renderSide("sente")}
@@ -757,7 +745,7 @@ export function RshogiLiveScoreboard({
                             ),
                         })}
                     </span>
-                    {isLive ? (
+                    {!finished && !status && (
                         <span className="inline-flex flex-none items-center gap-1.5 text-xs font-bold tracking-wider text-wafuu-shu">
                             <span
                                 className="h-1.5 w-1.5 rounded-full bg-wafuu-shu animate-pulse motion-reduce:animate-none"
@@ -765,13 +753,17 @@ export function RshogiLiveScoreboard({
                             />
                             LIVE
                         </span>
-                    ) : result ? null : (
-                        // 終わった対局は勝った側の印で分かるので、状態は出さない。
+                    )}
+                    {status && (
                         <span className="flex-none text-xs font-semibold text-wafuu-sumi">
-                            {waiting
-                                ? t("viewer.live.waitingToStartLabel")
-                                : t(CONNECTION_LABEL[connectionState])}
+                            {status}
                         </span>
+                    )}
+                    {onReconnect && (
+                        // 行の高さ (24px) を変えずに、押せる高さを取る。
+                        <Button className="-my-1 h-8 flex-none px-3 text-xs" onClick={onReconnect}>
+                            {t("viewer.live.reconnectButton")}
+                        </Button>
                     )}
                     {meta.timeControl && (
                         <span className="min-w-0 truncate text-xs text-wafuu-sumi-light">
@@ -779,14 +771,24 @@ export function RshogiLiveScoreboard({
                         </span>
                     )}
                 </div>
-                <LiveMoveFlow
-                    startSfen={startSfen}
-                    moves={moves}
-                    lastMoveElapsedSec={lastMoveElapsedSec}
-                    thinkingSide={clocks?.sideToMove}
-                    thinkingMs={thinkingMs}
-                    finished={result !== undefined}
-                />
+                {waiting && !onReconnect ? (
+                    <div className="flex h-5 max-w-full">
+                        <WaitingHint listLink={listLink} />
+                    </div>
+                ) : notice ? (
+                    <p className="h-5 max-w-full truncate text-xs leading-5" title={notice}>
+                        {notice}
+                    </p>
+                ) : (
+                    <LiveMoveFlow
+                        startSfen={startSfen}
+                        moves={moves}
+                        lastMoveElapsedSec={lastMoveElapsedSec}
+                        thinkingSide={clocks?.sideToMove}
+                        thinkingMs={thinkingMs}
+                        finished={finished}
+                    />
+                )}
                 <LiveEvalBar value={wireEvalToReviewEval(latestEvalCp)} showScore />
             </div>
             {renderSide("gote")}
@@ -807,10 +809,12 @@ export function RshogiLiveMobileHeader({
     latestEvalCp,
     thinkingMs,
     waiting = false,
-    savedRecordLink,
+    archived = false,
+    notice,
+    onReconnect,
 }: {
     meta: RshogiGameMeta;
-    /** 無ければ（保存済み棋譜に切り替えたあとなど）残り時間を出さない。 */
+    /** 無ければ（開始前・終局後）残り時間を出さず、名前に幅を譲る。 */
     clocks: LiveState["clocks"];
     elapsedSinceAnchor: number;
     connectionState: RshogiLiveConnectionState;
@@ -821,27 +825,35 @@ export function RshogiLiveMobileHeader({
     thinkingMs?: number;
     /** 対局がまだ始まっていない（「開始待ち」と出す）。 */
     waiting?: boolean;
-    savedRecordLink?: ReactElement;
+    /** 保存済みの棋譜を出している（接続の状態は出さない）。 */
+    archived?: boolean;
+    /** 接続が切れた理由。盤を動かさないよう、しばらくの間だけ重ねて出す。 */
+    notice?: string;
+    /** つなぎ直す操作。接続が切れて、自動ではつなぎ直さないときだけ渡す。 */
+    onReconnect?: () => void;
 }): ReactElement {
     const remaining = computeRemaining(clocks, elapsedSinceAnchor, meta.timeControl);
-    const isLive = connectionState === "connected" && !result && !waiting;
-    // 状態は行を足さずに先手の行へ添える（つながり直すたびに盤が上下に動かないように）。
+    const finished = archived || result !== undefined;
     // 終わった対局は勝った側の印で分かるので、状態は出さない。
-    const status =
-        isLive || result
-            ? null
-            : waiting
-              ? t("viewer.live.waitingToStartLabel")
-              : t(CONNECTION_LABEL[connectionState]);
+    const status = finished ? null : liveStatusText(connectionState, waiting);
+    // 状態は行を足さずに先手の行へ添える（つながり直すたびに盤が上下に動かないように）。
+    // 切れたときは「再接続」のボタンの中に出し、名前に幅を譲る。
+    // 勝った側の無い終局も、同じ場所に出す。
+    const drawn = result && isRshogiDraw(result);
+    const inlineStatus = onReconnect
+        ? null
+        : finished && !result?.winner
+          ? t(drawn ? "viewer.live.drawLabel" : "viewer.result.finishedLabel")
+          : status;
     const renderSide = (side: "sente" | "gote") => {
         const isSente = side === "sente";
         const own = remaining[side];
-        const active = !result && clocks?.sideToMove === side;
+        const active = !finished && clocks?.sideToMove === side;
         const ratio = clockRatio(own, meta.timeControl);
         const low = isLowTime(ratio, own.inByoyomi);
         const thinking = active && !status && thinkingMs !== undefined;
         return (
-            <span data-side={side} className="flex min-w-0 items-center gap-1">
+            <span data-side={side} className="flex h-5 min-w-0 items-center gap-1">
                 <span
                     className={cn("flex-none", isSente ? "text-wafuu-shu" : "text-wafuu-ai")}
                     aria-hidden="true"
@@ -856,9 +868,9 @@ export function RshogiLiveMobileHeader({
                         (isSente ? t("common.senteLabel") : t("common.goteLabel"))}
                 </span>
                 {result?.winner === side && <WinnerMark />}
-                {isSente && status && (
+                {isSente && inlineStatus && (
                     <span className="ml-auto flex-none text-xs text-wafuu-sumi-light">
-                        {status}
+                        {inlineStatus}
                     </span>
                 )}
                 {thinking && (
@@ -874,7 +886,7 @@ export function RshogiLiveMobileHeader({
                     <span
                         className={cn(
                             "relative h-5 flex-none font-mono",
-                            thinking || (isSente && status) ? "ml-2" : "ml-auto",
+                            thinking || (isSente && inlineStatus) ? "ml-2" : "ml-auto",
                             active ? "font-bold" : "font-normal",
                             low
                                 ? "text-wafuu-shu"
@@ -915,75 +927,179 @@ export function RshogiLiveMobileHeader({
     return (
         <section
             aria-label={t("viewer.live.playerClocksLabel")}
-            className="flex min-w-0 flex-col gap-1 text-xs leading-5 text-wafuu-sumi"
+            className="relative flex min-w-0 flex-col gap-0.5 text-xs leading-5 text-wafuu-sumi"
         >
             <div className="flex min-w-0 items-center gap-2">
                 <div className="flex min-w-0 flex-1 flex-col">
                     {renderSide("sente")}
                     {renderSide("gote")}
                 </div>
-                {savedRecordLink ? (
-                    <Button asChild variant="outline" size="sm" className="shrink-0">
-                        {savedRecordLink}
+                {onReconnect && (
+                    <Button
+                        variant="outline"
+                        className="h-10 shrink-0 flex-col px-2 text-xs leading-4"
+                        onClick={onReconnect}
+                    >
+                        <span className="font-normal text-wafuu-sumi-light">{status}</span>
+                        <span className="text-wafuu-shu">{t("viewer.live.reconnectButton")}</span>
                     </Button>
-                ) : result ? (
-                    <span className="shrink-0 text-wafuu-sumi-light">
-                        {t("viewer.result.finishedLabel")}
-                    </span>
-                ) : null}
+                )}
             </div>
-            {(clocks || waiting) && (
-                // 始まる前から場所を取り、始まったときに盤を動かさない。
-                <LiveEvalBar value={wireEvalToReviewEval(latestEvalCp)} />
-            )}
+            {/* 評価値が無い間も場所を取り、始まったときや終わったときに盤を動かさない。 */}
+            <LiveEvalBar value={wireEvalToReviewEval(latestEvalCp)} />
+            {onReconnect && notice && <PassingNotice key={notice} text={notice} />}
         </section>
     );
 }
 
-/** PV 表示の最大トークン数 (これを超えたら末尾を省略する)。 */
-const MAX_PV_TOKENS = 12;
+const NOTICE_MS = 6000;
 
-/** 対局 ID・最終結果・最新読み筋を表示する補助パネル (名前/時計はスコアボードに集約)。 */
+/** ボタンの下に重ねて出し、盤を隠し続けないようしばらくで消える文。 */
+function PassingNotice({ text }: { text: string }): ReactElement | null {
+    const [shown, setShown] = useState(true);
+    useEffect(() => {
+        const timer = setTimeout(() => setShown(false), NOTICE_MS);
+        return () => clearTimeout(timer);
+    }, []);
+    return shown ? (
+        // 横向きの狭い右列では、すぐ下の行の右に反転や設定のボタンが並ぶので、左に細く出して隠さない。
+        <p
+            role="alert"
+            className="pointer-events-none absolute right-0 top-full z-30 mt-1 w-max max-w-56 landscape-phone:left-0 landscape-phone:right-auto landscape-phone:max-w-40 rounded-md border border-border bg-card px-2 py-1 shadow-popover"
+        >
+            {text}
+        </p>
+    ) : null;
+}
+
+/** 対局者の名前。盤の上の行では長い名前を省略するので、対局情報のシートに全文を出す。 */
+function RshogiLivePlayerNames({ meta }: { meta: RshogiGameMeta }): ReactElement {
+    return (
+        <section
+            aria-label={t("viewer.record.playersLabel")}
+            className="flex flex-col gap-1 text-sm font-semibold text-wafuu-sumi"
+        >
+            {(["sente", "gote"] as const).map((side) => (
+                <p key={side} className="[overflow-wrap:anywhere]">
+                    <span
+                        aria-hidden="true"
+                        className={side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"}
+                    >
+                        {side === "sente" ? "☗" : "☖"}
+                    </span>
+                    <span className="sr-only">
+                        {t(side === "sente" ? "common.senteLabel" : "common.goteLabel")}
+                    </span>{" "}
+                    {(side === "sente" ? meta.senteName : meta.goteName) || (
+                        <span aria-hidden="true">
+                            {t(side === "sente" ? "common.senteLabel" : "common.goteLabel")}
+                        </span>
+                    )}
+                </p>
+            ))}
+        </section>
+    );
+}
+
+/** 読み筋の付いた最後の手の手数。まだ無ければ 0。 */
+function lastLinePly(moves: string[], moveEvals: (ReviewMoveEval | undefined)[]): number {
+    let ply = moves.length;
+    while (ply > 0 && !moveEvals[ply - 1]?.pv?.length) ply -= 1;
+    return ply;
+}
+
+/**
+ * 最後に届いた読み筋。棋譜の欄と同じ表記で 2 行まで出す（全文は棋譜の▾で開く）。
+ * 届く前から同じ高さを取り、時計の更新ごとに棋譜を再生し直さないよう、独立した部品にする。
+ */
+function LatestLine({
+    startSfen,
+    moves,
+    moveEvals,
+}: {
+    startSfen: string;
+    moves: string[];
+    moveEvals: (ReviewMoveEval | undefined)[];
+}): ReactElement {
+    const notation = useMoveDisplayNotation();
+    const ply = lastLinePly(moves, moveEvals);
+    const line = (() => {
+        if (ply === 0) return [];
+        const { state, errors } = replayMoves(
+            moves.slice(0, ply),
+            { validateTurn: true },
+            startSfen === "startpos" ? undefined : parseStudySfen(startSfen),
+        );
+        if (errors.length > 0) return [];
+        return convertPvToDisplay(moveEvals[ply - 1]?.pv ?? [], state, notation, moves[ply - 1]);
+    })();
+    return (
+        <div className="flex flex-col gap-1">
+            <span className="text-xs text-wafuu-sumi-light">
+                {line.length > 0
+                    ? t("viewer.live.pvAtMoveHeading", { ply })
+                    : t("viewer.live.principalVariationLabel")}
+            </span>
+            <p
+                className="line-clamp-2 h-10 font-mono text-xs leading-5"
+                title={line.map((move) => move.displayText).join(" ") || undefined}
+            >
+                {line.length > 0 ? (
+                    line.map((move) => (
+                        <Fragment key={move.offset}>
+                            <span
+                                className={cn(
+                                    "whitespace-nowrap",
+                                    move.turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai",
+                                )}
+                            >
+                                {move.displayText}
+                            </span>{" "}
+                        </Fragment>
+                    ))
+                ) : (
+                    <span className="text-wafuu-sumi-light">-</span>
+                )}
+            </p>
+        </div>
+    );
+}
+
+/**
+ * 持ち時間・最新の読み筋・最終結果を表示する補助パネル (名前/時計はスコアボードに集約)。
+ * 後から届くものほど下に置き、読んでいる行を動かさない。
+ */
 export function RshogiLiveMetaPanel({
     meta,
     result,
-    latestPv,
+    latestLine,
     savedRecordLink,
 }: {
     meta: RshogiGameMeta;
     result?: RshogiGameResult;
-    /** 最新コメントの読み筋 (CSA トークン列)。無ければ非表示。 */
-    latestPv?: string[];
+    /** 観戦中の手順と、各手の読み筋。渡さなければ読み筋の欄を出さない。 */
+    latestLine?: {
+        startSfen: string;
+        moves: string[];
+        moveEvals: (ReviewMoveEval | undefined)[];
+    };
     savedRecordLink?: ReactElement;
-}): ReactElement | null {
-    // 表示は MAX_PV_TOKENS で省略し、title (ツールチップ) には全文を渡す。
-    const pvFullText = latestPv && latestPv.length > 0 ? latestPv.join(" ") : undefined;
-    const pvText =
-        latestPv && pvFullText
-            ? latestPv.slice(0, MAX_PV_TOKENS).join(" ") +
-              (latestPv.length > MAX_PV_TOKENS ? " …" : "")
-            : undefined;
-    if (!pvText && !result && !savedRecordLink) return null;
+}): ReactElement {
     return (
         <section
             aria-label={t("viewer.live.infoLabel")}
             className="flex flex-col gap-3 rounded-lg border border-border bg-wafuu-washi-warm p-3 text-sm text-wafuu-sumi"
         >
-            {pvText && (
-                <div className="flex flex-col gap-1">
-                    <span className="text-xs uppercase tracking-wider text-wafuu-sumi-light">
-                        {t("viewer.live.principalVariationLabel")}
-                    </span>
-                    <span
-                        className="truncate font-mono text-xs text-wafuu-sumi-light"
-                        title={pvFullText}
-                    >
-                        {pvText}
-                    </span>
-                </div>
-            )}
+            <p className="text-xs text-wafuu-sumi-light">
+                {t("viewer.record.timeControlLabel", {
+                    control: meta.timeControl
+                        ? formatLiveTimeControl(meta.timeControl)
+                        : t("viewer.metadata.unknownLabel"),
+                })}
+            </p>
+            {latestLine && <LatestLine {...latestLine} />}
             {(result || savedRecordLink) && (
-                <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 rounded-md border border-wafuu-shu/40 bg-wafuu-shu/10 px-2.5 py-1.5 text-sm font-semibold text-wafuu-shu">
+                <div className="flex min-h-10 flex-wrap items-center justify-between gap-2 text-sm font-bold text-wafuu-sumi">
                     <span>
                         {result ? formatResultText(meta, result) : t("viewer.result.finishedLabel")}
                     </span>
@@ -998,20 +1114,37 @@ export function RshogiLiveMetaPanel({
     );
 }
 
-export function RshogiCsaLiveViewer(props: RshogiCsaLiveViewerProps): ReactElement {
-    const [attempt, setAttempt] = useState(0);
+/**
+ * スマホの盤の下の操作の行に置く、保存済みの棋譜へのリンク。終局の後に現れてもほかの操作が動かないよう、
+ * 出る前から同じ幅の場所を取る。
+ */
+function SavedRecordAction({
+    link,
+    ready,
+}: {
+    link: ReactElement<{ children?: ReactNode }>;
+    ready: boolean;
+}): ReactElement {
+    if (!ready) return <span aria-hidden="true" className="h-11 min-w-0 flex-1 basis-0" />;
     return (
-        <LiveViewerSession
-            key={attempt}
-            {...props}
-            onRetry={() => setAttempt((value) => value + 1)}
+        <MobileReviewActionButton
+            link={link}
+            tone="primary"
+            icon={<NavRecordsIcon className="h-5 w-5" />}
+            label={link.props.children}
         />
     );
 }
 
-function LiveViewerSession({
+export function RshogiCsaLiveViewer(props: RshogiCsaLiveViewerProps): ReactElement {
+    // 別の対局に替わったときだけ、前の対局の状態を捨てる。
+    return <LiveViewer key={`${props.apiBaseUrl ?? ""} ${props.gameId}`} {...props} />;
+}
+
+function LiveViewer({
     gameId,
     savedRecordLink,
+    listLink,
     engineOptions,
     manifestUrl,
     apiBaseUrl,
@@ -1022,22 +1155,21 @@ function LiveViewerSession({
     onRequestNnueFilePath,
     isDevMode,
     onPlayFromPosition,
-    onRetry,
-}: RshogiCsaLiveViewerProps & { onRetry: () => void }): ReactElement {
+}: RshogiCsaLiveViewerProps): ReactElement {
     const [state, setState] = useState<LiveState>(initialLiveState);
+    // 新しい値にすると、購読をやり直す。
+    const [request, setRequest] = useState({ gameId });
+    const columns = useViewerColumns();
     // 「この局面から対局」で引き継ぐ、いま盤に出ている局面。
     const hasSavedRecordLink = Boolean(savedRecordLink);
     const shownPosition = useShownPosition();
-    const getLastShownPosition = useEffectEvent(() => shownPosition.getLastShownPosition());
     /** 現在の購読セッション。終局時に明示 disconnect して再接続を止めるために保持する。 */
     const sessionRef = useRef<RshogiLiveSession | null>(null);
     /** clock countdown 用の現在時刻 (1Hz 更新)。 */
     const [tickMs, setTickMs] = useState<number>(() => Date.now());
 
     useEffect(() => {
-        // gameId / apiBaseUrl が変わったら state をリセットして再購読。
-        setState(initialLiveState);
-        setTickMs(Date.now());
+        const { gameId } = request;
         let staticFallbackController: AbortController | null = null;
         // 対局が始まっていない部屋（空の snapshot）を見たら、同じ ID の保存済み棋譜があるか確かめる。
         // 終わった対局のライブ URL を開いた場合などは、保存済み棋譜を出す。無ければ開始を待つ
@@ -1190,7 +1322,6 @@ function LiveViewerSession({
         };
         const callbacks: RshogiLiveCallbacks = {
             onSnapshot(snapshot) {
-                const shown = getLastShownPosition();
                 if (snapshot.notStarted) probeArchivedGame();
                 else markLiveStarted();
                 const summary = summarizeMoveDetails(snapshot.moveDetails);
@@ -1216,13 +1347,6 @@ function LiveViewerSession({
                         (snapshot.finalResult ?? prev.result)
                             ? deriveLiveCheckmatedSide(snapshot, snapshot.moves)
                             : undefined,
-                    snapshotEpoch: prev.snapshotEpoch + 1,
-                    snapshotOpenPly: getRewoundPly(
-                        shown,
-                        prev.snapshot?.startSfen,
-                        prev.moves,
-                        snapshot,
-                    ),
                     clocks,
                     // 開始前の空の時計からは、開始時刻を引き継がない。
                     clockAnchorAtMs:
@@ -1231,9 +1355,8 @@ function LiveViewerSession({
                             ? resyncClockAnchor(prev.clocks, prev.clockAnchorAtMs, clocks, nowMs)
                             : nowMs,
                     lastError: undefined,
-                    // snapshot は全置換なので eval/PV/消費秒も moveDetails から再導出する。
+                    // snapshot は全置換なので eval/消費秒も moveDetails から再導出する。
                     latestEvalCp: summary.latestEvalCp,
-                    latestPv: summary.latestPv,
                     lastMoveElapsedSec: summary.lastMoveElapsedSec,
                     // つながり直しても手が進んでいなければ、同じ手番を考え続けている。
                     thinkingSinceMs:
@@ -1271,7 +1394,7 @@ function LiveViewerSession({
             onMoveComment({ ply, comment }) {
                 setState((prev) => ({
                     ...prev,
-                    ...applyMoveComment(prev, comment),
+                    latestEvalCp: comment.evalCp ?? prev.latestEvalCp,
                     // 該当 ply の付随情報へ eval を後追いで書き込む (scoreboard とは独立)。
                     moveEvals: setMoveEvalAtPly(prev.moveEvals, ply, comment),
                 }));
@@ -1326,12 +1449,13 @@ function LiveViewerSession({
                               lastError:
                                   err instanceof RshogiLiveRoomFullError
                                       ? t("core.live.roomFullError")
-                                      : t("viewer.live.streamError", {
-                                            detail:
-                                                err instanceof RshogiLiveReconnectLimitError
-                                                    ? t("core.live.reconnectLimitError")
-                                                    : csaParseErrorText(err),
-                                        }),
+                                      : err instanceof RshogiLiveReconnectLimitError
+                                        ? t("core.live.reconnectLimitError")
+                                        : err instanceof RshogiLiveGameNotFoundError
+                                          ? t("core.live.gameNotFoundError")
+                                          : t("viewer.live.streamError", {
+                                                detail: csaParseErrorText(err),
+                                            }),
                           }),
                 }));
             },
@@ -1358,7 +1482,7 @@ function LiveViewerSession({
             session?.disconnect();
             sessionRef.current = null;
         };
-    }, [gameId, apiBaseUrl, fetchOverride, hasSavedRecordLink]);
+    }, [request, apiBaseUrl, fetchOverride, hasSavedRecordLink]);
 
     // 終局が確定したら購読を明示的に閉じる。終局済 DO は「接続成功→即 close」を
     // 繰り返すことがあり、これを止めないと connected↔reconnecting を往復し続ける。
@@ -1382,50 +1506,73 @@ function LiveViewerSession({
             state.connectionState !== "closed",
     );
 
-    // 時計を表示しない開始待ちと、終局後・時計の未取得時は補間の再描画を止める。
+    // 時計を表示しない開始待ちと、終局後・時計の未取得時は補間の再描画を止める。接続が切れた後は、
+    // 指し手が届かず残り時間が分からないので、切れたときの時計のまま止める。
+    const disconnected = state.connectionState === "closed";
     useEffect(() => {
-        if (waitingForStart || state.result || !state.clocks) return;
+        if (waitingForStart || state.result || !state.clocks || disconnected) return;
         const id = setInterval(() => {
             setTickMs(Date.now());
         }, 500);
         return () => {
             clearInterval(id);
         };
-    }, [waitingForStart, state.result, state.clocks]);
+    }, [waitingForStart, state.result, state.clocks, disconnected]);
 
     const elapsedSinceAnchor =
         state.clockAnchorAtMs !== null ? Math.max(0, tickMs - state.clockAnchorAtMs) : 0;
     const thinkingMs =
-        state.thinkingSinceMs !== undefined && state.connectionState !== "closed"
+        state.thinkingSinceMs !== undefined && !disconnected
             ? Math.max(0, tickMs - state.thinkingSinceMs)
             : undefined;
 
-    function renderGameInfo(
-        meta: RshogiGameMeta,
-        result: RshogiGameResult | undefined,
-        startSfen: string,
-        latestPv?: string[],
-        recordLink?: ReactElement,
-    ): ReactElement | null {
-        if (!result && !latestPv?.length && !onPlayFromPosition && !recordLink) return null;
-        return (
-            <div className="flex flex-col gap-2">
-                <RshogiLiveMetaPanel
-                    meta={meta}
-                    result={result}
-                    latestPv={latestPv}
-                    savedRecordLink={recordLink}
-                />
-                {onPlayFromPosition && (
-                    <PlayFromPositionButton
-                        onClick={() =>
-                            onPlayFromPosition(shownPosition.getShownPosition(startSfen))
-                        }
-                    />
-                )}
-            </div>
+    // つなぎ直しても、局面・時計・見ている手は残す。
+    const reconnect =
+        apiBaseUrl && disconnected && !state.result
+            ? () => {
+                  setState((prev) => ({
+                      ...prev,
+                      connectionState: "connecting",
+                      lastError: undefined,
+                      staticFallback: undefined,
+                  }));
+                  setRequest({ gameId });
+              }
+            : undefined;
+
+    const renderPlayAction = (startSfen: string): ReactElement | undefined =>
+        onPlayFromPosition && (
+            <PlayFromPositionButton
+                onClick={() => onPlayFromPosition(shownPosition.getShownPosition(startSfen))}
+            />
         );
-    }
+    const sheetInfo = (meta: RshogiGameMeta, gameInfo: ReactElement): ReactElement => (
+        <div className="flex flex-col gap-3">
+            <RshogiLivePlayerNames meta={meta} />
+            {gameInfo}
+        </div>
+    );
+    // 2 列の幅では、対局情報もシートの中に出る。
+    const leftInfo = (meta: RshogiGameMeta, gameInfo: ReactElement): ReactElement =>
+        columns === "two" ? sheetInfo(meta, gameInfo) : gameInfo;
+    const renderMobileGameInfo = (
+        meta: RshogiGameMeta,
+        gameInfo: ReactElement,
+        playAction: ReactElement | undefined,
+        recordReady: boolean,
+    ): ReactElement => (
+        <>
+            <MobileGameInfo footer={playAction}>{sheetInfo(meta, gameInfo)}</MobileGameInfo>
+            {savedRecordLink && <SavedRecordAction link={savedRecordLink} ready={recordReady} />}
+        </>
+    );
+    // 3 列の幅では対局情報の結果の隣、2 列の幅では盤の上の行、スマホでは盤の下の操作の行に出す。
+    const infoRecordLink = columns === "three" ? savedRecordLink : undefined;
+    const rowRecordLink = columns === "two" && savedRecordLink && (
+        <Button asChild variant="outline" className="h-8 px-3">
+            {savedRecordLink}
+        </Button>
+    );
 
     if (state.staticFallback?.status === "ready") {
         const { game, startSfen, moves, moveData, checkmatedSide } = state.staticFallback;
@@ -1434,13 +1581,18 @@ function LiveViewerSession({
             result !== undefined ||
             game.meta.endedAtMs !== undefined ||
             state.staticFallback.reason === "terminal-snapshot";
-        const recordLink = finished ? savedRecordLink : undefined;
-        const gameInfo = renderGameInfo(game.meta, result, startSfen, undefined, recordLink);
+        const gameInfo = (
+            <RshogiLiveMetaPanel
+                meta={game.meta}
+                result={result}
+                savedRecordLink={finished ? infoRecordLink : undefined}
+            />
+        );
+        const playAction = renderPlayAction(startSfen);
         return (
             <div className="flex flex-col gap-2" data-static-fallback={state.staticFallback.reason}>
                 {header}
                 <ShogiMatch
-                    key={`static-${game.meta.gameId}`}
                     engineOptions={engineOptions}
                     manifestUrl={manifestUrl}
                     aiIconUrl={aiIconUrl}
@@ -1456,6 +1608,7 @@ function LiveViewerSession({
                         sfen: startSfen,
                         moves,
                         moveData,
+                        source: game,
                         record: rshogiReviewRecord(game.meta, startSfen, moves.length),
                     }}
                     reviewMode={true}
@@ -1463,7 +1616,6 @@ function LiveViewerSession({
                     // 棋譜を見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
                     viewerMode={true}
                     onPositionSnapshot={shownPosition.handlePositionSnapshot}
-                    // スマホでは左の欄が出ないので、対局者と結果を盤の上に出す（時計はもう無い）。
                     mobileHeaderContent={
                         <RshogiLiveMobileHeader
                             meta={game.meta}
@@ -1471,115 +1623,127 @@ function LiveViewerSession({
                             elapsedSinceAnchor={0}
                             connectionState="closed"
                             result={result}
-                            savedRecordLink={recordLink}
+                            archived
                         />
                     }
-                    reviewLeftContent={gameInfo}
-                    mobileReviewActions={gameInfo && <MobileGameInfo>{gameInfo}</MobileGameInfo>}
+                    // 観戦中と同じ場所を取り、保存済みの棋譜に替わっても盤を動かさない。
+                    reviewTopContent={
+                        <RshogiLiveScoreboard
+                            meta={game.meta}
+                            startSfen={startSfen}
+                            moves={moves}
+                            clocks={null}
+                            elapsedSinceAnchor={0}
+                            connectionState="closed"
+                            result={result}
+                            archived
+                        />
+                    }
+                    reviewLeftContent={leftInfo(game.meta, gameInfo)}
+                    reviewPrimaryAction={finished && rowRecordLink}
+                    reviewSecondaryActions={playAction}
+                    mobileReviewActions={renderMobileGameInfo(
+                        game.meta,
+                        gameInfo,
+                        playAction,
+                        finished,
+                    )}
                 />
             </div>
         );
     }
 
     const displayedResult = resolveDisplayedResult(state.result, state.checkmatedSide, "live");
-    // not-found 文言は「初期 snapshot 待機中」と「snapshot 取得済み」の両ブランチで
-    // 表示するため、一度だけ組み立てて使い回す。
-    const staticFallbackNotFoundText =
-        state.staticFallback?.status === "not-found"
-            ? formatTerminalSnapshotNotFoundText(
-                  state.staticFallback.reason,
-                  state.snapshot,
-                  state.result,
-              )
-            : undefined;
-
     if (!state.snapshot) {
         // 初回 snapshot 受信前のローディング表示。
         // `packages/ui/AGENTS.md` の規約に従い、コンポーネント自身は margin
         // (`mx-auto` 等) を持たず、配置は親側に任せる。
+        // 対局が無いときの案内は、保存済みの棋譜を探した結果のほうに出す。
+        const gameMissing = state.staticFallback?.reason === "not-found";
         return (
             <div className="flex max-w-[480px] flex-col gap-2 px-4 py-10 text-sm text-wafuu-sumi-light">
                 {header}
-                <div className="flex items-center gap-2">
-                    <span
-                        className={`rounded px-2 py-0.5 text-xs ${CONNECTION_BADGE_CLASS[state.connectionState]}`}
-                    >
-                        {t(CONNECTION_LABEL[state.connectionState])}
-                    </span>
-                </div>
+                {!gameMissing && (
+                    <div className="flex items-center gap-2">
+                        <span
+                            className={`rounded px-2 py-0.5 text-xs ${CONNECTION_BADGE_CLASS[state.connectionState]}`}
+                        >
+                            {t(CONNECTION_LABEL[state.connectionState])}
+                        </span>
+                    </div>
+                )}
                 {state.connectionState !== "closed" && !state.staticFallback && (
                     <p>{t("viewer.live.waitingForPositionMessage")}</p>
                 )}
                 {state.staticFallback?.status === "loading" && (
                     <p>{t("viewer.live.loadingRecordMessage")}</p>
                 )}
-                {staticFallbackNotFoundText !== undefined && (
-                    <p className="text-destructive">{staticFallbackNotFoundText}</p>
-                )}
+                {/* つなぎ直しの上限では、終局したとは限らない。 */}
+                {state.staticFallback?.status === "not-found" &&
+                    state.staticFallback.reason !== "reconnect-limit-reached" && (
+                        <p className={gameMissing ? "text-wafuu-sumi" : "text-destructive"}>
+                            {gameMissing
+                                ? t("viewer.live.gameMissingMessage")
+                                : t("viewer.live.finishedRecordMissingMessage")}
+                        </p>
+                    )}
                 {state.staticFallback?.status === "error" && (
                     <p className="text-destructive">{state.staticFallback.errorMessage}</p>
                 )}
-                {state.lastError && (
+                {state.lastError && !gameMissing && (
                     <p className="text-destructive">
                         {t("viewer.live.errorLabel", { detail: state.lastError })}
                     </p>
                 )}
-                {apiBaseUrl &&
-                    state.connectionState === "closed" &&
-                    state.lastError &&
-                    !state.staticFallback && (
-                        <Button
-                            className="self-start"
-                            variant="outline"
-                            size="sm"
-                            onClick={onRetry}
-                        >
-                            {t("viewer.live.reconnectButton")}
+                <div className="flex flex-wrap gap-2">
+                    {gameMissing && listLink && (
+                        <Button asChild variant="outline" size="sm">
+                            {listLink}
                         </Button>
                     )}
+                    {reconnect && (
+                        <Button variant="outline" size="sm" onClick={reconnect}>
+                            {t(gameMissing ? "common.retryButton" : "viewer.live.reconnectButton")}
+                        </Button>
+                    )}
+                </div>
             </div>
         );
     }
 
     const meta = state.snapshot.meta;
     const liveStartSfen = state.snapshot.startSfen;
-    const recordLink = state.savedRecordReady ? savedRecordLink : undefined;
-    const gameInfo = renderGameInfo(
-        meta,
-        displayedResult,
-        liveStartSfen,
-        state.latestPv,
-        recordLink,
+    const recordReady = state.savedRecordReady === true;
+    const gameInfo = (
+        <RshogiLiveMetaPanel
+            meta={meta}
+            result={displayedResult}
+            latestLine={{
+                startSfen: liveStartSfen,
+                moves: state.moves,
+                moveEvals: state.moveEvals,
+            }}
+            savedRecordLink={recordReady ? infoRecordLink : undefined}
+        />
     );
-    // key は snapshotEpoch のみ。broadcast move では key を変えず初期 review prop の
-    // 更新で反映するため、`<ShogiMatch>` を毎手 remount せずちらつきが起きない。
-    const matchKey = String(state.snapshotEpoch);
+    const playAction = renderPlayAction(liveStartSfen);
+    const notice = reconnect && state.lastError;
+    // 指し手の無い棋譜の欄に出す文。PC の開始待ちの案内はスコアボードに出る。
+    const emptyNote =
+        displayedResult && state.staticFallback?.status === "not-found" ? (
+            <span className="line-clamp-2 text-xs leading-4">
+                {t("viewer.live.unsavedRecordMessage", {
+                    resultText: formatResultText(meta, displayedResult),
+                })}
+            </span>
+        ) : waitingForStart && !reconnect && columns === "stacked" ? (
+            <WaitingHint listLink={listLink} />
+        ) : undefined;
 
     return (
         <div className="flex flex-col gap-2">
             {header}
-            {/* エラーは終局前の確定 closed 時のみ表示する。reconnect 中に出し入れすると
-                行の出現でレイアウトシフトが連発するため、振動する状態では出さない。 */}
-            {!state.result && state.connectionState === "closed" && state.lastError && (
-                <div className="px-4 pt-2 text-xs text-destructive">{state.lastError}</div>
-            )}
-            {state.staticFallback?.status === "loading" && (
-                <div className="px-4 pt-2 text-xs text-wafuu-sumi-light">
-                    {t("viewer.live.loadingRecordMessage")}
-                </div>
-            )}
-            {staticFallbackNotFoundText !== undefined && (
-                <div className="px-4 pt-2 text-xs text-destructive">
-                    {staticFallbackNotFoundText}
-                </div>
-            )}
-            {state.staticFallback?.status === "error" && (
-                <div className="px-4 pt-2 text-xs text-destructive">
-                    {state.staticFallback.errorMessage}
-                </div>
-            )}
             <ShogiMatch
-                key={matchKey}
                 engineOptions={engineOptions}
                 manifestUrl={manifestUrl}
                 aiIconUrl={aiIconUrl}
@@ -1593,7 +1757,6 @@ function LiveViewerSession({
                 initialReview={{
                     // 後手番開始・駒落ち・途中局面からの対局では、平手ではない。
                     sfen: liveStartSfen,
-                    openAt: state.snapshotOpenPly,
                     record: rshogiReviewRecord(
                         meta,
                         liveStartSfen,
@@ -1603,6 +1766,7 @@ function LiveViewerSession({
                     moves: state.moves,
                     // 各手の評価値・消費秒。棋譜評価値カラム・評価値グラフを点灯させる。
                     moveData: state.moveEvals,
+                    source: state.snapshot,
                 }}
                 reviewMode={true}
                 // 観戦は表示設定を別名前空間で扱い、棋譜評価値カラムを既定 ON にする。
@@ -1610,15 +1774,16 @@ function LiveViewerSession({
                 mobileHeaderContent={
                     <RshogiLiveMobileHeader
                         meta={meta}
-                        // 始まる前は時計の値が無い（0 のまま）ので出さない。
-                        clocks={waitingForStart ? null : state.clocks}
+                        // 始まる前は時計の値が無い（0 のまま）。終局後は止まった時計より名前を読ませる。
+                        clocks={waitingForStart || state.result ? null : state.clocks}
                         elapsedSinceAnchor={elapsedSinceAnchor}
                         connectionState={state.connectionState}
                         result={state.result}
                         latestEvalCp={state.latestEvalCp}
                         thinkingMs={thinkingMs}
                         waiting={waitingForStart}
-                        savedRecordLink={recordLink}
+                        notice={notice}
+                        onReconnect={reconnect}
                     />
                 }
                 reviewTopContent={
@@ -1635,13 +1800,19 @@ function LiveViewerSession({
                         lastMoveElapsedSec={state.lastMoveElapsedSec}
                         thinkingMs={thinkingMs}
                         waiting={waitingForStart}
+                        notice={notice}
+                        onReconnect={reconnect}
+                        listLink={listLink}
                     />
                 }
                 // 観戦は見るだけの画面なので、対局開始・棋譜読込・局面編集などは出さない。
                 viewerMode={true}
                 onPositionSnapshot={shownPosition.handlePositionSnapshot}
-                mobileReviewActions={gameInfo && <MobileGameInfo>{gameInfo}</MobileGameInfo>}
-                reviewLeftContent={gameInfo}
+                reviewEmptyNote={emptyNote}
+                mobileReviewActions={renderMobileGameInfo(meta, gameInfo, playAction, recordReady)}
+                reviewLeftContent={leftInfo(meta, gameInfo)}
+                reviewPrimaryAction={recordReady && rowRecordLink}
+                reviewSecondaryActions={playAction}
             />
         </div>
     );

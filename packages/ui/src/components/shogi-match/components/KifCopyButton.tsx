@@ -1,32 +1,56 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { useClipboardCopy } from "../../../hooks/useClipboardCopy";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import { Button } from "../../button";
 import { CheckIcon, CopyIcon } from "../../line-icons";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../tooltip";
 
+/** 失敗の文は下の操作に重なるので、しばらくしたら消す（押し直せばまた出る）。 */
+const COPY_ERROR_MS = 6_000;
+
 export function KifCopyButton({
     getKif,
     showLabel = false,
     disabled = false,
+    errorPlacement = "below",
+    className,
 }: {
-    getKif: () => string;
+    getKif: () => string | Promise<string>;
     showLabel?: boolean;
     disabled?: boolean;
+    /** 失敗の文を重ねる側。画面やシートの下端に置くときは "above" にする */
+    errorPlacement?: "above" | "below";
+    className?: string;
 }): ReactElement {
     const { result, copy } = useClipboardCopy();
     const copySuccess = result === "copied";
+    const [errorVisible, setErrorVisible] = useState(false);
+    useEffect(() => {
+        if (!errorVisible) return;
+        const timer = setTimeout(() => setErrorVisible(false), COPY_ERROR_MS);
+        return () => clearTimeout(timer);
+    }, [errorVisible]);
     const track = useUsageTracker();
 
     const handleCopy = async () => {
-        if (await copy(getKif())) {
+        setErrorVisible(false);
+        let kif: string;
+        try {
+            kif = await getKif();
+        } catch (error) {
+            console.error("棋譜を書き出せませんでした", error);
+            setErrorVisible(true);
+            return;
+        }
+        if (await copy(kif, () => setErrorVisible(true))) {
             track("kifu_export", { format: "kif" });
         }
     };
 
     return (
-        <>
+        <div className={cn("relative", className)}>
             {showLabel ? (
                 <Button
                     type="button"
@@ -36,7 +60,13 @@ export function KifCopyButton({
                     className="w-full"
                     aria-label={t("match.kifCopy.copyButton")}
                 >
-                    <span aria-live="polite">
+                    {/* 文字が替わっても幅を変えず、隣の操作を動かさない。 */}
+                    <span
+                        aria-live="polite"
+                        data-label={t("match.kifCopy.copyButton")}
+                        data-copied-label={t("match.kifCopy.copiedLabel")}
+                        className="grid before:invisible before:h-0 before:content-[attr(data-label)] after:invisible after:h-0 after:content-[attr(data-copied-label)]"
+                    >
                         {copySuccess
                             ? t("match.kifCopy.copiedLabel")
                             : t("match.kifCopy.copyButton")}
@@ -47,7 +77,7 @@ export function KifCopyButton({
                     <TooltipTrigger asChild>
                         <button
                             type="button"
-                            className={`w-7 h-7 flex items-center justify-center text-sm rounded border cursor-pointer transition-colors duration-150 ${
+                            className={`w-7 h-7 flex items-center justify-center text-sm rounded border transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${
                                 copySuccess
                                     ? "bg-status-success text-status-success-fg border-status-success"
                                     : "bg-background text-wafuu-sumi border-border hover:bg-muted"
@@ -72,13 +102,17 @@ export function KifCopyButton({
                     </span>
                 </Tooltip>
             )}
-            <p
-                role={result === "failed" ? "alert" : undefined}
-                aria-hidden={result !== "failed"}
-                className={`col-span-full text-xs font-normal text-destructive ${result === "failed" ? "" : "invisible"}`}
-            >
-                {t("match.kifCopy.clipboardError")}
-            </p>
-        </>
+            {errorVisible && (
+                <p
+                    role="alert"
+                    className={cn(
+                        "pointer-events-none absolute right-0 z-10 w-max max-w-72 rounded-md border border-border bg-background px-2 py-1 text-xs font-normal text-destructive shadow-popover",
+                        errorPlacement === "above" ? "bottom-full mb-1" : "top-full mt-1",
+                    )}
+                >
+                    {t("match.kifCopy.clipboardError")}
+                </p>
+            )}
+        </div>
     );
 }

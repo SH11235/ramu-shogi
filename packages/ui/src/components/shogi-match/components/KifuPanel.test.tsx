@@ -24,16 +24,23 @@ function renderPanel() {
     const onPlySelect = vi.fn();
     const onMoveDetailSelect = vi.fn();
     const position = createInitialPositionState();
-    render(
+    const ui = (props: { openDetailPly?: number } = {}) => (
         <KifuPanel
             kifMoves={MOVES}
             currentPly={0}
             onPlySelect={onPlySelect}
             positionHistory={[position, position]}
             onMoveDetailSelect={onMoveDetailSelect}
-        />,
+            {...props}
+        />
     );
-    return { onPlySelect, onMoveDetailSelect, position };
+    const { rerender } = render(ui());
+    return {
+        onPlySelect,
+        onMoveDetailSelect,
+        position,
+        rerenderWith: (props: { openDetailPly?: number }) => rerender(ui(props)),
+    };
 }
 
 it("棋譜の設定をインライン分岐・分岐一覧・分岐の手順に使う", () => {
@@ -141,20 +148,58 @@ describe("KifuPanel: 指し手の行と読み筋", () => {
         try {
             render(<KifuPanel kifMoves={MOVES} currentPly={0} onCopyKif={() => "棋譜本文"} />);
             const button = screen.getByRole("button", { name: "KIF形式でコピー" });
-            const feedback = screen.getByText(/棋譜をコピーできませんでした/);
-            expect(feedback.classList.contains("invisible")).toBe(true);
-            expect(screen.queryByRole("alert")).toBeNull();
+            // 失敗の文は出たときだけ重ねる（場所を先に取らない）。
+            expect(screen.queryByText(/棋譜をコピーできませんでした/)).toBeNull();
             fireEvent.click(button);
-            expect(await screen.findByRole("alert")).toBe(feedback);
-            expect(feedback.classList.contains("invisible")).toBe(false);
+            expect((await screen.findByRole("alert")).textContent).toMatch(
+                /棋譜をコピーできませんでした/,
+            );
             fireEvent.click(button);
             await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-            expect(feedback.classList.contains("invisible")).toBe(true);
             expect(writeText).toHaveBeenLastCalledWith("棋譜本文");
             expect(screen.getByRole("status").textContent).toBe("コピーしました");
         } finally {
             writeText.mockRestore();
         }
+    });
+
+    it("指し手がまだ無くても、コピーのボタンを押せない状態で同じ場所に置く", () => {
+        render(<KifuPanel kifMoves={[]} currentPly={0} onCopyKif={() => ""} />);
+        const button = screen.getByRole<HTMLButtonElement>("button", { name: "KIF形式でコピー" });
+        expect(button.disabled).toBe(true);
+    });
+
+    it("読み込んでいる間は「0/0手」と空の案内を出さず、読み込み中と出す", () => {
+        const navigation = {
+            currentPly: 0,
+            totalPly: 0,
+            onBack: vi.fn(),
+            onForward: vi.fn(),
+            onToStart: vi.fn(),
+            onToEnd: vi.fn(),
+        };
+        const { rerender } = render(
+            <KifuPanel kifMoves={[]} currentPly={0} navigation={navigation} loading />,
+        );
+        expect(screen.getByText("棋譜を読み込み中...")).toBeTruthy();
+        expect(screen.queryByText("0/0手")).toBeNull();
+        expect(screen.queryByText("まだ指し手がありません")).toBeNull();
+        rerender(<KifuPanel kifMoves={[]} currentPly={0} navigation={navigation} />);
+        expect(screen.getByText("0/0手")).toBeTruthy();
+        expect(screen.getByText("まだ指し手がありません")).toBeTruthy();
+    });
+
+    it("評価値を切っても、案内の行を差し込まない", () => {
+        render(
+            <KifuPanel
+                kifMoves={MOVES}
+                currentPly={0}
+                showEval={false}
+                onShowEvalChange={vi.fn()}
+            />,
+        );
+        expect(screen.getAllByRole("option")).toHaveLength(MOVES.length);
+        expect(screen.queryByText(/評価値データがあります/)).toBeNull();
     });
 
     it("行を押すと、その局面へ移るだけで、読み筋は開かない", () => {
@@ -176,6 +221,19 @@ describe("KifuPanel: 指し手の行と読み筋", () => {
         expect(onMoveDetailSelect).toHaveBeenCalledWith(MOVES[0], position);
         // 読み筋の無い手には、開くボタンを出さない。
         expect(screen.queryByRole("button", { name: "2手目の読み筋を開く" })).toBeNull();
+    });
+
+    it("読み筋を開いている手では、同じボタンが閉じるボタンになり、開閉の状態を伝える", () => {
+        const { onPlySelect, onMoveDetailSelect, rerenderWith } = renderPanel();
+        const button = (name: string) => screen.getByRole("button", { name });
+        expect(button("1手目の読み筋を開く").getAttribute("aria-expanded")).toBe("false");
+
+        rerenderWith({ openDetailPly: 1 });
+        expect(button("1手目の読み筋を閉じる").getAttribute("aria-expanded")).toBe("true");
+        fireEvent.click(button("1手目の読み筋を閉じる"));
+        expect(onMoveDetailSelect).toHaveBeenCalledWith(null, null);
+        // 閉じるだけで、見ている手は動かさない。
+        expect(onPlySelect).not.toHaveBeenCalled();
     });
 
     it("読み筋のボタンでのキー操作は、行の操作にせず、外（矢印キーでの手送りなど）へも伝える", () => {

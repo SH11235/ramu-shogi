@@ -27,6 +27,8 @@ interface MobileKifuBarProps {
     currentExtra?: ReactNode;
     /** いまの手をもう一度押したとき（詳しく開くなど）。無ければ押せない */
     onCurrentSelect?: MouseEventHandler<HTMLButtonElement>;
+    /** 指し手が無いときの文。省略時は「開始局面」 */
+    emptyLabel?: ReactNode;
     className?: string;
 }
 
@@ -42,6 +44,7 @@ export function MobileKifuBar({
     tone = "default",
     currentExtra,
     onCurrentSelect,
+    emptyLabel = t("match.kifuPanel.initialPositionLabel"),
     className,
 }: MobileKifuBarProps): ReactElement {
     const isWafuu = tone === "wafuu";
@@ -84,7 +87,7 @@ export function MobileKifuBar({
                     className,
                 )}
             >
-                {t("match.kifuPanel.initialPositionLabel")}
+                {emptyLabel}
             </div>
         );
     }

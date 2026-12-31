@@ -112,6 +112,7 @@ vi.mock("./shogi-match/components/HandPiecesDisplay", () => ({
     HandPiecesDisplay: () => null,
 }));
 vi.mock("./shogi-match/components/BottomSheet", () => ({
+    focusSheet: () => {},
     BottomSheet: ({
         children,
         footer,

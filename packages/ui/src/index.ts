@@ -8,7 +8,7 @@
 // Hooks
 // ============================================================
 
-export { useIsMobile } from "./components/shogi-match/hooks/useMediaQuery";
+export { useIsMobile, useViewerColumns } from "./components/shogi-match/hooks/useMediaQuery";
 export { useDevMode } from "./hooks/useDevMode";
 export { useRoomConnection } from "./hooks/useRoomConnection";
 

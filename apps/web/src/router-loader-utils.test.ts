@@ -87,6 +87,22 @@ describe("handleLoaderResponse", () => {
         }
     });
 
+    it("ID の形の誤り (400) も、notFound を渡したときだけ見つからない扱いにする", () => {
+        const load = (notFound: boolean) => {
+            try {
+                handleLoaderResponse(
+                    { ok: false, status: 400 },
+                    { errorMessage: "failed", notFound },
+                );
+            } catch (error) {
+                return error;
+            }
+            throw new Error("何も投げられなかった");
+        };
+        expect(isNotFound(load(true))).toBe(true);
+        expect(load(false)).toEqual(new Error("failed"));
+    });
+
     it("その他の !ok を errorMessage で throw する", () => {
         expect(() =>
             handleLoaderResponse(

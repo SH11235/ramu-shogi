@@ -60,6 +60,25 @@ export const ONLINE_TALL_QUERY =
 /** ルームを作る画面で、設定の全部を 2 列に並べて送らずに入る大きさ。 */
 export const ROOM_FORM_TWO_COLUMNS_QUERY = "(min-width: 960px) and (min-height: 481px)";
 
+/** 棋譜を見る画面（再生・観戦・公開棋譜）で、盤の横に棋譜の列が入らない大きさ。スマートフォンの並びにする。 */
+const VIEWER_STACKED_QUERY = `(width < 1000px), ${LANDSCAPE_PHONE_QUERY}`;
+
+/** 棋譜を見る画面で、盤と棋譜の左に対局情報の列も入る幅。 */
+const VIEWER_THREE_COLUMNS_QUERY = "(width >= 1280px)";
+
+export type ViewerColumns = "stacked" | "two" | "three";
+
+/**
+ * 棋譜を見る画面の並び。"stacked" はスマートフォンの並び、"two" は盤と棋譜（対局情報は盤の上の行から開く）、
+ * "three" は対局情報・盤・棋譜。
+ */
+export function useViewerColumns(): ViewerColumns {
+    const stacked = useMediaQuery(VIEWER_STACKED_QUERY);
+    const three = useMediaQuery(VIEWER_THREE_COLUMNS_QUERY);
+    if (stacked) return "stacked";
+    return three ? "three" : "two";
+}
+
 /** スマートフォンの並びにするか。横に倒したスマートフォンも含む。 */
 export function useIsMobile(): boolean {
     return useMediaQuery(MOBILE_QUERY);

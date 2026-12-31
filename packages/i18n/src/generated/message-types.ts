@@ -213,6 +213,7 @@ export interface MessageArgs {
     "core.layerStacks.coefficientsRequiredError": undefined;
     "core.layerStacks.nonFiniteCoefficientError": undefined;
     "core.layerStacks.q16BucketCountError": undefined;
+    "core.live.gameNotFoundError": undefined;
     "core.live.reconnectLimitError": undefined;
     "core.live.roomFullError": undefined;
     "core.nnue.alreadyLoadedError": undefined;
@@ -1680,7 +1681,6 @@ export interface MessageArgs {
     "match.evalGraph.mouseNavigationHint": undefined;
     "match.evalGraph.plyLabel": { "count": number };
     "match.evalGraph.touchNavigationHint": undefined;
-    "match.evalHint.showEvaluationPrompt": undefined;
     "match.evalPanel.expandHint": undefined;
     "match.evalPanel.heading": undefined;
     "match.gameModeControls.editConfirmationDescription": undefined;
@@ -1861,7 +1861,6 @@ export interface MessageArgs {
     "match.matchSettings.markedSenteHeading": undefined;
     "match.matchSettings.modelHeading": undefined;
     "match.matchSettings.openVariantRulesButton": undefined;
-    "match.matchSettings.passConfirmationThresholdLabel": undefined;
     "match.matchSettings.passRightsDescription": undefined;
     "match.matchSettings.passRightsSummary": { "gote": number; "sente": number };
     "match.matchSettings.playerLabel": undefined;
@@ -1966,8 +1965,6 @@ export interface MessageArgs {
     "match.pass.remainingRightsLabel": { "count": number };
     "match.pass.unavailableMessage": undefined;
     "match.passRights.compactLabel": undefined;
-    "match.passRights.confirmationThresholdHelp": undefined;
-    "match.passRights.confirmationThresholdLabel": undefined;
     "match.passRights.confirmationTimeHelp": undefined;
     "match.passRights.confirmationTimeLabel": undefined;
     "match.passRights.decreaseGoteButton": undefined;
@@ -3658,6 +3655,7 @@ export interface MessageArgs {
     "viewer.live.errorLabel": { "detail": string | number };
     "viewer.live.evaluationLabel": { "score": string | number };
     "viewer.live.finishedRecordMissingMessage": undefined;
+    "viewer.live.gameMissingMessage": undefined;
     "viewer.live.goteWinnerLabel": undefined;
     "viewer.live.infoLabel": undefined;
     "viewer.live.loadingRecordMessage": undefined;
@@ -3693,6 +3691,7 @@ export interface MessageArgs {
     "viewer.playFromPosition.playButton": undefined;
     "viewer.playFromPosition.playHint": undefined;
     "viewer.record.downloadCsaButton": undefined;
+    "viewer.record.downloadCsaShortButton": undefined;
     "viewer.record.drawLabel": undefined;
     "viewer.record.endedAtLabel": { "date": string | number };
     "viewer.record.eventLabel": undefined;

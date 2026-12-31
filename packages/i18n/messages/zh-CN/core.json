@@ -19,6 +19,7 @@
     "nnue.layerStacksRequiredError": "尚未设置 LayerStacks 的分配方式。请在“AI（评估函数）”中进行设置。",
     "live.roomFullError": "观战人数已达上限，无法观战此对局",
     "live.reconnectLimitError": "已达重新连接上限，观战已结束",
+    "live.gameNotFoundError": "找不到此对局",
     "layerStacks.coefficientSizeError": "进度系数文件必须为 {bytes, number, ::group-off} 字节的 f64 LE 格式",
     "layerStacks.nonFiniteCoefficientError": "进度系数包含非有限值",
     "layerStacks.bucketModeRequiredError": "请选择 LayerStacks 的分配方式",

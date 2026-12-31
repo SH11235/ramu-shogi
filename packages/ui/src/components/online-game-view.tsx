@@ -44,7 +44,7 @@ import { TakebackApprovalDialog } from "./online-game-view/TakebackPrompts";
 import { useOnlineAiAnalysis } from "./online-game-view/useOnlineAiAnalysis";
 import { useOnlineClock } from "./online-game-view/useOnlineClock";
 import { useOnlineGameRoom } from "./online-game-view/useOnlineGameRoom";
-import { BottomSheet } from "./shogi-match/components/BottomSheet";
+import { BottomSheet, focusSheet } from "./shogi-match/components/BottomSheet";
 import { KIFU_NAV_STEP_TEN } from "./shogi-match/components/KifuNavigationToolbar";
 import { type HandInfo, MobileBoardSection } from "./shogi-match/components/MobileBoardSection";
 import { PCBoardContent } from "./shogi-match/components/PCBoardContent";
@@ -132,13 +132,6 @@ function rejectedCommandNotice(code: ErrorCode, seat: Seat): string | null {
         return t("onlineGame.notice.otherWindowMessage");
     }
     return null;
-}
-
-/** 中の操作より先にシートの題を読み上げさせ、キーの操作はシートの先頭から始める */
-function focusSheet(event: Event): void {
-    if (event.currentTarget instanceof HTMLElement) {
-        event.currentTarget.focus({ preventScroll: true });
-    }
 }
 
 function focusOpener(event: Event, opener: HTMLButtonElement | null): void {
