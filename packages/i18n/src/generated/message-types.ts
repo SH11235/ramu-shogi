@@ -384,7 +384,7 @@ export interface MessageArgs {
     "desktop.studies.count": { "count": number };
     "desktop.studies.deleteDescription": { "title": string | number };
     "desktop.studies.deleteError": undefined;
-    "desktop.studies.deleteLabel": { "title": string | number };
+    "desktop.studies.deleteLabel": { "date": string | number; "title": string | number };
     "desktop.studies.deleteTitle": undefined;
     "desktop.studies.heading": undefined;
     "desktop.studies.importHeading": undefined;
@@ -2853,12 +2853,10 @@ export interface MessageArgs {
     "studiesPage.fromGame.heading": undefined;
     "studiesPage.fromGame.loadListError": undefined;
     "studiesPage.fromGame.loadRecordError": undefined;
-    "studiesPage.fromGame.openRecordButton": { "players": string | number };
     "studiesPage.fromGame.preparingMessage": undefined;
     "studiesPage.fromGame.savedGamesTab": undefined;
     "studiesPage.fromGame.sessionExpiredError": undefined;
     "studiesPage.fromGame.tabsLabel": undefined;
-    "studiesPage.fromGame.versusSeparator": undefined;
     "studiesPage.fromGame.viewerTab": undefined;
     "studiesPage.import.branchCount": { "count": number };
     "studiesPage.import.breadcrumbLabel": undefined;
@@ -2897,7 +2895,7 @@ export interface MessageArgs {
     "studiesPage.list.createFromGameButton": undefined;
     "studiesPage.list.deleteDescription": { "title": string | number };
     "studiesPage.list.deleteError": { "detail": string | number };
-    "studiesPage.list.deleteNoteButton": { "title": string | number };
+    "studiesPage.list.deleteNoteButton": { "date": string | number; "title": string | number };
     "studiesPage.list.deleteStatusError": { "status": string | number };
     "studiesPage.list.deleteTitle": undefined;
     "studiesPage.list.importButton": undefined;

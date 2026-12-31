@@ -93,7 +93,7 @@ const fromRemote = (summary: StudySummary): StudyListItem => ({
 });
 
 /** 続きを何ページ読んだかを、履歴の場所ごとに覚える。ノートから戻ったときに同じところまで読み直す。 */
-let previousDepth: { entryKey: string; pages: number } | null = null;
+const previousDepth = new Map<number, { entryKey: string; pages: number }>();
 
 /** ブラウザ内とクラウドの一覧を 1 つにまとめる（同じノートはブラウザ内の内容を優先）。 */
 function mergeStudyLists(
@@ -202,14 +202,54 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
     // 一覧の取得が 401 だったときに、ログイン状態の取り直しを頼んだユーザー。取り直しても
     // 同じユーザーのまま 401 が続くとき（サーバー側の障害など）に、取り直しを繰り返さないため。
     const listUnauthorizedForRef = useRef<string | null>(null);
-    const entryKey = useLocation({ select: (location) => location.state.__TSR_key });
+    const { __TSR_key: entryKey, __TSR_index: historyIndex } = useLocation({
+        select: (location) => location.state,
+    });
     const listReturn = useListReturn();
     // ブラウザ内とクラウドの両方を読み終えた一覧の持ち主。先に出したブラウザ内の行へ戻すと、後から
     // 混ざるクラウドの行に押されてずれるので、読み終えるまで戻さない。
     const [settledOwner, setSettledOwner] = useState<string | null>(null);
     const loadedPagesRef = useRef(1);
-    const pagesToRestore = useEffectEvent(() =>
-        entryKey && previousDepth?.entryKey === entryKey ? previousDepth.pages : 1,
+    const depthToRestore = (): number => {
+        const saved = previousDepth.get(historyIndex);
+        return saved && saved.entryKey === entryKey ? saved.pages : 1;
+    };
+    /**
+     * クラウドの一覧の続きを `count` ページまで足す。読めたページから順に出し、読めなければ理由を足に出す。
+     * 読めなかったときは、その応答の状態を返す。
+     */
+    const appendPages = async (
+        from: string | null,
+        count: number,
+        isStale: () => boolean,
+    ): Promise<number | null> => {
+        setIsLoadingMore(true);
+        setLoadMoreFailed(false);
+        let cursor = from;
+        let failedStatus: number | null = null;
+        for (let n = 0; n < count && cursor !== null; n++) {
+            const listed = await client.list({ limit: REMOTE_PAGE_SIZE, cursor });
+            if (isStale()) return null;
+            if (!listed.ok) {
+                failedStatus = listed.status;
+                setLoadMoreFailed(true);
+                break;
+            }
+            cursor = listed.data.nextCursor;
+            loadedPagesRef.current += 1;
+            setRemote((items) => [...items, ...listed.data.studies.map(fromRemote)]);
+            setNextCursor(cursor);
+            if (entryKey)
+                previousDepth.set(historyIndex, {
+                    entryKey,
+                    pages: Math.max(cursor === null ? 1 : depthToRestore(), loadedPagesRef.current),
+                });
+        }
+        setIsLoadingMore(false);
+        return failedStatus;
+    };
+    const restorePages = useEffectEvent((cursor: string | null, isStale: () => boolean) =>
+        appendPages(cursor, depthToRestore() - 1, isStale),
     );
 
     useEffect(() => {
@@ -277,28 +317,21 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
             const listed = await client.list({ limit: REMOTE_PAGE_SIZE });
             if (cancelled) return;
             if (listed.ok) {
-                let cursor = listed.data.nextCursor;
                 loadedPagesRef.current = 1;
-                listUnauthorizedForRef.current = null;
                 remoteOwnerIdRef.current = userId;
                 setRemote(listed.data.studies.map(fromRemote));
-                setNextCursor(cursor);
+                setNextCursor(listed.data.nextCursor);
                 setRemoteStatus("ok");
-                setLoadMoreFailed(false);
-                // 戻ってきたときは、前に読んだところまで、読めたページから順に足す。
-                const depth = pagesToRestore();
-                while (cursor !== null && loadedPagesRef.current < depth) {
-                    setIsLoadingMore(true);
-                    const more = await client.list({ limit: REMOTE_PAGE_SIZE, cursor });
-                    if (cancelled) return;
-                    if (!more.ok) break;
-                    cursor = more.data.nextCursor;
-                    loadedPagesRef.current += 1;
-                    setRemote((items) => [...items, ...more.data.studies.map(fromRemote)]);
-                    setNextCursor(cursor);
-                }
-                setIsLoadingMore(false);
+                // 戻ってきたときは、前に読んだところまで足す。
+                const failedStatus = await restorePages(listed.data.nextCursor, () => cancelled);
+                if (cancelled) return;
                 setSettledOwner(ownerKey);
+                if (failedStatus === null) listUnauthorizedForRef.current = null;
+                else if (failedStatus === 401 && listUnauthorizedForRef.current !== userId) {
+                    // 続きの途中でセッションが切れた。最初のページの 401 と同じく、取り直しは 1 回だけにする。
+                    listUnauthorizedForRef.current = userId;
+                    dispatchAuthSessionSyncEvent();
+                }
             } else if (listed.status === 401 && listUnauthorizedForRef.current !== userId) {
                 // セッションが切れている。ログイン状態を取り直す（未ログインと分かれば、この画面は
                 // ブラウザ内のノートだけを見せ、ログインを案内する）。この取得は同期エンジンを
@@ -341,22 +374,16 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
     const handleLoadMore = async (): Promise<void> => {
         if (isLoadingMore || nextCursor === null) return;
         const owner = ownerKeyRef.current;
-        setIsLoadingMore(true);
-        setLoadMoreFailed(false);
-        const listed = await client.list({ limit: REMOTE_PAGE_SIZE, cursor: nextCursor });
+        // 戻ったときの読み直しが途中で失敗していたら、押し直しで前に読んだところまで読む。
+        const count = Math.max(1, depthToRestore() - loadedPagesRef.current);
         // 読み込んでいる間にアカウントが変わっていたら、前のアカウントの続きは足さない。
-        if (ownerKeyRef.current !== owner) return;
-        if (listed.ok) {
-            setRemote((items) => [...items, ...listed.data.studies.map(fromRemote)]);
-            setNextCursor(listed.data.nextCursor);
-            loadedPagesRef.current += 1;
-            if (entryKey) previousDepth = { entryKey, pages: loadedPagesRef.current };
-        } else {
-            // セッション切れなら、ログイン状態を取り直す（利用者の操作 1 回につき 1 回）。
-            if (listed.status === 401) dispatchAuthSessionSyncEvent();
-            setLoadMoreFailed(true);
-        }
-        setIsLoadingMore(false);
+        const failedStatus = await appendPages(
+            nextCursor,
+            count,
+            () => ownerKeyRef.current !== owner,
+        );
+        // セッション切れなら、ログイン状態を取り直す（利用者の操作 1 回につき 1 回）。
+        if (failedStatus === 401) dispatchAuthSessionSyncEvent();
     };
 
     // 取り込みは開け閉めでフォームごと作り直されるので、貼った文と保存の途中かどうかはここで持つ
@@ -664,7 +691,16 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                           : t("studiesPage.list.positionCount", {
                                                 count: item.nodeCount,
                                             });
-                                const updatedAt = new Date(item.updatedAt);
+                                const updated = new Date(item.updatedAt);
+                                const updatedAt = formatDateTime(updated, {
+                                    ...(updated.getFullYear() !== new Date().getFullYear() && {
+                                        year: "numeric",
+                                    }),
+                                    month: "numeric",
+                                    day: "numeric",
+                                    hour: "numeric",
+                                    minute: "numeric",
+                                });
                                 return (
                                     <ListRow
                                         key={item.id}
@@ -682,6 +718,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                 }}
                                                 aria-label={t("studiesPage.list.deleteNoteButton", {
                                                     title: item.title,
+                                                    date: updatedAt,
                                                 })}
                                                 className="px-3 text-wafuu-sumi hover:bg-destructive/10 hover:text-destructive max-md:h-10"
                                             >
@@ -722,16 +759,7 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                                         )}
                                                         <span>
                                                             {t("studiesPage.list.updatedAt", {
-                                                                date: formatDateTime(updatedAt, {
-                                                                    ...(updatedAt.getFullYear() !==
-                                                                        new Date().getFullYear() && {
-                                                                        year: "numeric",
-                                                                    }),
-                                                                    month: "numeric",
-                                                                    day: "numeric",
-                                                                    hour: "numeric",
-                                                                    minute: "numeric",
-                                                                }),
+                                                                date: updatedAt,
                                                             })}
                                                         </span>
                                                         {opening && (

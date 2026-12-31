@@ -264,6 +264,13 @@ export function StudiesView({
                             {items.map((item) => {
                                 const players = studyPlayersLabel(item.meta);
                                 const originLabel = studyListOriginLabel(item.origin);
+                                const updatedAt = formatDateTime(new Date(item.updatedAt), {
+                                    year: "numeric",
+                                    month: "numeric",
+                                    day: "numeric",
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                });
                                 const opening = item.preview
                                     ? studyOpeningLabel(item.preview.openings)
                                     : null;
@@ -283,6 +290,7 @@ export function StudiesView({
                                                 onClick={() => setDeleteTarget(item)}
                                                 aria-label={t("desktop.studies.deleteLabel", {
                                                     title: item.title,
+                                                    date: updatedAt,
                                                 })}
                                                 className="px-3 text-wafuu-sumi hover:bg-destructive/10 hover:text-destructive"
                                             >
@@ -321,16 +329,7 @@ export function StudiesView({
                                                         {firstMoves && <span>{firstMoves}</span>}
                                                         <span>
                                                             {t("desktop.studies.updatedAt", {
-                                                                date: formatDateTime(
-                                                                    new Date(item.updatedAt),
-                                                                    {
-                                                                        year: "numeric",
-                                                                        month: "numeric",
-                                                                        day: "numeric",
-                                                                        hour: "numeric",
-                                                                        minute: "2-digit",
-                                                                    },
-                                                                ),
+                                                                date: updatedAt,
                                                             })}
                                                         </span>
                                                         {opening && (

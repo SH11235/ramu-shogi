@@ -142,12 +142,14 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
         await sync.createStudy(createDoc(FIRST, "消すノート"));
         render(<StudiesView sync={sync} onBackToLocal={vi.fn()} onOpenStudy={vi.fn()} />);
 
-        fireEvent.click(await screen.findByRole("button", { name: "「消すノート」を削除" }));
+        fireEvent.click(
+            await screen.findByRole("button", { name: /^「消すノート」（.+）を削除$/ }),
+        );
         // やめれば残る。
         fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
         expect(screen.getByText("消すノート")).toBeTruthy();
 
-        fireEvent.click(screen.getByRole("button", { name: "「消すノート」を削除" }));
+        fireEvent.click(screen.getByRole("button", { name: /^「消すノート」（.+）を削除$/ }));
         fireEvent.click(screen.getByRole("button", { name: "削除する" }));
         await waitFor(() => expect(screen.queryByText("消すノート")).toBeNull());
         expect(await sync.listLocal()).toEqual([]);

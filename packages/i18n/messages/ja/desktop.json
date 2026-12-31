@@ -126,7 +126,7 @@
     "studies.analysisProgress": "解析 {analyzed, number} / {total, plural, other {# 局面}}",
     "studies.count": "{count, plural, other {# 件}}",
     "studies.updatedAt": "更新 {date}",
-    "studies.deleteLabel": "「{title}」を削除",
+    "studies.deleteLabel": "「{title}」（{date}）を削除",
     "studies.deleteDescription": "「{title}」と、その解析結果・変化・コメントを、この端末から削除します。元に戻せません。",
     "study.navigationLabel": "研究ノートのナビゲーション",
     "study.backToLocalLabel": "← ローカル対局へ戻る",

@@ -126,7 +126,7 @@
     "studies.analysisProgress": "Analyzed {analyzed, number} / {total, plural, one {# position} other {# positions}}",
     "studies.count": "{count, plural, one {# study} other {# studies}}",
     "studies.updatedAt": "Updated {date}",
-    "studies.deleteLabel": "Delete \"{title}\"",
+    "studies.deleteLabel": "Delete \"{title}\" ({date})",
     "studies.deleteDescription": "This will delete \"{title}\" and its analysis results, variations, and comments from this device. This cannot be undone.",
     "study.navigationLabel": "Study navigation",
     "study.backToLocalLabel": "← Back to local game",

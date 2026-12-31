@@ -570,6 +570,9 @@ describe("StudiesPage", () => {
         historyState = { __TSR_key: crypto.randomUUID(), __TSR_index: 3 };
         const fresh = render(<StudiesPage api={api} />);
         expect(await screen.findAllByRole("listitem")).toHaveLength(2);
+        // ここで続きを読んでも、元の場所で読んだところは残る。
+        fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+        await waitFor(() => expect(screen.getAllByRole("listitem")).toHaveLength(4));
         fresh.unmount();
 
         historyState = entry;
@@ -577,6 +580,67 @@ describe("StudiesPage", () => {
         const row = await screen.findByRole("link", { name: /クラウド 4 番/ });
         await waitFor(() => expect(document.activeElement).toBe(row));
         expect(screen.getAllByRole("listitem")).toHaveLength(4);
+    });
+
+    describe("戻ったときに続きを読めなかった", () => {
+        const PAGES: Record<string, ReturnType<typeof cloudPage>> = {
+            "": cloudPage(1, 2, "c1"),
+            c1: cloudPage(3, 2, "c2"),
+            c2: cloudPage(5, 2, "c3"),
+        };
+        let failsWith: number | null = null;
+        const createApi = () =>
+            createOfflineApi({
+                list: vi.fn(async ({ cursor = "" } = {}) =>
+                    failsWith !== null && cursor !== ""
+                        ? { ok: false as const, status: failsWith, error: {} }
+                        : { ok: true as const, status: 200, data: PAGES[cursor] },
+                ),
+            });
+
+        /** 3 ページ目まで読んで 6 番を開き、続きが読めない間に戻る。 */
+        const returnWhileFailing = async (status: number) => {
+            auth = authSignedIn("user-1");
+            failsWith = null;
+            const api = createApi();
+            const first = render(<StudiesPage api={api} />);
+            fireEvent.click(await screen.findByRole("button", { name: "もっと見る" }));
+            await screen.findByRole("link", { name: /クラウド 4 番/ });
+            fireEvent.click(screen.getByRole("button", { name: "もっと見る" }));
+            fireEvent.click(await screen.findByRole("link", { name: /クラウド 6 番/ }));
+            first.unmount();
+            failsWith = status;
+            return { api, view: render(<StudiesPage api={api} />) };
+        };
+
+        it("理由を足に出し、再試行で前に読んだところまで読む", async () => {
+            await returnWhileFailing(500);
+            expect((await screen.findByRole("alert")).textContent).toBe(
+                "続きを読み込めませんでした",
+            );
+            expect(screen.getAllByRole("listitem")).toHaveLength(2);
+            expect(dispatchAuthSessionSyncEvent).not.toHaveBeenCalled();
+
+            failsWith = null;
+            fireEvent.click(screen.getByRole("button", { name: "再試行" }));
+            await screen.findByRole("link", { name: /クラウド 6 番/ });
+            expect(screen.queryByRole("alert")).toBeNull();
+        });
+
+        it("ログインが切れていたら、ログイン状態を 1 回だけ取り直す", async () => {
+            const { api, view } = await returnWhileFailing(401);
+            await waitFor(() => expect(dispatchAuthSessionSyncEvent).toHaveBeenCalledTimes(1));
+
+            // 取り直しても同じユーザーのままで、続きは 401 が続いた。
+            auth = { ...authSignedIn("user-1"), isLoadingSession: true };
+            view.rerender(<StudiesPage api={api} />);
+            auth = authSignedIn("user-1");
+            view.rerender(<StudiesPage api={api} />);
+            expect((await screen.findByRole("alert")).textContent).toBe(
+                "続きを読み込めませんでした",
+            );
+            expect(dispatchAuthSessionSyncEvent).toHaveBeenCalledTimes(1);
+        });
     });
 
     it("対局者名の無いノートは、手数と最初の手で見分けられる", async () => {
@@ -600,7 +664,9 @@ describe("StudiesPage", () => {
         await currentSync.createStudy(createTestDoc(LOCAL_ID, "消すノート"));
         render(<StudiesPage api={createOfflineApi()} />);
 
-        fireEvent.click(await screen.findByRole("button", { name: "「消すノート」を削除" }));
+        fireEvent.click(
+            await screen.findByRole("button", { name: /^「消すノート」（.+）を削除$/ }),
+        );
         const dialog = await screen.findByRole("alertdialog");
         expect(dialog.textContent).toContain("元に戻せません");
         expect(await currentSync.listLocal()).toHaveLength(1);
@@ -621,7 +687,7 @@ describe("StudiesPage", () => {
         await currentSync.createStudy(createTestDoc(LOCAL_ID, "消すノート"));
         await currentSync.createStudy(createTestDoc(CLOUD_ID, "残すノート"));
         render(<StudiesPage api={createOfflineApi()} />);
-        const opener = await screen.findByRole("button", { name: "「消すノート」を削除" });
+        const opener = await screen.findByRole("button", { name: /^「消すノート」（.+）を削除$/ });
         fireEvent.click(opener);
         fireEvent.click(
             within(await screen.findByRole("alertdialog")).getByRole("button", {
@@ -636,7 +702,9 @@ describe("StudiesPage", () => {
             }),
         );
         await waitFor(() =>
-            expect(screen.queryByRole("button", { name: "「消すノート」を削除" })).toBeNull(),
+            expect(
+                screen.queryByRole("button", { name: /^「消すノート」（.+）を削除$/ }),
+            ).toBeNull(),
         );
         await waitFor(() =>
             expect(document.activeElement).toBe(screen.getByRole("link", { name: /残すノート/ })),
@@ -683,7 +751,7 @@ describe("StudiesPage", () => {
             );
             render(<StudiesPage api={cloudApi()} verifySession={verifySession} />);
             fireEvent.click(
-                await screen.findByRole("button", { name: "「クラウドのノート」を削除" }),
+                await screen.findByRole("button", { name: /^「クラウドのノート」（.+）を削除$/ }),
             );
             const dialog = await screen.findByRole("alertdialog");
             fireEvent.click(within(dialog).getByRole("button", { name: "削除する" }));
@@ -731,7 +799,7 @@ describe("StudiesPage", () => {
             );
             const view = render(<StudiesPage api={api} verifySession={verifySession} />);
             fireEvent.click(
-                await screen.findByRole("button", { name: "「クラウドのノート」を削除" }),
+                await screen.findByRole("button", { name: /^「クラウドのノート」（.+）を削除$/ }),
             );
             await screen.findByRole("alertdialog");
 
