@@ -403,7 +403,7 @@ export function studyBoardArrowKind({
 /**
  * 候補の上から `count` 個について、最初の手 (`usi`) を盤の矢印にする。描けない手は飛ばす。
  * 第一候補（順位が 1）には次の手だと分かる言葉を、ほかには候補の欄と同じ順位と評価値を札に付ける。
- * 前の深さのまま残っている候補は、値を比べられないので札を付けない。
+ * 前の深さのまま残っている候補と詰みの候補は、値を比べられないので順位だけにする。
  */
 export function studyCandidateArrowPlan(
     node: KifuNode,
@@ -430,11 +430,11 @@ export function studyCandidateArrowPlan(
         if (candidate === top) {
             return { usi, arrow: { ...arrow, label: t("study.boardArrow.nextLabel", { side }) } };
         }
-        if (candidate.depth < top.depth || candidate.score?.kind !== "cp") return { usi, arrow };
+        const comparable = candidate.depth >= top.depth && candidate.score?.kind === "cp";
         const label = t("study.boardArrow.rankLabel", {
             rank: String(candidate.rank),
-            score: formatStudyScore(candidate.score),
-        });
+            score: comparable ? formatStudyScore(candidate.score) : "",
+        }).trim();
         return { usi, arrow: { ...arrow, label } };
     });
 }

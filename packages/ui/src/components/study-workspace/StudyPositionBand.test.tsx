@@ -34,4 +34,26 @@ describe("StudyPositionBand", () => {
             secondaryLive ? [true, false] : [true],
         );
     });
+
+    it("名前の入らない幅では、代わりに盤の矢印と同じ見本を出す", () => {
+        const { container } = render(
+            <StudyPositionBand
+                live={null}
+                secondaryLive={null}
+                record={line("☗ P-76", 50, 20)}
+                reading={false}
+                arrowSide="sente"
+                compact
+            />,
+        );
+        const width = (element: Element | null | undefined, utility: string) =>
+            [...(element?.classList ?? [])]
+                .find((name) => name.endsWith(`:${utility}`))
+                ?.replace(`:${utility}`, "");
+        const swatch = container.querySelector('[data-arrow-swatch="primary"]')?.parentElement;
+        const hidden = width(container.querySelector("[data-study-band-source]"), "sr-only");
+        expect(hidden).toMatch(/^@max-/);
+        expect(width(swatch, "inline-flex")).toBe(hidden);
+        expect(swatch?.classList.contains("hidden")).toBe(true);
+    });
 });

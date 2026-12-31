@@ -617,6 +617,17 @@ describe("StudyWorkspaceView の指した手の判定", () => {
             },
         );
 
+        it.each([
+            ["stop", "最善だった手"],
+            ["read", "次の一手"],
+        ])("木の画面の帯も、盤の矢印がどちらの手かを言う（解析 %s）", (readMode, words) => {
+            openBlunder(readMode);
+            fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+            const tree = screen.getByRole("dialog", { name: "変化の木" });
+            const band = tree.querySelector("[data-study-band-results]");
+            expect(band?.textContent).toContain(words);
+        });
+
         it("「詰み」で調べている間は次の手を読まないので、指すべきだった手のままにする", () => {
             openBlunder("mate", {}, { mate: createMate() });
             expect(drawn()).toEqual(["review"]);

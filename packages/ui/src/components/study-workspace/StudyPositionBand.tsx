@@ -4,7 +4,7 @@ import { t } from "@shogi/i18n";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
-import { StudyNextMoveLabel } from "./StudyArrowSwatch";
+import { StudyArrowSwatch, StudyNextMoveLabel } from "./StudyArrowSwatch";
 import { PlayIcon } from "./StudyIcons";
 import { StudyReadModeGroup } from "./StudyReadModeGroup";
 import { formatStudyScore, fullWidthCount, isStudySolved, studyScoreSide } from "./studyView";
@@ -274,18 +274,18 @@ function BandRow({
         : longMove
           ? "@max-[7rem]/move:sr-only"
           : "@max-[4.25rem]/move:sr-only";
-    const hideSplitLabelBelow = compact
-        ? longNotation
-            ? "@max-[6.75rem]/move:sr-only"
+    /** 狭幅で名前を省くときの、名前と、代わりに出す矢印の見本。 */
+    const compactLabel = single
+        ? longMove
+            ? { hide: "@max-[9rem]/move:sr-only", swatch: "@max-[9rem]/move:inline-flex" }
             : longLabel
-              ? "@max-[5.5rem]/move:sr-only"
-              : "@max-[4.5rem]/move:sr-only"
-        : longNotation && "@max-[17rem]:sr-only";
-    const hideLabelBelow = longMove
-        ? "@max-[9rem]/move:sr-only"
-        : longLabel
-          ? "@max-[7rem]/move:sr-only"
-          : "@max-[5.875rem]/move:sr-only";
+              ? { hide: "@max-[7rem]/move:sr-only", swatch: "@max-[7rem]/move:inline-flex" }
+              : { hide: "@max-[5.875rem]/move:sr-only", swatch: "@max-[5.875rem]/move:inline-flex" }
+        : longNotation
+          ? { hide: "@max-[6.75rem]/move:sr-only", swatch: "@max-[6.75rem]/move:inline-flex" }
+          : longLabel
+            ? { hide: "@max-[5.5rem]/move:sr-only", swatch: "@max-[5.5rem]/move:inline-flex" }
+            : { hide: "@max-[4.5rem]/move:sr-only", swatch: "@max-[4.5rem]/move:inline-flex" };
     const depth = isStudySolved(line)
         ? t("study.candidates.solvedLabel")
         : line?.depth != null
@@ -323,14 +323,17 @@ function BandRow({
                                 : "text-wafuu-sumi-light",
                             single && "text-xs",
                             move &&
-                                (!single
-                                    ? hideSplitLabelBelow
-                                    : compact
-                                      ? hideLabelBelow
-                                      : "@max-[17rem]:sr-only"),
+                                (compact
+                                    ? compactLabel.hide
+                                    : (single || longNotation) && "@max-[17rem]:sr-only"),
                         )}
                     >
                         {label}
+                    </span>
+                )}
+                {next && compact && move && arrowSide && (
+                    <span className={cn("hidden pe-1 align-middle", compactLabel.swatch)}>
+                        <StudyArrowSwatch emphasis="primary" side={arrowSide} />
                     </span>
                 )}
                 {move && (

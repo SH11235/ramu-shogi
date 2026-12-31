@@ -567,6 +567,52 @@ for (const [name, size] of Object.entries({
     }
 }
 
+for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se })) {
+    for (const locale of LOCALES) {
+        test(`札の出ない盤では、帯の言葉か見本が矢印を次の手だと言い、手は切れない ${locale} ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(size);
+            await openNote(page, baseURL, {
+                kifu: BISHOP_KIFU,
+                locale,
+                positions: [{ candidates: [cp(50, ["7g7f"]), cp(20, ["2g2f"])] }],
+            });
+            await expect(page.locator('[data-arrow="primary"]:visible')).toHaveCount(1);
+            const row = page.locator("[data-study-band-row]:visible");
+            await expect(row).toHaveCount(1);
+            const word = row.locator("[data-study-band-source].text-wafuu-shu");
+            const swatch = row.locator('[data-arrow-swatch="primary"]:visible');
+            const wordWidth = await word.evaluate((label) => label.getBoundingClientRect().width);
+            expect(wordWidth > 8).toBe((await swatch.count()) === 0);
+            const cut = await row
+                .locator(".truncate")
+                .evaluateAll((moves) => moves.some((move) => move.scrollWidth > move.clientWidth));
+            expect(cut).toBe(false);
+        });
+    }
+}
+
+test("低い PC の木の画面でも、緑の矢印が最善だった手だと帯が言う", async ({ page, baseURL }) => {
+    await page.setViewportSize(SIZES.laptop);
+    await openNote(page, baseURL, {
+        kifu: BISHOP_KIFU,
+        ply: 3,
+        positions: [
+            { candidates: [cp(50, ["7g7f"])] },
+            { candidates: [cp(60, ["3c3d"])] },
+            { candidates: [cp(40, ["2g2f", "8c8d"])] },
+            { candidates: [cp(-2100, ["2a3c"])] },
+        ],
+    });
+    await page.getByRole("button", { name: "木で見る" }).click();
+    const tree = page.getByRole("dialog", { name: "変化の木" });
+    await expect(tree.locator('[data-arrow="review"]:visible')).toHaveCount(1);
+    const words = tree.locator("[data-study-band-verdict] .text-study-best:visible");
+    await expect(words.first()).toBeInViewport();
+});
+
 const VARIATION_KIFU = [
     "手合割：平手",
     "1 ７六歩(77)",

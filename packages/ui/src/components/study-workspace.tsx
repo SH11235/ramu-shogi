@@ -2624,16 +2624,14 @@ function StudyWorkspaceContent({
                       : t("study.positionBand.readingLabel"),
             }
           : null;
-    /** スマートフォンの帯に、指した手と盤の矢印の手を並べる。 */
-    const playedBand =
-        isMobile && verdict ? (
-            <StudyBandVerdict
-                verdict={verdict}
-                arrow={bandArrow}
-                mateStatus={mateAnswer?.text ?? null}
-            />
-        ) : undefined;
-    const positionBand = (
+    const playedBand = verdict ? (
+        <StudyBandVerdict
+            verdict={verdict}
+            arrow={bandArrow}
+            mateStatus={mateAnswer?.text ?? null}
+        />
+    ) : undefined;
+    const positionBandWith = (played: ReactNode): ReactElement => (
         <StudyPositionBand
             live={bandLive}
             secondaryLive={secondaryLive}
@@ -2642,7 +2640,7 @@ function StudyWorkspaceContent({
             record={bandRecord}
             // 指では帯に触れただけで盤が動かないようにする。読み筋は候補手の欄の ▶ から見る。
             onPlayRecord={isMobile ? undefined : playRecordPv}
-            played={playedBand}
+            played={played}
             arrowSide={nextArrowSide}
             reading={bandReading}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
@@ -2675,6 +2673,10 @@ function StudyWorkspaceContent({
             }
         />
     );
+    /** スマートフォンでは、指した手と盤の矢印の手を帯に並べる。 */
+    const positionBand = positionBandWith(isMobile ? playedBand : undefined);
+    // 木の画面には盤の上の見出しが無いので、最善だった手の矢印を出すときは、その言葉を帯に出す。
+    const treeBand = verdictArrow ? positionBandWith(playedBand) : positionBand;
     const retryItem = retry.state?.item ?? null;
     const retryBest = retry.state?.best ?? null;
     const retryPanel = retry.state && (
@@ -3458,7 +3460,7 @@ function StudyWorkspaceContent({
                 boardFooter={
                     <div className="flex w-full min-w-0 flex-col gap-1">
                         <HoldDisplay held={variationConfirm !== null}>
-                            {!retrying && positionBand}
+                            {!retrying && treeBand}
                         </HoldDisplay>
                         {!editingDisabled && (
                             <button
