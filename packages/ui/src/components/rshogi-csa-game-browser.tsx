@@ -202,6 +202,8 @@ export interface RshogiGameBrowserChangeOptions {
     replace?: boolean;
     /** 同じ画面の中の操作。呼び出し側はページ先頭へスクロールしない。 */
     keepScroll?: boolean;
+    /** 押した操作ではなく、検索の応答に合わせた変更。棋譜を開き始めた後にも届く。 */
+    isResponse?: boolean;
 }
 
 /** 一覧から棋譜や観戦へ移る前に読んであったもの。呼び出し側が持ち、一覧へ戻ったときに渡し直す。 */
@@ -409,6 +411,8 @@ export function RshogiCsaGameBrowser({
     const [isSearchLoading, setIsSearchLoading] = useState(() =>
         hasSearchCondition(normalizeRshogiGameBrowserSearch({ ...search })),
     );
+    /** 取りに行っているページ。押したページは、出せてから `onSearchChange` で渡す。 */
+    const [loadingPage, setLoadingPage] = useState<number | null>(null);
     const [events, setEvents] = useState<RshogiGameEventSummary[]>([]);
     /** イベント・結果・終了日の欄を開いているか。一覧に重ねて出すので、利用者が開いたときだけ開く。 */
     const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -602,19 +606,26 @@ export function RshogiCsaGameBrowser({
         };
     }, [apiBaseUrl]);
 
-    /** 検索の応答に合わせて、URL のページを直す。 */
-    const correctPage = (destination: RshogiGameBrowserSearch): void =>
+    /** 検索の応答に合わせて、呼び出し側のページを変える。 */
+    const settlePage = (destination: RshogiGameBrowserSearch, replace: boolean): void =>
         onSearchChange(
             { ...destination, live: chosenLiveRef.current },
-            { replace: true, keepScroll: true },
+            { ...(replace ? { replace } : {}), keepScroll: true, isResponse: true },
         );
 
+    /**
+     * `page` が呼び出し側のページと違えば、出せてから呼び出し側へ渡す。取得を待つ間も失敗した後も、
+     * 呼び出し側のページは出しているページのままになり、失敗と再試行で履歴が増えない。
+     */
     const runSearch = async (conditions: RshogiGameBrowserSearch, page: number): Promise<void> => {
+        const requestKey = JSON.stringify(pageDestination(page));
+        const isApplied = page === appliedPage;
         searchControllerRef.current?.abort();
         const controller = new AbortController();
         searchControllerRef.current = controller;
         const operation = statusOperationFor(statusOperationRef, "search");
         setIsSearchLoading(true);
+        setLoadingPage(page);
         // 行を出せていない失敗は、次の結果が届くまで残す (消すと、前の条件の行が一瞬戻る)。
         setSearchFailure((failed) => (failed?.kind === "list" ? failed : null));
         // 範囲外のページを補正して取得し直すあいだは、読み込み中のままにする。
@@ -633,13 +644,14 @@ export function RshogiCsaGameBrowser({
             const destination = pageDestination(resolvedPage);
             const destinationKey = JSON.stringify(destination);
             if (result.totalCount > 0 && page > lastPage && result.page !== lastPage) {
-                if (pendingPageFocusRef.current?.key === searchKey)
+                if (pendingPageFocusRef.current?.key === requestKey)
                     pendingPageFocusRef.current.key = destinationKey;
                 isRedirecting = true;
-                correctPage(destination);
+                if (isApplied) settlePage(destination, true);
+                else void runSearch(conditions, lastPage);
                 return;
             }
-            if (pendingPageFocusRef.current?.key === searchKey) {
+            if (pendingPageFocusRef.current?.key === requestKey) {
                 pendingPageFocusRef.current = { key: destinationKey, result };
             }
             setSearchFailure(null);
@@ -650,9 +662,10 @@ export function RshogiCsaGameBrowser({
                 t("viewer.search.resultCountMessage", { count: result.totalCount }),
                 setStatus,
             );
-            if (result.page !== page) {
+            if (destinationKey !== searchKey) {
                 skipSearchKeyRef.current = destinationKey;
-                correctPage(destination);
+                // 待つ間に進行中の対局へ替えていたら、見ていないページの分だけ「戻る」を増やさない。
+                settlePage(destination, isApplied || chosenLiveRef.current === 1);
             }
         } catch (error) {
             if (controller.signal.aborted) return;
@@ -666,9 +679,10 @@ export function RshogiCsaGameBrowser({
                 return;
             }
             setSearchFailure({ kind: "page", page });
+            if (!isApplied) return;
             const previous = pageDestination(shownPage);
             skipSearchKeyRef.current = JSON.stringify(previous);
-            correctPage(previous);
+            settlePage(previous, true);
         } finally {
             if (!controller.signal.aborted && !isRedirecting) setIsSearchLoading(false);
         }
@@ -781,9 +795,9 @@ export function RshogiCsaGameBrowser({
             resultsRef.current?.focus({ preventScroll: true });
             setIsDetailOpen(false);
         }
-        if (JSON.stringify(formSearch) === searchKey) {
-            // 条件が同じままの再検索 (エラー後のやり直しなど)。
-            showListTop(listRef.current);
+        if (JSON.stringify(formSearch) === conditionsKey) {
+            // 条件が同じままの再検索 (エラー後のやり直しなど)。ページが変わるときは、出せてから先頭を見せる。
+            if (appliedPage === 1) showListTop(listRef.current);
             startStatusOperation(formSearch, true);
             void runSearch(formSearch, 1);
             return;
@@ -834,7 +848,7 @@ export function RshogiCsaGameBrowser({
         if (!isSearchMode || isSearchLoading) return;
         const destination = pageDestination(page);
         pendingPageFocusRef.current = { key: JSON.stringify(destination), result: null };
-        onSearchChange(destination, { keepScroll: true });
+        void runSearch(appliedConditions, page);
     };
 
     const isFetching = isSearchMode ? isSearchLoading : isLoading;
@@ -898,7 +912,7 @@ export function RshogiCsaGameBrowser({
                     currentSearch ? Math.ceil(currentSearch.totalCount / currentSearch.pageSize) : 1
                 }
                 isLoading={isSearchLoading}
-                loadingPage={appliedPage}
+                loadingPage={loadingPage}
                 failedPage={failedPage}
                 onRequestPage={handleSearchPage}
             />

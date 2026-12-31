@@ -1,14 +1,14 @@
 import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
-import type { RshogiPlayerList, RshogiPlayerSummary } from "@shogi/match-client";
+import type { RshogiPlayerSummary } from "@shogi/match-client";
 import { fetchRshogiPlayerList } from "@shogi/match-client";
 import { formatListDateTime } from "@shogi/ui/components/list-date-time";
 import { ListFooterText, ListNotice, ListPageButtons } from "@shogi/ui/components/list-footer";
 import { ListFrame } from "@shogi/ui/components/list-frame";
 import { useListTopOnChange } from "@shogi/ui/components/list-scroll";
-import { getRouteApi, Link, useRouter } from "@tanstack/react-router";
+import { getRouteApi, Link } from "@tanstack/react-router";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
@@ -16,6 +16,7 @@ import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
 import { PUBLIC_LIST_FRAMES } from "../../components/pageFrame";
 import { ValuePlaceholder } from "../../components/ValuePlaceholder";
 import { useListReturn } from "../../hooks/useListReturn";
+import { usePagedList } from "../../hooks/usePagedList";
 import { resolveRshogiApiBaseUrl } from "../../lib/rshogiApiBaseUrl";
 
 const PAGE_SIZE = 50;
@@ -68,64 +69,32 @@ export default function RshogiPlayerRankingPage(): ReactElement {
     const apiBaseUrl = resolveRshogiApiBaseUrl();
     const { page = 1 } = routeApi.useSearch();
     const navigate = routeApi.useNavigate();
-    const router = useRouter();
     const rankingReturn = useListReturn();
-    const [ranking, setRanking] = useState<RshogiPlayerList | null>(null);
-    const [attempt, setAttempt] = useState(0);
-    const [isLoading, setIsLoading] = useState(true);
-    const [failedPage, setFailedPage] = useState<number | null>(null);
     const listRef = useRef<HTMLDivElement>(null);
-    const openPage = (nextPage: number, replace = false): void =>
-        void navigate({
-            search: nextPage > 1 ? { page: nextPage } : {},
-            replace,
-            resetScroll: false,
-        });
-
-    const shownPage = useEffectEvent(() => ranking?.page);
-    const replacePage = useEffectEvent((nextPage: number) => openPage(nextPage, true));
-
-    useEffect(() => {
-        if (shownPage() === page) {
-            setIsLoading(false);
-            return;
-        }
-        const { pathname } = router.latestLocation;
-        const correctPage = (nextPage: number): void => {
-            // 応答は、行を開き始めた後にも届く。開くのを取り消さない。
-            if (router.latestLocation.pathname === pathname) replacePage(nextPage);
-        };
-        const controller = new AbortController();
-        setIsLoading(true);
-        setFailedPage(null);
-        void fetchRshogiPlayerList({
-            baseUrl: apiBaseUrl,
-            page,
-            pageSize: PAGE_SIZE,
-            signal: controller.signal,
-        })
-            .then((response) => {
-                if (controller.signal.aborted) return;
-                const lastPage = Math.max(1, Math.ceil(response.totalCount / response.pageSize));
-                if (page > lastPage) {
-                    correctPage(lastPage);
-                    return;
-                }
-                setRanking(response);
-            })
-            .catch((error: unknown) => {
-                if (controller.signal.aborted) return;
-                console.error("レーティングの取得に失敗", error);
-                setFailedPage(page);
-                // 出したままの行を開いて戻ったときに、その行のページを開けるようにする。
-                const shown = shownPage();
-                if (shown !== undefined) correctPage(shown);
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setIsLoading(false);
-            });
-        return () => controller.abort();
-    }, [apiBaseUrl, page, attempt, router]);
+    const {
+        list: ranking,
+        isLoading,
+        loadingPage,
+        failure,
+        requestPage,
+    } = usePagedList({
+        listId: "ranking",
+        page,
+        load: (nextPage, signal) =>
+            fetchRshogiPlayerList({
+                baseUrl: apiBaseUrl,
+                page: nextPage,
+                pageSize: PAGE_SIZE,
+                signal,
+            }),
+        openPage: (nextPage, replace) =>
+            void navigate({
+                search: nextPage > 1 ? { page: nextPage } : {},
+                replace,
+                resetScroll: false,
+            }),
+    });
+    const failedPage = failure?.page ?? null;
 
     useListTopOnChange(listRef, ranking && `${ranking.page}`);
 
@@ -133,10 +102,6 @@ export default function RshogiPlayerRankingPage(): ReactElement {
     const firstRank = ranking ? (ranking.page - 1) * ranking.pageSize + 1 : 1;
     const displayedPage = ranking?.page ?? page;
     const players = ranking?.players ?? [];
-    const requestPage = (nextPage: number): void => {
-        if (nextPage === page) setAttempt((current) => current + 1);
-        else openPage(nextPage);
-    };
 
     return (
         <>
@@ -201,7 +166,7 @@ export default function RshogiPlayerRankingPage(): ReactElement {
                                 page={ranking?.page ?? null}
                                 totalPages={totalPages}
                                 isLoading={isLoading}
-                                loadingPage={page}
+                                loadingPage={loadingPage}
                                 failedPage={failedPage}
                                 onRequestPage={requestPage}
                             />

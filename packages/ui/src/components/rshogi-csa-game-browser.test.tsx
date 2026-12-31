@@ -141,11 +141,20 @@ describe("RshogiCsaGameBrowser", () => {
         it.each([
             {
                 name: "失敗",
+                openedPage: undefined,
                 answer: () => Promise.reject(new Error("failed")),
                 corrected: { name: "RAMU" },
             },
             {
+                name: "押したページ",
+                openedPage: undefined,
+                answer: () =>
+                    Promise.resolve({ games: [game("b")], page: 2, pageSize: 20, totalCount: 43 }),
+                corrected: { name: "RAMU", page: 2 },
+            },
+            {
                 name: "ページの直し",
+                openedPage: 3,
                 answer: () =>
                     Promise.resolve({ games: [game("b")], page: 2, pageSize: 20, totalCount: 23 }),
                 corrected: { name: "RAMU", page: 2 },
@@ -169,16 +178,20 @@ describe("RshogiCsaGameBrowser", () => {
                     });
                 const view = render(<Harness initial={{ name: "RAMU" }} />);
                 await screen.findByText("43件中 1-20件");
-                if (c.corrected.page) {
+                if (c.openedPage) {
                     view.unmount();
-                    render(<Harness initial={{ name: "RAMU", page: 3 }} />);
+                    render(<Harness initial={{ name: "RAMU", page: c.openedPage }} />);
                 } else fireEvent.click(screen.getByRole("button", { name: "次へ" }));
                 fireEvent.click(liveChoice());
                 await act(async () => respond());
 
                 expect(onSearchChange).toHaveBeenLastCalledWith(
                     { ...c.corrected, live: 1 },
-                    { replace: true, keepScroll: true },
+                    {
+                        replace: true,
+                        keepScroll: true,
+                        ...(c.corrected.page && { isResponse: true }),
+                    },
                 );
                 expect(liveChoice().getAttribute("aria-pressed")).toBe("true");
             },
@@ -893,7 +906,7 @@ describe("RshogiCsaGameBrowser", () => {
             expect(gameIds()).toEqual(["search-2"]);
             expect(onSearchChange).toHaveBeenLastCalledWith(
                 { name: "RAMU", page: 2 },
-                { keepScroll: true },
+                { keepScroll: true, isResponse: true },
             );
             await waitFor(() =>
                 expect(document.activeElement).toBe(
@@ -911,7 +924,10 @@ describe("RshogiCsaGameBrowser", () => {
             );
             expect(await screen.findByText("23件中 1-20件")).toBeTruthy();
             expect(gameIds()).toEqual(["search-1-returned"]);
-            expect(onSearchChange).toHaveBeenLastCalledWith({ name: "RAMU" }, { keepScroll: true });
+            expect(onSearchChange).toHaveBeenLastCalledWith(
+                { name: "RAMU" },
+                { keepScroll: true, isResponse: true },
+            );
             expect((screen.getByLabelText("名前") as HTMLInputElement).value).toBe("OTHER");
         });
 
@@ -964,16 +980,16 @@ describe("RshogiCsaGameBrowser", () => {
             await screen.findByText("23件中 1-20件");
             fireEvent.click(screen.getByRole("button", { name: "次へ" }));
             expect((await screen.findByRole("alert")).textContent).toBe("棋譜検索に失敗しました");
-            await waitFor(() =>
-                expect(onSearchChange).toHaveBeenLastCalledWith(
-                    { name: "RAMU" },
-                    { replace: true, keepScroll: true },
-                ),
-            );
+            expect(onSearchChange).not.toHaveBeenCalled();
             expect(gameIds()).toEqual(["one"]);
             fireEvent.click(screen.getByRole("button", { name: "再試行" }));
             await screen.findByText("23件中 21-23件");
             expect(gameIds()).toEqual(["two"]);
+            expect(onSearchChange).toHaveBeenCalledExactlyOnceWith(
+                { name: "RAMU", page: 2 },
+                { keepScroll: true, isResponse: true },
+            );
+            expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(3);
         });
 
         it("離れたページの取得に失敗したら、再試行で隣ではなくそのページを取り直す", async () => {
@@ -1013,7 +1029,7 @@ describe("RshogiCsaGameBrowser", () => {
             await screen.findByText("23件中 21-23件");
             expect(onSearchChange).toHaveBeenLastCalledWith(
                 { name: "RAMU", page: 2 },
-                { replace: true, keepScroll: true },
+                { replace: true, keepScroll: true, isResponse: true },
             );
             expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2);
             await act(async () => {
@@ -1033,7 +1049,7 @@ describe("RshogiCsaGameBrowser", () => {
             await waitFor(() =>
                 expect(onSearchChange).toHaveBeenLastCalledWith(
                     { name: "RAMU", page: 2 },
-                    { replace: true, keepScroll: true },
+                    { replace: true, keepScroll: true, isResponse: true },
                 ),
             );
             await act(async () => {
@@ -1055,7 +1071,7 @@ describe("RshogiCsaGameBrowser", () => {
             await waitFor(() =>
                 expect(onSearchChange).toHaveBeenLastCalledWith(
                     { name: "RAMU" },
-                    { replace: true, keepScroll: true },
+                    { replace: true, keepScroll: true, isResponse: true },
                 ),
             );
             expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(1);

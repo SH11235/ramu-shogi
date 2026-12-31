@@ -1,6 +1,5 @@
 import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
-import type { RshogiPlayerDetail } from "@shogi/match-client";
 import { fetchRshogiPlayerDetail, RshogiPlayerNotFoundError } from "@shogi/match-client";
 import { ListFooterText, ListNotice, ListPageButtons } from "@shogi/ui/components/list-footer";
 import { ListFrame } from "@shogi/ui/components/list-frame";
@@ -8,7 +7,7 @@ import { useListTopOnChange } from "@shogi/ui/components/list-scroll";
 import { RshogiCsaGameList } from "@shogi/ui/components/rshogi-csa-game-list";
 import { getRouteApi, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import type { ReactElement } from "react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
 import { PageHeader } from "../../components/PageHeader";
@@ -16,6 +15,7 @@ import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "../../components/PageHead
 import { StatusBanner } from "../../components/StatusBanner";
 import { ValuePlaceholder } from "../../components/ValuePlaceholder";
 import { useListReturn } from "../../hooks/useListReturn";
+import { usePagedList } from "../../hooks/usePagedList";
 import { resolveNnueLabBaseUrl } from "../../lib/nnueLabBaseUrl";
 import { resolveRshogiApiBaseUrl } from "../../lib/rshogiApiBaseUrl";
 
@@ -41,81 +41,40 @@ export default function RshogiPlayerDetailPage(): ReactElement {
     const archiveRef = useRef<HTMLHeadingElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const pendingPageFocusRef = useRef<{ playerId: string; page: number } | null>(null);
-    const [detail, setDetail] = useState<RshogiPlayerDetail | null>(null);
     const [nnueLabExperiment, setNnueLabExperiment] = useState<NnueLabExperiment | null>(null);
-    const [attempt, setAttempt] = useState(0);
-    const [isLoading, setIsLoading] = useState(true);
-    const [failure, setFailure] = useState<"notFound" | { page: number } | null>(null);
 
-    // route の playerId が変わったら旧 player の詳細と nnue-lab カードを即座に
-    // 破棄する (新詳細の取得が失敗しても旧 player の情報が残らないように)。
-    const [renderedPlayerId, setRenderedPlayerId] = useState(playerId);
-    if (renderedPlayerId !== playerId) {
-        setRenderedPlayerId(playerId);
-        setDetail(null);
-        setNnueLabExperiment(null);
-    }
+    const {
+        list,
+        isLoading,
+        loadingPage,
+        failure,
+        requestPage: loadPage,
+    } = usePagedList({
+        listId: playerId,
+        page,
+        load: (nextPage, signal) =>
+            fetchRshogiPlayerDetail(playerId, {
+                baseUrl: apiBaseUrl,
+                page: nextPage,
+                pageSize: PAGE_SIZE,
+                signal,
+            }),
+        openPage: (nextPage, replace) =>
+            void navigatePage({
+                search: { rankingPage, page: nextPage > 1 ? nextPage : undefined },
+                replace,
+                resetScroll: false,
+            }),
+    });
+    const isNotFound = failure?.error instanceof RshogiPlayerNotFoundError;
+    const detail = isNotFound ? null : list;
 
     useEffect(() => {
         pendingPageFocusRef.current = null;
     }, [playerId]);
-
-    const openPage = (nextPage: number, replace = false): void =>
-        void navigatePage({
-            search: { rankingPage, page: nextPage > 1 ? nextPage : undefined },
-            replace,
-            resetScroll: false,
-        });
-    const shownPage = useEffectEvent(() => detail?.page);
-    const replacePage = useEffectEvent((nextPage: number) => openPage(nextPage, true));
-
     useEffect(() => {
-        if (shownPage() === page) {
-            setIsLoading(false);
-            return;
-        }
-        const { pathname } = router.latestLocation;
-        const correctPage = (nextPage: number): void => {
-            // 応答は、棋譜を開き始めた後にも届く。開くのを取り消さない。
-            if (router.latestLocation.pathname === pathname) replacePage(nextPage);
-        };
-        const controller = new AbortController();
-        setIsLoading(true);
-        setFailure(null);
-        void fetchRshogiPlayerDetail(playerId, {
-            baseUrl: apiBaseUrl,
-            page,
-            pageSize: PAGE_SIZE,
-            signal: controller.signal,
-        })
-            .then((response) => {
-                if (controller.signal.aborted) return;
-                const lastPage = Math.max(1, Math.ceil(response.totalCount / response.pageSize));
-                if (page > lastPage) {
-                    correctPage(lastPage);
-                    return;
-                }
-                setDetail(response);
-            })
-            .catch((error: unknown) => {
-                if (controller.signal.aborted) return;
-                pendingPageFocusRef.current = null;
-                if (error instanceof RshogiPlayerNotFoundError) {
-                    setDetail(null);
-                    setFailure("notFound");
-                    return;
-                }
-                console.error("棋士の詳細の取得に失敗", error);
-                setFailure({ page });
-                // 出したままの行を開いて戻ったときに、その行のページを開けるようにする。
-                const shown = shownPage();
-                if (shown !== undefined) correctPage(shown);
-            })
-            .finally(() => {
-                if (!controller.signal.aborted) setIsLoading(false);
-            });
-        return () => controller.abort();
-    }, [apiBaseUrl, page, attempt, playerId, router]);
+        if (failure) pendingPageFocusRef.current = null;
+    }, [failure]);
 
     const player = detail?.player;
     const canonicalPlayerId = player?.playerId;
@@ -151,7 +110,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
 
     const totalPages = detail ? Math.max(1, Math.ceil(detail.totalCount / detail.pageSize)) : 1;
     const displayedPage = detail?.page ?? page;
-    const failedPage = failure !== null && failure !== "notFound" ? failure.page : null;
+    const failedPage = failure && !isNotFound ? failure.page : null;
     const games = detail?.games ?? [];
     useEffect(() => {
         if (
@@ -167,8 +126,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
 
     const requestPage = (nextPage: number): void => {
         pendingPageFocusRef.current = { playerId, page: nextPage };
-        if (nextPage === page) setAttempt((current) => current + 1);
-        else openPage(nextPage);
+        loadPage(nextPage);
     };
 
     return (
@@ -187,7 +145,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                 right={<HeaderNav />}
             />
             <PageContainer width="wide" fill>
-                {failure === "notFound" ? (
+                {isNotFound ? (
                     <StatusBanner variant="error" className="flex flex-col items-start gap-2">
                         <span className="break-all">
                             {t("viewerPage.playerDetail.notFoundMessage", { playerId })}
@@ -281,7 +239,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                             count: detail.totalCount,
                                         })}
                                 </span>
-                                {nnueLabExperiment && (
+                                {player && nnueLabExperiment && (
                                     <a
                                         href={`${nnueLabBaseUrl}/t/${encodeURIComponent(nnueLabExperiment.tenant_slug)}/experiments/${encodeURIComponent(nnueLabExperiment.experiment_id)}`}
                                         target="_blank"
@@ -324,7 +282,7 @@ export default function RshogiPlayerDetailPage(): ReactElement {
                                             page={detail?.page ?? null}
                                             totalPages={totalPages}
                                             isLoading={isLoading}
-                                            loadingPage={page}
+                                            loadingPage={loadingPage}
                                             failedPage={failedPage}
                                             onRequestPage={requestPage}
                                         />

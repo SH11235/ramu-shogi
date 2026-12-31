@@ -69,8 +69,8 @@ export default function RshogiViewerListPage(): ReactElement {
         next: RshogiGameBrowserSearch,
         options?: RshogiGameBrowserChangeOptions,
     ): void => {
-        // 検索の応答によるページの直しは、行を開き始めた後にも届く。開くのを取り消さない。
-        if (options?.replace && !isListPath(router.latestLocation.pathname)) return;
+        // 検索の応答は、行を開き始めた後にも届く。開くのを取り消さない。
+        if (options?.isResponse && !isListPath(router.latestLocation.pathname)) return;
         void navigate({
             to: LIST_PATH,
             search: next,

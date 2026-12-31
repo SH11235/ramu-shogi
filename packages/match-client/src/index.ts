@@ -35,8 +35,6 @@ export type {
     RshogiGameSummary,
     RshogiLiveGameListPage,
     RshogiLiveGameSummary,
-    RshogiPlayerDetail,
-    RshogiPlayerList,
     RshogiPlayerSummary,
     RshogiTimeControl,
 } from "./rshogi-csa/client";

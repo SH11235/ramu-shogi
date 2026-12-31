@@ -192,28 +192,35 @@ describe("RshogiViewerListPage", () => {
         expect(screen.queryByRole("button", { name: /second-sente/ })).toBeNull();
     });
 
-    it("棋譜を開き始めた後に検索の失敗が届いても、一覧へ引き戻さない", async () => {
+    it.each([
+        ["押したページが届いて", "press", true],
+        ["履歴で移ったページを読めなくて", "history", false],
+    ] as const)("棋譜を開き始めた後に、%sも、一覧へ引き戻さない", async (_, by, succeeds) => {
         currentSearch = { name: "RAMU" };
-        fetchRshogiGameSearch.mockResolvedValueOnce({
+        const page = (number: number) => ({
             games: [game("one")],
-            page: 1,
+            page: number,
             pageSize: 20,
             totalCount: 23,
         });
+        fetchRshogiGameSearch.mockResolvedValueOnce(page(1));
         const { rerender } = render(<RshogiViewerListPage />);
         await screen.findByRole("link", { name: /one-sente/ });
-        let fail: () => void = () => {};
+        let respond: () => void = () => {};
         fetchRshogiGameSearch.mockImplementationOnce(
             () =>
-                new Promise((_resolve, reject) => {
-                    fail = () => reject(new Error("failed"));
+                new Promise((resolve, reject) => {
+                    respond = () => (succeeds ? resolve(page(2)) : reject(new Error("failed")));
                 }),
         );
-        currentSearch = { name: "RAMU", page: 2 };
-        rerender(<RshogiViewerListPage />);
+        if (by === "press") fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+        else {
+            currentSearch = { name: "RAMU", page: 2 };
+            rerender(<RshogiViewerListPage />);
+        }
         fireEvent.click(screen.getByRole("link", { name: /one-sente/ }));
         pathname = "/rshogi-viewer/one";
-        await act(async () => fail());
+        await act(async () => respond());
         expect(navigate).toHaveBeenCalledTimes(1);
     });
 
@@ -346,13 +353,22 @@ describe("RshogiViewerListPage", () => {
         });
         render(<RshogiViewerListPage />);
 
-        fireEvent.click(await screen.findByRole("button", { name: "次へ" }));
-
-        expect(navigate).toHaveBeenCalledWith({
-            to: "/rshogi-viewer",
-            search: { name: "RAMU", page: 2 },
-            resetScroll: false,
+        const next = await screen.findByRole("button", { name: "次へ" });
+        fetchRshogiGameSearch.mockResolvedValueOnce({
+            games: [],
+            page: 2,
+            pageSize: 20,
+            totalCount: 23,
         });
+        fireEvent.click(next);
+
+        await waitFor(() =>
+            expect(navigate).toHaveBeenCalledWith({
+                to: "/rshogi-viewer",
+                search: { name: "RAMU", page: 2 },
+                resetScroll: false,
+            }),
+        );
     });
 
     it("URL に未知のキーや順の違う条件があっても、ページ送りと判定する", async () => {
@@ -365,13 +381,22 @@ describe("RshogiViewerListPage", () => {
         });
         render(<RshogiViewerListPage />);
 
-        fireEvent.click(await screen.findByRole("button", { name: "次へ" }));
-
-        expect(navigate).toHaveBeenCalledWith({
-            to: "/rshogi-viewer",
-            search: { venue: "floodgate", name: "RAMU", page: 2 },
-            resetScroll: false,
+        const next = await screen.findByRole("button", { name: "次へ" });
+        fetchRshogiGameSearch.mockResolvedValueOnce({
+            games: [],
+            page: 2,
+            pageSize: 20,
+            totalCount: 23,
         });
+        fireEvent.click(next);
+
+        await waitFor(() =>
+            expect(navigate).toHaveBeenCalledWith({
+                to: "/rshogi-viewer",
+                search: { venue: "floodgate", name: "RAMU", page: 2 },
+                resetScroll: false,
+            }),
+        );
     });
 
     it("イベントタグを押すと ?event=<名前> へ遷移する", async () => {

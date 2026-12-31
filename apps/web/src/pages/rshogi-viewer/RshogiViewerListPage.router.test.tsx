@@ -84,4 +84,33 @@ describe("RshogiViewerListPage と履歴", () => {
         expect(await screen.findByRole("link", { name: /second/ })).toBe(document.activeElement);
         expect(fetchRshogiGameList).toHaveBeenCalledTimes(2);
     });
+
+    it("検索のページの失敗と再試行を繰り返しても履歴は増えず、出せたページから 1 回で前のページへ戻れる", async () => {
+        const testRouter = await showList("/rshogi-viewer?name=RAMU");
+        await screen.findByRole("link", { name: /page-1/ });
+        fetchRshogiGameSearch
+            .mockRejectedValueOnce(new Error("failed"))
+            .mockRejectedValueOnce(new Error("failed"));
+        fireEvent.click(screen.getByRole("button", { name: "次へ" }));
+        fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+        await waitFor(() => expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(3));
+        fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+        await screen.findByRole("link", { name: /page-2/ });
+        await waitFor(() => expect(testRouter.state.location.searchStr).toContain("page=2"));
+        expect(testRouter.history.length).toBe(2);
+        expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(4);
+
+        act(() => testRouter.history.back());
+        expect(await screen.findByRole("link", { name: /page-1/ })).toBeTruthy();
+    });
+
+    it("履歴で移った検索のページを取得できなければ、URL を出したままのページに合わせる", async () => {
+        const testRouter = await showList("/rshogi-viewer?name=RAMU&page=3");
+        await screen.findByRole("link", { name: /page-3/ });
+        fetchRshogiGameSearch.mockRejectedValueOnce(new Error("failed"));
+        await act(() => testRouter.navigate({ to: "/rshogi-viewer", search: { name: "RAMU" } }));
+        await screen.findByRole("alert");
+        await waitFor(() => expect(testRouter.state.location.searchStr).toContain("page=3"));
+        expect(fetchRshogiGameSearch).toHaveBeenCalledTimes(2);
+    });
 });

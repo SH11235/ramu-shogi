@@ -187,13 +187,33 @@ describe("RshogiPlayerDetailPage", () => {
         expect(screen.getByText("2 / 2")).toBeTruthy();
     });
 
+    it("取得の失敗と再試行を繰り返しても履歴は増えず、出せたページから 1 回で前のページへ戻れる", async () => {
+        const testRouter = await showDetails("?rankingPage=3");
+        await screen.findByRole("button", { name: "game-1" });
+        fetchRshogiPlayerDetail
+            .mockRejectedValueOnce(new Error("page unavailable"))
+            .mockRejectedValueOnce(new Error("page unavailable"));
+        fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
+        fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+        await waitFor(() => expect(fetchRshogiPlayerDetail).toHaveBeenCalledTimes(3));
+        fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+        await screen.findByRole("button", { name: "game-2" });
+        await waitFor(() => expect(testRouter.state.location.search).toHaveProperty("page", "2"));
+        expect(testRouter.state.location.search).toHaveProperty("rankingPage", "3");
+        expect(testRouter.history.length).toBe(2);
+        expect(fetchRshogiPlayerDetail).toHaveBeenCalledTimes(4);
+
+        act(() => testRouter.history.back());
+        expect(await screen.findByRole("button", { name: "game-1" })).toBeTruthy();
+    });
+
     it("次ページの取得に失敗しても、残った棋譜を開いて戻るとその行に戻る", async () => {
         const testRouter = await showDetails("?rankingPage=3");
         await screen.findByRole("button", { name: "game-1" });
         fetchRshogiPlayerDetail.mockRejectedValueOnce(new Error("page unavailable"));
         fireEvent.click(screen.getByRole("button", { name: "古い対局 →" }));
         await screen.findByRole("alert");
-        await waitFor(() => expect(testRouter.state.location.search).not.toHaveProperty("page"));
+        expect(testRouter.state.location.search).not.toHaveProperty("page");
         expect(testRouter.state.location.search).toHaveProperty("rankingPage");
         expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
 

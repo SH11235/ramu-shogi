@@ -157,13 +157,62 @@ describe("RshogiPlayerRankingPage", () => {
         );
     });
 
+    it("取得の失敗と再試行を繰り返しても履歴は増えず、出せたページから 1 回で前のページへ戻れる", async () => {
+        const testRouter = await showRanking();
+        await screen.findByText("桂馬");
+        fetchRshogiPlayerList
+            .mockRejectedValueOnce(new Error("page unavailable"))
+            .mockRejectedValueOnce(new Error("page unavailable"));
+        fireEvent.click(screen.getByRole("button", { name: "下位 →" }));
+        fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+        await waitFor(() => expect(fetchRshogiPlayerList).toHaveBeenCalledTimes(3));
+        fireEvent.click(await screen.findByRole("button", { name: "再試行" }));
+        const start = () =>
+            screen.getByRole("list", { name: "レーティング一覧" }).getAttribute("start");
+        await waitFor(() => expect(start()).toBe("51"));
+        await waitFor(() => expect(testRouter.state.location.searchStr).toBe("?page=2"));
+        expect(testRouter.history.length).toBe(2);
+        expect(fetchRshogiPlayerList).toHaveBeenCalledTimes(4);
+
+        act(() => testRouter.history.back());
+        await waitFor(() => expect(start()).toBe("1"));
+    });
+
+    it("履歴で移ったページを取得できなければ、URL を出したままのページに合わせる", async () => {
+        const testRouter = await showRanking("/rshogi-viewer/players?page=2");
+        const row = await screen.findByRole("link", { name: /52.*桂馬/ });
+        fetchRshogiPlayerList.mockRejectedValueOnce(new Error("page unavailable"));
+        await act(() => testRouter.navigate({ to: "/rshogi-viewer/players" }));
+        await screen.findByRole("alert");
+        await waitFor(() => expect(testRouter.state.location.searchStr).toBe("?page=2"));
+        expect(fetchRshogiPlayerList).toHaveBeenCalledTimes(2);
+
+        fireEvent.click(row);
+        await screen.findByRole("heading", { name: "選手詳細" });
+        act(() => testRouter.history.back());
+        expect(await screen.findByRole("link", { name: /52.*桂馬/ })).toBe(document.activeElement);
+    });
+
+    it("押したページが無くなっていたら、残っている最後のページを開く", async () => {
+        const total = (totalCount: number) => (options: { page?: number }) =>
+            Promise.resolve({ ...rankingResponse, page: options.page ?? 1, totalCount });
+        fetchRshogiPlayerList.mockImplementation(total(200));
+        const testRouter = await showRanking("/rshogi-viewer/players?page=3");
+        await screen.findByRole("link", { name: /101.*銀将/ });
+        fetchRshogiPlayerList.mockImplementation(total(100));
+        fireEvent.click(screen.getByRole("button", { name: "下位 →" }));
+        await screen.findByRole("link", { name: /51.*銀将/ });
+        await waitFor(() => expect(testRouter.state.location.searchStr).toBe("?page=2"));
+        expect(testRouter.history.length).toBe(2);
+    });
+
     it("下位ページの取得に失敗しても、残った行を開いて戻るとその行に戻る", async () => {
         const testRouter = await showRanking();
         await screen.findByText("桂馬");
         fetchRshogiPlayerList.mockRejectedValueOnce(new Error("page unavailable"));
         fireEvent.click(screen.getByRole("button", { name: "下位 →" }));
         await screen.findByRole("alert");
-        await waitFor(() => expect(testRouter.state.location.searchStr).toBe(""));
+        expect(testRouter.state.location.searchStr).toBe("");
         expect(screen.getByRole("button", { name: "再試行" })).toBeTruthy();
         expect(fetchRshogiPlayerList).toHaveBeenCalledTimes(2);
 
@@ -173,24 +222,34 @@ describe("RshogiPlayerRankingPage", () => {
         expect(await screen.findByRole("link", { name: /02.*桂馬/ })).toBe(document.activeElement);
     });
 
-    it("選手を開き始めた後にページの失敗が届いても、一覧へ引き戻さない", async () => {
+    it.each([
+        ["押したページが届いて", "press"],
+        ["履歴で移ったページを読めなくて", "history"],
+    ] as const)("選手を開き始めた後に、%sも、一覧へ引き戻さない", async (_, by) => {
         const testRouter = await showRanking();
         await screen.findByText("桂馬");
-        let fail: () => void = () => {};
+        let respond: () => void = () => {};
         fetchRshogiPlayerList.mockImplementationOnce(
             () =>
-                new Promise((_resolve, reject) => {
-                    fail = () => reject(new Error("page unavailable"));
+                new Promise((resolve, reject) => {
+                    respond = () =>
+                        by === "press"
+                            ? resolve({ ...rankingResponse, page: 2 })
+                            : reject(new Error("page unavailable"));
                 }),
         );
-        fireEvent.click(screen.getByRole("button", { name: "下位 →" }));
+        if (by === "press") fireEvent.click(screen.getByRole("button", { name: "下位 →" }));
+        else
+            await act(() =>
+                testRouter.navigate({ to: "/rshogi-viewer/players", search: { page: 2 } }),
+            );
         await waitFor(() => expect(fetchRshogiPlayerList).toHaveBeenCalledTimes(2));
         await act(async () => {
             void testRouter.navigate({
                 to: "/rshogi-viewer/players/$playerId",
                 params: { playerId: "p_one" },
             });
-            fail();
+            respond();
         });
         await screen.findByRole("heading", { name: "選手詳細" });
         expect(testRouter.state.location.pathname).toBe("/rshogi-viewer/players/p_one");

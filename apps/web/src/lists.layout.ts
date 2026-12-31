@@ -1237,6 +1237,59 @@ for (const name of ["laptop", "short"] as const) {
         }
     });
 
+    test(`ページの取得に 2 回失敗しても操作は動かず、出せた後は「戻る」1 回で前のページへ戻る ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepare(page, name, baseURL);
+        const api = await routeViewerApi(page);
+        let failures = 0;
+        let answer: Promise<void> | undefined;
+        await page.route(
+            (url) => /\/api\/v1\//.test(url.pathname) && url.searchParams.get("page") === "2",
+            async (route) => {
+                await answer;
+                return failures-- > 0 ? route.abort() : route.fallback();
+            },
+        );
+        const next = footerButtons(page).last();
+        const range = page.locator("[data-list-footer] p");
+        for (const url of [
+            "/rshogi-viewer?name=RAMU",
+            "/rshogi-viewer/players",
+            "/rshogi-viewer/players/player-1",
+        ]) {
+            await page.goto(url);
+            await firstRow(page).waitFor();
+            test.skip(!api.used(), NEEDS_VIEWER_API);
+            const first = (await range.textContent()) ?? "";
+            const historyLength = await page.evaluate(() => history.length);
+            const opened = page.url();
+            failures = 2;
+            const parts = { 前へ: footerButtons(page).first(), 次へ: next, 行: firstRow(page) };
+            for (let attempt = 0; attempt < 2; attempt++) {
+                const { wait, release } = hold();
+                answer = wait;
+                await expectStill(parts, async () => {
+                    await next.click();
+                    await expect(button(page, "読み込み中...")).toBeVisible();
+                });
+                await expectStill(parts, async () => {
+                    release();
+                    await expect(button(page, "再試行")).toBeVisible();
+                    await expect(page.locator("[data-list-footer] [role=alert]")).toBeVisible();
+                });
+                expect(page.url()).toBe(opened);
+            }
+            await next.click();
+            await expect(page).toHaveURL(/[?&]page=2/);
+            expect(await page.evaluate(() => history.length)).toBe(historyLength + 1);
+            await page.goBack();
+            await expect(range).toHaveText(first);
+            await expect(page).toHaveURL(opened);
+        }
+    });
+
     test(`観戦の棋譜とマイ棋譜を行き来しても、続きまで読んだ行が残る ${name}`, async ({
         page,
         baseURL,
@@ -1253,6 +1306,30 @@ for (const name of ["laptop", "short"] as const) {
         await expect(rows).not.toHaveCount(100);
         await page.locator("#new-study-tab-rshogi").click();
         await expect(rows).toHaveCount(100);
+    });
+}
+
+for (const path of ["/rshogi-viewer/", "/Rshogi-Viewer", "/en/rshogi-viewer/"]) {
+    test(`${path} で開いても、進行中の対局と終局済みの棋譜を何度でも切り替えられる`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepare(page, sizeNames[0], baseURL);
+        const api = await routeViewerApi(page, { liveCount: 3 });
+        await page.goto(path);
+        await firstRow(page).waitFor();
+        test.skip(!api.used(), NEEDS_VIEWER_API);
+        const [finished, live] = [0, 1].map((index) =>
+            page.locator("main [aria-pressed]").nth(index),
+        );
+        for (let round = 0; round < 2; round++) {
+            await live.click();
+            await expect(live).toHaveAttribute("aria-pressed", "true");
+            await expect(page.locator("[data-list-scroll] li")).toHaveCount(3);
+            await finished.click();
+            await expect(finished).toHaveAttribute("aria-pressed", "true");
+            await expect(page.locator("[data-list-scroll] li")).toHaveCount(50);
+        }
     });
 }
 
