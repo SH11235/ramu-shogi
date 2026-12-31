@@ -265,6 +265,28 @@ describe("NnueSpeedTable", () => {
         expect(label.closest("div")?.querySelector("select")).not.toBeNull();
     });
 
+    it("測れなかった後も、別のスレッド数を選べばその記録を出す", async () => {
+        const hash = "failed-threads";
+        nnueSpeedStore.setBenchmark({ ...key, contentHash: hash, threads: 2 }, 200_000, 1);
+        nnueSpeedStore.setBenchmark({ ...key, contentHash: hash, threads: 4 }, 400_000, 1);
+        const failing: NnueSpeedSupport = {
+            environment,
+            maxThreads: 8,
+            createBenchmarkClient: () => ({
+                ...createBenchmarkClient(),
+                search: async () => {
+                    throw new Error("failed");
+                },
+            }),
+        };
+        render(<Harness hash={hash} benchmarkSupport={failing} />);
+        fireEvent.click(screen.getByRole("button", { name: "測る" }));
+        await screen.findByText("測れませんでした");
+        fireEvent.change(screen.getByRole("combobox"), { target: { value: "2" } });
+        expect(screen.getByText("約 20万 NPS")).toBeTruthy();
+        expect(screen.queryByText("測れませんでした")).toBeNull();
+    });
+
     it("測る途中でダウンロードが済んでも、注記の行を残してカードの高さを変えない", async () => {
         render(<Downloading />);
         fireEvent.click(screen.getByRole("button", { name: "測る" }));

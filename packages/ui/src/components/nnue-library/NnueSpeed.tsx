@@ -7,6 +7,7 @@ import {
 } from "@shogi/app-controller";
 import type { NnueMeta } from "@shogi/app-core";
 import { detectParallelism, formatNodesPerSecond, nnueSpeedRows } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { formatNumber, t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -66,6 +67,7 @@ type BenchmarkState =
     | {
           phase: "done";
           contentHash: string;
+          threads: number;
           message: { label: string; detail: string | null } | null;
       };
 
@@ -117,7 +119,7 @@ export function useNnueSpeedBenchmark(support: NnueSpeedSupport | undefined) {
         try {
             const meta = await prepare();
             if (!meta) {
-                setState({ phase: "done", contentHash, message: null });
+                setState({ phase: "done", contentHash, threads, message: null });
                 return;
             }
             if (controller.signal.aborted) throw new Error("aborted");
@@ -151,11 +153,12 @@ export function useNnueSpeedBenchmark(support: NnueSpeedSupport | undefined) {
                 result.nps,
                 Date.now(),
             );
-            setState({ phase: "done", contentHash, message: null });
+            setState({ phase: "done", contentHash, threads, message: null });
         } catch {
             setState({
                 phase: "done",
                 contentHash,
+                threads,
                 message: controller.signal.aborted
                     ? { label: t("nnue.speed.abortedLabel"), detail: abortReasonRef.current }
                     : {
@@ -224,7 +227,11 @@ export function NnueSpeedTable({
     const totalSeconds =
         (NNUE_SPEED_BENCHMARK_POSITIONS.length * NNUE_SPEED_BENCHMARK_MS_PER_POSITION) / 1000;
     const message =
-        state.phase === "done" && state.contentHash === contentHash ? state.message : null;
+        state.phase === "done" &&
+        state.contentHash === contentHash &&
+        state.threads === selectedThreads
+            ? state.message
+            : null;
     // 測る途中でダウンロードが済むと注記は要らなくなるが、出ていた注記の行は見えなくするだけで残し、
     // カードの高さを変えない。props の変化に合わせた state の更新なので render の中で行う（React の推奨する形）。
     const [keptNote, setKeptNote] = useState(downloadNote);
@@ -287,8 +294,7 @@ export function NnueSpeedTable({
                             value={selectedThreads}
                             onChange={(event) => setSelectedThreads(Number(event.target.value))}
                             disabled={running !== null}
-                            // 表と同じ文字の大きさにする（指で操作する端末では、拡大を防ぐ共通の指定で 16px になる）
-                            className="h-9 py-0 pl-2 pr-8 text-xs [@media(pointer:coarse)]:h-10"
+                            className="h-9 py-0 pl-2 pr-8 text-sm [@media(pointer:coarse)]:h-10"
                         >
                             {Array.from(
                                 { length: Math.max(1, threadCap) },
@@ -303,7 +309,7 @@ export function NnueSpeedTable({
                             size="sm"
                             variant="outline"
                             data-row-action="measure"
-                            className="shrink-0 px-2 text-xs tabular-nums [@media(pointer:coarse)]:h-10"
+                            className="shrink-0 px-2 tabular-nums [@media(pointer:coarse)]:h-10"
                             disabled={running !== null || blockedReason !== undefined}
                             title={
                                 blockedReason ??
@@ -361,20 +367,20 @@ export function NnueSpeedTable({
                                 variant="ghost"
                                 aria-label={`${valueText} ${tableLabel}`}
                                 title={message?.detail ?? undefined}
-                                className="-ml-1 min-w-0 shrink justify-start gap-0.5 px-1 text-xs font-normal tabular-nums max-[370px]:underline max-[370px]:decoration-dotted max-[370px]:underline-offset-4 [@media(pointer:coarse)]:h-10"
+                                className="-ml-1 min-w-0 shrink justify-start gap-0.5 px-1 text-xs font-normal tabular-nums [@media(pointer:coarse)]:h-10"
                             >
                                 {/* 値の桁が変わっても、右の印を動かさない。 */}
                                 <span
                                     aria-live="polite"
-                                    className={
-                                        message || shownThreads
-                                            ? "min-w-0 truncate"
-                                            : "w-20 min-w-0 truncate text-left"
-                                    }
+                                    className={cn(
+                                        // 幅が足りず印を出せない画面では、押せることを下線で示す。
+                                        "min-w-0 truncate max-[350px]:underline max-[350px]:decoration-dotted max-[350px]:underline-offset-2",
+                                        !message && !shownThreads && "w-20 text-left",
+                                    )}
                                 >
                                     {valueText}
                                 </span>
-                                <ChevronIcon className="h-3 w-3 shrink-0 max-[370px]:hidden" />
+                                <ChevronIcon className="h-3 w-3 shrink-0 max-[350px]:hidden" />
                             </Button>
                         </PopoverTrigger>
                         <PopoverContent
