@@ -105,6 +105,9 @@ const MULTI_PV_OPTIONS = [1, 2, 3, 4, 5].map((count) => ({ value: count, label: 
 type SettingsLayout = "rows" | "stack";
 
 const LABEL_CLASS = "text-sm font-medium";
+/** `rows` の項目の間。余りのある画面では空け、低い画面では詰めて、送らずに全部見せる。 */
+const ROW_GAP_CLASS =
+    "[@media(min-height:601px)_and_(max-height:649px)]:gap-y-1 [@media(min-height:650px)]:gap-y-2";
 /** 1 行の高さ。幅 320px の画面は説明が折り返して増えるので、その分を詰めて送らずに収める。 */
 const ROW_HEIGHT_CLASS = "min-h-10 [@media(max-width:340px)]:min-h-9";
 
@@ -287,6 +290,8 @@ function SettingsBody({
     const set = (patch: Partial<StudyAnalysisSettingsForm["settings"]>): void =>
         form.onSettingsChange({ ...form.settings, ...patch });
     const selectClass = cn("text-sm", layout === "rows" && "h-9 py-1");
+    // 縦に並ぶ短い選択欄（スレッド数・指し手の表記）は、左端も揃える。
+    const shortSelectClass = cn(selectClass, layout === "rows" && "w-44");
     const engineField = form.engines.length > 1 && (
         <Field label={t("study.analysisSettings.engineLabel")} layout={layout} wide>
             <NativeSelect
@@ -355,7 +360,7 @@ function SettingsBody({
             </NativeSelect>
         </Field>
     );
-    const choiceClass = layout === "rows" ? "gap-0.5" : undefined;
+    const choiceClass = layout === "rows" ? "gap-0.5 [@media(min-height:601px)]:gap-1" : undefined;
     const optionClass = layout === "rows" ? "min-h-9 min-w-9 px-1" : undefined;
     const timeField = (
         <Field label={t("study.analysisSettings.timePerMoveLabel")} layout={layout}>
@@ -381,7 +386,7 @@ function SettingsBody({
                     const studyThreads = Number(event.target.value);
                     changeReading({ studyThreads });
                 }}
-                className={selectClass}
+                className={shortSelectClass}
             >
                 {threadOptions.map((option) => (
                     <option key={option.value} value={option.value}>
@@ -391,7 +396,7 @@ function SettingsBody({
             </NativeSelect>
         </Field>
     );
-    const columnClass = cn("flex min-w-0 flex-col", layout === "stack" && "gap-4");
+    const columnClass = cn("flex min-w-0 flex-col", layout === "stack" ? "gap-4" : ROW_GAP_CLASS);
     return (
         <>
             {start !== undefined ? (
@@ -405,7 +410,7 @@ function SettingsBody({
                 <div
                     className={
                         layout === "rows"
-                            ? "-my-2 grid gap-x-8 landscape-phone:grid-cols-2"
+                            ? cn("-my-2 grid gap-x-8 landscape-phone:grid-cols-2", ROW_GAP_CLASS)
                             : "grid grid-cols-2 gap-x-8"
                     }
                 >
@@ -433,7 +438,9 @@ function SettingsBody({
                     </div>
                     <div className={columnClass}>
                         <Field label={t("match.displaySettings.moveNotationLabel")} layout={layout}>
-                            <MoveNotationSelect />
+                            <MoveNotationSelect
+                                className={layout === "rows" ? shortSelectClass : undefined}
+                            />
                         </Field>
                         {passSetting && (
                             <SwitchField
