@@ -18,6 +18,12 @@ interface Screen {
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
 const firstRow = (page: Page) => page.locator("[data-list-scroll] li").first();
 const footer = (page: Page) => page.locator("[data-list-footer]");
+/** 条件の欄を一覧の左に出す幅では最後の条件、ほかの幅では条件の面を開くボタン。 */
+const filters = (page: Page) =>
+    page
+        .getByRole("textbox", { name: "終局した日（この日まで）" })
+        .or(button(page, "条件で絞り込む"))
+        .locator("visible=true");
 const editPosition = async (page: Page) => {
     await page.getByLabel("開始局面", { exact: true }).selectOption("edit");
 };
@@ -33,8 +39,7 @@ const LISTS: Record<string, Screen> = {
         targets: (page) => ({
             終局済みの棋譜: button(page, "終局済みの棋譜"),
             進行中の対局: button(page, /^進行中の対局/),
-            検索: button(page, "検索"),
-            詳細条件: button(page, /^詳細条件/),
+            条件: filters(page),
             一覧の1行目: firstRow(page),
             足: footer(page),
         }),
@@ -88,8 +93,7 @@ const OTHERS: Record<string, Screen> = {
     棋譜を選ぶ画面: {
         path: "/studies/new",
         targets: (page) => ({
-            検索: button(page, "検索"),
-            詳細条件: button(page, /^詳細条件/),
+            条件: filters(page),
             一覧の1行目: firstRow(page),
         }),
     },
