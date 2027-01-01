@@ -363,8 +363,10 @@ function placeRanks(
         const to = centerOf(arrow.to, flipBoard);
         if (!to) return [];
         const from = arrow.from === null ? null : centerOf(arrow.from, flipBoard);
+        // 同じ形の候補は、上の候補の太さで 1 つだけ描かれる。
+        const drawn = strongestFirst(arrows).find((other) => sameShape(other, arrow)) ?? arrow;
         const outline = from
-            ? arrowOutline(from, to, ARROW_STYLE[arrow.emphasis].width)
+            ? arrowOutline(from, to, ARROW_STYLE[drawn.emphasis].width)
             : Array.from({ length: 16 }, (_, index): Point => {
                   const angle = (index / 8) * Math.PI;
                   return [

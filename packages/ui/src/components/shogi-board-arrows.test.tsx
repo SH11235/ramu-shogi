@@ -509,10 +509,13 @@ describe("ShogiBoardArrows", () => {
                     ["1b", "2b", "1a"],
                     ["2b", "1b", "1a"],
                     ["6a", "6b", "5a"],
+                    // 成と不成。矢印は 1 番手の太さで 1 つだけ描かれる。
+                    ["2b", "2b", "1a"],
+                    ["2b", "2b", "3c"],
                 ].map((squares) => ({ cell, squares })),
             ),
         )(
-            "盤の端の駒を取る 2 候補でも、番号は自分の矢じりの縁に掛からない（$cell px、$squares）",
+            "駒を取る 2 候補の番号は、自分の矢じりの縁に掛からない（$cell px、$squares）",
             ({ cell, squares: [first, second, to] }) => {
                 withCell(cell);
                 const origins = [first, second];
@@ -520,9 +523,8 @@ describe("ShogiBoardArrows", () => {
                 const placed = circles(container, cell);
                 expect(placed).toHaveLength(2);
                 for (const [index, { x, y, r }] of placed.entries()) {
-                    const path = container.querySelector(
-                        `[data-arrow="${candidates[index].emphasis}"]`,
-                    );
+                    const { emphasis } = candidates[first === second ? 0 : index];
+                    const path = container.querySelector(`[data-arrow="${emphasis}"]`);
                     const points = [
                         ...(path?.getAttribute("d") ?? "").matchAll(/([\d.-]+) ([\d.-]+)/g),
                     ].map(([, px, py]): Spot => [Number(px), Number(py)]);
