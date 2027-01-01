@@ -428,7 +428,7 @@
     "newNote.submitButton": "建立筆記",
     "newNote.summarySentence": "{contents}。",
     "newNote.summarySeparator": "、",
-    "newNote.throughPositionDescription": "將到 {position} 為止的走法設為主線。",
+    "newNote.throughPositionDescription": "將到 {position} 為止的走法設為本譜。",
     "newNote.throughPositionOption": "從起始局面到此局面",
     "newNote.throughRootDescription": "僅從起始局面開始。",
     "newNote.title": "新增研究筆記",

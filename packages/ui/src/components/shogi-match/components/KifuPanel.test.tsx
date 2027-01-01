@@ -120,6 +120,46 @@ it.each([true, false])(
     },
 );
 
+it("いまの手のほかの手の数を出し、指し手と本譜・変化の別を見て選べる", () => {
+    const add = (tree: KifuTree, usi: string) => {
+        const before = tree.nodes.get(tree.currentNodeId)?.positionAfter;
+        if (!before) throw new Error("position missing");
+        return addMove(tree, usi, applyMoveWithState(before, usi).next);
+    };
+    const first = add(createKifuTree(createInitialPositionState(), "startpos"), "7g7f");
+    const main = add(first, "3c3d");
+    const tree = add(goToNode(main, first.currentNodeId), "8c8d");
+    const onSwitch = vi.fn();
+    const noop = vi.fn();
+    render(
+        <KifuPanel
+            kifMoves={MOVES}
+            currentPly={2}
+            kifuTree={tree}
+            navigation={{
+                currentPly: 2,
+                totalPly: 2,
+                onBack: noop,
+                onForward: noop,
+                onToStart: noop,
+                onToEnd: noop,
+                branchInfo: { hasBranches: true, currentIndex: 1, count: 2, onSwitch },
+            }}
+        />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "ほかの手 1" }));
+    expect(
+        screen
+            .getAllByRole("menuitemradio")
+            .map((item) => [item.textContent, item.getAttribute("aria-checked")]),
+    ).toEqual([
+        ["☖3四歩(33)本譜", "false"],
+        ["☖8四歩(83)変化", "true"],
+    ]);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /本譜/ }));
+    expect(onSwitch).toHaveBeenCalledWith(0);
+});
+
 describe("KifuPanel: 指し手の行と読み筋", () => {
     it("文字付きのコピー操作で読み出した棋譜を渡し、成功を知らせる", async () => {
         const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);

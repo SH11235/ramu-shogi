@@ -51,7 +51,7 @@
     "batchAnalysis.heading": "批次分析",
     "batchAnalysis.includeBranchesOption": "包含變化",
     "batchAnalysis.lightweightAiOption": "簡易 AI",
-    "batchAnalysis.mainLineOption": "僅主線",
+    "batchAnalysis.mainLineOption": "僅本譜",
     "batchAnalysis.missingNodeError": "找不到指定的節點",
     "batchAnalysis.missingTreeError": "棋譜樹尚未初始化",
     "batchAnalysis.modelLabel": "分析用 NNUE",

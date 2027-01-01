@@ -90,6 +90,12 @@ export function KifuBranchSwitch({
                     menuRef.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();
                 }}
             >
+                <p
+                    aria-hidden="true"
+                    className="whitespace-nowrap border-b border-border px-3 py-1.5 text-xs text-wafuu-sumi-light"
+                >
+                    {t("match.kifuNavigation.selectMoveLabel", { ply })}
+                </p>
                 <div
                     ref={menuRef}
                     className="flex flex-col"

@@ -1909,7 +1909,7 @@
     "match.moveDetails.nodesPerSecondLabel": "{nodes} nodes/s",
     "match.moveDetails.plyLabel": "Move {ply, plural, one {#} other {#}}",
     "match.moveDetails.previewButton": "View on board",
-    "match.moveDetails.returnToMainLineMessage": "Back to main to branch",
+    "match.moveDetails.returnToMainLineMessage": "Return to the main line to add a variation",
     "match.moveDetails.saveBranchButton": "Save as variation",
     "match.moveDetails.timeLimitLabel": "Time limit",
     "match.nnueDownload.analysisDownloadDescription": "A {size} download is required to start analysis. Analysis will start automatically after the download completes.",

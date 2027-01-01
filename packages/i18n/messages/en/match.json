@@ -387,7 +387,7 @@
     "moveDetails.nodesPerSecondLabel": "{nodes} nodes/s",
     "moveDetails.plyLabel": "Move {ply, plural, one {#} other {#}}",
     "moveDetails.previewButton": "View on board",
-    "moveDetails.returnToMainLineMessage": "Back to main to branch",
+    "moveDetails.returnToMainLineMessage": "Return to the main line to add a variation",
     "moveDetails.saveBranchButton": "Save as variation",
     "moveDetails.timeLimitLabel": "Time limit",
     "nnueDownload.analysisDownloadDescription": "A {size} download is required to start analysis. Analysis will start automatically after the download completes.",

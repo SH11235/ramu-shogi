@@ -3316,7 +3316,7 @@
     "study.newNote.submitButton": "创建笔记",
     "study.newNote.summarySentence": "{contents}。",
     "study.newNote.summarySeparator": "、",
-    "study.newNote.throughPositionDescription": "将至{position}为止的走法设为主线。",
+    "study.newNote.throughPositionDescription": "将至{position}为止的走法设为本谱。",
     "study.newNote.throughPositionOption": "从起始局面到此局面",
     "study.newNote.throughRootDescription": "仅从起始局面开始。",
     "study.newNote.title": "新建研究笔记",
