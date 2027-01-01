@@ -763,3 +763,36 @@ export function groupBranchesByPly(
 
     return result;
 }
+
+/** いまの手の代わりに選べる手（いまの手も含む） */
+export interface MoveChoice {
+    nodeId: string;
+    displayText: string;
+    isMainLine: boolean;
+}
+
+/** いまの手と同じ局面から指された手を、木の並び順で返す。 */
+export function getMoveChoices(tree: KifuTree, notation: MoveDisplayNotation): MoveChoice[] {
+    const current = tree.nodes.get(tree.currentNodeId);
+    const parent = current?.parentId ? tree.nodes.get(current.parentId) : undefined;
+    if (!parent) return [];
+    let onMainLine = true;
+    for (let node = parent; node.parentId !== null; ) {
+        const above = tree.nodes.get(node.parentId);
+        if (!above) break;
+        if (above.children[0] !== node.id) onMainLine = false;
+        node = above;
+    }
+    const previousTo = getToSquare(parent.usiMove);
+    return parent.children.flatMap((id, index) => {
+        const node = tree.nodes.get(id);
+        if (!node) return [];
+        return [
+            {
+                nodeId: id,
+                displayText: getDisplayText(node, previousTo, notation),
+                isMainLine: onMainLine && index === 0,
+            },
+        ];
+    });
+}

@@ -27,6 +27,12 @@ const MOBILE_TABS: { id: StudyMobileTab; label: SimpleMessageId }[] = [
     { id: "graph", label: "study.mobileLayout.graphTab" },
 ];
 
+/**
+ * 表示の場所の左右の余白（px）。手送りの両端のボタンの当たりが送る領域の端で切れないように取り、
+ * 外側の余白で打ち消す。
+ */
+const PANEL_BLEED = 4;
+
 /** 要素の大きさを測り続ける callback ref を作る。 */
 const observeSize =
     (update: (element: HTMLDivElement) => void) => (element: HTMLDivElement | null) => {
@@ -59,8 +65,9 @@ export function useStudyMobileMeasure(isMobile: boolean) {
     const [panel, setPanel] = useState<{ width: number; height: number } | null>(null);
     const panelRef = useRef<HTMLDivElement | null>(null);
     const measurePanel = (element: HTMLDivElement) => {
-        const { clientWidth: width, clientHeight: height } = element;
-        if (width === 0 || height === 0) return;
+        const width = element.clientWidth - 2 * PANEL_BLEED;
+        const height = element.clientHeight;
+        if (width <= 0 || height === 0) return;
         setPanel((prev) =>
             prev?.width === width && prev.height === height ? prev : { width, height },
         );
@@ -304,7 +311,7 @@ export function StudyMobileLayout({
                 // スクロールバーが幅を取る環境でも、その幅を常に空けておき、送りが出入りしても
                 // 盤の大きさを行き来させない。
                 className={cn(
-                    "flex min-h-0 flex-1",
+                    "-mx-[4px] flex min-h-0 flex-1 px-[4px]",
                     isLandscape
                         ? "gap-2 overflow-hidden"
                         : "flex-col gap-1.5 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]",
@@ -366,7 +373,7 @@ export function StudyMobileLayout({
                         )}
                     >
                         <MobileNavigation
-                            className="min-w-0 max-w-full flex-nowrap [&>button]:min-w-7 [&>button]:shrink"
+                            className="min-w-0 flex-nowrap"
                             currentPly={nav.index}
                             totalPly={nav.total}
                             onToStart={nav.onToStart}

@@ -212,6 +212,7 @@ export function StudyDesktopLayout({
                     locked={locked}
                     className={cn(
                         "flex flex-col items-center gap-2",
+                        // 盤より広い手送りの行が列からはみ出さないよう、列の幅まで縮ませる。
                         fitTablet && "w-full min-w-0",
                     )}
                 >

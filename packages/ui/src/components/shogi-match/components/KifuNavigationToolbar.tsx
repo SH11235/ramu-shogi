@@ -1,6 +1,5 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { ChevronIcon } from "../../chevron-icon";
 import {
     BackTenIcon,
     FirstIcon,
@@ -12,25 +11,12 @@ import {
 /**
  * 棋譜ナビゲーションツールバー
  *
- * 前へ/次へ/最初へ/最後へのナビゲーションボタンと
- * 分岐切替機能を提供する
+ * 前へ/次へ/最初へ/最後へのナビゲーションボタンを 1 行に並べる
  */
 
 import type { ReactElement } from "react";
-import { useRef, useState } from "react";
-import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
-import { handleMenuKeyDown } from "../utils/menuKeyNavigation";
 
 export const KIFU_NAV_STEP_TEN = 10;
-
-interface BranchInfo {
-    hasBranches: boolean;
-    currentIndex: number;
-    count: number;
-    onSwitch: (index: number) => void;
-    /** メインラインに昇格 */
-    onPromoteToMain?: () => void;
-}
 
 interface KifuNavigationToolbarProps {
     /** 現在の手数 */
@@ -50,8 +36,6 @@ interface KifuNavigationToolbarProps {
     onForwardTen?: () => void;
     /** 無効化（対局中など） */
     disabled?: boolean;
-    /** 分岐情報 */
-    branchInfo?: BranchInfo;
     /** 巻き戻し中か */
     isRewound?: boolean;
     /** 進む操作が可能か（現在ノードに子がある） */
@@ -74,6 +58,8 @@ function NavButton({
     atEnd,
     title,
     large = false,
+    step = false,
+    className,
     children,
 }: {
     onClick: () => void;
@@ -82,6 +68,9 @@ function NavButton({
     atEnd: boolean;
     title: string;
     large?: boolean;
+    /** 続けて押す 1 手送り。大きく動くボタンより大きくする。 */
+    step?: boolean;
+    className?: string;
     children: React.ReactNode;
 }) {
     return (
@@ -95,12 +84,22 @@ function NavButton({
             aria-label={title}
             // 見た目は研究ノートの手送り（StudyIconButton）と合わせている。変えるときは両方をそろえる。
             className={cn(
-                large ? "h-10 min-w-12 flex-1" : "h-8 w-8",
-                "inline-flex items-center justify-center rounded-md border border-border bg-background text-wafuu-sumi transition-colors",
+                large ? "h-10" : "h-8",
+                large && (step ? "min-w-[52px] flex-[2]" : "min-w-[40px] flex-1"),
+                // 文字を大きくする設定で欄に入らないときは、1 手送りを大きく保ったまま縮める。
+                !large &&
+                    (step
+                        ? "min-w-[32px] max-w-11 flex-[1_1_2.25rem]"
+                        : "min-w-[28px] flex-[0_1_2rem]"),
+                "inline-flex touch-manipulation items-center justify-center rounded-md border transition-colors",
+                step
+                    ? "border-border bg-background text-wafuu-sumi"
+                    : "border-transparent text-wafuu-sumi-light",
                 "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 disabled || atEnd
                     ? "cursor-default opacity-40"
                     : "hover:bg-muted/60 active:bg-muted",
+                className,
             )}
         >
             {children}
@@ -118,7 +117,6 @@ export function KifuNavigationToolbar({
     onBackTen,
     onForwardTen,
     disabled = false,
-    branchInfo,
     isRewound = false,
     canGoForward: canGoForwardProp,
     size = "default",
@@ -126,22 +124,17 @@ export function KifuNavigationToolbar({
     className,
 }: KifuNavigationToolbarProps): ReactElement {
     const large = size === "large";
-    const [showBranchMenu, setShowBranchMenu] = useState(false);
-    const branchMenuRef = useRef<HTMLDivElement>(null);
 
     const canGoBack = currentPly > 0;
     // canGoForward: propsで明示されていればそれを使用、そうでなければ従来の計算
     const canGoForward = canGoForwardProp ?? currentPly < totalPly;
 
-    const handleBranchSelect = (index: number) => {
-        branchInfo?.onSwitch(index);
-        setShowBranchMenu(false);
-    };
-
     return (
         <div
             className={cn(
-                large ? "flex w-full items-center gap-2" : "flex items-center gap-1.5",
+                "flex w-full items-center",
+                // 棋譜の欄は 284px まで狭くなるので、間は欄の幅に合わせて 6px から 2px まで詰める。
+                large ? "gap-2" : "gap-[clamp(2px,6%-15px,6px)]",
                 className,
             )}
         >
@@ -173,23 +166,23 @@ export function KifuNavigationToolbar({
                 atEnd={!canGoBack}
                 title={t("match.kifuNavigation.previousButton")}
                 large={large}
+                step
+                className={onBackTen && (large ? "ms-3" : "ms-1.5")}
             >
                 <PrevIcon className={large ? "h-5 w-5" : undefined} />
             </NavButton>
 
-            {/* 手数表示 */}
+            {/* 桁が変わってもボタンが動かないよう、最大の桁数の幅を取っておく。手が進むたびに
+                    読み上げて接続の知らせなどに割り込まないよう、output（role=status）にはしない。 */}
             <div
-                className={`
-                    ${large ? "min-w-16 shrink-0 text-sm tabular-nums" : "flex-1 text-sm"} text-center font-medium
-                    ${isRewound ? "text-wafuu-shu" : "text-wafuu-sumi"}
-                `}
+                className={cn(
+                    "shrink-0 whitespace-nowrap text-center font-mono text-sm font-medium tabular-nums",
+                    large ? "min-w-16" : "grow",
+                    isRewound ? "text-wafuu-shu" : "text-wafuu-sumi",
+                )}
+                style={large ? undefined : { minWidth: `${String(totalPly).length * 2 + 1}ch` }}
             >
-                {loading
-                    ? "\u00a0"
-                    : t("match.kifuNavigation.moveProgress", {
-                          current: currentPly,
-                          total: totalPly,
-                      })}
+                {loading ? "\u00a0" : `${currentPly}/${totalPly}`}
             </div>
 
             {/* 1手進む */}
@@ -199,6 +192,8 @@ export function KifuNavigationToolbar({
                 atEnd={!canGoForward}
                 title={t("match.kifuNavigation.nextButton")}
                 large={large}
+                step
+                className={onForwardTen && (large ? "me-3" : "me-1.5")}
             >
                 <NextIcon className={large ? "h-5 w-5" : undefined} />
             </NavButton>
@@ -224,111 +219,6 @@ export function KifuNavigationToolbar({
             >
                 <LastIcon className={large ? "h-5 w-5" : undefined} />
             </NavButton>
-
-            {/* 分岐切替（分岐がある場合のみ表示） */}
-            {branchInfo?.hasBranches && (
-                <Popover open={showBranchMenu} onOpenChange={setShowBranchMenu}>
-                    <PopoverTrigger asChild>
-                        <button
-                            type="button"
-                            disabled={disabled}
-                            title={t("match.kifuNavigation.currentBranchButton", {
-                                current: branchInfo.currentIndex + 1,
-                                count: branchInfo.count,
-                            })}
-                            className={`
-                                px-2 h-8 flex items-center gap-1
-                                rounded border border-border bg-background
-                                text-wafuu-sumi text-xs
-                                transition-colors duration-150
-                                ${disabled ? "opacity-40 cursor-not-allowed" : "hover:bg-accent cursor-pointer"}
-                            `}
-                        >
-                            <span>{t("match.kifuNavigation.branchesButton")}</span>
-                            <span className="text-wafuu-shu font-medium">
-                                {branchInfo.currentIndex + 1}/{branchInfo.count}
-                            </span>
-                            <ChevronIcon />
-                        </button>
-                    </PopoverTrigger>
-                    <PopoverContent
-                        side="bottom"
-                        align="end"
-                        sideOffset={4}
-                        className="w-auto min-w-[100px] overflow-hidden p-0"
-                        // 先頭ではなく今の分岐から矢印キーで動けるようにする
-                        onOpenAutoFocus={(event) => {
-                            event.preventDefault();
-                            branchMenuRef.current
-                                ?.querySelector<HTMLElement>('[aria-checked="true"]')
-                                ?.focus();
-                        }}
-                    >
-                        <div
-                            ref={branchMenuRef}
-                            role="menu"
-                            aria-label={t("match.kifuNavigation.selectBranchLabel")}
-                            onKeyDown={(event) =>
-                                handleMenuKeyDown(event, {
-                                    itemSelector: '[role^="menuitem"]',
-                                    onClose: () => setShowBranchMenu(false),
-                                })
-                            }
-                        >
-                            {Array.from({ length: branchInfo.count }, (_, i) => i).map((index) => (
-                                <button
-                                    type="button"
-                                    key={index}
-                                    onClick={() => handleBranchSelect(index)}
-                                    role="menuitemradio"
-                                    tabIndex={-1}
-                                    aria-checked={index === branchInfo.currentIndex}
-                                    className={`
-                                        w-full px-3 py-1.5 text-left text-xs
-                                        transition-colors duration-150
-                                        focus-visible:outline-none focus-visible:bg-accent
-                                        ${
-                                            index === branchInfo.currentIndex
-                                                ? "bg-accent font-medium"
-                                                : "hover:bg-accent/50"
-                                        }
-                                    `}
-                                >
-                                    {t("match.kifuNavigation.variationButton", {
-                                        index: index + 1,
-                                    })}
-                                    {index === 0 && (
-                                        <span className="ml-1 text-xs text-wafuu-sumi-light">
-                                            {t("match.kifuNavigation.mainLineSuffix")}
-                                        </span>
-                                    )}
-                                </button>
-                            ))}
-                            {/* メインに昇格ボタン（メイン以外の分岐を選択中の場合） */}
-                            {branchInfo.currentIndex > 0 && branchInfo.onPromoteToMain && (
-                                <>
-                                    <div
-                                        className="border-t border-border my-1"
-                                        aria-hidden="true"
-                                    />
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            branchInfo.onPromoteToMain?.();
-                                            setShowBranchMenu(false);
-                                        }}
-                                        role="menuitem"
-                                        tabIndex={-1}
-                                        className="w-full px-3 py-1.5 text-left text-xs text-wafuu-shu hover:bg-accent/50 focus-visible:outline-none focus-visible:bg-accent/50 transition-colors duration-150"
-                                    >
-                                        {t("match.kifuNavigation.promoteBranchButton")}
-                                    </button>
-                                </>
-                            )}
-                        </div>
-                    </PopoverContent>
-                </Popover>
-            )}
         </div>
     );
 }

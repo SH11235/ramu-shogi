@@ -15,11 +15,11 @@ export const TOOLTIP_DELAY_DURATION_MS = 120;
  * レイアウト用Tailwindクラス（CSS変数はクラスで設定）
  *
  * 棋譜の一覧の高さ（--kifu-panel-max-h）は、ウィンドウの高さから、一覧より上にあるもの（ページの
- * ヘッダー、タブ、評価値グラフ、棋譜の操作の行）と下の余白の分（約 430px）を引く。長い棋譜でも
+ * ヘッダー、タブ、評価値グラフ、棋譜の操作の行）と下の余白の分（約 390px）を引く。長い棋譜でも
  * ページ全体が縦にスクロールしないようにする。
  */
 export const MATCH_LAYOUT_CLASSES =
-    "flex flex-col gap-2 items-center py-2 [--kifu-panel-max-h:min(60vh,max(0px,calc(100dvh-430px)))] [--kifu-panel-branch-max-h:calc(var(--kifu-panel-max-h)-40px)] [--shogi-cell-size:44px]";
+    "flex flex-col gap-2 items-center py-2 [--kifu-panel-max-h:min(60vh,max(0px,calc(100dvh-392px)))] [--kifu-panel-branch-max-h:calc(var(--kifu-panel-max-h)-40px)] [--shogi-cell-size:44px]";
 
 /**
  * 棋譜を見る画面（再生・観戦・公開棋譜）の PC の並びの class。盤と棋譜の一覧の高さを、画面の高さから

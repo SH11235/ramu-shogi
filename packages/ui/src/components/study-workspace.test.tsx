@@ -1277,7 +1277,7 @@ describe("StudyWorkspaceView の読み筋", () => {
         rerender(
             view(change === "next" ? live(["5g5f", "3c3d"]) : change === "none" ? live(null) : {}),
         );
-        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "変化を作る" }));
         expect(onOps).toHaveBeenCalledWith([
             { type: "addMoves", parentId: ids[0], moves: ["2g2f", "8c8d"] },
         ]);
@@ -1347,7 +1347,7 @@ describe("StudyWorkspaceView の読み筋", () => {
         ];
         return { doc: applyStudyOps(doc, ops), ids };
     };
-    it.each(["キャンセル", "分岐を作る"])(
+    it.each(["キャンセル", "変化を作る"])(
         "全体の解析の途中に分岐を足すか確かめる間は解析を止め、「%s」で残りの局面から続ける",
         async (answer) => {
             vi.useFakeTimers();
@@ -1422,7 +1422,7 @@ describe("StudyWorkspaceView の読み筋", () => {
         rerender(view("deep"));
         fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }));
         rerender(view(null));
-        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "変化を作る" }));
         await runReadingDecision();
         expect(analysis.startDeep).toHaveBeenCalledTimes(2);
         rerender(view("deep"));
@@ -1470,8 +1470,8 @@ describe("StudyWorkspaceView の読み筋", () => {
     it.each([
         ["キャンセル", "stop", true],
         ["キャンセル", "read", true],
-        ["分岐を作る", "stop", true],
-        ["分岐を作る", "read", false],
+        ["変化を作る", "stop", true],
+        ["変化を作る", "read", false],
     ] as const)(
         "最短手順の途中に分岐を足すか確かめる間は探索を止め、「%s」のあと読み方 %s なら続ける: %s",
         async (answer, readMode, resumes) => {
@@ -1589,14 +1589,14 @@ describe("StudyWorkspaceView の読み筋", () => {
         const { onOps } = renderPv();
         const opener = screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" });
         fireEvent.click(opener);
-        expect(screen.getByText("分岐を作りますか？")).toBeTruthy();
+        expect(screen.getByText("変化を作りますか？")).toBeTruthy();
         expect(onOps).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole("button", { name: "キャンセル" }));
-        expect(screen.queryByText("分岐を作りますか？")).toBeNull();
+        expect(screen.queryByText("変化を作りますか？")).toBeNull();
         expect(onOps).not.toHaveBeenCalled();
 
         fireEvent.click(opener);
-        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "変化を作る" }));
         expect(onOps).toHaveBeenCalledWith([
             { type: "addMoves", parentId: expect.any(String), moves: pv },
         ]);
@@ -4718,7 +4718,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         render(<Harness initialDoc={analyzed} onOps={onOps} />);
 
         fireEvent.click(screen.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }));
-        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "変化を作る" }));
 
         expect(onOps).toHaveBeenCalledWith([
             {
@@ -4841,7 +4841,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
             fireEvent.click(dialog.getByRole("button", { name: "閉じる" }));
         }
         fireEvent.click(add);
-        if (!disabled) fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
+        if (!disabled) fireEvent.click(screen.getByRole("button", { name: "変化を作る" }));
         expect(onOps).not.toHaveBeenCalled();
         if (!disabled) expect(currentMove()).toContain("7六歩");
     });
@@ -5674,7 +5674,7 @@ describe("StudyWorkspaceView の文書と局面の表示", () => {
         fireEvent.click(
             candidates.getByRole("button", { name: "候補 1 の読み筋を変化として追加" }),
         );
-        fireEvent.click(screen.getByRole("button", { name: "分岐を作る" }));
+        fireEvent.click(screen.getByRole("button", { name: "変化を作る" }));
         expect(currentMove()).toContain("☗6六歩(67)");
     });
 
@@ -6915,17 +6915,15 @@ describe("StudyWorkspaceView: スマートフォン", () => {
         const onOps = vi.fn();
         const fetchLegalMoves = vi.fn(async () => ["7g7f"]);
         render(<Harness initialDoc={doc} locked onOps={onOps} fetchLegalMoves={fetchLegalMoves} />);
-        const position = within(screen.getByRole("navigation", { name: "局面の移動" })).getByRole(
-            "status",
-        );
+        const navigation = within(screen.getByRole("navigation", { name: "局面の移動" }));
 
-        expect(position.textContent?.replace(/\s/g, "")).toMatch(/^0\//);
+        expect(navigation.getByText(/^0\//)).toBeTruthy();
 
         fireEvent.click(screen.getByLabelText(/^7g 先手の歩/, { selector: "button" }));
         await act(async () => {
             fireEvent.click(screen.getByLabelText(/^7f 空マス/, { selector: "button" }));
         });
-        expect(position.textContent?.replace(/\s/g, "")).toMatch(/^1\//);
+        expect(navigation.getByText(/^1\//)).toBeTruthy();
         expect(onOps).not.toHaveBeenCalled();
     });
 

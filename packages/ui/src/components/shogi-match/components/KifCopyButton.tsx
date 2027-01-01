@@ -5,6 +5,7 @@ import { useClipboardCopy } from "../../../hooks/useClipboardCopy";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import { Button } from "../../button";
 import { CheckIcon, CopyIcon } from "../../line-icons";
+import { Popover, PopoverAnchor, PopoverContent } from "../../popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../tooltip";
 
 /** 失敗の文は下の操作に重なるので、しばらくしたら消す（押し直せばまた出る）。 */
@@ -102,16 +103,34 @@ export function KifCopyButton({
                     </span>
                 </Tooltip>
             )}
-            {errorVisible && (
-                <p
-                    role="alert"
-                    className={cn(
-                        "pointer-events-none absolute right-0 z-10 w-max max-w-72 rounded-md border border-border bg-background px-2 py-1 text-xs font-normal text-destructive shadow-popover",
-                        errorPlacement === "above" ? "bottom-full mb-1" : "top-full mt-1",
-                    )}
-                >
-                    {t("match.kifCopy.clipboardError")}
-                </p>
+            {showLabel ? (
+                errorVisible && (
+                    <p
+                        role="alert"
+                        className={cn(
+                            "pointer-events-none absolute right-0 z-10 w-max max-w-72 rounded-md border border-border bg-background px-2 py-1 text-xs font-normal text-destructive shadow-popover",
+                            errorPlacement === "above" ? "bottom-full mb-1" : "top-full mt-1",
+                        )}
+                    >
+                        {t("match.kifCopy.clipboardError")}
+                    </p>
+                )
+            ) : (
+                // 棋譜の欄は狭いので、失敗の文の場所を空けておかず、手送りに重ならないボタンの上に出す。
+                <Popover open={errorVisible} onOpenChange={setErrorVisible}>
+                    <PopoverAnchor className="absolute inset-0 -z-10" />
+                    <PopoverContent
+                        side="top"
+                        align="end"
+                        sideOffset={4}
+                        className="w-56 p-2"
+                        onOpenAutoFocus={(event) => event.preventDefault()}
+                    >
+                        <p role="alert" className="text-xs font-normal text-destructive">
+                            {t("match.kifCopy.clipboardError")}
+                        </p>
+                    </PopoverContent>
+                </Popover>
             )}
         </div>
     );

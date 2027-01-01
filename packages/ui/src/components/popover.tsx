@@ -5,6 +5,7 @@ import { forwardRef } from "react";
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
+export const PopoverAnchor = PopoverPrimitive.Anchor;
 
 type PopoverContentProps = ComponentPropsWithoutRef<typeof PopoverPrimitive.Content> &
     // モーダルのダイアログやシートの中から開くときは、その中身の要素を渡す。外に置くと、モーダルが

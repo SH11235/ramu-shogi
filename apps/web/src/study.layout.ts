@@ -385,7 +385,7 @@ for (const [name, size] of Object.entries({
         const confirm = page.getByRole("alertdialog");
         await confirm.waitFor();
         await expectReachable({
-            分岐を作る: confirm.locator('[data-usage-action="study.pv_add_variation"]'),
+            変化を作る: confirm.locator('[data-usage-action="study.pv_add_variation"]'),
         });
         await page.keyboard.press("Escape");
         await confirm.waitFor({ state: "detached" });

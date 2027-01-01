@@ -737,6 +737,135 @@ for (const screen of SCREENS) {
     }
 }
 
+/**
+ * 表示中の手送りの行で、1 手送りがほかより大きく 10 手送りから離れ、行が 1 段に収まり、
+ * 大きく動くボタンの当たりが外側へ reach px だけ広がっていることを確かめる
+ */
+async function expectStepsApart(page: Page, reach = 0): Promise<void> {
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const buttons = page
+        .getByRole("button", { name: /^10 ?手戻る$/ })
+        .filter({ visible: true })
+        .first()
+        .locator("xpath=..")
+        .locator("button:has(svg)");
+    await buttons.first().scrollIntoViewIfNeeded();
+    const { row, boxes } = await buttons.evaluateAll((elements, outside) => {
+        const line = elements[0].parentElement?.getBoundingClientRect();
+        const rects = elements.map((element) => element.getBoundingClientRect());
+        const hits = (index: number, x: number) => {
+            const { top, height } = rects[index];
+            return elements[index].contains(document.elementFromPoint(x, top + height / 2));
+        };
+        const measured = rects.map(({ left, right, top, width }, index) => ({
+            left,
+            right,
+            top,
+            width,
+            // 大きく動くボタンの当たりは、最初と 10 手進むが左、10 手戻ると最後が右へ、ちょうど
+            // outside だけ広がる（当たり判定は 1px 未満を丸めるので、外側は 1.5px 離して見る）。
+            reaches: [0, 4].includes(index)
+                ? hits(index, left - outside + 0.5) && !hits(index, left - outside - 1.5)
+                : [1, 5].includes(index)
+                  ? hits(index, right + outside - 0.5) && !hits(index, right + outside + 1.5)
+                  : hits(index, left + 0.5) && hits(index, right - 0.5),
+        }));
+        return { row: { left: line?.left ?? 0, right: line?.right ?? 0 }, boxes: measured };
+    }, reach);
+    expect(boxes).toHaveLength(6);
+    const [first, backTen, back, forward, forwardTen, last] = boxes;
+    const shown = JSON.stringify(boxes);
+    expect(new Set(boxes.map(({ top }) => Math.round(top))).size, shown).toBe(1);
+    // 端数の丸めで 1px 未満ずれることがある
+    expect(first.left, shown).toBeGreaterThan(Math.max(0, row.left) - 1);
+    expect(last.right, shown).toBeLessThan(row.right + 1);
+    expect(last.right, shown).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+    expect(
+        boxes.map(({ reaches }) => reaches),
+        shown,
+    ).toEqual(boxes.map(() => true));
+    const smallestStep = Math.min(back.width, forward.width);
+    const largestJump = Math.max(first.width, backTen.width, forwardTen.width, last.width);
+    expect(smallestStep, shown).toBeGreaterThan(largestJump);
+    expect(smallestStep, shown).toBeGreaterThanOrEqual(largestJump + reach);
+    expect(
+        Math.min(back.left - backTen.right, forwardTen.left - forward.right),
+        shown,
+    ).toBeGreaterThan(Math.max(backTen.left - first.right, last.left - forwardTen.right));
+}
+
+async function openLongGame(page: Page, baseURL: string): Promise<void> {
+    await routeApi(page, baseURL);
+    await page.route("**/api/public/games/layout-steps", (route) =>
+        route.fulfill({
+            json: {
+                game: {
+                    ...gameListFixture(true).games[0],
+                    publicId: "layout-steps",
+                    initialSfen: "startpos",
+                    metadata: null,
+                    moves: Array.from(
+                        { length: 143 },
+                        (_, index) => ["2h3h", "8b7b", "3h2h", "7b8b"][index % 4],
+                    ),
+                    kifuText: "",
+                    startedAt: null,
+                },
+            },
+        }),
+    );
+    await page.goto("/public/games/layout-steps");
+    await page.getByText("143/143").waitFor();
+}
+
+test.describe("手送りの行", () => {
+    // PC のスクロールバーは幅を取り、スマホの実際の行より狭くなる。
+    // 配備先はブラウザの言語に合う版へ移すので、日本語のボタン名で探せるよう言語を決めておく
+    test.use({ hasTouch: true, isMobile: true, locale: "ja-JP" });
+    for (const width of [320, 375, 430]) {
+        test(`棋譜の再生 ${width}`, async ({ page, baseURL }) => {
+            await page.setViewportSize({ width, height: 812 });
+            await openLongGame(page, baseURL ?? "");
+            await expectStepsApart(page, 4);
+        });
+    }
+
+    // 1024 は棋譜の欄がいちばん狭くなる幅
+    for (const width of [768, 1024]) {
+        test(`棋譜の再生の棋譜欄 ${width}`, async ({ page, baseURL }) => {
+            await page.setViewportSize({ width, height: 900 });
+            await openLongGame(page, baseURL ?? "");
+            await expectStepsApart(page);
+        });
+    }
+
+    for (const [width, height, fontSize] of [
+        [320, 812, 16],
+        [320, 812, 20],
+        [375, 812, 16],
+        [430, 812, 16],
+        [800, 360, 16],
+        [844, 390, 16],
+    ]) {
+        test(`研究ノートの変化 ${width}x${height} 文字 ${fontSize}`, async ({ page, baseURL }) => {
+            await page.setViewportSize({ width, height });
+            await routeApi(page, baseURL ?? "");
+            await page.goto("/studies");
+            await page.locator("main textarea").first().waitFor();
+            await openStudyWithVariations(page);
+            // 横向きの低い画面では一覧がほとんど見えず、位置で押せない
+            await page
+                .locator("ol ul li:has(> button ~ button) > button")
+                .first()
+                .dispatchEvent("click");
+            if (width < 768) await page.getByRole("button", { name: "本譜に戻る" }).waitFor();
+            else await page.getByText("変化を表示中").waitFor();
+            await page.addStyleTag({ content: `html { font-size: ${fontSize}px }` });
+            await expectStepsApart(page, 4);
+        });
+    }
+});
+
 // 配備先や開発サーバーを使わず、最初のリクエストで言語が指定されることを確かめる。
 test.describe("検査の言語指定", () => {
     const origin = "http://localhost:5291";

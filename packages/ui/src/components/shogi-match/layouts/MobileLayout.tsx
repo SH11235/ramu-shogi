@@ -519,9 +519,7 @@ export function MobileLayout({
                     <div className="flex h-11 shrink-0 items-stretch gap-1">
                         {reviewActionButtons}
                     </div>
-                    {reviewNavigation(
-                        "flex-nowrap [&>button]:min-w-0 [&>button]:max-w-10 [&>button]:flex-1",
-                    )}
+                    {reviewNavigation("flex-nowrap")}
                 </div>
                 {sheets}
             </div>
@@ -707,11 +705,11 @@ export function MobileLayout({
                         <div
                             ref={setReviewControls}
                             className={cn(
-                                "mx-auto flex w-fit flex-col",
+                                "mx-auto flex w-full max-w-[26rem] flex-col",
                                 viewerMode ? "gap-1" : "gap-1.5",
                             )}
                         >
-                            <div className="flex h-11 w-0 min-w-full items-stretch gap-1">
+                            <div className="flex h-11 items-stretch gap-1">
                                 <div className="flex w-[4.5rem] shrink-0 flex-col justify-center leading-tight">
                                     {tRich("match.mobileLayout.evaluationLabel", {
                                         evaluation: formatMobileCompactEval(evalCp, evalMate),
