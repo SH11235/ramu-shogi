@@ -475,7 +475,7 @@ describe("studyCandidateArrowPlan", () => {
                     to: "8d",
                     side: "gote",
                     emphasis: "primary",
-                    label: "3位",
+                    rank: 3,
                 },
             },
             {
@@ -486,13 +486,14 @@ describe("studyCandidateArrowPlan", () => {
                     side: "gote",
                     emphasis: "secondary",
                     dropPiece: "B",
+                    rank: 1,
                     label: "☖次の一手",
                 },
             },
         ]);
     });
 
-    it("2 つ目からは順位と評価値を札にし、差の大きい候補と詰みの候補はさらに弱く描く", () => {
+    it("2 つ目からは評価値を入れずに順位だけを渡し、差の大きい候補と詰みの候補はさらに弱く描く", () => {
         const scored = (rank: number, move: string, score: StudyScore) => ({
             ...candidate(rank, move),
             score,
@@ -501,6 +502,7 @@ describe("studyCandidateArrowPlan", () => {
         const summary = (candidates: Parameters<typeof studyCandidateArrowPlan>[1]) =>
             studyCandidateArrowPlan(node, candidates, 3).map(({ arrow }) => [
                 arrow.emphasis,
+                arrow.rank,
                 arrow.label,
             ]);
         expect(
@@ -510,9 +512,9 @@ describe("studyCandidateArrowPlan", () => {
                 scored(3, "6c6d", { kind: "cp", value: 180 }),
             ]),
         ).toEqual([
-            ["primary", "☖次の一手"],
-            ["secondary", "2位 -85"],
-            ["faint", "3位 +180"],
+            ["primary", 1, "☖次の一手"],
+            ["secondary", 2, undefined],
+            ["faint", 3, undefined],
         ]);
         expect(
             summary([
@@ -521,9 +523,9 @@ describe("studyCandidateArrowPlan", () => {
                 scored(3, "6c6d", mate),
             ]),
         ).toEqual([
-            ["primary", "☖次の一手"],
-            ["secondary", "2位 +0"],
-            ["faint", "3位"],
+            ["primary", 1, "☖次の一手"],
+            ["secondary", 2, undefined],
+            ["faint", 3, undefined],
         ]);
         expect(
             summary([
@@ -531,12 +533,12 @@ describe("studyCandidateArrowPlan", () => {
                 { ...scored(2, "4c4d", { kind: "cp", value: 150 }), depth: 19 },
             ]),
         ).toEqual([
-            ["primary", "☖次の一手"],
-            ["secondary", "2位"],
+            ["primary", 1, "☖次の一手"],
+            ["secondary", 2, undefined],
         ]);
         expect(summary([scored(1, "2c2d", mate), scored(2, "4c4d", mate)])).toEqual([
-            ["primary", "☖次の一手"],
-            ["secondary", "2位"],
+            ["primary", 1, "☖次の一手"],
+            ["secondary", 2, undefined],
         ]);
     });
 
@@ -568,7 +570,7 @@ describe("studyCandidateArrowPlan", () => {
                     to: "4d",
                     side: "gote",
                     emphasis: "secondary",
-                    label: "2位",
+                    rank: 2,
                 },
             },
         ]);

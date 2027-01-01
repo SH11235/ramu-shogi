@@ -17,9 +17,9 @@ const verdict: StudyMoveVerdict = {
         arrow: null,
     },
 };
-const next: StudyBandArrow = {
+const next: Extract<StudyBandArrow, { kind: "candidates" }> = {
     kind: "candidates",
-    side: "sente",
+    showsArrow: true,
     move: "☗8八金(78)",
     detail: "深さ 13",
     status: "読み中…",
@@ -36,23 +36,20 @@ describe("StudyBandVerdict", () => {
         expect(band.querySelector('[data-arrow-swatch="review"]')).not.toBeNull();
     });
 
-    it("盤に次の手の矢印があれば、最善だった手ではなく次の手を、指す側の色で出す", () => {
+    it("盤に次の手の矢印があれば、最善だった手ではなく次の手を、同じ薦める手の色で出す", () => {
         const band = show(next);
-        expect(band.querySelector(".text-study-best")).toBeNull();
-        expect(band.querySelector(".text-wafuu-shu")?.textContent).toContain("次の一手");
+        expect(band.querySelector(".text-study-best")?.textContent).toContain("次の一手");
         expect(band.textContent).toMatch(/悪手.*9八馬.*-312.*次の一手.*8八金.*深さ 13/);
         expect(band.textContent).not.toContain("8九馬");
         expect(band.querySelector('[data-arrow-swatch="primary"]')).not.toBeNull();
     });
 
     it("次の手の矢印が盤に無ければ、次の手に矢印の色と見本を付けない", () => {
-        const band = show({ ...next, side: null });
+        const band = show({ ...next, showsArrow: false });
         expect(band.textContent).toMatch(/次の一手.*8八金/);
         const row = band.querySelector("[data-study-band-verdict]")?.lastElementChild;
         expect(row?.textContent).toContain("次の一手");
-        expect(
-            row?.querySelector(".text-wafuu-shu, .text-wafuu-ai, [data-arrow-swatch]"),
-        ).toBeNull();
+        expect(row?.querySelector(".text-study-best, [data-arrow-swatch]")).toBeNull();
     });
 
     it("次の手がまだ分からなければ、読みの状態を出す", () => {

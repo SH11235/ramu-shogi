@@ -147,8 +147,7 @@ export const studyRetrySideItems = (
 ): StudyRetryItem[] => items.filter((item) => item.side === side && tree.nodes.has(item.nodeId));
 
 /**
- * 問題の盤に重ねる印。実際に指した手を薄い矢印で、外れた答えを矢印と判定の印で示す。実際に指した手は、
- * 言葉が無いと「ここに指す」という手がかりに見えるので、札を出せない小さな盤では示さない（欄に文字で出る）。答えを開いたら、
+ * 問題の盤に重ねる印。実際に指した手を細い矢印で、外れた答えを矢印と判定の印で示す。答えを開いたら、
  * どれが指すべきだった手か迷わないよう、矢印は最善だった手の 1 本だけにする。
  */
 export function studyRetryMarks(
@@ -169,18 +168,16 @@ export function studyRetryMarks(
     // 正解した後の盤は手を進めているので、問題の局面の矢印は重ねない。
     if (!item || !played || isStudyRetryCorrect(attempt)) return [];
     const answer = revealed && best ? studyMoveArrow(best.usi, item.side, "review") : null;
-    const playedArrow = answer ? null : studyMoveArrow(played, item.side, "faint");
+    const playedArrow = answer ? null : studyMoveArrow(played, item.side, "played");
     const tried =
         !answer && attempt && attempt.usi !== played
-            ? studyMoveArrow(attempt.usi, item.side, "secondary")
+            ? studyMoveArrow(attempt.usi, item.side, "tried")
             : null;
     const verdict =
         attempt?.outcome === "blunder" || attempt?.outcome === "dubious" ? attempt.outcome : null;
     const showsAttempt = verdict !== null && (!answer || attempt?.usi === played);
     return [
-        ...(playedArrow
-            ? [{ ...playedArrow, label: t("study.retry.playedLabel"), needsLabel: true }]
-            : []),
+        ...(playedArrow ? [{ ...playedArrow, label: t("study.retry.playedLabel") }] : []),
         ...(tried ? [{ ...tried, label: t("study.retry.triedLabel") }] : []),
         ...(answer ? [{ ...answer, label: t("study.playedVerdict.bestLabel") }] : []),
         ...(attempt && showsAttempt ? [{ square: attempt.usi.slice(2, 4), verdict }] : []),

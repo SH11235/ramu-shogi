@@ -83,7 +83,7 @@
     "clockRule.perMove": "每手{byoyomi, plural, other {#秒}}",
     "clockRule.suddenDeath": "{minutes, plural, =0 {{rest, plural, =0 {} other {#秒}}} other {#分{rest, plural, =0 {} other {#秒}}}} 固定總時限",
     "displaySettings.boardPatternLabel": "棋盤樣式",
-    "displaySettings.candidateArrowCountHelp": "在研究筆記的棋盤上，以箭頭依序標示候選棋步。",
+    "displaySettings.candidateArrowCountHelp": "在研究筆記的棋盤上，以帶順位編號的箭頭標示候選棋步。",
     "displaySettings.candidateArrowCountLabel": "箭頭顯示數量",
     "displaySettings.candidateArrowsOffOption": "無",
     "displaySettings.candidateArrowsOneOption": "1",

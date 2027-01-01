@@ -83,7 +83,7 @@
     "clockRule.perMove": "{byoyomi, plural, other {#s/move}}",
     "clockRule.suddenDeath": "{minutes, plural, =0 {{rest, plural, =0 {} one {#s} other {#s}}} one {#m{rest, plural, =0 {} one { #s} other { #s}}} other {#m{rest, plural, =0 {} one { #s} other { #s}}}} sudden death",
     "displaySettings.boardPatternLabel": "Board style",
-    "displaySettings.candidateArrowCountHelp": "Shows arrows for top candidate moves in study.",
+    "displaySettings.candidateArrowCountHelp": "Shows top candidate moves in study as arrows numbered by rank.",
     "displaySettings.candidateArrowCountLabel": "Arrow count",
     "displaySettings.candidateArrowsOffOption": "Off",
     "displaySettings.candidateArrowsOneOption": "1",

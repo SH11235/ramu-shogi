@@ -152,21 +152,21 @@ describe("judgeStudyRetryMove の詰みと成り・打つ手", () => {
 });
 
 describe("studyRetryMarks", () => {
-    it("答える前は実際に指した手を薄く示し、答えを開くと、最善だった手の矢印だけにする", () => {
+    it("答える前は実際に指した手を示し、答えを開くと、最善だった手の矢印だけにする", () => {
         const { items, tree } = setup();
         const base = { item: items[0], attempt: null, best: { usi: "8c8d" } };
         const summary = (marks: ReturnType<typeof studyRetryMarks>) =>
             marks.map((mark) =>
                 "emphasis" in mark ? [mark.emphasis, mark.to, mark.label] : mark.verdict,
             );
-        const played = ["faint", "3d", "実戦"];
+        const played = ["played", "3d", "実戦"];
         const answer = ["review", "8d", "最善だった手"];
         expect(summary(studyRetryMarks({ ...base, revealed: false }, tree))).toEqual([played]);
         expect(summary(studyRetryMarks({ ...base, revealed: true }, tree))).toEqual([answer]);
         const wrong = { usi: "9c9d", outcome: "dubious", score: cp(500) } as const;
         expect(
             summary(studyRetryMarks({ ...base, attempt: wrong, revealed: false }, tree)),
-        ).toEqual([played, ["secondary", "9d", "答えた手"], "dubious"]);
+        ).toEqual([played, ["tried", "9d", "答えた手"], "dubious"]);
         expect(summary(studyRetryMarks({ ...base, attempt: wrong, revealed: true }, tree))).toEqual(
             [answer],
         );

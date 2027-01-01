@@ -433,7 +433,7 @@ for (const [name, size] of Object.entries({ pc: SIZES.pc, hd: SIZES.hd })) {
 }
 
 for (const [name, size] of Object.entries({ ...DESKTOPS, ...PHONES, se: SIZES.se })) {
-    test(`矢印の札は、読める大きさの文字で出すか、出さずに矢印だけにする ${name}`, async ({
+    test(`矢印には、読める大きさの札か順位の番号を必ず付ける ${name}`, async ({
         page,
         baseURL,
     }) => {
@@ -445,13 +445,18 @@ for (const [name, size] of Object.entries({ ...DESKTOPS, ...PHONES, se: SIZES.se
         await expect(
             page.locator("[data-testid=shogi-board-arrows]:visible").first(),
         ).toBeVisible();
-        const sizes = await page
-            .locator("[data-arrow-label]:visible")
-            .evaluateAll((labels) =>
-                labels.map((label) => Number.parseFloat(getComputedStyle(label).fontSize)),
-            );
-        expect(Math.min(11, ...sizes)).toBe(11);
-        if (name === "pc") expect(sizes.length).toBeGreaterThan(0);
+        const tags = page.locator("[data-arrow-label]:visible, [data-arrow-rank]:visible");
+        const arrows = await page.locator("[data-arrow]:visible").count();
+        expect(arrows).toBeGreaterThan(1);
+        await expect(tags).toHaveCount(arrows);
+        const sizes = await tags.evaluateAll((labels) =>
+            labels.map((label) => Number.parseFloat(getComputedStyle(label).fontSize)),
+        );
+        expect(Math.min(...sizes)).toBeGreaterThanOrEqual(11);
+        // 言葉の札を出さない盤では、第一候補にも番号を付ける。
+        const wide = ((await square(page).boundingBox())?.width ?? 0) >= LABELED_SQUARE_WIDTH;
+        await expect(page.locator("[data-arrow-label]:visible")).toHaveCount(wide ? 1 : 0);
+        await expect(page.locator('[data-arrow-rank="1"]:visible')).toHaveCount(wide ? 0 : 1);
     });
 }
 
@@ -548,15 +553,17 @@ for (const [name, size] of Object.entries({
             await expect(missed).toHaveCount(0);
             await expectLabelInsideBoard(page, "primary");
             expect.soft(await cutMoves(), "解析を入れた後の切れた手").toEqual([]);
-            // 矢印が次の手に替わったら、言葉も次の手を指す。スマホの帯に緑の言葉を残さない。
+            // 矢印が次の手に替わったら、言葉も次の手を指す。スマホの帯に最善だった手の言葉を残さない。
             const nextWord = page
-                .locator("[data-study-next-move].text-wafuu-ai:visible")
-                .or(page.locator("[data-study-band-verdict] .text-wafuu-ai:visible"))
+                .locator("[data-study-next-move].text-study-best:visible")
+                .or(page.locator("[data-study-band-verdict] .text-study-best:visible"))
                 .filter({ hasText: locale === "ja" ? "次の一手" : "Next" });
             // 見出しに入らない幅では、折り返して隠れた見出しの代わりに読みの帯の言葉が見える。
             await expect.poll(() => inViewportCount(nextWord)).toBeGreaterThan(0);
             await expect(
-                page.locator("[data-study-band-verdict] .text-study-best:visible"),
+                page
+                    .locator("[data-study-band-verdict] .text-study-best:visible")
+                    .filter({ hasText: locale === "ja" ? /最善だった手|本来は/ : "Best was" }),
             ).toHaveCount(0);
             await expectStill(parts, async () => {
                 await analyze.click();
@@ -569,7 +576,7 @@ for (const [name, size] of Object.entries({
 
 for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se })) {
     for (const locale of LOCALES) {
-        test(`札の出ない盤では、帯が盤の矢印を次の手だと言い、手は切れない ${locale} ${name}`, async ({
+        test(`言葉の札の出ない盤では、帯が盤の矢印を次の手だと言い、手は切れない ${locale} ${name}`, async ({
             page,
             baseURL,
         }) => {
@@ -584,7 +591,7 @@ for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se })) {
                 ],
             });
             const row = page.locator("[data-study-band-row]:visible");
-            const label = row.locator("[data-study-band-source].text-wafuu-shu");
+            const label = row.locator("[data-study-band-source].text-study-best");
             const wordShown = () =>
                 label.evaluate((element) => element.getBoundingClientRect().width > 8);
             const cut = () =>

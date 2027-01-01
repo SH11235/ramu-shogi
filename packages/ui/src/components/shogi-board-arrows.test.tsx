@@ -1,9 +1,23 @@
 import { render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
-import { type ShogiBoardArrow, ShogiBoardArrows } from "./shogi-board-arrows";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { type ShogiBoardArrow, ShogiBoardArrows, type ShogiBoardMark } from "./shogi-board-arrows";
 
-const renderArrows = (arrows: ShogiBoardArrow[], flipBoard = false) =>
-    render(<ShogiBoardArrows arrows={arrows} flipBoard={flipBoard} />).container;
+const renderArrows = (
+    arrows: readonly ShogiBoardMark[],
+    flipBoard = false,
+    pieces: readonly string[] = [],
+) =>
+    render(
+        <ShogiBoardArrows arrows={arrows} flipBoard={flipBoard} pieceSquares={new Set(pieces)} />,
+    ).container;
+
+/** 1 マスの大きさを決めた盤にする。 */
+const withCell = (px: number) =>
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(px * 9);
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 describe("ShogiBoardArrows", () => {
     it("矢印の先は行き先の駒の字の手前で、盤を反転すると反対側のマスを指す", () => {
@@ -22,15 +36,46 @@ describe("ShogiBoardArrows", () => {
         );
     });
 
-    it("色は指す側、第二候補を先に描いて第一候補を上に重ねる", () => {
+    it.each(["sente", "gote"] as const)(
+        "薦める手は %s の手でも同じ緑で、先後の色を使わない",
+        (side) => {
+            const container = renderArrows([
+                { from: "7g", to: "7f", side, emphasis: "primary" },
+                { from: "2g", to: "2f", side, emphasis: "secondary" },
+                { from: "9g", to: "9f", side, emphasis: "faint" },
+                { from: "5g", to: "5f", side, emphasis: "review" },
+                { from: null, to: "5e", side, emphasis: "secondary", dropPiece: "B" },
+            ]);
+            const fills = [...container.querySelectorAll("path")].map((path) =>
+                path.getAttribute("class"),
+            );
+            expect(fills).toEqual(Array(4).fill("fill-study-best"));
+            expect(container.querySelector("circle")?.getAttribute("class")).toBe(
+                "stroke-study-best",
+            );
+        },
+    );
+
+    it("実際に指した手と答えた手は、指した側の色のままにする", () => {
+        const classes = (side: "sente" | "gote") =>
+            [
+                ...renderArrows([
+                    { from: "7g", to: "7f", side, emphasis: "played", label: "実戦" },
+                    { from: "2g", to: "2f", side, emphasis: "tried", label: "答えた手" },
+                ]).querySelectorAll("path"),
+            ].map((path) => path.getAttribute("class"));
+        expect(classes("sente")).toEqual(["fill-wafuu-shu", "fill-wafuu-shu"]);
+        expect(classes("gote")).toEqual(["fill-wafuu-ai", "fill-wafuu-ai"]);
+    });
+
+    it("第二候補を先に描いて第一候補を上に重ねる", () => {
         const container = renderArrows([
             { from: "7g", to: "7f", side: "gote", emphasis: "primary" },
             { from: "2g", to: "2f", side: "gote", emphasis: "secondary" },
         ]);
         const paths = [...container.querySelectorAll("path")];
         expect(paths.map((path) => path.dataset.arrow)).toEqual(["secondary", "primary"]);
-        expect(paths.every((path) => path.classList.contains("fill-wafuu-ai"))).toBe(true);
-        expect(paths.map((path) => path.getAttribute("fill-opacity"))).toEqual(["0.45", "0.8"]);
+        expect(paths.map((path) => path.getAttribute("fill-opacity"))).toEqual(["0.65", "0.85"]);
     });
 
     it("駒打ちは矢印にせず、行き先に輪と駒の影を描く", () => {
@@ -40,7 +85,7 @@ describe("ShogiBoardArrows", () => {
         expect(container.querySelector("path")).toBeNull();
         const circle = container.querySelector("circle");
         expect([circle?.getAttribute("cx"), circle?.getAttribute("cy")]).toEqual(["4.5", "4.5"]);
-        expect(circle?.classList.contains("stroke-wafuu-shu")).toBe(true);
+        expect(circle?.classList.contains("stroke-study-best")).toBe(true);
         expect(container.querySelector("image")).not.toBeNull();
     });
 
@@ -55,7 +100,7 @@ describe("ShogiBoardArrows", () => {
     it("札は行き先のマスの辺に置き、同じマスへの 2 本目とは重ねない", () => {
         const container = renderArrows([
             { from: "8f", to: "6d", side: "sente", emphasis: "primary", label: "最善" },
-            { from: "3g", to: "6d", side: "sente", emphasis: "faint", label: "-362" },
+            { from: "3g", to: "6d", side: "sente", emphasis: "tried", label: "-362" },
         ]);
         const labels = [...container.querySelectorAll<HTMLElement>("[data-arrow-label]")];
         expect(labels.map((label) => label.textContent)).toEqual(["最善", "-362"]);
@@ -80,8 +125,8 @@ describe("ShogiBoardArrows", () => {
             from: "3g",
             to: "6d",
             side: "sente",
-            emphasis: "faint",
-            label: "2位 -362",
+            emphasis: "tried",
+            label: "答えた手",
         };
         const place = (arrows: ShogiBoardArrow[], emphasis: string) => {
             const label = renderArrows(arrows).querySelector<HTMLElement>(
@@ -92,7 +137,7 @@ describe("ShogiBoardArrows", () => {
         const alone = place([best], "primary");
         expect(alone[0]).toBeTruthy();
         expect(place([other, best], "primary")).toEqual(alone);
-        expect(place([other, best], "faint")).not.toEqual(place([other], "faint"));
+        expect(place([other, best], "tried")).not.toEqual(place([other], "tried"));
     });
 
     it("同じ段の隣り合う 3 マスへ向かう札は、重ならない", () => {
@@ -125,40 +170,15 @@ describe("ShogiBoardArrows", () => {
     });
 
     it("札を出すいちばん小さい盤でも、盤の上の端へ向かう手の札を盤の中に収める", () => {
-        const cell = 38;
-        const size = vi
-            .spyOn(HTMLElement.prototype, "clientWidth", "get")
-            .mockReturnValue(cell * 9);
-        const observe = vi.spyOn(ResizeObserver.prototype, "observe").mockImplementation(function (
-            this: ResizeObserver,
-        ) {
-            notify(this);
-        });
-        const callbacks = new Map<ResizeObserver, ResizeObserverCallback>();
-        const notify = (observer: ResizeObserver) => callbacks.get(observer)?.([], observer);
-        const Original = globalThis.ResizeObserver;
-        vi.stubGlobal(
-            "ResizeObserver",
-            class extends Original {
-                constructor(callback: ResizeObserverCallback) {
-                    super(callback);
-                    callbacks.set(this, callback);
-                }
-            },
-        );
-        try {
-            const container = renderArrows([
-                { from: "1c", to: "1a", side: "sente", emphasis: "primary", label: "最善" },
-            ]);
-            const label = container.querySelector<HTMLElement>("[data-arrow-label]");
-            const center = (Number.parseFloat(label?.style.top ?? "") / 100) * 9 * cell;
-            // 文字の下限 11px の 1 行と、上下の枠。
-            expect(center * 2).toBeGreaterThanOrEqual(11 * 1.1 + 2 - 0.01);
-        } finally {
-            size.mockRestore();
-            observe.mockRestore();
-            vi.unstubAllGlobals();
-        }
+        const cell = 39;
+        withCell(cell);
+        const container = renderArrows([
+            { from: "1c", to: "1a", side: "sente", emphasis: "primary", label: "最善" },
+        ]);
+        const label = container.querySelector<HTMLElement>("[data-arrow-label]");
+        const center = (Number.parseFloat(label?.style.top ?? "") / 100) * 9 * cell;
+        // 文字の下限 11px の 1 行と、上下の枠。
+        expect(center * 2).toBeGreaterThanOrEqual(11 * 1.1 + 2 - 0.01);
     });
 
     const labelBoxes = (container: HTMLElement) =>
@@ -195,45 +215,180 @@ describe("ShogiBoardArrows", () => {
         expect(crossing).toEqual([]);
     });
 
-    it("札が無いと意味の取れない矢印は、札を出さない小さな盤では矢印も出さない", () => {
+    it.each([
+        ["動かす手", { from: "7g", to: "7f" }],
+        ["駒打ち", { from: null, to: "5e", dropPiece: "B" as const }],
+    ])("言葉の札を出さない小さな盤では、実際に指した手の矢印も出さない（%s）", (_, move) => {
         const arrow: ShogiBoardArrow = {
-            from: "7g",
-            to: "7f",
+            ...move,
             side: "sente",
-            emphasis: "faint",
+            emphasis: "played",
             label: "実戦",
-            needsLabel: true,
         };
-        const container = renderArrows([arrow]);
-        const label = container.querySelector("[data-arrow-label]");
-        const path = container.querySelector("path");
-        expect(label?.classList.contains("@min-[21.5rem]:flex")).toBe(true);
-        expect(path?.classList.contains("hidden")).toBe(true);
-        expect(path?.classList.contains("@min-[21.5rem]:inline")).toBe(true);
+        expect(renderArrows([arrow]).querySelectorAll("[data-arrow]")).toHaveLength(1);
+        withCell(35);
+        expect(renderArrows([arrow]).querySelectorAll("[data-arrow]")).toHaveLength(0);
     });
 
-    it("札が無いと意味の取れない駒打ちは、札を出さない小さな盤では駒の影も輪も出さない", () => {
-        const container = renderArrows([
+    describe("順位の番号", () => {
+        const candidates: ShogiBoardArrow[] = [
             {
-                from: null,
-                to: "5e",
+                from: "2g",
+                to: "2f",
                 side: "sente",
-                emphasis: "faint",
-                dropPiece: "B",
-                label: "実戦",
-                needsLabel: true,
+                emphasis: "primary",
+                rank: 1,
+                label: "☗次の一手",
             },
-        ]);
-        const drop = container.querySelector("[data-drop]");
-        expect(drop?.querySelectorAll("image, circle")).toHaveLength(2);
-        expect(drop?.classList.contains("hidden")).toBe(true);
-        expect(drop?.classList.contains("@min-[21.5rem]:inline")).toBe(true);
+            { from: "7g", to: "7f", side: "sente", emphasis: "secondary", rank: 2 },
+            { from: "9g", to: "9f", side: "sente", emphasis: "faint", rank: 3 },
+        ];
+        const numbers = (container: HTMLElement) => [
+            ...container.querySelectorAll<HTMLElement>("[data-arrow-rank]"),
+        ];
+        const texts = (elements: readonly HTMLElement[]) =>
+            elements.map((element) => element.textContent);
+
+        it("大きな盤では 2 番手から番号だけを付け、離れた候補の番号も灰色にしない", () => {
+            const container = renderArrows(candidates);
+            expect(container.querySelector("[data-arrow-label]")?.textContent).toBe("☗次の一手");
+            expect(texts(numbers(container))).toEqual(["2", "3"]);
+            for (const number of numbers(container)) {
+                expect(number.className).toContain("text-study-best");
+                expect(number.className).toContain("bg-card");
+            }
+        });
+
+        it("言葉の札を出さない小さな盤では、塗りつぶした 1 から番号を付ける", () => {
+            withCell(35);
+            const container = renderArrows(candidates);
+            expect(container.querySelector("[data-arrow-label]")).toBeNull();
+            expect(texts(numbers(container))).toEqual(["1", "2", "3"]);
+            expect(
+                numbers(container).map((number) => /bg-study-best/.test(number.className)),
+            ).toEqual([true, false, false]);
+        });
+
+        it("最善だった手には、小さな盤でも番号を付けない", () => {
+            withCell(35);
+            const container = renderArrows([
+                { from: "7g", to: "7f", side: "sente", emphasis: "review", label: "最善だった手" },
+            ]);
+            expect(container.querySelectorAll("[data-arrow]")).toHaveLength(1);
+            expect(container.querySelector("[data-arrow-label], [data-arrow-rank]")).toBeNull();
+        });
+
+        /** 番号の中心（1 マスを 1 とする座標）と半径。 */
+        const circles = (container: HTMLElement, cell: number) =>
+            numbers(container).map((number) => ({
+                x: (Number.parseFloat(number.style.left) / 100) * 9,
+                y: (Number.parseFloat(number.style.top) / 100) * 9,
+                r: (Math.min(15, Math.max(11, cell * 0.243)) * 0.75) / cell,
+            }));
+
+        it("空いた行き先では、矢印の先の前で、行き先のマスの中に収める", () => {
+            withCell(35);
+            const [circle] = circles(renderArrows([candidates[1]]), 35);
+            expect(circle.x).toBeCloseTo(2.5);
+            // 矢印の先は 7 筋 6 段目のマスの中心より 0.18 下。
+            expect(circle.y + circle.r).toBeLessThan(5.68);
+            expect(circle.y - circle.r).toBeGreaterThan(5);
+        });
+
+        const shared = (to: string): ShogiBoardArrow[] => {
+            const file = Number(to[0]);
+            const rank = to.charCodeAt(1);
+            const from = (df: number, dr: number) => {
+                const square = [file + df, rank + dr];
+                const inside = (value: number, min: number) => value >= min && value < min + 9;
+                return inside(square[0], 1) && inside(square[1], 97)
+                    ? `${square[0]}${String.fromCharCode(square[1])}`
+                    : null;
+            };
+            const origins = [from(0, 1), from(1, 1), from(0, -1), from(1, 0), from(-1, 0)];
+            const [first, second] = origins.filter((square) => square !== null);
+            return [
+                { ...candidates[0], from: first, to },
+                { ...candidates[1], from: second, to },
+            ];
+        };
+
+        it.each(
+            [26, 35, 39, 64].flatMap((cell) =>
+                [false, true].flatMap((flip) =>
+                    ["5e", "1a", "9i", "5a", "1e"].flatMap((to) =>
+                        [false, true].map((capture) => ({ cell, flip, to, capture })),
+                    ),
+                ),
+            ),
+        )(
+            "同じマスへ向かう 2 候補は、番号を重ねずに全部出す（$cell px、反転 $flip、$to、駒を取る $capture）",
+            ({ cell, flip, to, capture }) => {
+                withCell(cell);
+                const arrows = shared(to);
+                const mark = { square: to, verdict: "blunder" } as const;
+                const container = renderArrows(
+                    capture ? [...arrows, mark] : arrows,
+                    flip,
+                    capture ? [to] : [],
+                );
+                const placed = circles(container, cell);
+                const worded = container.querySelectorAll("[data-arrow-label]").length;
+                expect(placed.length + worded).toBe(2);
+                expect(worded).toBe(cell < 38.2 ? 0 : 1);
+                const verdict = container.querySelector("[data-verdict] circle");
+                const at = (name: string) => Number(verdict?.getAttribute(name));
+                const all = verdict
+                    ? [...placed, { x: at("cx"), y: at("cy"), r: at("r") }]
+                    : placed;
+                for (const [index, a] of all.entries()) {
+                    expect(Math.min(a.x, a.y, 9 - a.x, 9 - a.y)).toBeGreaterThan(a.r - 0.01);
+                    for (const b of all.slice(index + 1)) {
+                        const gap = Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r;
+                        expect(gap).toBeGreaterThan(-0.01);
+                    }
+                }
+            },
+        );
+
+        it("斜めに進む手でも、空いた行き先なら矢印の先の前に置く", () => {
+            withCell(35);
+            const [circle] = circles(renderArrows([{ ...candidates[1], from: "8g" }]), 35);
+            expect(circle.x).toBeGreaterThan(2.5);
+            expect(Math.hypot(circle.x - 2.5, circle.y - 5.5)).toBeLessThan(0.15);
+        });
+
+        it("悪手の駒を取り返す 2 候補の番号は、判定の印を避けて、取る駒のマスの中に残す", () => {
+            withCell(35);
+            const container = renderArrows(
+                [
+                    { ...candidates[0], from: "2b", to: "3c", side: "gote" },
+                    { ...candidates[1], from: "2a", to: "3c", side: "gote" },
+                    { square: "3c", verdict: "blunder" },
+                ],
+                false,
+                ["3c"],
+            );
+            const squares = circles(container, 35).map(({ x, y }) => [
+                Math.floor(x),
+                Math.floor(y),
+            ]);
+            expect(squares).toEqual([
+                [6, 2],
+                [6, 2],
+            ]);
+        });
+
+        it("駒のある行き先では、駒の字を避けてマスの角に置く", () => {
+            withCell(35);
+            const [circle] = circles(renderArrows([candidates[1]], false, ["7f"]), 35);
+            expect(Math.hypot(circle.x - 2.5, circle.y - 5.5) - circle.r).toBeGreaterThan(0.25);
+            expect([Math.floor(circle.x), Math.floor(circle.y)]).toEqual([2, 5]);
+        });
     });
 
     it("判定の印は、盤の端の駒でも盤の中に収める", () => {
-        const container = render(
-            <ShogiBoardArrows arrows={[{ square: "1a", verdict: "blunder" }]} flipBoard={false} />,
-        ).container;
+        const container = renderArrows([{ square: "1a", verdict: "blunder" }]);
         const circle = container.querySelector('[data-verdict="blunder"] circle');
         const at = (name: string) => Number(circle?.getAttribute(name));
         expect(at("cx") + at("r")).toBeLessThanOrEqual(9);

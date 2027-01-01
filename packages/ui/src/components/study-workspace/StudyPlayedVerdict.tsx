@@ -1,4 +1,3 @@
-import type { Player } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
@@ -87,7 +86,7 @@ export function StudyHeadingVerdict({
                 >
                     {/* 盤の矢印が入れ替わっても手の位置が動かないよう、見本の場所はいつも取る。 */}
                     <span className={cn("flex @max-[36rem]:hidden", !showsArrow && "invisible")}>
-                        {showsArrow && <StudyArrowSwatch emphasis="review" side="sente" />}
+                        {showsArrow && <StudyArrowSwatch emphasis="review" />}
                         {!showsArrow && <span className="w-5" />}
                     </span>
                     <span
@@ -137,11 +136,11 @@ export type StudyBandArrow =
     /** 最善だった手の矢印を出している。 */
     | { kind: "verdict" }
     /**
-     * 次の手の矢印を出している。`side` は帯の手の矢印が盤に無いとき null、`status` は手がまだ分からないときに出す文。
+     * 次の手の矢印を出している。`showsArrow` は帯の手の矢印が盤にあるか、`status` は手がまだ分からないときに出す文。
      */
     | {
           kind: "candidates";
-          side: Player | null;
+          showsArrow: boolean;
           move: string | null;
           detail: string | null;
           status: string;
@@ -150,7 +149,7 @@ export type StudyBandArrow =
 
 /**
  * スマートフォンの帯に出す、指した手と、盤の矢印の手。同じ列にそろえた 2 段で比べる。
- * 小さな盤には矢印の札が出ないので、2 段目の言葉と色が、盤の矢印がどちらの手かを伝える。
+ * 小さな盤には言葉の札が出ないので、2 段目の言葉と色が、盤の矢印がどちらの手かを伝える。
  */
 export function StudyBandVerdict({
     verdict,
@@ -213,19 +212,14 @@ export function StudyBandVerdict({
                 ) : (
                     row(
                         <span
-                            className={cn(
-                                "flex",
-                                next.side && "font-medium",
-                                next.side === "sente" && "text-wafuu-shu",
-                                next.side === "gote" && "text-wafuu-ai",
-                            )}
+                            className={cn("flex", next.showsArrow && "font-medium text-study-best")}
                         >
                             <span className="@max-[8rem]:sr-only">
                                 {t("study.boardArrow.nextShortLabel")}
                             </span>
-                            {next.side && (
+                            {next.showsArrow && (
                                 <span className="hidden @max-[8rem]:flex">
-                                    <StudyArrowSwatch emphasis="primary" side={next.side} />
+                                    <StudyArrowSwatch emphasis="primary" />
                                 </span>
                             )}
                         </span>,
@@ -269,7 +263,7 @@ export function StudyBandVerdict({
                         </span>
                         {arrow && (
                             <span className="hidden @max-[8rem]:flex">
-                                <StudyArrowSwatch emphasis="review" side="sente" />
+                                <StudyArrowSwatch emphasis="review" />
                             </span>
                         )}
                     </span>,

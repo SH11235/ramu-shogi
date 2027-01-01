@@ -559,6 +559,8 @@ describe("StudyWorkspaceView の指した手の判定", () => {
             );
         const labels = () =>
             [...document.querySelectorAll("[data-arrow-label]")].map((label) => label.textContent);
+        const ranks = () =>
+            [...document.querySelectorAll("[data-arrow-rank]")].map((rank) => rank.textContent);
         const swatches = () =>
             [
                 ...screen
@@ -579,7 +581,7 @@ describe("StudyWorkspaceView の指した手の判定", () => {
             openBlunder("stop");
             expect(drawn()).toEqual(["review"]);
             expect(labels()).toEqual(["最善だった手"]);
-            expect(nextWords()?.className).not.toMatch(/text-wafuu-(shu|ai)/);
+            expect(nextWords()?.className).not.toContain("text-study-best");
             expect(swatches()).toEqual([]);
             expect(verdict()?.querySelector('[data-arrow-swatch="review"]')).not.toBeNull();
         });
@@ -589,17 +591,17 @@ describe("StudyWorkspaceView の指した手の判定", () => {
             expect(drawn()).toEqual(["primary"]);
             expect(labels()).toEqual(["☗次の一手"]);
             expect(swatches()).toEqual(["primary", "primary"]);
-            expect(nextWords()?.className).toContain("text-wafuu-shu");
+            expect(nextWords()?.className).toContain("text-study-best");
             expect(verdict()?.textContent).toMatch(/悪手.*最善だった手.*8四歩/);
             expect(verdict()?.querySelector("[data-arrow-swatch]")).toBeNull();
         });
 
-        it.each([
-            ["read", false],
-            ["mate", true],
-        ])(
-            "詰みの答えを出す間の候補の矢印は、札の出ない小さな盤では出さない（%s）",
-            (readMode, hidden) => {
+        it.each(["read", "mate"])(
+            "詰みの答えを出す間も、候補の矢印を順位の番号付きで小さな盤に出す（%s）",
+            (readMode) => {
+                const width = vi
+                    .spyOn(HTMLElement.prototype, "clientWidth", "get")
+                    .mockReturnValue(315);
                 localStorage.setItem("shogi:studyReadMode", JSON.stringify(readMode));
                 const { doc, ids } = reviewedStudy();
                 const answer: StudyMateState = {
@@ -611,18 +613,19 @@ describe("StudyWorkspaceView の指した手の判定", () => {
                 };
                 const mate = createMate({ results: new Map([[ids[3], answer]]) });
                 render(<Harness initialDoc={doc} initialNodeId={ids[3]} mate={mate} />);
-                expect(labels()).toEqual(["☖次の一手"]);
-                const arrow = document.querySelector('[data-arrow="primary"]');
-                expect(arrow?.closest(".hidden") !== null).toBe(hidden);
+                width.mockRestore();
+                expect(labels()).toEqual([]);
+                expect(drawn()).toEqual(["primary"]);
+                expect(ranks()).toEqual(["1"]);
             },
         );
 
         it.each([
-            ["2g2f", ["primary", "secondary"], false],
-            ["pass", ["secondary"], true],
+            ["2g2f", ["primary", "secondary"], true],
+            ["pass", ["secondary"], false],
         ])(
-            "第一候補が %s のとき、帯の手と違う矢印だけが小さな盤に残らない",
-            (best, arrows, hidden) => {
+            "第一候補が %s でも 2 番手の番号を出し、第一候補の矢印が無ければ言葉に色を付けない",
+            (best, arrows, colored) => {
                 localStorage.setItem("shogi:studyPassEnabled", "true");
                 localStorage.setItem("shogi:studyReadMode", '"stop"');
                 const { doc, ids } = createTestStudy();
@@ -635,9 +638,8 @@ describe("StudyWorkspaceView の指した手の判定", () => {
                 ]);
                 render(<Harness initialDoc={noted} />);
                 expect([...drawn()].sort()).toEqual(arrows);
-                const arrow = document.querySelector('[data-arrow="secondary"]');
-                expect(arrow?.closest(".hidden") !== null).toBe(hidden);
-                expect(nextWords()?.classList.contains("text-wafuu-shu")).toBe(!hidden);
+                expect(ranks()).toEqual(["2"]);
+                expect(nextWords()?.classList.contains("text-study-best")).toBe(colored);
             },
         );
 
@@ -667,9 +669,7 @@ describe("StudyWorkspaceView の指した手の判定", () => {
                 const row = document.querySelector("[data-study-band-verdict]")?.lastElementChild;
                 expect(row?.textContent).toContain("次の一手");
                 expect(drawn()).toEqual(colored ? ["primary"] : []);
-                expect(row?.querySelector(".text-wafuu-shu, .text-wafuu-ai") !== null).toBe(
-                    colored,
-                );
+                expect(row?.querySelector(".text-study-best") !== null).toBe(colored);
                 expect(row?.querySelector("[data-arrow-swatch]") !== null).toBe(colored);
             },
         );
@@ -1693,7 +1693,7 @@ describe("StudyWorkspaceView の盤の矢印", () => {
         const { container } = render(<Harness initialDoc={analyzed} />);
         const rows = document.querySelectorAll("[data-candidate-rank]");
         expect(rows).toHaveLength(1);
-        expect(rows[0]?.textContent).toMatch(/^1☗7六歩\(77\)\+20.*☖3四歩\(33\)$/);
+        expect(rows[0]?.textContent).toMatch(/^11位☗7六歩\(77\)\+20.*☖3四歩\(33\)$/);
         expect(rows[0]?.querySelector('[data-arrow-swatch="primary"]')).not.toBeNull();
         expect(document.querySelectorAll("[data-arrow]")).toHaveLength(1);
         expect(container.textContent).not.toMatch(/[1-9][a-i][1-9][a-i]|[A-Z]\*[1-9][a-i]/);

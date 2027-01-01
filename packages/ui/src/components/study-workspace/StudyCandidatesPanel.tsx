@@ -13,7 +13,7 @@ import { convertPvToDisplay } from "../../notation/moveDisplay";
 import { Button } from "../button";
 import { cardVariants } from "../card";
 import { RamRunningIcon } from "../ram-running-icon";
-import type { ShogiBoardArrow, ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
+import type { RecommendedArrowEmphasis } from "../shogi-board-arrows";
 import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../tooltip";
 import { StudyArrowSwatch } from "./StudyArrowSwatch";
@@ -44,6 +44,7 @@ import {
     formatStudyScore,
     isSameStudyAi,
     isStudySolved,
+    type StudyCandidateArrow,
     type StudyPositionResult,
     studyBestCandidate,
     studyFirstMoveLabel,
@@ -125,7 +126,7 @@ interface StudyCandidatesPanelProps {
     /** 読み方の「読む」を選んでいる（局面を移るまで読み続けるので、止めるボタンも残りの時間も出さない）。 */
     autoAnalyze?: { enabled: boolean };
     /** 盤に出している候補の矢印。同じ手から始まる行にだけ、見本の矢印を添える。 */
-    boardArrows?: ReadonlyArray<{ usi: string; arrow: ShogiBoardArrow }>;
+    boardArrows?: readonly StudyCandidateArrow[];
     /**
      * 「読む」がこの局面を読み始めるところ（前の局面の読みを止めている間など）。局面の帯と同じく、
      * まだ解析していないとは出さない。
@@ -508,7 +509,7 @@ function CandidateRow({
     /** 前の段の値のまま残っている候補（薄く出し、深さに「（前の段）」を添える）。 */
     stale?: boolean;
     /** 盤に矢印を出している候補なら、その太さ・濃さ（行に同じ見た目の小さな矢印を添える）。 */
-    arrowEmphasis?: ShogiBoardArrowEmphasis;
+    arrowEmphasis?: RecommendedArrowEmphasis;
     /** ボタンの読み上げで、どの局面の候補かを区別するための言葉。 */
     inProgress?: boolean;
     onDisabledReason: (reason: string) => void;
@@ -540,18 +541,16 @@ function CandidateRow({
             )}
         >
             <span className="w-4 shrink-0 text-center font-mono text-xs tabular-nums text-wafuu-sumi-light">
-                {candidate.rank}
+                <span aria-hidden="true">{candidate.rank}</span>
+                <span className="sr-only">
+                    {t("study.boardArrow.rankLabel", { rank: candidate.rank })}
+                </span>
             </span>
             <div className="@container/line flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex min-w-0 items-baseline gap-x-1.5">
                     {/* 見本の有無で指し手が動かないよう、出さない行でも場所を取る。 */}
                     <span className="flex w-5 shrink-0 self-center">
-                        {arrowEmphasis && (
-                            <StudyArrowSwatch
-                                emphasis={arrowEmphasis}
-                                side={node.positionAfter.turn}
-                            />
-                        )}
+                        {arrowEmphasis && <StudyArrowSwatch emphasis={arrowEmphasis} />}
                     </span>
                     {/* 1 段に入らないときは、折り返した移動元を高さで隠し、移動先と「成」までを残す。
                         いちばん狭い欄では、どの候補も同じ手番の印と、移動元を省いて、評価値の位置を揃える。 */}
@@ -771,7 +770,7 @@ export function StudyCandidatesPanel({
     const shownResult =
         shownLive && showLiveCandidates ? shownLive.preview : (positionResult?.result ?? null);
     const isLiveResult = showLiveCandidates && !!shownLive;
-    const arrowEmphasisOf = ({ pv }: StudyCandidate): ShogiBoardArrowEmphasis | undefined =>
+    const arrowEmphasisOf = ({ pv }: StudyCandidate): RecommendedArrowEmphasis | undefined =>
         boardArrows.find(({ usi }) => usi === pv[0])?.arrow.emphasis;
 
     // 候補手の数を変えた直後や別の設定の記録では、設定より多い本数が並ぶ。合法手の少ない局面では、
