@@ -278,22 +278,14 @@ function BandRow({
     const fallback = longMove && notation.length > 6 ? squaresOnly(notation, origin) : null;
     // 2 段に並べるときは、どちらが記録でどちらが今の読みかを見分けられるよう、手番の印を先に省く。
     // 詰めても名前と手が入らない幅でだけ、名前を省く。
-    const longLabel = !!label && label.length > 2;
-    // 名前は 12px、1 段の手は 14px の字で出る。手が切れない幅を長さから決め、手番の印、名前の順に省く。
+    // 名前は 12px、手は 1 段なら 14px、2 段なら 12px の字で出る。手が切れない幅を長さから決め、手番の印、名前の順に省く。
     const labelledPx =
-        fullWidthCount(label ?? "") * 12 + 4 + fullWidthCount(notation?.trim() ?? "") * 14;
-    const compactLabel = single
-        ? narrowerThan(labelledPx)
-        : narrowerThan(longNotation ? 108 : longLabel ? 88 : 72);
-    const hideSideBelow = !single
-        ? compact
-            ? longNotation
-                ? "@max-[7.5rem]/move:sr-only"
-                : longLabel
-                  ? "@max-[7rem]/move:sr-only"
-                  : "@max-[5.25rem]/move:sr-only"
-            : "@max-[17rem]:sr-only"
-        : narrowerThan(labelledPx + 16).hide;
+        fullWidthCount(label ?? "") * 12 +
+        4 +
+        fullWidthCount(notation?.trim() ?? "") * (single ? 14 : 12);
+    const compactLabel = narrowerThan(labelledPx);
+    const hideSideBelow =
+        compact || single ? narrowerThan(labelledPx + 16).hide : "@max-[17rem]:sr-only";
     const depth = isStudySolved(line)
         ? t("study.candidates.solvedLabel")
         : line?.depth != null

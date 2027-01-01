@@ -1298,8 +1298,8 @@ for (const [name, size] of Object.entries({
             await openNote(page, baseURL, {
                 kifu: BISHOP_KIFU,
                 locale,
-                // 今の読みが追いつかない深さの記録にして、二つを並べたままにする。
-                positions: [{ depth: 60, candidates: [cp(50, ["7g7f"]), cp(20, ["2g2f"])] }],
+                // 今の読みが追いつかない深さの記録にして、二つを並べたままにする。評価値は手の欄が狭くなる 4 桁にする。
+                positions: [{ depth: 60, candidates: [cp(-1283, ["7g7f"]), cp(-1300, ["2g2f"])] }],
             });
             await page.getByRole("switch").first().click();
             const rows = page.locator("[data-study-band-row]:visible");
@@ -1312,6 +1312,14 @@ for (const [name, size] of Object.entries({
                 ),
             );
             for (const width of labels) expect(width).toBeGreaterThan(8);
+            const cut = await rows.evaluateAll(
+                (bands) =>
+                    bands.filter((band) => {
+                        const move = band.querySelector("[data-study-band-source]")?.parentElement;
+                        return !move || move.scrollWidth > move.clientWidth;
+                    }).length,
+            );
+            expect(cut).toBe(0);
         });
     }
 }
