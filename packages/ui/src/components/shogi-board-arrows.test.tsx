@@ -119,7 +119,7 @@ describe("ShogiBoardArrows", () => {
             to: "6d",
             side: "sente",
             emphasis: "primary",
-            label: "☗次の一手",
+            label: "☗最善手",
         };
         const other: ShogiBoardArrow = {
             from: "3g",
@@ -184,7 +184,7 @@ describe("ShogiBoardArrows", () => {
     it("行き先の近くに空きが無い札は、判定の印の付いた駒の下ではなく、矢印の軸の上に置く", () => {
         withCell(54);
         const container = renderArrows([
-            { from: "5e", to: "9i", side: "gote", emphasis: "primary", label: "☖次の一手" },
+            { from: "5e", to: "9i", side: "gote", emphasis: "primary", label: "☖最善手" },
             { square: "7h", verdict: "blunder" },
         ]);
         const [box] = labelBoxes(container);
@@ -250,7 +250,7 @@ describe("ShogiBoardArrows", () => {
                 side: "sente",
                 emphasis: "primary",
                 rank: 1,
-                label: "☗次の一手",
+                label: "☗最善手",
             },
             { from: "7g", to: "7f", side: "sente", emphasis: "secondary", rank: 2 },
             { from: "9g", to: "9f", side: "sente", emphasis: "faint", rank: 3 },
@@ -263,7 +263,7 @@ describe("ShogiBoardArrows", () => {
 
         it("大きな盤では 2 番手から番号だけを付け、離れた候補の番号も灰色にしない", () => {
             const container = renderArrows(candidates);
-            expect(container.querySelector("[data-arrow-label]")?.textContent).toBe("☗次の一手");
+            expect(container.querySelector("[data-arrow-label]")?.textContent).toBe("☗最善手");
             expect(texts(numbers(container))).toEqual(["2", "3"]);
             for (const number of numbers(container)) {
                 expect(number.className).toContain("text-study-best");

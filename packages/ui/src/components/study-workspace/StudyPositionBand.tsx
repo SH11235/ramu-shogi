@@ -7,7 +7,13 @@ import { RamRunningIcon } from "../ram-running-icon";
 import { StudyArrowSwatch, StudyNextMoveLabel } from "./StudyArrowSwatch";
 import { PlayIcon } from "./StudyIcons";
 import { StudyReadModeGroup } from "./StudyReadModeGroup";
-import { formatStudyScore, fullWidthCount, isStudySolved, studyScoreSide } from "./studyView";
+import {
+    formatShortStudyScore,
+    formatStudyScore,
+    fullWidthCount,
+    isStudySolved,
+    studyScoreSide,
+} from "./studyView";
 
 export interface StudyBandLine {
     bestMove: string | null;
@@ -26,12 +32,12 @@ export function studyBandScoreColor(line?: StudyBandLine | null): string {
 
 /**
  * 「7五銀左上不成」や「S84-75=」を、駒名を省いた「7五(84)不成」「84-75=」にする。移動元と移動先が残るので、
- * どの駒の手かは 1 つに決まる。
+ * どの駒の手かは 1 つに決まる。「Bx22+」のように移動元の無い表記は、駒名を省くと読めないので変えない。
  */
 const squaresOnly = (notation: string, origin: string | undefined): string =>
     origin
         ? `${notation.slice(0, 2)}${origin}${/不?成$/.exec(notation)?.[0] ?? ""}`
-        : notation.replace(/^\s*\+?[A-Z]/, "");
+        : notation.replace(/^\s*\+?[A-Z](?=\d\d)/, "");
 
 const hasValue = (line: StudyBandLine | null): line is StudyBandLine =>
     line !== null && (line.score !== null || line.bestMove !== null);
@@ -66,6 +72,7 @@ export function StudyPositionBand({
     onPlayRecord,
     played,
     showsArrow = false,
+    afterVerdict = false,
     compact = false,
 }: {
     live: StudyBandLine | null;
@@ -85,6 +92,8 @@ export function StudyPositionBand({
     played?: ReactNode;
     /** 盤に第一候補の矢印を出しているか。出していれば、次の手を指す言葉を同じ色にする。 */
     showsArrow?: boolean;
+    /** 指した手の判定が出ている局面か。「最善だった手」と読み違えないよう、その次の手だと言う。 */
+    afterVerdict?: boolean;
     compact?: boolean;
 }): ReactElement {
     const statusId = useId();
@@ -133,8 +142,10 @@ export function StudyPositionBand({
           : null;
     // 小さな盤には言葉の札が出ない。値の出どころよりも、盤の矢印と同じ次の手であることを言う。今の読みと
     // 並ぶときも、2 段目の「いま」との違いで、こちらが記録だと分かる。
-    const firstLabel =
-        compact && primary?.bestMove ? t("study.boardArrow.nextShortLabel") : sourceLabel;
+    const bestLabel = afterVerdict
+        ? t("study.boardArrow.bestReplyLabel")
+        : t("study.boardArrow.bestShortLabel");
+    const firstLabel = compact && primary?.bestMove ? bestLabel : sourceLabel;
     return (
         <div
             className={cn("flex min-w-0 gap-1.5", compact ? "h-11 items-center" : "flex-col")}
@@ -210,6 +221,7 @@ export function StudyPositionBand({
                                 single={!split}
                                 next={mate === null}
                                 showsArrow={showsArrow}
+                                afterVerdict={afterVerdict}
                                 status={
                                     status ??
                                     (primary ? null : t("study.positionBand.unanalyzedLabel"))
@@ -245,6 +257,7 @@ function BandRow({
     single = false,
     next = false,
     showsArrow = false,
+    afterVerdict = false,
     answered = false,
     onPlay,
 }: {
@@ -256,6 +269,7 @@ function BandRow({
     /** 盤の第一候補と同じ、次の手の行である。 */
     next?: boolean;
     showsArrow?: boolean;
+    afterVerdict?: boolean;
     /** `status` が、読み終えた答え（詰みの有無）である。 */
     answered?: boolean;
     onPlay?: () => void;
@@ -275,7 +289,11 @@ function BandRow({
     const notation = side ? shortMove?.slice(1).replace("　", "") : shortMove;
     const longNotation = !!notation && fullWidthCount(notation) > 4;
     const longMove = compact && !!notation && notation.length > 4;
-    const fallback = longMove && notation.length > 6 ? squaresOnly(notation, origin) : null;
+    // 矢印の見本を並べると、もう 1 字分早く入らなくなる。
+    const fallback =
+        longMove && notation.length > (next && showsArrow ? 5 : 6)
+            ? squaresOnly(notation, origin)
+            : null;
     // 2 段に並べるときは、どちらが記録でどちらが今の読みかを見分けられるよう、手番の印を先に省く。
     // 詰めても名前と手が入らない幅でだけ、名前を省く。
     // 名前は 12px、手は 1 段なら 14px、2 段なら 12px の字で出る。手が切れない幅を長さから決め、手番の印、名前の順に省く。
@@ -306,6 +324,7 @@ function BandRow({
                 {next && move && !compact && (
                     <StudyNextMoveLabel
                         showsArrow={showsArrow}
+                        afterVerdict={afterVerdict}
                         className={
                             single ? "flex text-xs leading-tight" : "pe-1.5 @max-[24rem]:hidden"
                         }
@@ -394,10 +413,7 @@ function BandRow({
                                     aria-hidden="true"
                                     className={compact ? "@[12rem]:hidden" : "@[17rem]:hidden"}
                                 >
-                                    {t("study.positionBand.shortMateScore", {
-                                        winner: mate.winner,
-                                        plies: String(mate.plies || ""),
-                                    })}
+                                    {formatShortStudyScore(mate)}
                                 </span>
                             </>
                         ) : (

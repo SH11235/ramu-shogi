@@ -2973,8 +2973,9 @@ export interface MessageArgs {
     "study.analysisSettings.usePassDescription": undefined;
     "study.analysisSettings.usePassLabel": undefined;
     "study.apiError.rateLimited": undefined;
-    "study.boardArrow.nextLabel": { "side": string };
-    "study.boardArrow.nextShortLabel": undefined;
+    "study.boardArrow.bestLabel": { "side": string };
+    "study.boardArrow.bestReplyLabel": undefined;
+    "study.boardArrow.bestShortLabel": undefined;
     "study.boardArrow.rankLabel": { "rank": string | number };
     "study.bookExport.approveToggleLabel": undefined;
     "study.bookExport.approvedToggleLabel": undefined;

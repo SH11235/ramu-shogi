@@ -5,7 +5,12 @@ import { StudyArrowSwatch } from "./StudyArrowSwatch";
 import { PlayIcon } from "./StudyIcons";
 import { STUDY_VERDICT_LABEL, StudyVerdictBadge, StudyVerdictSymbol } from "./StudyVerdictBadge";
 import type { StudyMoveVerdict } from "./studyMoveVerdict";
-import { formatStudyScore, fullWidthCount, studyScoreSide } from "./studyView";
+import {
+    formatShortStudyScore,
+    formatStudyScore,
+    fullWidthCount,
+    studyScoreSide,
+} from "./studyView";
 
 const scoreClass = (score: StudyMoveVerdict["score"]): string => {
     const side = studyScoreSide(score);
@@ -119,13 +124,27 @@ export function StudyHeadingVerdict({
     );
 }
 
+/** 帯の幅がこの値（px）に満たないとき、要素を隠すクラスと、代わりの見本を出すクラス。 */
+const BAND_STEPS = [
+    { below: 128, hide: "@max-[8rem]:sr-only", show: "@max-[8rem]:flex" },
+    { below: 144, hide: "@max-[9rem]:sr-only", show: "@max-[9rem]:flex" },
+    { below: 160, hide: "@max-[10rem]:sr-only", show: "@max-[10rem]:flex" },
+    { below: 176, hide: "@max-[11rem]:sr-only", show: "@max-[11rem]:flex" },
+    { below: 192, hide: "@max-[12rem]:sr-only", show: "@max-[12rem]:flex" },
+    { below: 208, hide: "@max-[13rem]:sr-only", show: "@max-[13rem]:flex" },
+    { below: 224, hide: "@max-[14rem]:sr-only", show: "@max-[14rem]:flex" },
+] as const;
+
+const bandNarrowerThan = (px: number): (typeof BAND_STEPS)[number] =>
+    BAND_STEPS.find(({ below }) => below >= px) ?? BAND_STEPS[BAND_STEPS.length - 1];
+
 /** 帯の手。狭ければ手番の印も省く。 */
-function BandMove({ move }: { move: string | null }): ReactElement {
+function BandMove({ move, hideSide }: { move: string | null; hideSide: string }): ReactElement {
     const text = compactMove(move);
     const side = /^[☗☖]/.exec(text)?.[0];
     return (
         <span className="min-w-0 truncate font-medium text-wafuu-sumi" title={move ?? undefined}>
-            {side && <span className="@max-[10rem]:sr-only">{side}</span>}
+            {side && <span className={hideSide}>{side}</span>}
             {side ? text.slice(1) : text}
         </span>
     );
@@ -169,15 +188,36 @@ export function StudyBandVerdict({
             fullWidthCount(compactMove(move)),
         ),
     );
-    // 「深さ」が長い言語では、手が切れる前に深さを省く。
-    const detailCrowds = widest + fullWidthCount(next?.detail ?? "") > 8.5;
+    const replyLabel = t("study.boardArrow.bestReplyLabel");
+    // 手が切れる前に、深さ、手番の印、言葉の順に省く。字は 12px、列の間と左右の余白は合わせて 20px。
+    const detailCrowds =
+        fullWidthCount(replyLabel) + widest + fullWidthCount(next?.detail ?? "") > 12.3;
+    const withSidePx =
+        (fullWidthCount(replyLabel) +
+            widest +
+            fullWidthCount(formatShortStudyScore(verdict.score))) *
+            12 +
+        20;
+    const reply = bandNarrowerThan(withSidePx - 12);
+    const hideSide = bandNarrowerThan(next ? Math.max(withSidePx, 160) : 160).hide;
     const scored = (score: StudyMoveVerdict["score"]) => (
-        <span className={cn("text-right", scoreClass(score))}>{formatStudyScore(score)}</span>
+        <span className={cn("text-right", scoreClass(score))}>
+            {score?.kind === "mate" ? (
+                <>
+                    <span className="@max-[14rem]:sr-only">{formatStudyScore(score)}</span>
+                    <span aria-hidden="true" className="@[14rem]:hidden">
+                        {formatShortStudyScore(score)}
+                    </span>
+                </>
+            ) : (
+                formatStudyScore(score)
+            )}
+        </span>
     );
     const row = (label: ReactNode, move: string | null, value: ReactNode) => (
         <div className="col-span-full grid min-w-0 grid-cols-subgrid items-center">
             <span className="flex shrink-0 items-center text-wafuu-sumi-light">{label}</span>
-            <BandMove move={move} />
+            <BandMove move={move} hideSide={hideSide} />
             {value}
         </div>
     );
@@ -214,11 +254,9 @@ export function StudyBandVerdict({
                         <span
                             className={cn("flex", next.showsArrow && "font-medium text-study-best")}
                         >
-                            <span className="@max-[8rem]:sr-only">
-                                {t("study.boardArrow.nextShortLabel")}
-                            </span>
+                            <span className={reply.hide}>{replyLabel}</span>
                             {next.showsArrow && (
-                                <span className="hidden @max-[8rem]:flex">
+                                <span className={cn("hidden", reply.show)}>
                                     <StudyArrowSwatch emphasis="primary" />
                                 </span>
                             )}

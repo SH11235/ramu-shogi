@@ -167,6 +167,15 @@ export function formatStudyScore(score: StudyScore | null | undefined): string {
     });
 }
 
+/** 狭い欄に出す評価値。詰みは「+詰12」のように、符号と手数だけにする。 */
+export const formatShortStudyScore = (score: StudyScore | null | undefined): string =>
+    score?.kind === "mate"
+        ? t("study.positionBand.shortMateScore", {
+              winner: score.winner,
+              plies: String(score.plies || ""),
+          })
+        : formatStudyScore(score);
+
 /** 評価値がどちらに傾いているか（色分け用。色だけに頼らず、数値と符号も必ず出す）。 */
 export function studyScoreSide(score: StudyScore | null | undefined): Player | null {
     if (!score) return null;
@@ -411,7 +420,7 @@ export interface StudyCandidateArrow {
 
 /**
  * 候補の上から `count` 個について、最初の手 (`usi`) を盤の矢印にする。描けない手は飛ばす。
- * どの手にも候補の欄と同じ順位を、第一候補（順位が 1）には次の手だと分かる言葉も付ける。
+ * どの手にも候補の欄と同じ順位を、第一候補（順位が 1）には最善手だと分かる言葉も付ける。
  */
 export function studyCandidateArrowPlan(
     node: KifuNode,
@@ -426,7 +435,7 @@ export function studyCandidateArrowPlan(
         const emphasis = index === 0 ? "primary" : candidateEmphasis(best, candidate.score);
         const arrow = usi ? studyMoveArrow(usi, side, emphasis) : null;
         if (!arrow) return [];
-        const label = candidate === top ? t("study.boardArrow.nextLabel", { side }) : undefined;
+        const label = candidate === top ? t("study.boardArrow.bestLabel", { side }) : undefined;
         return [{ usi, arrow: { ...arrow, rank: candidate.rank, ...(label && { label }) } }];
     });
 }

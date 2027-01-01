@@ -13,10 +13,13 @@ const SWATCH_PATH: Record<RecommendedArrowEmphasis, string> = {
 /** 盤の第一候補の矢印と同じ色の、次の手を指す言葉。盤に矢印が無ければ、色も見本も付けない。 */
 export function StudyNextMoveLabel({
     showsArrow,
+    afterVerdict = false,
     className,
 }: {
     /** 盤に第一候補の矢印を出しているか。 */
     showsArrow: boolean;
+    /** 指した手の判定と並べるか。指した手の代わりの手と読み違えないよう、その次の手だと言う。 */
+    afterVerdict?: boolean;
     className?: string;
 }): ReactElement {
     return (
@@ -29,7 +32,9 @@ export function StudyNextMoveLabel({
             )}
         >
             {showsArrow && <StudyArrowSwatch emphasis="primary" />}
-            {t("study.boardArrow.nextShortLabel")}
+            {afterVerdict
+                ? t("study.boardArrow.bestReplyLabel")
+                : t("study.boardArrow.bestShortLabel")}
         </span>
     );
 }

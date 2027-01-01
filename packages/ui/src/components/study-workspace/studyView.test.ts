@@ -487,7 +487,7 @@ describe("studyCandidateArrowPlan", () => {
                     emphasis: "secondary",
                     dropPiece: "B",
                     rank: 1,
-                    label: "☖次の一手",
+                    label: "☖最善手",
                 },
             },
         ]);
@@ -512,7 +512,7 @@ describe("studyCandidateArrowPlan", () => {
                 scored(3, "6c6d", { kind: "cp", value: 180 }),
             ]),
         ).toEqual([
-            ["primary", 1, "☖次の一手"],
+            ["primary", 1, "☖最善手"],
             ["secondary", 2, undefined],
             ["faint", 3, undefined],
         ]);
@@ -523,7 +523,7 @@ describe("studyCandidateArrowPlan", () => {
                 scored(3, "6c6d", mate),
             ]),
         ).toEqual([
-            ["primary", 1, "☖次の一手"],
+            ["primary", 1, "☖最善手"],
             ["secondary", 2, undefined],
             ["faint", 3, undefined],
         ]);
@@ -533,11 +533,11 @@ describe("studyCandidateArrowPlan", () => {
                 { ...scored(2, "4c4d", { kind: "cp", value: 150 }), depth: 19 },
             ]),
         ).toEqual([
-            ["primary", 1, "☖次の一手"],
+            ["primary", 1, "☖最善手"],
             ["secondary", 2, undefined],
         ]);
         expect(summary([scored(1, "2c2d", mate), scored(2, "4c4d", mate)])).toEqual([
-            ["primary", 1, "☖次の一手"],
+            ["primary", 1, "☖最善手"],
             ["secondary", 2, undefined],
         ]);
     });
@@ -558,7 +558,7 @@ describe("studyCandidateArrowPlan", () => {
             studyCandidateArrowPlan(node, [candidate(1, "2c2d"), candidate(2, "4c4d")], 1).map(
                 ({ arrow }) => arrow.label,
             ),
-        ).toEqual(["☖次の一手"]);
+        ).toEqual(["☖最善手"]);
         expect(studyCandidateArrowPlan(node, [candidate(1, "7g7g")], 1)).toEqual([]);
         expect(
             studyCandidateArrowPlan(node, [candidate(1, "pass"), candidate(2, "4c4d")], 2),

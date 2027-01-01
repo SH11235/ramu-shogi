@@ -30,7 +30,12 @@ const BISHOP_KIFU = [
 ].join("\n");
 const SILVER_KIFU = ["1 ７六歩(77)", "2 ４二銀(31)", "3 ２六歩(27)"].join("\n");
 
-type Candidate = { score: { kind: "cp"; value: number }; pv: readonly string[] };
+type Candidate = {
+    score:
+        | { kind: "cp"; value: number }
+        | { kind: "mate"; winner: "sente" | "gote"; plies: number };
+    pv: readonly string[];
+};
 interface NotePosition {
     candidates?: readonly Candidate[];
     source?: { score: object; pv?: readonly string[] };
@@ -418,7 +423,7 @@ for (const [name, size] of Object.entries({
 }
 
 for (const [name, size] of Object.entries({ pc: SIZES.pc, hd: SIZES.hd })) {
-    test(`いちばん上の段へ向かう「次の一手」の札が、盤の端で切れない ${name}`, async ({
+    test(`いちばん上の段へ向かう「最善手」の札が、盤の端で切れない ${name}`, async ({
         page,
         baseURL,
     }) => {
@@ -512,12 +517,16 @@ for (const [name, size] of Object.entries({
     "820x1180": { width: 820, height: 1180 },
     ...PHONES,
     se: SIZES.se,
+    small: SIZES.small,
 })) {
     for (const locale of ["ja", "en"] as const) {
         test(`悪手の局面の矢印は、解析を切れば最善だった手だけ、入れれば次の手だけになる ${locale} ${name}`, async ({
             page,
             baseURL,
+            hasTouch,
         }) => {
+            // 幅 320px の端末に、幅を取るスクロールバーは出ない。
+            test.skip(name === "small" && !hasTouch);
             await page.setViewportSize(size);
             await openNote(page, baseURL, {
                 kifu: BISHOP_KIFU,
@@ -567,9 +576,15 @@ for (const [name, size] of Object.entries({
             const nextWord = page
                 .locator("[data-study-next-move].text-study-best:visible")
                 .or(page.locator("[data-study-band-verdict] .text-study-best:visible"))
-                .filter({ hasText: locale === "ja" ? "次の一手" : "Next" });
+                .filter({ hasText: locale === "ja" ? "次の最善手" : "Best reply" });
             // 見出しに入らない幅では、折り返して隠れた見出しの代わりに読みの帯の言葉が見える。
-            await expect.poll(() => inViewportCount(nextWord)).toBeGreaterThan(0);
+            // 幅 320px で言葉と手が両方は入らないときは、盤の矢印と同じ見本が代わりをする。
+            const swatch = page.locator(
+                '[data-study-band-verdict] [data-arrow-swatch="primary"]:visible',
+            );
+            await expect
+                .poll(() => inViewportCount(name === "small" ? nextWord.or(swatch) : nextWord))
+                .toBeGreaterThan(0);
             await expect(
                 page
                     .locator("[data-study-band-verdict] .text-study-best:visible")
@@ -624,6 +639,48 @@ for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se })) {
             expect(await cut()).toBe(false);
         });
     }
+}
+
+for (const locale of LOCALES) {
+    test(`詰みの評価値と並んでも、帯の手は切れない ${locale} small`, async ({
+        page,
+        baseURL,
+        hasTouch,
+    }) => {
+        // 幅 320px の端末に、幅を取るスクロールバーは出ない。
+        test.skip(!hasTouch);
+        await page.setViewportSize(SIZES.small);
+        await openNote(page, baseURL, {
+            kifu: BISHOP_KIFU,
+            locale,
+            ply: 3,
+            positions: [
+                { candidates: [cp(50, ["7g7f"])] },
+                { candidates: [cp(60, ["3c3d"])] },
+                { candidates: [cp(40, ["8h2b+"])] },
+                {
+                    depth: 60,
+                    candidates: [
+                        { score: { kind: "mate", winner: "sente", plies: 12 }, pv: ["2a3c"] },
+                    ],
+                },
+            ],
+        });
+        const band = page.locator("[data-study-band-verdict]:visible");
+        const cut = () =>
+            band
+                .locator(".truncate")
+                .evaluateAll((moves) =>
+                    moves
+                        .filter((move) => move.scrollWidth > move.clientWidth)
+                        .map((move) => move.textContent),
+                );
+        await expect(band).toBeInViewport();
+        expect.soft(await cut(), "切れた手").toEqual([]);
+        await page.getByRole("switch").first().click();
+        await expect(page.locator('[data-arrow="primary"]:visible')).toHaveCount(1);
+        expect.soft(await cut(), "解析を入れた後の切れた手").toEqual([]);
+    });
 }
 
 test("低い PC の木の画面でも、緑の矢印が最善だった手だと帯が言う", async ({ page, baseURL }) => {

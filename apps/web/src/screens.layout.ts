@@ -2,7 +2,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { LOCALES, type Locale, localizePath, readLocaleCookie } from "@shogi/i18n";
 import { expectReachable, SIZES } from "./layout-fit";
 import { COCO_IMAGE, installLocalLayoutRoutes } from "./layout-local";
-import { installLayoutHooks, localOnly, routeApi } from "./layout-setup";
+import { gameListFixture, installLayoutHooks, localOnly, routeApi } from "./layout-setup";
 
 installLayoutHooks();
 
@@ -815,14 +815,14 @@ async function openLongGame(page: Page, baseURL: string): Promise<void> {
         }),
     );
     await page.goto("/public/games/layout-steps");
-    await page.getByText("143/143").waitFor();
+    await page.getByText("143/143").filter({ visible: true }).first().waitFor();
 }
 
 test.describe("手送りの行", () => {
     // PC のスクロールバーは幅を取り、スマホの実際の行より狭くなる。
     // 配備先はブラウザの言語に合う版へ移すので、日本語のボタン名で探せるよう言語を決めておく
     test.use({ hasTouch: true, isMobile: true, locale: "ja-JP" });
-    for (const width of [320, 375, 430]) {
+    for (const width of [320, 375, 430, 768]) {
         test(`棋譜の再生 ${width}`, async ({ page, baseURL }) => {
             await page.setViewportSize({ width, height: 812 });
             await openLongGame(page, baseURL ?? "");
@@ -830,8 +830,8 @@ test.describe("手送りの行", () => {
         });
     }
 
-    // 1024 は棋譜の欄がいちばん狭くなる幅
-    for (const width of [768, 1024]) {
+    // 1000 は、棋譜の欄を盤の横に並べるいちばん狭い幅
+    for (const width of [1000, 1280]) {
         test(`棋譜の再生の棋譜欄 ${width}`, async ({ page, baseURL }) => {
             await page.setViewportSize({ width, height: 900 });
             await openLongGame(page, baseURL ?? "");
@@ -846,6 +846,8 @@ test.describe("手送りの行", () => {
         [430, 812, 16],
         [800, 360, 16],
         [844, 390, 16],
+        [820, 1180, 16],
+        [1024, 768, 20],
     ]) {
         test(`研究ノートの変化 ${width}x${height} 文字 ${fontSize}`, async ({ page, baseURL }) => {
             await page.setViewportSize({ width, height });
@@ -858,8 +860,10 @@ test.describe("手送りの行", () => {
                 .locator("ol ul li:has(> button ~ button) > button")
                 .first()
                 .dispatchEvent("click");
-            if (width < 768) await page.getByRole("button", { name: "本譜に戻る" }).waitFor();
-            else await page.getByText("変化を表示中").waitFor();
+            // スマホの幅と横に倒したスマホは、手数の場所が「本譜へ」に替わる
+            if (width < 768 || height < 500)
+                await page.getByRole("button", { name: /本譜へ/ }).waitFor();
+            else await page.getByRole("button", { name: "本譜に戻る" }).waitFor();
             await page.addStyleTag({ content: `html { font-size: ${fontSize}px }` });
             await expectStepsApart(page, 4);
         });

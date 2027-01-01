@@ -2339,7 +2339,7 @@ function StudyWorkspaceContent({
                     className="hidden h-7 min-w-0 flex-1 flex-wrap justify-end overflow-hidden text-xs @max-[36rem]:flex"
                 >
                     <span className="h-7 w-px" />
-                    <StudyNextMoveLabel showsArrow className="h-7" />
+                    <StudyNextMoveLabel showsArrow afterVerdict className="h-7" />
                 </span>
             )}
             {/* 手番は右端の決まった位置に置く（指した手の長さや判定の有無で動かないように）。 */}
@@ -2655,6 +2655,7 @@ function StudyWorkspaceContent({
             onPlayRecord={isMobile ? undefined : playRecordPv}
             played={played}
             showsArrow={showsNextArrow}
+            afterVerdict={verdict !== null}
             reading={bandReading}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。

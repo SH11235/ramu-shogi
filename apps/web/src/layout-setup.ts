@@ -53,7 +53,7 @@ export function installLayoutHooks(): void {
 }
 
 /** 対局の記録の一覧 (API の応答)。公開の一覧には公開の記録だけを返す */
-function gameListFixture(publicOnly: boolean) {
+export function gameListFixture(publicOnly: boolean) {
     const participants = (b: string, w: string) => [
         { seat: "b", userId: null, displayNameSnapshot: b },
         { seat: "w", userId: null, displayNameSnapshot: w },

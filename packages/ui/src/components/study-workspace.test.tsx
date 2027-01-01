@@ -590,7 +590,7 @@ describe("StudyWorkspaceView の指した手の判定", () => {
         it("解析を入れると、次の手の候補だけに替わり、判定と最善だった手は見出しに残る", () => {
             openBlunder("read");
             expect(drawn()).toEqual(["primary"]);
-            expect(labels()).toEqual(["☗次の一手"]);
+            expect(labels()).toEqual(["☗最善手"]);
             expect(swatches()).toEqual(["primary", "primary"]);
             expect(nextWords()?.className).toContain("text-study-best");
             expect(verdict()?.textContent).toMatch(/悪手.*最善だった手.*8四歩/);
@@ -668,7 +668,7 @@ describe("StudyWorkspaceView の指した手の判定", () => {
                 render(<Harness initialDoc={noted} initialNodeId={ids[2]} />);
                 media.mockRestore();
                 const row = document.querySelector("[data-study-band-verdict]")?.lastElementChild;
-                expect(row?.textContent).toContain("次の一手");
+                expect(row?.textContent).toContain("次の最善手");
                 expect(drawn()).toEqual(colored ? ["primary"] : []);
                 expect(row?.querySelector(".text-study-best") !== null).toBe(colored);
                 expect(row?.querySelector("[data-arrow-swatch]") !== null).toBe(colored);
@@ -677,7 +677,7 @@ describe("StudyWorkspaceView の指した手の判定", () => {
 
         it.each([
             ["stop", "最善だった手"],
-            ["read", "次の一手"],
+            ["read", "次の最善手"],
         ])("木の画面の帯も、盤の矢印がどちらの手かを言う（解析 %s）", (readMode, words) => {
             openBlunder(readMode);
             fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
@@ -1912,7 +1912,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         const panel = screen.getByRole("region", { name: "候補手" });
         const band = within(panel).getByRole("status", { name: "この局面の最善手" });
         expect(band.children).toHaveLength(2);
-        expect(band.textContent).toMatch(/^次の一手記録☗2六歩/);
+        expect(band.textContent).toMatch(/^最善手記録☗2六歩/);
         expect(band.textContent).toContain("+120");
         expect(within(panel).getByRole("region", { name: "今の読み" })).toBeTruthy();
     });

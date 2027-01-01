@@ -243,7 +243,9 @@ function PublicGameReview({
                     }
                     reviewPrimaryAction={openStudy(columns === "two" ? "inline" : "default")}
                     reviewSecondaryActions={
-                        hasReviewRecord && moves.length === 0 ? <GameInfoKifCopy /> : undefined
+                        hasReviewRecord && moves.length === 0 ? (
+                            <GameInfoKifCopy placement={columns === "two" ? "footer" : "column"} />
+                        ) : undefined
                     }
                     mobileHeaderContent={
                         <span className="line-clamp-1 break-all text-xs font-semibold landscape-phone:line-clamp-2">

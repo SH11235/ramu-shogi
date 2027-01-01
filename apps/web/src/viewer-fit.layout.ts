@@ -625,6 +625,23 @@ for (const size of ["pc", "sp", "short"] as const) {
     });
 }
 
+for (const size of ["window-1024", "window-1279"] as const) {
+    test(`対局情報のシートで棋譜をコピーできなかったとき、理由の文が切れずに見える ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.addInitScript(() => {
+            navigator.clipboard.writeText = () => Promise.reject(new Error("denied"));
+        });
+        await page.setViewportSize(WIDE_SIZES[size]);
+        await openViewer(page, baseURL, "/public/games/layout-moves-0");
+        await visibleButton(page, "対局情報").click();
+        await visibleButton(page, "KIF形式でコピー").last().click();
+        const reason = page.getByRole("alert").filter({ hasText: "棋譜をコピーできませんでした" });
+        await expect(reason).toBeInViewport({ ratio: 0.99 });
+    });
+}
+
 test("「キーボード操作」は、指で操作する端末では出さず、狭い窓の PC では出す sp", async ({
     page,
     baseURL,
