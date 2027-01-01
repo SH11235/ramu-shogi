@@ -2300,12 +2300,8 @@ function StudyWorkspaceContent({
               )
             : [];
     const nextUsi = currentResult ? studyBestCandidate(currentResult)?.pv[0] : undefined;
-    // 帯が次の手を言わない間は、札の無い矢印の意味が分からない。詰みの答えを出している間（スマートフォンで
-    // 指した手と並べる帯だけは言う）と、第一候補がパスなどで描けず、帯の手と違う矢印だけが残るとき。
-    const arrowsNeedLabel =
-        (mateAnswer !== null && !(isMobile && verdict)) ||
-        !candidateArrows.some(({ usi }) => usi === nextUsi);
-    const nextArrowSide = arrowsNeedLabel ? null : currentNode.positionAfter.turn;
+    // 第一候補がパスなどで描けなければ、盤には帯の手と違う矢印だけが残る。
+    const showsNextArrow = candidateArrows.some(({ usi }) => usi === nextUsi);
     const verdictSquare = lastMoveOf(currentNode.usiMove)?.to;
     const playVerdictBest = (): void => {
         if (verdict?.best) previewPv(verdict.best);
@@ -2332,14 +2328,14 @@ function StudyWorkspaceContent({
                     onPlayBest={playVerdictBest}
                 />
             )}
-            {/* 札を出せない小さな盤でも、矢印が次の手だと分かるようにする。並べる幅が無ければ折り返して隠す。 */}
-            {verdict && nextArrowSide && (
+            {/* 言葉の札を出せない小さな盤でも、矢印が次の手だと分かるようにする。並べる幅が無ければ折り返して隠す。 */}
+            {verdict && showsNextArrow && (
                 <span
                     aria-hidden="true"
                     className="hidden h-7 min-w-0 flex-1 flex-wrap justify-end overflow-hidden text-xs @max-[36rem]:flex"
                 >
                     <span className="h-7 w-px" />
-                    <StudyNextMoveLabel arrowSide={nextArrowSide} className="h-7" />
+                    <StudyNextMoveLabel showsArrow className="h-7" />
                 </span>
             )}
             {/* 手番は右端の決まった位置に置く（指した手の長さや判定の有無で動かないように）。 */}
@@ -2385,9 +2381,7 @@ function StudyWorkspaceContent({
     });
     const boardMarks: ShogiBoardMark[] = [
         ...(retrying && retry.state ? studyRetryMarks(retry.state, tree) : []),
-        ...candidateArrows.map(({ arrow }) =>
-            arrowsNeedLabel ? { ...arrow, needsLabel: true } : arrow,
-        ),
+        ...candidateArrows.map(({ arrow }) => arrow),
         ...(verdictArrow ? [verdictArrow] : []),
         ...(boardVerdict && verdictSquare
             ? [{ square: verdictSquare, verdict: boardVerdict }]
@@ -2613,7 +2607,7 @@ function StudyWorkspaceContent({
         : arrowKind === "candidates"
           ? {
                 kind: "candidates",
-                side: nextArrowSide,
+                showsArrow: showsNextArrow,
                 move: nextLine?.bestMove ?? null,
                 detail: isStudySolved(nextLine)
                     ? t("study.candidates.solvedLabel")
@@ -2644,7 +2638,7 @@ function StudyWorkspaceContent({
             // 指では帯に触れただけで盤が動かないようにする。読み筋は候補手の欄の ▶ から見る。
             onPlayRecord={isMobile ? undefined : playRecordPv}
             played={played}
-            arrowSide={nextArrowSide}
+            showsArrow={showsNextArrow}
             reading={bandReading}
             notice={autoReadingFinished ? t("study.workspace.autoReadingFinishedNotice") : null}
             // 帯はこの局面のことなので「この局面は」を省き、幅の狭い画面でも最後まで読めるようにする。

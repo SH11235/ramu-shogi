@@ -50,7 +50,11 @@ import {
 } from "../../notation/moveDisplay";
 import { translateSavedGameEndReason } from "../online-game-view/gameResultText";
 import { resolveRshogiVenue } from "../rshogi-csa-venue";
-import type { ShogiBoardArrow, ShogiBoardArrowEmphasis } from "../shogi-board-arrows";
+import type {
+    RecommendedArrowEmphasis,
+    ShogiBoardArrow,
+    ShogiBoardArrowEmphasis,
+} from "../shogi-board-arrows";
 import { type EvalHistory, formatEval } from "../shogi-match/utils/kifFormat";
 import { playableStudyResult } from "./studyPlayable";
 
@@ -343,11 +347,11 @@ export const fullWidthCount = (text: string): number =>
     [...text].reduce((sum, char) => sum + (char <= "~" ? 0.6 : 1), 0);
 
 /** 1 手を盤の矢印にする。パス・読めない手・移動元と移動先が同じ手は描けないので null。 */
-export function studyMoveArrow(
+export function studyMoveArrow<Emphasis extends ShogiBoardArrowEmphasis>(
     usi: string,
     side: Player,
-    emphasis: ShogiBoardArrowEmphasis,
-): ShogiBoardArrow | null {
+    emphasis: Emphasis,
+): (ShogiBoardArrow & { emphasis: Emphasis }) | null {
     const drop = /^([PLNSGBR])\*([1-9][a-i])$/.exec(usi);
     if (drop) return { from: null, to: drop[2], side, emphasis, dropPiece: drop[1] as PieceType };
     const board = /^([1-9][a-i])([1-9][a-i])\+?$/.exec(usi);
@@ -400,42 +404,30 @@ export function studyBoardArrowKind({
     return showsCandidates ? "candidates" : null;
 }
 
+export interface StudyCandidateArrow {
+    usi: string;
+    arrow: ShogiBoardArrow & { emphasis: RecommendedArrowEmphasis };
+}
+
 /**
  * 候補の上から `count` 個について、最初の手 (`usi`) を盤の矢印にする。描けない手は飛ばす。
- * 第一候補（順位が 1）には次の手だと分かる言葉を、ほかには候補の欄と同じ順位と評価値を札に付ける。
- * 前の深さのまま残っている候補と詰みの候補は、値を比べられないので順位だけにする。
+ * どの手にも候補の欄と同じ順位を、第一候補（順位が 1）には次の手だと分かる言葉も付ける。
  */
 export function studyCandidateArrowPlan(
     node: KifuNode,
     candidates: readonly StudyCandidate[],
     count: number,
-): Array<{ usi: string; arrow: ShogiBoardArrow }> {
+): StudyCandidateArrow[] {
     const side = node.positionAfter.turn;
     const top = candidates.find((candidate) => candidate.rank === 1) ?? candidates[0];
     const best = top?.score ?? null;
-    const drawable = candidates.slice(0, count).flatMap((candidate, index) => {
+    return candidates.slice(0, count).flatMap((candidate, index) => {
         const usi: string | undefined = candidate.pv[0];
         const emphasis = index === 0 ? "primary" : candidateEmphasis(best, candidate.score);
         const arrow = usi ? studyMoveArrow(usi, side, emphasis) : null;
-        return arrow ? [{ candidate, usi, arrow }] : [];
-    });
-    // 成と不成、同じマスへの別の駒打ちは絵が重なって読めないので、上の候補だけを描く。
-    const plan = drawable.filter(
-        ({ arrow }, index) =>
-            !drawable
-                .slice(0, index)
-                .some((above) => above.arrow.from === arrow.from && above.arrow.to === arrow.to),
-    );
-    return plan.map(({ candidate, usi, arrow }) => {
-        if (candidate === top) {
-            return { usi, arrow: { ...arrow, label: t("study.boardArrow.nextLabel", { side }) } };
-        }
-        const comparable = candidate.depth >= top.depth && candidate.score?.kind === "cp";
-        const label = t("study.boardArrow.rankLabel", {
-            rank: String(candidate.rank),
-            score: comparable ? formatStudyScore(candidate.score) : "",
-        }).trim();
-        return { usi, arrow: { ...arrow, label } };
+        if (!arrow) return [];
+        const label = candidate === top ? t("study.boardArrow.nextLabel", { side }) : undefined;
+        return [{ usi, arrow: { ...arrow, rank: candidate.rank, ...(label && { label }) } }];
     });
 }
 

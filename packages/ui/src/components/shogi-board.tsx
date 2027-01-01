@@ -119,7 +119,7 @@ interface ShogiBoardProps {
     /** 行き先の印（点・四隅の鉤）を出すか。切っても、マウスを乗せたときの駒の影は出す */
     showMoveTargets?: boolean;
     /** ヒントとして示す手（動かす駒のマスと行き先。打つ手は行き先だけ）。枠で示す。 */
-    hintMove?: { from?: string | null; to: string; side?: ShogiBoardOwner } | null;
+    hintMove?: { from?: string | null; to: string } | null;
     /** マス目の上に重ねる矢印と印（候補手・指した手の判定など）。 */
     arrows?: readonly ShogiBoardMark[];
     /** 盤の上に重ねて出すもの（終局の判子など）。盤の枠いっぱいの位置の基準で置く */
@@ -313,14 +313,9 @@ export function ShogiBoard({
                                             data-hint={isHintTo ? "to" : "from"}
                                             className={cn(
                                                 "pointer-events-none absolute inset-0 z-10 rounded-sm",
-                                                // 色は指す側の色（先手 = 朱、後手 = 藍）。
-                                                hintMove?.side === "sente"
-                                                    ? isHintTo
-                                                        ? "bg-wafuu-shu/20 ring-[3px] ring-inset ring-wafuu-shu"
-                                                        : "border-2 border-dashed border-wafuu-shu"
-                                                    : isHintTo
-                                                      ? "bg-wafuu-ai/25 ring-[3px] ring-inset ring-wafuu-ai"
-                                                      : "border-2 border-dashed border-wafuu-ai",
+                                                isHintTo
+                                                    ? "bg-study-best/20 ring-[3px] ring-inset ring-study-best"
+                                                    : "border-2 border-dashed border-study-best",
                                             )}
                                         />
                                     )}
@@ -426,7 +421,13 @@ export function ShogiBoard({
                         }),
                     )}
                     {arrows && arrows.length > 0 && (
-                        <ShogiBoardArrows arrows={arrows} flipBoard={flipBoard} />
+                        <ShogiBoardArrows
+                            arrows={arrows}
+                            flipBoard={flipBoard}
+                            pieceSquares={
+                                new Set(grid.flat().flatMap(({ id, piece }) => (piece ? id : [])))
+                            }
+                        />
                     )}
                 </div>
                 {/* 盤外ラベル: 段（右） */}
