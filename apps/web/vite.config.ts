@@ -164,6 +164,7 @@ function chunkName(id: string): string | undefined {
         // 盤のある画面だけが使う。放置すると、数 KB のファイルが別々にできて読み込みの回数が増える。
         normalizedId.endsWith("/packages/ui/src/components/static-board-view.tsx") ||
         normalizedId.endsWith("/packages/ui/src/components/KifuKeyboardHelp.tsx") ||
+        normalizedId.endsWith("/packages/ui/src/components/mobile-game-info.tsx") ||
         normalizedId.endsWith("/packages/app-controller/src/analysis-controller.ts")
     ) {
         return "shogi-match";

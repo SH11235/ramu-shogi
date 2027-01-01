@@ -21,7 +21,10 @@ interface StudyPositionEditorProps
     onCancel: () => void;
 }
 
-/** 研究ノートの開始局面を並べる画面。 */
+/**
+ * 研究ノートの開始局面を並べる画面。対局画面のファイルに入るので、study-workspace/ に置くと、
+ * 対局画面を開くだけで研究ノートの画面一式 (~350KB) まで読み込む。
+ */
 export function StudyPositionEditor({
     initialSfen,
     onPositionChange,
