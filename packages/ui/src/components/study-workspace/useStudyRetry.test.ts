@@ -17,7 +17,11 @@ const analyzed = applyStudyOps(doc, [
 const clearSelection = vi.fn();
 const useRetryOf = (current: StudyDocument) => {
     const { tree } = buildStudyStructureTree(current);
-    const results = studyDisplayResults(current, TEST_LAYER_ID);
+    const results = studyDisplayResults(
+        current,
+        TEST_LAYER_ID,
+        buildStudyStructureTree(current).tree,
+    );
     return useStudyRetry({
         tree,
         results,

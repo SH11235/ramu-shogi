@@ -86,7 +86,11 @@ export interface CsaGameState {
     goteName: string | null;
     sfen: string | null;
     moves: string[];
+    /** `moves` の各手を指す直前の局面 (SFEN)。手を棋譜の表記にするのに使う。 */
+    sfensBefore: string[];
     searchInfo: CsaSearchInfo | null;
+    /** `searchInfo` の読み筋が始まる局面 (SFEN)。1 手目の前で局面が届いていない間は null。 */
+    searchSfen: string | null;
     result: CsaGameResult | null;
     error: string | null;
     resumeState: CsaResumeState | null;
@@ -179,7 +183,9 @@ const INITIAL_STATE: CsaGameState = {
     goteName: null,
     sfen: null,
     moves: [],
+    sfensBefore: [],
     searchInfo: null,
+    searchSfen: null,
     result: null,
     error: null,
     resumeState: null,
@@ -213,7 +219,9 @@ function csaGameReducer(state: CsaGameState, action: CsaAction): CsaGameState {
                 goteName: event.gote_name,
                 sfen: null,
                 moves: [],
+                sfensBefore: [],
                 searchInfo: null,
+                searchSfen: null,
                 result: null,
                 resumeState: null,
             };
@@ -227,7 +235,9 @@ function csaGameReducer(state: CsaGameState, action: CsaAction): CsaGameState {
                 goteName: event.gote_name,
                 sfen: event.last_sfen,
                 moves: [],
+                sfensBefore: [],
                 searchInfo: null,
+                searchSfen: null,
                 result: null,
                 resumeState: {
                     gameId: event.game_id,
@@ -249,13 +259,18 @@ function csaGameReducer(state: CsaGameState, action: CsaAction): CsaGameState {
                 ...state,
                 sfen: event.sfen_after,
                 moves: [...state.moves, event.usi_move],
-                searchInfo: event.search ?? state.searchInfo,
+                sfensBefore: [...state.sfensBefore, event.sfen_before],
+                ...(event.search && {
+                    searchInfo: event.search,
+                    searchSfen: event.sfen_before,
+                }),
             };
 
         case "search_info":
             return {
                 ...state,
                 searchInfo: event.info,
+                searchSfen: state.sfen,
             };
 
         case "best_move_selected":

@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { TooltipProvider } from "../tooltip";
 import { StudyCandidatesPanel } from "./StudyCandidatesPanel";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
-import { buildStudyViewTree, studyDisplayResults } from "./studyView";
+import { buildStudyStructureTree, buildStudyViewTree, studyDisplayResults } from "./studyView";
 
 afterEach(() => installSourceTranslatorForTests());
 
@@ -24,7 +24,13 @@ it("パスを隠した読み筋の各操作はフォーカスとクリックで�
         <TooltipProvider>
             <StudyCandidatesPanel
                 node={node}
-                positionResult={studyDisplayResults(note, TEST_LAYER_ID).get(ids[0]) ?? null}
+                positionResult={
+                    studyDisplayResults(
+                        note,
+                        TEST_LAYER_ID,
+                        buildStudyStructureTree(note).tree,
+                    ).get(ids[0]) ?? null
+                }
                 source={{ kind: "csa", score: null, pv, elapsedMs: null }}
                 visibleMainLine={new Set([ids[0]])}
                 analysisMode={null}
@@ -75,7 +81,13 @@ it("定跡の木への印は、送らずに押せるよう候補手の一覧よ�
                 compact={compact}
                 node={node}
                 source={null}
-                positionResult={studyDisplayResults(note, TEST_LAYER_ID).get(ids[0]) ?? null}
+                positionResult={
+                    studyDisplayResults(
+                        note,
+                        TEST_LAYER_ID,
+                        buildStudyStructureTree(note).tree,
+                    ).get(ids[0]) ?? null
+                }
                 visibleMainLine={new Set([ids[0]])}
                 analysisMode={null}
                 isPreparing={false}
@@ -111,7 +123,13 @@ it("英語では、候補手と読み筋を棋譜の一覧と同じ表記にす�
             <StudyCandidatesPanel
                 node={node}
                 source={null}
-                positionResult={studyDisplayResults(note, TEST_LAYER_ID).get(ids[0]) ?? null}
+                positionResult={
+                    studyDisplayResults(
+                        note,
+                        TEST_LAYER_ID,
+                        buildStudyStructureTree(note).tree,
+                    ).get(ids[0]) ?? null
+                }
                 visibleMainLine={null}
                 analysisMode={null}
                 isPreparing={false}
@@ -163,7 +181,11 @@ const panelFor = (
                 source={null}
                 positionResult={
                     candidates.length > 0
-                        ? (studyDisplayResults(note, TEST_LAYER_ID).get(ids[0]) ?? null)
+                        ? (studyDisplayResults(
+                              note,
+                              TEST_LAYER_ID,
+                              buildStudyStructureTree(note).tree,
+                          ).get(ids[0]) ?? null)
                         : null
                 }
                 analysisMode={null}

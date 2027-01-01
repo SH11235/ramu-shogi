@@ -22,6 +22,8 @@ export interface ShogiBoardArrow {
     dropPiece?: PieceType;
     /** 矢印の先に付ける短い札。 */
     label?: string;
+    /** 札が無いと別の意味に読める矢印か。札を出せない盤では、矢印も出さない。 */
+    needsLabel?: boolean;
 }
 
 /** 指した手の判定の印。駒のマスの角に付ける。 */
@@ -55,6 +57,10 @@ const STYLE = {
 /** 後に描くものほど上に重なる。 */
 const DRAW_ORDER: readonly ShogiBoardArrowEmphasis[] = ["faint", "secondary", "primary", "review"];
 
+const GLYPH_GAP = 0.18;
+/** 矢じりの幅の半分（軸の太さを 1 とする）。 */
+const HEAD_HALF = 1.25;
+
 function arrowPath(from: Point, to: Point, width: number): string {
     const dx = to[0] - from[0];
     const dy = to[1] - from[1];
@@ -63,19 +69,20 @@ function arrowPath(from: Point, to: Point, width: number): string {
     const uy = dy / length;
     const nx = -uy;
     const ny = ux;
-    const head = Math.min(width * 2.4, length * 0.6);
-    const headHalf = width * 1.25;
+    const head = Math.min(width * 2.4, (length - GLYPH_GAP * 2) * 0.6);
+    const headHalf = width * HEAD_HALF;
     const half = width / 2;
-    // 動かす駒の文字を隠しすぎないよう、駒の中心から少し離して描き始める。
-    const sx = from[0] + ux * 0.18;
-    const sy = from[1] + uy * 0.18;
-    const bx = to[0] - ux * head;
-    const by = to[1] - uy * head;
+    // 動かす駒と取る駒の文字を隠しすぎないよう、駒の中心から少し離して描く。
+    const sx = from[0] + ux * GLYPH_GAP;
+    const sy = from[1] + uy * GLYPH_GAP;
+    const tip: Point = [to[0] - ux * GLYPH_GAP, to[1] - uy * GLYPH_GAP];
+    const bx = tip[0] - ux * head;
+    const by = tip[1] - uy * head;
     const points: Point[] = [
         [sx + nx * half, sy + ny * half],
         [bx + nx * half, by + ny * half],
         [bx + nx * headHalf, by + ny * headHalf],
-        to,
+        tip,
         [bx - nx * headHalf, by - ny * headHalf],
         [bx - nx * half, by - ny * half],
         [sx - nx * half, sy - ny * half],
@@ -113,9 +120,39 @@ function labelSize(label: string, cellPx: number): { width: number; height: numb
     };
 }
 
+interface Box {
+    x: number;
+    y: number;
+    halfWidth: number;
+    halfHeight: number;
+}
+
+/** 太さのある線分（矢印）が箱に掛かるか。 */
+function crossesBox(from: Point, to: Point, thickness: number, box: Box): boolean {
+    let enter = 0;
+    let leave = 1;
+    for (const [start, end, center, half] of [
+        [from[0], to[0], box.x, box.halfWidth + thickness],
+        [from[1], to[1], box.y, box.halfHeight + thickness],
+    ]) {
+        const low = center - half - start;
+        const high = center + half - start;
+        const delta = end - start;
+        if (delta === 0) {
+            if (low >= 0 || high <= 0) return false;
+            continue;
+        }
+        enter = Math.max(enter, Math.min(low / delta, high / delta));
+        leave = Math.min(leave, Math.max(low / delta, high / delta));
+    }
+    return enter < leave;
+}
+
 /**
- * 札の中心を決める。駒の字に重ねないよう、行き先のマスの上下の辺のうち矢印の来ない側にまたがらせ、
- * 先に置いた札・判定の印と重なるときは、同じ辺の左右、反対の辺の順にずらす。
+ * 札の中心を決める。駒の字に重ねないよう、行き先のマスの上下の辺のうち矢印の来ない側の、マスの境の線に
+ * またがらせる。盤の枠の側には境の線が無い（中へ寄せると駒の字を隠す）ので、反対の辺で矢印をよけて置く。
+ * 先に置いた札・判定の印・矢印と重なるときは、左右にずらす。空きが無い札は出ないので、上に重ねる矢印
+ * （最善だった手・第一候補）の札から置く。
  */
 function placeLabels(
     arrows: readonly ShogiBoardArrow[],
@@ -123,14 +160,17 @@ function placeLabels(
     occupied: readonly Point[],
     cellPx: number,
 ): Array<{ arrow: ShogiBoardArrow; label: string; center: Point }> {
-    const boxes = occupied.map(([x, y]) => ({
+    const boxes: Box[] = occupied.map(([x, y]) => ({
         x,
         y,
         halfWidth: VERDICT_RADIUS,
         halfHeight: VERDICT_RADIUS,
     }));
     const placed: Array<{ arrow: ShogiBoardArrow; label: string; center: Point }> = [];
-    for (const arrow of arrows) {
+    const strongestFirst = [...arrows].sort(
+        (a, b) => DRAW_ORDER.indexOf(b.emphasis) - DRAW_ORDER.indexOf(a.emphasis),
+    );
+    for (const arrow of strongestFirst) {
         const to = centerOf(arrow.to, flipBoard);
         if (!to || !arrow.label) continue;
         const from = arrow.from === null ? null : centerOf(arrow.from, flipBoard);
@@ -141,24 +181,42 @@ function placeLabels(
         const side = from !== null && from[1] < to[1] ? 1 : -1;
         const lean = from === null || from[0] === to[0] ? 0 : from[0] < to[0] ? 0.18 : -0.18;
         const away = lean > 0 ? 1 : -1;
-        const nudges = [0, 0.15, 0.3, 0.45, 0.6, 0.75].map((step) => step * away);
-        const candidates = [side * 0.5, side * -0.5].flatMap((dy) =>
-            [...nudges, ...nudges.map((nudge) => -nudge)].map(
-                (dx): Point => [
-                    clamp(to[0] + lean + dx, halfWidth, 9 - halfWidth),
-                    clamp(to[1] + dy, halfHeight, 9 - halfHeight),
-                ],
-            ),
-        );
-        const free = candidates.find(([x, y]) =>
-            boxes.every(
-                (box) =>
-                    Math.abs(box.x - x) >= box.halfWidth + halfWidth ||
-                    Math.abs(box.y - y) >= box.halfHeight + halfHeight,
-            ),
-        );
-        if (!free) continue;
-        boxes.push({ x: free[0], y: free[1], halfWidth, halfHeight });
+        const nudges = Array.from({ length: Math.ceil((halfWidth + 1.6) / 0.15) }, (_, step) => {
+            const nudge = step * 0.15 * away;
+            return step === 0 ? [0] : [nudge, -nudge];
+        }).flat();
+        const crosses = (box: Box, blocker: ShogiBoardArrow): boolean => {
+            const start = blocker.from === null ? null : centerOf(blocker.from, flipBoard);
+            const end = centerOf(blocker.to, flipBoard);
+            const { width } = STYLE[blocker.emphasis];
+            return !!start && !!end && crossesBox(start, end, width * HEAD_HALF, box);
+        };
+        // 行き先から離れるほど、どの矢印の札か分からなくなる。ほかの矢印には、少しずらしてよけられる
+        // ときだけよける。
+        const places = [to[1] + side * 0.5, to[1] - side * 0.5]
+            .filter((y) => y > 0 && y < 9)
+            .flatMap((y, edge) =>
+                nudges.map((dx) => {
+                    const x = clamp(to[0] + lean + dx, halfWidth + 0.03, 9 - halfWidth - 0.03);
+                    const box: Box = { x, y, halfWidth, halfHeight };
+                    const others = arrows.some((other) => other !== arrow && crosses(box, other));
+                    return { box, cost: Math.abs(dx) + edge * 0.45 + (others ? 0.45 : 0) };
+                }),
+            )
+            .filter(
+                ({ box }) =>
+                    !crosses(box, arrow) &&
+                    boxes.every(
+                        (other) =>
+                            Math.abs(other.x - box.x) >= other.halfWidth + halfWidth ||
+                            Math.abs(other.y - box.y) >= other.halfHeight + halfHeight,
+                    ),
+            )
+            .sort((a, b) => a.cost - b.cost);
+        const box = places[0]?.box;
+        if (!box) continue;
+        const free: Point = [box.x, box.y];
+        boxes.push(box);
         placed.push({ arrow, label: arrow.label, center: free });
     }
     return placed;
@@ -182,6 +240,9 @@ const LABEL_TONE: Record<ShogiBoardArrowEmphasis, Record<"sente" | "gote", strin
         gote: "border-study-best bg-card text-study-best",
     },
 };
+
+/** 札の要る矢印を、札と同じ幅の盤でだけ出す。 */
+const WITH_LABEL_ONLY = "hidden @min-[21.5rem]:inline";
 
 function VerdictMark({
     mark,
@@ -273,6 +334,9 @@ export function ShogiBoardArrows({
                 {ordered.map((arrow) => {
                     const to = centerOf(arrow.to, flipBoard);
                     if (!to) return null;
+                    if (arrow.needsLabel && !labels.some((label) => label.arrow === arrow)) {
+                        return null;
+                    }
                     const { width, opacity } = STYLE[arrow.emphasis];
                     const review = arrow.emphasis === "review";
                     const sente = arrow.side === "sente";
@@ -286,7 +350,12 @@ export function ShogiBoardArrows({
                             ? getPieceImagePath(arrow.side, arrow.dropPiece, false, upsideDown)
                             : null;
                         return (
-                            <g key={key} data-arrow={arrow.emphasis} data-drop="">
+                            <g
+                                key={key}
+                                data-arrow={arrow.emphasis}
+                                data-drop=""
+                                className={cn(arrow.needsLabel && WITH_LABEL_ONLY)}
+                            >
                                 {image && (
                                     <image
                                         href={image}
@@ -324,13 +393,14 @@ export function ShogiBoardArrows({
                             data-arrow={arrow.emphasis}
                             d={arrowPath(from, to, width)}
                             fillOpacity={opacity}
-                            className={
+                            className={cn(
                                 review
                                     ? "fill-study-best"
                                     : sente
                                       ? "fill-wafuu-shu"
-                                      : "fill-wafuu-ai"
-                            }
+                                      : "fill-wafuu-ai",
+                                arrow.needsLabel && WITH_LABEL_ONLY,
+                            )}
                         />
                     );
                 })}
@@ -344,7 +414,7 @@ export function ShogiBoardArrows({
                     data-arrow-label={arrow.emphasis}
                     // マスが 38px に満たない盤では、札が駒の字を覆ってしまうので、矢印だけにする。
                     className={cn(
-                        "absolute hidden -translate-x-1/2 -translate-y-1/2 items-center whitespace-nowrap rounded-sm border px-[0.25em] font-mono font-semibold leading-none tabular-nums @min-[21.5rem]:flex",
+                        "absolute hidden -translate-x-1/2 -translate-y-1/2 items-center whitespace-nowrap rounded-sm border px-[0.25em] font-semibold leading-none tabular-nums @min-[21.5rem]:flex",
                         LABEL_TONE[arrow.emphasis][arrow.side],
                     )}
                     style={

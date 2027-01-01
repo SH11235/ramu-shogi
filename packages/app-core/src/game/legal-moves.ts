@@ -1,7 +1,15 @@
-import { applyMoveWithState, getAllSquares, type PieceType, type PositionState } from "./board";
 import {
+    applyMoveWithState,
+    getAllSquares,
+    type PieceType,
+    type PositionState,
+    parseMove,
+} from "./board";
+import {
+    canMoveOnBoard,
     canReach,
     fileOf,
+    hasUnpromotedPawnOnFile,
     inPromotionZone,
     isCheckmate,
     isDeadEnd,
@@ -82,4 +90,35 @@ export function listLegalMoves(position: PositionState): string[] {
         }
     }
     return moves;
+}
+
+/**
+ * `move` (USI) がその局面で指せるか。`listLegalMoves` と同じ決まり (パスは指せない) を、その 1 手だけで
+ * 調べる。読み筋を 1 手ずつ確かめるときに、局面ごとに全部の手を試さずに済む。
+ */
+export function isLegalMove(position: PositionState, move: string): boolean {
+    const { board, hands, turn } = position;
+    const parsed = parseMove(move);
+    if (!parsed || parsed.kind === "pass") return false;
+    const { to } = parsed;
+    if (parsed.kind === "move") {
+        const piece = board[parsed.from];
+        if (piece?.owner !== turn || !canMoveOnBoard(board, parsed.from, to)) return false;
+        if (!parsed.promote) return Boolean(piece.promoted) || !isDeadEnd(piece.type, to, turn);
+        return (
+            !piece.promoted &&
+            PROMOTABLE.has(piece.type) &&
+            (inPromotionZone(parsed.from, turn) || inPromotionZone(to, turn))
+        );
+    }
+    const type = parsed.piece;
+    if ((hands[turn][type] ?? 0) <= 0 || board[to] || isDeadEnd(type, to, turn)) return false;
+    if (isKingAttacked({ ...board, [to]: { owner: turn, type } }, turn)) return false;
+    if (type !== "P") return true;
+    if (hasUnpromotedPawnOnFile(board, fileOf(to), turn)) return false;
+    const opponent = turn === "sente" ? "gote" : "sente";
+    return !(
+        (pawnDropChecksKing(board, to, turn) || isKingAttacked(board, opponent)) &&
+        isCheckmate(applyMoveWithState(position, move).next)
+    );
 }

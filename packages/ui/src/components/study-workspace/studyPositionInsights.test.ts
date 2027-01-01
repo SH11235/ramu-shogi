@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { cp, createTestStudy, putScoreOp, TEST_LAYER_ID } from "./study-test-support";
 import { hiddenStudyPassBranches, visibleStudyTree } from "./studyPassVisibility";
 import { deriveStudyPositionInsights, deriveStudyVisibleReading } from "./studyPositionInsights";
-import { buildStudyViewTree, studyDisplayResults } from "./studyView";
+import { buildStudyStructureTree, buildStudyViewTree, studyDisplayResults } from "./studyView";
 
 const spec = (nnue: { sha256: string; fvScale: number } | null, timeMs: number) =>
     buildStudyLayerSpec({
@@ -31,7 +31,11 @@ describe("局面ごとの表示結果", () => {
         ({ saved, preview, marked }) => {
             const { doc, ids } = createTestStudy([cp(0), cp(saved)]);
             const nodeId = ids[1];
-            const results = studyDisplayResults(doc, TEST_LAYER_ID);
+            const results = studyDisplayResults(
+                doc,
+                TEST_LAYER_ID,
+                buildStudyStructureTree(doc).tree,
+            );
             const record = results.get(nodeId);
             const view = deriveStudyPositionInsights({
                 doc,
@@ -53,7 +57,7 @@ describe("局面ごとの表示結果", () => {
         const nodeId = ids[1];
         const view = deriveStudyPositionInsights({
             doc,
-            results: studyDisplayResults(doc, null),
+            results: studyDisplayResults(doc, null, buildStudyStructureTree(doc).tree),
             currentNodeId: nodeId,
             live: { nodeId, result: putScoreOp(nodeId, cp(50)).result },
         });
@@ -79,7 +83,11 @@ describe("局面ごとの表示結果", () => {
                 doc: analyzed,
                 visibleNodes: tree.nodes,
                 currentNodeId: ids[0],
-                results: studyDisplayResults(analyzed, TEST_LAYER_ID),
+                results: studyDisplayResults(
+                    analyzed,
+                    TEST_LAYER_ID,
+                    buildStudyStructureTree(analyzed).tree,
+                ),
             }),
         ).toMatchObject({ hasResults: enabled });
     });
@@ -92,7 +100,11 @@ describe("局面ごとの表示結果", () => {
         ]);
         const view = deriveStudyPositionInsights({
             doc: withOther,
-            results: studyDisplayResults(withOther, TEST_LAYER_ID),
+            results: studyDisplayResults(
+                withOther,
+                TEST_LAYER_ID,
+                buildStudyStructureTree(withOther).tree,
+            ),
             currentNodeId: ids[4],
         });
         expect(view.positionResult).toBeNull();
@@ -114,7 +126,11 @@ describe("局面ごとの表示結果", () => {
         ]);
         const view = deriveStudyPositionInsights({
             doc: withRead,
-            results: studyDisplayResults(withRead, TEST_LAYER_ID),
+            results: studyDisplayResults(
+                withRead,
+                TEST_LAYER_ID,
+                buildStudyStructureTree(withRead).tree,
+            ),
             currentNodeId: ids[1],
         });
         expect(view.positionResult?.layer.id).toBe(SAME_AI_ID);
@@ -137,7 +153,7 @@ describe("局面ごとの表示結果", () => {
         ]);
         const insights = deriveStudyPositionInsights({
             doc: deep,
-            results: studyDisplayResults(deep, TEST_LAYER_ID),
+            results: studyDisplayResults(deep, TEST_LAYER_ID, buildStudyStructureTree(deep).tree),
             currentNodeId: ids[0],
         });
         expect(insights.positionResult?.layer.id).toBe(TEST_LAYER_ID);
@@ -157,7 +173,7 @@ describe("解析の途中経過を表示対象に合わせる", () => {
             displayLayer,
             sameAi: createStudyLayerRef(same, { label: "同じ AI" }, "read"),
             otherAi: createStudyLayerRef(OTHER_AI_SPEC, { label: "別の AI" }, "read"),
-            results: studyDisplayResults(doc, TEST_LAYER_ID),
+            results: studyDisplayResults(doc, TEST_LAYER_ID, buildStudyStructureTree(doc).tree),
         };
     };
 

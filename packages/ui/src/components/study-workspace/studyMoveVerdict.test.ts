@@ -16,7 +16,11 @@ import { buildStudyStructureTree, studyDisplayResults } from "./studyView";
 const verdictAfter = (after: number | null, best: string[] = ["8c8d", "2g2f"]) => {
     const { doc, ids } = createTestStudy([cp(0), cp(20), after === null ? null : cp(after)]);
     const analyzed = applyStudyOps(doc, [putScoreOp(ids[1], cp(20), { pv: best, depth: 20 })]);
-    const results = studyDisplayResults(analyzed, TEST_LAYER_ID);
+    const results = studyDisplayResults(
+        analyzed,
+        TEST_LAYER_ID,
+        buildStudyStructureTree(analyzed).tree,
+    );
     const { highlightKinds } = deriveStudyPositionInsights({
         doc: analyzed,
         currentNodeId: ids[2],
@@ -84,7 +88,11 @@ describe("パスの判定", () => {
                 putScoreOp(ids[index], cp(value), { pv: index % 2 ? ["8c8d"] : [] }),
             ),
         ]);
-        const results = studyDisplayResults(analyzed, TEST_LAYER_ID);
+        const results = studyDisplayResults(
+            analyzed,
+            TEST_LAYER_ID,
+            buildStudyStructureTree(analyzed).tree,
+        );
         const { highlightKinds } = deriveStudyPositionInsights({
             doc: analyzed,
             currentNodeId: ids[4],

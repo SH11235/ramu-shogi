@@ -63,7 +63,10 @@ export interface DisplaySettings {
     showCandidateArrows: boolean;
     /** 矢印を出す候補手の数（上から） */
     candidateArrowCount: 1 | 2 | 3;
-    /** 研究ノートの盤で、悪手・疑問手に印を付け、代わりの最善手を矢印で示すか */
+    /**
+     * 研究ノートの盤で、悪手・疑問手に印を付け、指すべきだった手を矢印で示すか（解析を入れている間は、
+     * 候補手の矢印に替わる）
+     */
     showMoveVerdict: boolean;
     /** サウンドフィードバック */
     enableSound: boolean;
