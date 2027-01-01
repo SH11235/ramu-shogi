@@ -477,7 +477,7 @@ function SettingsBody({
                         {arrowSetting && (
                             <SwitchField
                                 label={t("study.candidates.showArrowsButton")}
-                                description={t("match.displaySettings.candidateArrowCountHelp")}
+                                description={t("study.analysisSettings.showArrowsHelp")}
                                 checked={arrowSetting.enabled}
                                 onChange={arrowSetting.onChange}
                             />
@@ -485,6 +485,7 @@ function SettingsBody({
                         {verdictSetting && (
                             <SwitchField
                                 label={t("study.analysisSettings.showVerdictLabel")}
+                                description={t("study.analysisSettings.showVerdictHelp")}
                                 checked={verdictSetting.enabled}
                                 onChange={verdictSetting.onChange}
                             />

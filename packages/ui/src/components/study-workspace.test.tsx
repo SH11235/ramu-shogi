@@ -3,6 +3,7 @@ import {
     buildStudyLayerSpec,
     createStudyDocumentFromMoves,
     createStudyLayerRef,
+    STUDY_MAX_PASSES_PER_SIDE,
     type StudyBookReading,
     type StudyDocument,
     type StudyOp,
@@ -542,7 +543,7 @@ describe("StudyWorkspaceView の指した手の判定", () => {
         fireEvent.keyDown(document, { key: "ArrowRight" });
         expect(verdict()?.textContent).toContain("悪手");
         expect(within(verdict() as HTMLElement).getByRole("button").textContent).toMatch(
-            /最善.*8四歩.*\+20/,
+            /最善だった手.*8四歩.*\+20/,
         );
         expect(document.querySelector('[data-verdict="blunder"]')).not.toBeNull();
         expect(document.querySelectorAll('[data-arrow="review"]')).toHaveLength(1);
@@ -551,7 +552,169 @@ describe("StudyWorkspaceView の指した手の判定", () => {
         expect(document.querySelector('[data-arrow="review"]')).toBeNull();
     });
 
-    it("設定で盤の印と矢印を消しても、見出しの判定は残る", () => {
+    describe("悪手の局面の盤の矢印", () => {
+        const drawn = () =>
+            [...document.querySelectorAll("[data-arrow]")].map((arrow) =>
+                arrow.getAttribute("data-arrow"),
+            );
+        const labels = () =>
+            [...document.querySelectorAll("[data-arrow-label]")].map((label) => label.textContent);
+        const swatches = () =>
+            [
+                ...screen
+                    .getByRole("region", { name: "候補手" })
+                    .querySelectorAll("[data-arrow-swatch]"),
+            ].map((swatch) => swatch.getAttribute("data-arrow-swatch"));
+        const nextWords = () =>
+            document.querySelector("[data-study-analysis-band] [data-study-next-move]");
+        const openBlunder = (readMode: string, settings: object = {}, props: object = {}) => {
+            localStorage.setItem("shogi:studyReadMode", JSON.stringify(readMode));
+            localStorage.setItem("shogi-display-settings", JSON.stringify(settings));
+            const { doc, ids } = reviewedStudy();
+            render(<Harness initialDoc={doc} initialNodeId={ids[2]} {...props} />);
+            expect(verdict()?.textContent).toContain("悪手");
+        };
+
+        it("解析が切なら、指すべきだった手だけを出し、候補の行に見本の矢印を付けない", () => {
+            openBlunder("stop");
+            expect(drawn()).toEqual(["review"]);
+            expect(labels()).toEqual(["最善だった手"]);
+            expect(nextWords()?.className).not.toMatch(/text-wafuu-(shu|ai)/);
+            expect(swatches()).toEqual([]);
+            expect(verdict()?.querySelector('[data-arrow-swatch="review"]')).not.toBeNull();
+        });
+
+        it("解析を入れると、次の手の候補だけに替わり、判定と最善だった手は見出しに残る", () => {
+            openBlunder("read");
+            expect(drawn()).toEqual(["primary"]);
+            expect(labels()).toEqual(["☗次の一手"]);
+            expect(swatches()).toEqual(["primary", "primary"]);
+            expect(nextWords()?.className).toContain("text-wafuu-shu");
+            expect(verdict()?.textContent).toMatch(/悪手.*最善だった手.*8四歩/);
+            expect(verdict()?.querySelector("[data-arrow-swatch]")).toBeNull();
+        });
+
+        it.each([
+            ["read", false],
+            ["mate", true],
+        ])(
+            "詰みの答えを出す間の候補の矢印は、札の出ない小さな盤では出さない（%s）",
+            (readMode, hidden) => {
+                localStorage.setItem("shogi:studyReadMode", JSON.stringify(readMode));
+                const { doc, ids } = reviewedStudy();
+                const answer: StudyMateState = {
+                    status: "done",
+                    mate: { kind: "noMate" },
+                    mateMs: 500,
+                    threat: null,
+                    threatMs: null,
+                };
+                const mate = createMate({ results: new Map([[ids[3], answer]]) });
+                render(<Harness initialDoc={doc} initialNodeId={ids[3]} mate={mate} />);
+                expect(labels()).toEqual(["☖次の一手"]);
+                const arrow = document.querySelector('[data-arrow="primary"]');
+                expect(arrow?.closest(".hidden") !== null).toBe(hidden);
+            },
+        );
+
+        it.each([
+            ["2g2f", ["primary", "secondary"], false],
+            ["pass", ["secondary"], true],
+        ])(
+            "第一候補が %s のとき、帯の手と違う矢印だけが小さな盤に残らない",
+            (best, arrows, hidden) => {
+                localStorage.setItem("shogi:studyPassEnabled", "true");
+                localStorage.setItem("shogi:studyReadMode", '"stop"');
+                const { doc, ids } = createTestStudy();
+                const put = putScoreOp(ids[0], cp(30), { pv: [best] });
+                const [first] = put.result.candidates;
+                const second = { ...first, rank: 2, score: cp(20), pv: ["7g7f"] };
+                const noted = applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    { ...put, result: { ...put.result, candidates: [first, second] } },
+                ]);
+                render(<Harness initialDoc={noted} />);
+                expect([...drawn()].sort()).toEqual(arrows);
+                const arrow = document.querySelector('[data-arrow="secondary"]');
+                expect(arrow?.closest(".hidden") !== null).toBe(hidden);
+                expect(nextWords()?.classList.contains("text-wafuu-shu")).toBe(!hidden);
+            },
+        );
+
+        it.each([
+            ["2g2f", true],
+            ["pass", false],
+        ])(
+            "スマートフォンの指した手と並べる帯も、第一候補が %s のとき盤の矢印と食い違わない",
+            (best, colored) => {
+                const media = vi.spyOn(window, "matchMedia").mockImplementation(
+                    (query) =>
+                        ({
+                            matches: query === MOBILE_QUERY,
+                            media: query,
+                            addEventListener: () => {},
+                            removeEventListener: () => {},
+                        }) as unknown as MediaQueryList,
+                );
+                localStorage.setItem("shogi:studyPassEnabled", "true");
+                localStorage.setItem("shogi:studyReadMode", '"read"');
+                const { doc, ids } = reviewedStudy();
+                const noted = applyStudyOps(doc, [
+                    putScoreOp(ids[2], cp(900), { pv: [best], depth: 20 }),
+                ]);
+                render(<Harness initialDoc={noted} initialNodeId={ids[2]} />);
+                media.mockRestore();
+                const row = document.querySelector("[data-study-band-verdict]")?.lastElementChild;
+                expect(row?.textContent).toContain("次の一手");
+                expect(drawn()).toEqual(colored ? ["primary"] : []);
+                expect(row?.querySelector(".text-wafuu-shu, .text-wafuu-ai") !== null).toBe(
+                    colored,
+                );
+                expect(row?.querySelector("[data-arrow-swatch]") !== null).toBe(colored);
+            },
+        );
+
+        it.each([
+            ["stop", "最善だった手"],
+            ["read", "次の一手"],
+        ])("木の画面の帯も、盤の矢印がどちらの手かを言う（解析 %s）", (readMode, words) => {
+            openBlunder(readMode);
+            fireEvent.click(within(moveList()).getByRole("button", { name: "木で見る" }));
+            const tree = screen.getByRole("dialog", { name: "変化の木" });
+            const band = tree.querySelector("[data-study-band-results]");
+            expect(band?.textContent).toContain(words);
+        });
+
+        it("「詰み」で調べている間は次の手を読まないので、指すべきだった手のままにする", () => {
+            openBlunder("mate", {}, { mate: createMate() });
+            expect(drawn()).toEqual(["review"]);
+        });
+
+        it("保存を止められている間は、解析を入れてあっても読まないので、指すべきだった手を出す", () => {
+            openBlunder("read", {}, { locked: true });
+            expect(drawn()).toEqual(["review"]);
+        });
+
+        it("印だけを出さない設定でも、矢印は指すべきだった手のまま変わらない", () => {
+            openBlunder("stop", { showMoveVerdict: false });
+            expect(document.querySelector("[data-verdict]")).toBeNull();
+            expect(drawn()).toEqual(["review"]);
+        });
+
+        it.each([
+            ["stop", ["review"]],
+            ["read", []],
+        ])(
+            "候補手の矢印を出さない設定にしても、別の意味の矢印に替わらない（解析 %s）",
+            (readMode, arrows) => {
+                openBlunder(readMode, { showCandidateArrows: false });
+                expect(drawn()).toEqual(arrows);
+                expect(swatches()).toEqual([]);
+            },
+        );
+    });
+
+    it("設定で盤の印と矢印を両方消しても、見出しの判定は残る", () => {
         const { doc } = reviewedStudy();
         render(<Harness initialDoc={doc} />);
         fireEvent.keyDown(document, { key: "ArrowRight" });
@@ -560,7 +723,10 @@ describe("StudyWorkspaceView の指した手の判定", () => {
         fireEvent.click(
             screen.getByRole("switch", { name: "盤に悪手・疑問手の印を表示", checked: true }),
         );
-        expect(document.querySelector('[data-verdict], [data-arrow="review"]')).toBeNull();
+        fireEvent.click(
+            screen.getByRole("switch", { name: "盤に候補手の矢印を表示", checked: true }),
+        );
+        expect(document.querySelector("[data-verdict], [data-arrow]")).toBeNull();
         expect(verdict()?.textContent).toContain("悪手");
     });
 
@@ -1137,14 +1303,20 @@ describe("StudyWorkspaceView の読み筋", () => {
     it("足せない読み筋の知らせが出ている間に読み終えても、読み終えたと出す", async () => {
         vi.useFakeTimers();
         localStorage.setItem("shogi:studyReadMode", '"read"');
+        localStorage.setItem("shogi:studyPassEnabled", "true");
         const { doc, ids } = createTestStudy();
+        // 双方がパスを使い切った局面では、パスから始まる読み筋を足せない。
+        const passes = Array.from({ length: STUDY_MAX_PASSES_PER_SIDE * 2 }, () => "pass");
+        const last = passes.reduce((id, move) => studyChildNodeId(id, move), ids[0]);
         const analysis = createAnalysis();
         const view = (mode: StudyAnalysisController["mode"]) => (
             <Harness
                 initialDoc={applyStudyOps(doc, [
                     { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
-                    putScoreOp(ids[0], cp(30), { pv: ["5e5d"] }),
+                    { type: "addMoves", parentId: ids[0], moves: passes },
+                    putScoreOp(last, cp(30), { pv: ["pass"] }),
                 ])}
+                initialNodeId={last}
                 analysis={{ ...analysis, mode }}
             />
         );
@@ -1504,6 +1676,29 @@ describe("StudyWorkspaceView の盤の矢印", () => {
         expect(arrows()).toHaveLength(1);
     });
 
+    it("その局面で指せない候補は、行にも矢印にも出さず、内部の座標の書き方も見せない", () => {
+        const { doc, ids } = createTestStudy();
+        const put = putScoreOp(ids[0], cp(30));
+        const candidates = [["3h2h"], ["7g7f", "3c3d", "P*5e"], ["5e5d"]].map((pv, index) => ({
+            rank: index + 1,
+            score: cp(30 - index * 10),
+            depth: 15,
+            seldepth: null,
+            pv,
+        }));
+        const analyzed = applyStudyOps(doc, [
+            { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+            { ...put, result: { ...put.result, candidates } },
+        ]);
+        const { container } = render(<Harness initialDoc={analyzed} />);
+        const rows = document.querySelectorAll("[data-candidate-rank]");
+        expect(rows).toHaveLength(1);
+        expect(rows[0]?.textContent).toMatch(/^1☗7六歩\(77\)\+20.*☖3四歩\(33\)$/);
+        expect(rows[0]?.querySelector('[data-arrow-swatch="primary"]')).not.toBeNull();
+        expect(document.querySelectorAll("[data-arrow]")).toHaveLength(1);
+        expect(container.textContent).not.toMatch(/[1-9][a-i][1-9][a-i]|[A-Z]\*[1-9][a-i]/);
+    });
+
     it("「矢印を表示」は、別のタブで保存した表示設定を書き戻さない", () => {
         const { doc, ids } = createTestStudy();
         const analyzed = applyStudyOps(doc, [
@@ -1620,7 +1815,7 @@ describe("StudyWorkspaceView の候補手と解析の操作", () => {
         const panel = screen.getByRole("region", { name: "候補手" });
         const band = within(panel).getByRole("status", { name: "この局面の最善手" });
         expect(band.children).toHaveLength(2);
-        expect(band.textContent).toMatch(/^記録/);
+        expect(band.textContent).toMatch(/^次の一手記録☗2六歩/);
         expect(band.textContent).toContain("+120");
         expect(within(panel).getByRole("region", { name: "今の読み" })).toBeTruthy();
     });
@@ -2666,7 +2861,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
         );
 
         expect(currentMove()).toContain("☗2六歩(27)");
-        expect(screen.getByText("3手目 ☗2六歩(27)", { selector: "output span" })).toBeTruthy();
+        expect(screen.getByTitle("3手目 ☗2六歩(27)")).toBeTruthy();
         // その局面の候補手（表示中の解析の結果）が出る。
         expect(screen.getByText("RAMU・全体の解析（深さ 15）")).toBeTruthy();
     });

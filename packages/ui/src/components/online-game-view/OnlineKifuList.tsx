@@ -44,7 +44,7 @@ export function OnlineKifuList({
                     const pos = positionHistory[i];
                     const moveText = pos
                         ? formatRecordMove(moveNotation, entry.usi, pos.turn, pos.board)
-                        : entry.usi;
+                        : "?";
                     const isCurrentPly = currentPly === ply;
                     return (
                         <button
