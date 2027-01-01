@@ -227,12 +227,16 @@ test("ノートを作っている間は並べ替えられず、押したとき�
         return held;
     });
     const targets = parts(page);
+    await square(page, "5i").click();
+    const returnPiece = button(page, translators.ja.t("match.pieceBox.returnButton"));
+    await expect(returnPiece).toBeVisible();
     const creating = page.getByRole("button", { name: /作成中/ }).locator("visible=true");
     const { 作る, ...others } = targets;
     await expectStill(others, async () => {
         await 作る.click();
         await expect(creating).toBeDisabled();
     });
+    await expect(returnPiece).toHaveCount(0);
     for (const name of ["駒箱", "元に戻す", "先手番", "後手番"] as const)
         await expect(targets[name], name).toBeDisabled();
     await page.keyboard.press("Control+z");

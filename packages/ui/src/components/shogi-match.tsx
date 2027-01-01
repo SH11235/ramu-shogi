@@ -1700,7 +1700,19 @@ export function ShogiMatch({
     return (
         <ShogiMatchProvider
             config={{
-                play: playConfig && { ...playConfig, pieceBox, undoEdit: editHistory.undo },
+                play: playConfig && {
+                    ...playConfig,
+                    pieceBox,
+                    undoEdit: editHistory.undo,
+                    openStudy:
+                        playConfig.openStudy &&
+                        (() => {
+                            // 選んだままの駒は、ノートを作っている間も動かせてしまう。
+                            positionEditDnd.dndController.cleanup();
+                            pieceBox.release();
+                            playConfig.openStudy?.();
+                        }),
+                },
                 kifuImportExtra,
                 viewerMode,
                 spectateMode,
