@@ -618,6 +618,29 @@ describe("StudyWorkspaceView の指した手の判定", () => {
         );
 
         it.each([
+            ["2g2f", ["primary", "secondary"], false],
+            ["pass", ["secondary"], true],
+        ])(
+            "第一候補が %s のとき、帯の手と違う矢印だけが小さな盤に残らない",
+            (best, arrows, hidden) => {
+                localStorage.setItem("shogi:studyReadMode", '"stop"');
+                const { doc, ids } = createTestStudy();
+                const put = putScoreOp(ids[0], cp(30), { pv: [best] });
+                const [first] = put.result.candidates;
+                const second = { ...first, rank: 2, score: cp(20), pv: ["7g7f"] };
+                const noted = applyStudyOps(doc, [
+                    { type: "ensureLayer", spec: TEST_LAYER_SPEC, display: { label: "テスト" } },
+                    { ...put, result: { ...put.result, candidates: [first, second] } },
+                ]);
+                render(<Harness initialDoc={noted} />);
+                expect([...drawn()].sort()).toEqual(arrows);
+                const arrow = document.querySelector('[data-arrow="secondary"]');
+                expect(arrow?.closest(".hidden") !== null).toBe(hidden);
+                expect(nextWords()?.classList.contains("text-wafuu-shu") ?? false).toBe(!hidden);
+            },
+        );
+
+        it.each([
             ["stop", "最善だった手"],
             ["read", "次の一手"],
         ])("木の画面の帯も、盤の矢印がどちらの手かを言う（解析 %s）", (readMode, words) => {

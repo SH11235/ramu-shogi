@@ -2290,8 +2290,6 @@ function StudyWorkspaceContent({
                 return null;
         }
     })();
-    // 詰みの答えを出している間、帯は次の手を言わない。スマートフォンで指した手と並べる帯だけは言う。
-    const arrowsNeedLabel = mateAnswer !== null && !(isMobile && verdict);
     const verdictArrow = (arrowKind === "verdict" && verdict?.best?.arrow) || null;
     const candidateArrows =
         arrowKind === "candidates"
@@ -2301,8 +2299,13 @@ function StudyWorkspaceContent({
                   displaySettings.candidateArrowCount,
               )
             : [];
-    const nextArrowSide =
-        candidateArrows.length > 0 && !arrowsNeedLabel ? currentNode.positionAfter.turn : null;
+    const nextUsi = currentResult ? studyBestCandidate(currentResult)?.pv[0] : undefined;
+    // 帯が次の手を言わない間は、札の無い矢印の意味が分からない。詰みの答えを出している間（スマートフォンで
+    // 指した手と並べる帯だけは言う）と、第一候補がパスなどで描けず、帯の手と違う矢印だけが残るとき。
+    const arrowsNeedLabel =
+        (mateAnswer !== null && !(isMobile && verdict)) ||
+        !candidateArrows.some(({ usi }) => usi === nextUsi);
+    const nextArrowSide = arrowsNeedLabel ? null : currentNode.positionAfter.turn;
     const verdictSquare = lastMoveOf(currentNode.usiMove)?.to;
     const playVerdictBest = (): void => {
         if (verdict?.best) previewPv(verdict.best);

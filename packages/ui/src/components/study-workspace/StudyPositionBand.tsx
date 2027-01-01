@@ -339,8 +339,13 @@ function BandRow({
                         {label}
                     </span>
                 )}
-                {next && compact && move && arrowSide && (
-                    <span className={cn("hidden pe-1 align-middle", compactLabel.show)}>
+                {next && (compact || !single) && move && arrowSide && (
+                    <span
+                        className={cn(
+                            "hidden pe-1 align-middle",
+                            compact ? compactLabel.show : "@max-[24rem]:inline-flex",
+                        )}
+                    >
                         <StudyArrowSwatch emphasis="primary" side={arrowSide} />
                     </span>
                 )}

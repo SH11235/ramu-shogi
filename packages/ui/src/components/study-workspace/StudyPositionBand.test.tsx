@@ -56,4 +56,24 @@ describe("StudyPositionBand", () => {
         expect(width(swatch, "inline-flex")).toBe(hidden);
         expect(swatch?.classList.contains("hidden")).toBe(true);
     });
+
+    it("PC の帯で記録と今の読みが並び、言葉の入らない幅では、記録の手に盤の矢印と同じ見本を添える", () => {
+        const { container } = render(
+            <StudyPositionBand
+                live={null}
+                secondaryLive={line("☗2六歩(27)", -30, 5)}
+                record={line("☗7六歩(77)", 50, 20)}
+                reading
+                arrowSide="sente"
+            />,
+        );
+        const [record, live] = container.querySelectorAll("[data-study-band-row]");
+        const words = record.querySelector("[data-study-next-move]");
+        const swatch = [...record.querySelectorAll('[data-arrow-swatch="primary"]')].find(
+            (element) => !words?.contains(element),
+        )?.parentElement;
+        expect(words?.classList.contains("@max-[24rem]:hidden")).toBe(true);
+        expect(swatch?.classList.contains("@max-[24rem]:inline-flex")).toBe(true);
+        expect(live.querySelector("[data-arrow-swatch]")).toBeNull();
+    });
 });
