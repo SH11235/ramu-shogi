@@ -1,5 +1,5 @@
 import type { Hands, PositionState, Square } from "@shogi/app-core";
-import { createInitialPositionState } from "@shogi/app-core";
+import { createInitialPositionState, listLegalMoves } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import {
     addToHand,
@@ -293,6 +293,16 @@ describe("validateEditedPosition", () => {
                 board: { ...position.board, "5c": null },
             }),
         ).toBeNull();
+    });
+
+    it("動ける手が無くても王手でなければ、パス権で指し継げるので止めない", () => {
+        const position = createInitialPositionState();
+        for (const square of Object.keys(position.board) as Square[]) position.board[square] = null;
+        position.board["1a"] = { owner: "sente", type: "K" };
+        position.board["3b"] = { owner: "gote", type: "K" };
+        position.board["3d"] = { owner: "gote", type: "B" };
+        expect(listLegalMoves(position)).toEqual([]);
+        expect(matchStartProblem(position)).toBeNull();
     });
 
     it("駒が一組より多い局面では、対局も研究もできない", () => {
