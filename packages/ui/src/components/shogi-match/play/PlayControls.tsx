@@ -842,7 +842,8 @@ export function PlayPositionEditorPanel({
                 </h1>
                 <div className={cn("flex gap-2", !forStudy && "ml-auto")}>
                     <UndoEditButton />
-                    <PieceBoxButton />
+                    {/* 欄の端に近い側をそろえて開き、並べた結果が出る盤を隠さない。 */}
+                    <PieceBoxButton align={forStudy ? "start" : "end"} />
                 </div>
             </div>
             <PieceBoxStatus>

@@ -56,9 +56,11 @@ function BoxPiece({
 export function PieceBoxButton({
     className,
     side = "bottom",
+    align = side === "top" ? "start" : "end",
 }: {
     className?: string;
     side?: "top" | "bottom" | "left";
+    align?: "start" | "end";
 }): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const { position } = useMatchState();
@@ -96,7 +98,7 @@ export function PieceBoxButton({
             </PopoverTrigger>
             <PopoverContent
                 side={side}
-                align={side === "top" ? "start" : "end"}
+                align={align}
                 collisionPadding={8}
                 aria-label={t("match.pieceBox.title")}
                 className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-16px))] flex-col gap-3 overflow-y-auto p-3"

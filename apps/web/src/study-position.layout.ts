@@ -149,6 +149,27 @@ for (const locale of LOCALES) {
     });
 }
 
+for (const [size, viewport] of Object.entries({
+    wide: { width: 1920, height: 1080 },
+    pc: SIZES.pc,
+    hd: SIZES.hd,
+    laptop: SIZES.laptop,
+    narrowWindow: { width: 1000, height: 650 },
+})) {
+    test(`PC では、開いた駒箱が盤を隠さない ${size}`, async ({ page, baseURL }) => {
+        await page.setViewportSize(viewport);
+        await openAt(page, baseURL, PATH);
+        await waitForEditor(page);
+        await parts(page).駒箱.click();
+        const [box, board] = await Promise.all([
+            page.getByRole("dialog").boundingBox(),
+            square(page, "1a").boundingBox(),
+        ]);
+        if (!box || !board) throw new Error("駒箱か盤が見えていない");
+        expect(box.x).toBeGreaterThanOrEqual(board.x + board.width);
+    });
+}
+
 test("一覧から並べて、読み直しても続きから、ノートにした後に戻っても直せる", async ({
     page,
     baseURL,
