@@ -623,6 +623,7 @@ describe("StudyWorkspaceView の指した手の判定", () => {
         ])(
             "第一候補が %s のとき、帯の手と違う矢印だけが小さな盤に残らない",
             (best, arrows, hidden) => {
+                localStorage.setItem("shogi:studyPassEnabled", "true");
                 localStorage.setItem("shogi:studyReadMode", '"stop"');
                 const { doc, ids } = createTestStudy();
                 const put = putScoreOp(ids[0], cp(30), { pv: [best] });
@@ -636,7 +637,40 @@ describe("StudyWorkspaceView の指した手の判定", () => {
                 expect([...drawn()].sort()).toEqual(arrows);
                 const arrow = document.querySelector('[data-arrow="secondary"]');
                 expect(arrow?.closest(".hidden") !== null).toBe(hidden);
-                expect(nextWords()?.classList.contains("text-wafuu-shu") ?? false).toBe(!hidden);
+                expect(nextWords()?.classList.contains("text-wafuu-shu")).toBe(!hidden);
+            },
+        );
+
+        it.each([
+            ["2g2f", true],
+            ["pass", false],
+        ])(
+            "スマートフォンの指した手と並べる帯も、第一候補が %s のとき盤の矢印と食い違わない",
+            (best, colored) => {
+                const media = vi.spyOn(window, "matchMedia").mockImplementation(
+                    (query) =>
+                        ({
+                            matches: query === MOBILE_QUERY,
+                            media: query,
+                            addEventListener: () => {},
+                            removeEventListener: () => {},
+                        }) as unknown as MediaQueryList,
+                );
+                localStorage.setItem("shogi:studyPassEnabled", "true");
+                localStorage.setItem("shogi:studyReadMode", '"read"');
+                const { doc, ids } = reviewedStudy();
+                const noted = applyStudyOps(doc, [
+                    putScoreOp(ids[2], cp(900), { pv: [best], depth: 20 }),
+                ]);
+                render(<Harness initialDoc={noted} initialNodeId={ids[2]} />);
+                media.mockRestore();
+                const row = document.querySelector("[data-study-band-verdict]")?.lastElementChild;
+                expect(row?.textContent).toContain("次の一手");
+                expect(drawn()).toEqual(colored ? ["primary"] : []);
+                expect(row?.querySelector(".text-wafuu-shu, .text-wafuu-ai") !== null).toBe(
+                    colored,
+                );
+                expect(row?.querySelector("[data-arrow-swatch]") !== null).toBe(colored);
             },
         );
 

@@ -2613,7 +2613,7 @@ function StudyWorkspaceContent({
         : arrowKind === "candidates"
           ? {
                 kind: "candidates",
-                side: currentNode.positionAfter.turn,
+                side: nextArrowSide,
                 move: nextLine?.bestMove ?? null,
                 detail: isStudySolved(nextLine)
                     ? t("study.candidates.solvedLabel")

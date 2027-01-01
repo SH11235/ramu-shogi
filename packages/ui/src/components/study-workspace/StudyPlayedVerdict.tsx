@@ -136,10 +136,12 @@ function BandMove({ move }: { move: string | null }): ReactElement {
 export type StudyBandArrow =
     /** 最善だった手の矢印を出している。 */
     | { kind: "verdict" }
-    /** 次の手の矢印を出している。`status` は、手がまだ分からないときに出す文。 */
+    /**
+     * 次の手の矢印を出している。`side` は帯の手の矢印が盤に無いとき null、`status` は手がまだ分からないときに出す文。
+     */
     | {
           kind: "candidates";
-          side: Player;
+          side: Player | null;
           move: string | null;
           detail: string | null;
           status: string;
@@ -212,16 +214,20 @@ export function StudyBandVerdict({
                     row(
                         <span
                             className={cn(
-                                "flex font-medium",
-                                next.side === "sente" ? "text-wafuu-shu" : "text-wafuu-ai",
+                                "flex",
+                                next.side && "font-medium",
+                                next.side === "sente" && "text-wafuu-shu",
+                                next.side === "gote" && "text-wafuu-ai",
                             )}
                         >
                             <span className="@max-[8rem]:sr-only">
                                 {t("study.boardArrow.nextShortLabel")}
                             </span>
-                            <span className="hidden @max-[8rem]:flex">
-                                <StudyArrowSwatch emphasis="primary" side={next.side} />
-                            </span>
+                            {next.side && (
+                                <span className="hidden @max-[8rem]:flex">
+                                    <StudyArrowSwatch emphasis="primary" side={next.side} />
+                                </span>
+                            )}
                         </span>,
                         next.move,
                         <span

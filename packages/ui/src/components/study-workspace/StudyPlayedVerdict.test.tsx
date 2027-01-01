@@ -45,6 +45,16 @@ describe("StudyBandVerdict", () => {
         expect(band.querySelector('[data-arrow-swatch="primary"]')).not.toBeNull();
     });
 
+    it("次の手の矢印が盤に無ければ、次の手に矢印の色と見本を付けない", () => {
+        const band = show({ ...next, side: null });
+        expect(band.textContent).toMatch(/次の一手.*8八金/);
+        const row = band.querySelector("[data-study-band-verdict]")?.lastElementChild;
+        expect(row?.textContent).toContain("次の一手");
+        expect(
+            row?.querySelector(".text-wafuu-shu, .text-wafuu-ai, [data-arrow-swatch]"),
+        ).toBeNull();
+    });
+
     it("次の手がまだ分からなければ、読みの状態を出す", () => {
         const band = show({ ...next, move: null });
         expect(band.textContent).toContain("読み中…");
