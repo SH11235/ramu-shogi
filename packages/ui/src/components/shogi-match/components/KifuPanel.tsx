@@ -30,6 +30,7 @@ import { EvalHintBanner } from "./EvalHintBanner";
 import { ExpandedMoveDetails } from "./ExpandedMoveDetails";
 import { InlineBranchList } from "./InlineBranchList";
 import { KifCopyButton } from "./KifCopyButton";
+import { KifuBranchSwitch } from "./KifuBranchSwitch";
 import { KifuBranchListView, KifuSelectedBranchView } from "./KifuBranchViews";
 import { KifuEvalToggle } from "./KifuEvalToggle";
 import { KifuMoveRow } from "./KifuMoveRow";
@@ -348,8 +349,6 @@ export function KifuPanel({
                         onBackTen={navigation.onBackTen}
                         onForwardTen={navigation.onForwardTen}
                         disabled={navigationDisabled}
-                        branchInfo={navigation.branchInfo}
-                        reserveBranchRow={hasBranches}
                         isRewound={navigation.isRewound}
                         canGoForward={navigation.canGoForward}
                         className="mb-2"
@@ -362,6 +361,17 @@ export function KifuPanel({
                         branchCount={branches.length}
                         selectedBranch={selectedBranch}
                         onChange={changeViewMode}
+                        trailing={
+                            navigation?.branchInfo?.hasBranches && (
+                                <KifuBranchSwitch
+                                    currentIndex={navigation.branchInfo.currentIndex}
+                                    count={navigation.branchInfo.count}
+                                    onSwitch={navigation.branchInfo.onSwitch}
+                                    onPromoteToMain={navigation.branchInfo.onPromoteToMain}
+                                    disabled={navigationDisabled}
+                                />
+                            )
+                        }
                         className="mb-1"
                     />
                 )}

@@ -11,8 +11,10 @@ import {
 
 const glyphs = [
     [FirstIcon, "M6 5v14M19 5l-9 7 9 7V5z"],
+    [BackTenIcon, "m12 5-7 7 7 7M19 5l-7 7 7 7"],
     [PrevIcon, "m15 5-8 7 8 7"],
     [NextIcon, "m9 5 8 7-8 7"],
+    [ForwardTenIcon, "m5 5 7 7-7 7M12 5l7 7-7 7"],
     [LastIcon, "M18 5v14M5 5l9 7-9 7V5z"],
 ] as const;
 
@@ -24,13 +26,5 @@ describe("kifu navigation icons", () => {
         expect(icon()).toBe(base);
         rerender(<Icon className="h-5 w-5" />);
         expect(icon()).toBe(base.replace("h-4 w-4 shrink-0", "shrink-0 h-5 w-5"));
-    });
-
-    it("shows the number of moves on the ten-move icons without adding it to the button name", () => {
-        for (const Icon of [BackTenIcon, ForwardTenIcon]) {
-            const { container } = render(<Icon />);
-            expect(container.textContent).toBe("10");
-            expect(container.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
-        }
     });
 });

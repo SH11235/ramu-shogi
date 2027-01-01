@@ -36,7 +36,7 @@ function renderPanel() {
     return { onPlySelect, onMoveDetailSelect, position };
 }
 
-it("棋譜の設定をインライン分岐・分岐一覧・分岐の手順に使う", () => {
+it("棋譜の設定をインライン分岐・変化・分岐の手順に使う", () => {
     const position = createInitialPositionState();
     const add = (tree: KifuTree, move: string) => {
         const before = tree.nodes.get(tree.currentNodeId)?.positionAfter;
@@ -62,7 +62,7 @@ it("棋譜の設定をインライン分岐・分岐一覧・分岐の手順に�
         );
         fireEvent.click(screen.getByTitle("1つの分岐を開く"));
         expect(screen.getByText("☗ Bx22+")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: /分岐一覧/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^変化/ }));
         const branch = screen.getByText("☗ Bx22+");
         fireEvent.click(branch);
         expect(screen.getByText("☖ Sx22")).toBeTruthy();
@@ -114,7 +114,7 @@ it.each([true, false])(
             expect(values[1].classList.contains("text-wafuu-ai")).toBe(!colorByAdvantage);
         };
         assertPair();
-        fireEvent.click(screen.getByRole("button", { name: /分岐一覧/ }));
+        fireEvent.click(screen.getByRole("button", { name: /^変化/ }));
         fireEvent.click(screen.getByText(/角成|2二角/));
         assertPair();
     },
@@ -133,23 +133,26 @@ describe("KifuPanel: 指し手の行と読み筋", () => {
         }
     });
 
-    it("コピーが拒否されたら設定を案内し、成功した再試行で案内を消す", async () => {
+    it("コピーが拒否されたら設定を案内し、Esc か成功した再試行で案内を消す", async () => {
         const writeText = vi
             .spyOn(navigator.clipboard, "writeText")
+            .mockRejectedValueOnce(new Error("denied"))
             .mockRejectedValueOnce(new Error("denied"))
             .mockResolvedValue(undefined);
         try {
             render(<KifuPanel kifMoves={MOVES} currentPly={0} onCopyKif={() => "棋譜本文"} />);
             const button = screen.getByRole("button", { name: "KIF形式でコピー" });
-            const feedback = screen.getByText(/棋譜をコピーできませんでした/);
-            expect(feedback.classList.contains("invisible")).toBe(true);
-            expect(screen.queryByRole("alert")).toBeNull();
+            expect(screen.queryByText(/棋譜をコピーできませんでした/)).toBeNull();
             fireEvent.click(button);
-            expect(await screen.findByRole("alert")).toBe(feedback);
-            expect(feedback.classList.contains("invisible")).toBe(false);
+            expect((await screen.findByRole("alert")).textContent).toMatch(
+                /棋譜をコピーできませんでした/,
+            );
+            fireEvent.keyDown(document.body, { key: "Escape" });
+            await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+            fireEvent.click(button);
+            await screen.findByRole("alert");
             fireEvent.click(button);
             await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
-            expect(feedback.classList.contains("invisible")).toBe(true);
             expect(writeText).toHaveBeenLastCalledWith("棋譜本文");
             expect(screen.getByRole("status").textContent).toBe("コピーしました");
         } finally {

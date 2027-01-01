@@ -9,7 +9,7 @@ import { getEvalClassName } from "../utils/kifuEvalClassName";
 const NEST_INDENT_PX = 16;
 
 /**
- * 分岐一覧ビュー
+ * 変化（本譜から分かれた手順）の一覧ビュー
  */
 export function KifuBranchListView({
     branches,
@@ -35,6 +35,9 @@ export function KifuBranchListView({
                 </div>
             ) : (
                 <div className="space-y-1">
+                    <p className="px-1 pb-1 text-xs text-wafuu-sumi-light">
+                        {t("match.kifuBranches.listDescription")}
+                    </p>
                     {branches.map((branch) => (
                         <button
                             key={branch.nodeId}

@@ -774,7 +774,8 @@ for (const screen of SCREENS) {
 async function expectStepsApart(page: Page, reach = 0): Promise<void> {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const buttons = page
-        .locator("button:visible", { hasText: /^10$/ })
+        .getByRole("button", { name: /^10 ?手戻る$/ })
+        .filter({ visible: true })
         .first()
         .locator("xpath=..")
         .locator("button:has(svg)");

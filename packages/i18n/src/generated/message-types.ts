@@ -1734,6 +1734,7 @@ export interface MessageArgs {
     "match.kifuBranches.currentBranchLength": { "count": number };
     "match.kifuBranches.emptyMessage": undefined;
     "match.kifuBranches.lengthLabel": { "count": number };
+    "match.kifuBranches.listDescription": undefined;
     "match.kifuBranches.missingBranchMessage": undefined;
     "match.kifuBranches.pathEntry": { "ply": number };
     "match.kifuBranches.reanalyzeButton": undefined;

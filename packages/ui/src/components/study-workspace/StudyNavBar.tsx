@@ -32,11 +32,11 @@ export function StudyNavBar({
     onBackTen: () => void;
     onForwardTen: () => void;
 }): ReactElement {
-    const base = "shrink touch-manipulation border-border bg-background text-wafuu-sumi";
     // 続けて押す 1 手送りを大きくし、大きく動くボタンから離して押し間違いを防ぐ。最小の幅と間を px に
     // するのは、文字を大きくする設定でも狭い盤の列に収めるため。
-    const farClass = cn(base, "w-11 min-w-[36px]");
-    const stepClass = cn(base, "w-[4.5rem] min-w-[40px]");
+    const farClass = "w-11 min-w-[36px] shrink touch-manipulation";
+    const stepClass =
+        "w-[4.5rem] min-w-[40px] shrink touch-manipulation border-border bg-background text-wafuu-sumi";
     return (
         <nav
             aria-label={t("study.navBar.regionLabel")}
