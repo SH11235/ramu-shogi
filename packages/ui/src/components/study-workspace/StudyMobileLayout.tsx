@@ -234,7 +234,7 @@ export function StudyMobileLayout({
                         // 大きさを上げた環境でも文字と一緒に境目が動くようにするため。境目は、行の頭にメニューの
                         // ボタンを置いた分だけ広い幅に取る。
                         className={cn(
-                            "grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[26.25em]:grid-cols-[repeat(3,auto)] landscape-phone:max-[48em]:grid-cols-[repeat(3,auto)]",
+                            "grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[26.25em]:grid-cols-[repeat(3,auto)] landscape-phone:max-[60em]:grid-cols-[repeat(3,auto)] landscape-phone:max-[60em]:gap-0.5",
                             hasShortCandidateLabel && "@container/study-tabs",
                         )}
                     >
@@ -250,7 +250,7 @@ export function StudyMobileLayout({
                                 onClick={() => selectTab(item.id)}
                                 onKeyDown={handleTabKeyDown}
                                 className={cn(
-                                    "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium max-[26.25em]:px-1 landscape-phone:max-[48em]:px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium max-[26.25em]:px-1 landscape-phone:max-[60em]:px-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                     tab === item.id
                                         ? "bg-card text-wafuu-shu shadow-sm"
                                         : "text-wafuu-sumi-light hover:text-wafuu-sumi",

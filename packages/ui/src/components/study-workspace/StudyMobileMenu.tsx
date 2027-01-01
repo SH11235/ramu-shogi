@@ -159,7 +159,7 @@ function MobileSheet({
                             TRIGGER_CLASS,
                             "relative",
                             triggerTrailingIcon
-                                ? "pr-1.5 pl-2.5 max-[26.25em]:min-w-10 max-[26.25em]:px-1.5 landscape-phone:max-[48em]:min-w-10 landscape-phone:max-[48em]:px-1.5"
+                                ? "pr-1.5 pl-2.5 max-[26.25em]:min-w-10 max-[26.25em]:px-1.5 landscape-phone:max-[60em]:min-w-10 landscape-phone:max-[60em]:px-1.5"
                                 : "min-w-10 px-1.5",
                         )}
                     >
@@ -272,7 +272,7 @@ export function StudyMobileCopyMenu({
             // 狭い画面と、横に倒して右の列が狭い画面では、表示の切り替えの名前に幅を譲るため、開く印を省いて
             // 幅を詰める（境目はタブの並べ方と同じ）。
             triggerTrailingIcon={
-                <ChevronDownIcon className="h-3.5 w-3.5 text-wafuu-sumi-light max-[26.25em]:hidden landscape-phone:max-[48em]:hidden" />
+                <ChevronDownIcon className="h-3.5 w-3.5 text-wafuu-sumi-light max-[26.25em]:hidden landscape-phone:max-[60em]:hidden" />
             }
             onOpenChange={onOpenChange}
         >

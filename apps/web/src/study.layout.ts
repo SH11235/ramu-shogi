@@ -1267,3 +1267,34 @@ for (const [name, size] of Object.entries({
         await expectNoPageScroll(page);
     });
 }
+
+for (const locale of LOCALES) {
+    for (const [name, size] of Object.entries({
+        ...LANDSCAPE_SIZES,
+        "landscape-780": { width: 780, height: 360 },
+        "landscape-844": { width: 844, height: 390 },
+        "landscape-932": { width: 932, height: 430 },
+    })) {
+        test(`横に倒しても、表示の切り替えが隣のボタンに隠れない ${locale} ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(size);
+            await openNote(page, baseURL, { kifu: BISHOP_KIFU, locale });
+            const tabs = page.getByRole("tablist").first();
+            await expect(tabs).toBeVisible();
+            await page.evaluate(() => document.fonts.ready);
+            const { overflow, clipped } = await tabs.evaluate((list) => ({
+                overflow: list.scrollWidth - list.clientWidth,
+                clipped: [...list.querySelectorAll("span")]
+                    .filter(
+                        (label) => label.scrollWidth > label.clientWidth && label.clientWidth > 1,
+                    )
+                    .map((label) => label.textContent),
+            }));
+            expect(overflow).toBeLessThanOrEqual(0);
+            // 幅 812px 未満の英語は、名前が並びきらないので省略する。
+            if (locale !== "en" || size.width >= 812) expect(clipped).toEqual([]);
+        });
+    }
+}
