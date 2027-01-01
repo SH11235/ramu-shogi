@@ -769,6 +769,24 @@ describe("usePlayScreen の開始局面の編集", () => {
     });
 });
 
+it("準備をやめると、始める試みを打ち切り、選んだ局面は動かさずに知らせる", async () => {
+    const start = deferred();
+    const { hook, options } = renderPlayScreen({
+        resumeAutoPlay: vi.fn(() => start.promise),
+        cancelPendingStart: vi.fn(async () => start.resolve()),
+    });
+    act(() => void hook.result.current?.startMatch());
+    expect(hook.result.current?.busyReason).toBe("starting");
+    await act(async () => hook.result.current?.cancelStart());
+    expect(hook.result.current).toMatchObject({ busy: false, phase: "setup" });
+    expect(options.stopAllEngines).toHaveBeenCalledOnce();
+    expect(options.setMessage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ text: "対局の準備をやめました", aiUnavailable: true }),
+    );
+    expect(options.handleResetToStartpos).not.toHaveBeenCalled();
+    expect(options.importSfen).not.toHaveBeenCalled();
+});
+
 it("振り駒の結果は、引き継いだ手順の長さによらず、この対局の 2 手目で消える", async () => {
     const { hook, options } = renderPlayScreen({ moves: ["7g7f", "3c3d"] });
     await act(async () => hook.result.current?.startMatch("振り駒の結果"));

@@ -15,7 +15,6 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useState } from "react";
 import { BottomSheet } from "../components/BottomSheet";
 import { KIFU_NAV_STEP_TEN } from "../components/KifuNavigationToolbar";
 import { MobileBoardSection } from "../components/MobileBoardSection";
@@ -85,7 +84,6 @@ export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProp
         sides,
     } = useMatchState();
     const { navigationState, navigationHandlers } = useNavigation();
-    const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
     const compactResult = useMediaQuery("(max-height: 600px)");
     const hintMove = usePlayHintMove();
     const rootRef = usePlayPhaseFocus<HTMLDivElement>(play?.phase ?? "setup");
@@ -169,10 +167,12 @@ export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProp
     const setupPanel = phase === "setup" && (
         <PlaySetupPanel
             rows
-            renderAdvancedSettings={(trigger) => (
+            renderAdvancedSettings={({ trigger, open, onOpenChange, startButton, startNote }) => (
                 <BottomSheet
-                    open={isAdvancedOpen}
-                    onOpenChange={setIsAdvancedOpen}
+                    open={open}
+                    onOpenChange={onOpenChange}
+                    footer={startButton}
+                    footerNote={startNote}
                     title={t("match.playLayout.advancedSettingsButton")}
                     height="full"
                     // 一番高いタブまで送らずに見せるため、高さの低い画面では上限（85vh）を外して画面いっぱいまで使う。

@@ -3383,6 +3383,7 @@ describe("StudyWorkspaceView の棋譜と局面の操作", () => {
                 progress: null,
                 completedBytes: 0,
                 error: null,
+                proceedWith: vi.fn(),
                 cancel: vi.fn(),
                 download: vi.fn(),
                 stop: vi.fn(),

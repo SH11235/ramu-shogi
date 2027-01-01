@@ -73,6 +73,7 @@ describe("describeTimeRule", () => {
 
     it("加算は「分 +◯秒」", () => {
         expect(describeTimeRule(rule(300_000, 0, 10_000))).toBe("5分 +10秒");
+        expect(describeTimeRule(rule(0, 0, 5_000), { perMove: true })).toBe("1手ごと +5秒");
     });
 
     it("持ち時間なしは、人は「秒読み◯秒」、AI は「1手◯秒」", () => {
@@ -89,10 +90,6 @@ describe("describeTimeRule", () => {
         expect(describeTimeRule(rule(59_001, 0))).toBe("1分 切れ負け");
         expect(describeTimeRule(rule(60_000, 0))).toBe("1分 切れ負け");
         expect(describeTimeRule(rule(60_001, 0))).toBe("1分1秒 切れ負け");
-    });
-
-    it("どれも 0 なら「1手0秒」", () => {
-        expect(describeTimeRule(rule(0, 0))).toBe("1手0秒");
     });
 });
 

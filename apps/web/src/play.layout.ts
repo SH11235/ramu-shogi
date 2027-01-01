@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { LOCALES, type Locale, localizePath } from "@shogi/i18n";
 import {
     expectNoPageScroll,
@@ -103,7 +103,10 @@ async function chooseTime(page: Page, setup: Setup, minutes: string, seconds: st
     await dialog.getByRole("textbox").nth(1).fill(seconds);
     await dialog.locator("button[type='submit']").click();
     await expect(dialog).toHaveCount(0);
-    await expect(setup.times.last()).toContainText(minutes === "0" ? seconds : minutes);
+    // 札に入らない長さは「指定」とだけ出て、値は読み上げの名前にある。
+    await expect(setup.times.last()).toHaveAccessibleName(
+        new RegExp(minutes === "0" ? seconds : minutes),
+    );
 }
 
 const closeDialogs = (page: Page) =>
@@ -172,42 +175,74 @@ async function expectNoClippedText(setup: Setup) {
 }
 
 for (const locale of LOCALES) {
-    for (const size of ["pc", "laptop", "short", "se", "small", "landscape-667"] as const) {
-        test(`加算だけの時計では始められず、理由が開始ボタンの中に収まって何も動かない ${locale} ${size}`, async ({
+    for (const [size, viewport] of Object.entries({ ...SIZES, ...LANDSCAPE_SIZES })) {
+        test(`時間をどう選んでも、すぐに対局開始を押せて何も動かない ${locale} ${size}`, async ({
             page,
             baseURL,
         }) => {
-            await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+            test.setTimeout(120_000);
+            await page.setViewportSize(viewport);
             const setup = await openSetup(page, baseURL, { locale });
+            // 「分・秒を決める」の札を、指定した時間の札にしておく。
             await chooseTime(page, setup, "7", "45");
-            const setAdvanced = async (minutes: string, increment: string) => {
-                await setup.advanced.click();
-                const inputs = page.getByRole("tabpanel").getByRole("spinbutton");
-                await inputs.nth(0).fill(minutes);
-                await inputs.nth(3).fill(increment);
-                await closeDialogs(page);
-            };
             const targets = {
                 対局開始: setup.start,
                 詳細設定: setup.advanced,
-                相手: setup.opponent,
+                組み合わせ: setup.kinds.vsAi,
                 時間の指定: setup.times.last(),
             };
-            await expectStill(targets, async () => {
-                await setAdvanced("0", "5");
-                await expect(setup.start).toBeDisabled();
-            });
-            const reason = setup.start.locator("[id]");
-            await expect(setup.start).toHaveAccessibleDescription(
-                (await reason.textContent()) ?? "",
-            );
-            const [button, text] = [await setup.start.boundingBox(), await reason.boundingBox()];
-            expect(text?.height ?? 99).toBeLessThanOrEqual((button?.height ?? 0) - 12);
-            await expectReachable(targets);
-            await expectStill(targets, async () => {
-                await setAdvanced("5", "5");
+            const expectStartable = async () => {
                 await expect(setup.start).toBeEnabled();
+                await expectReachable(targets);
+                await expectNoClippedText(setup);
+            };
+            const chooseEveryTime = async () => {
+                const presets = (await setup.times.count()) - 1;
+                expect(presets).toBeGreaterThan(1);
+                for (let i = 0; i < presets; i++) {
+                    await setup.times.nth(i).click();
+                    await expect(setup.times.nth(i)).toHaveAttribute("aria-pressed", "true");
+                    await expect(setup.start).toBeEnabled();
+                }
+                const dialog = page.getByRole("dialog");
+                for (const [rule, minutes, seconds] of [
+                    [0, "0", "30"],
+                    [0, "10", "0"],
+                    [1, "10", "5"],
+                    [1, "0", "5"],
+                    // 札に書くと 3 行になるか、枠からはみ出す長さ。
+                    [0, "15", "100"],
+                    [0, "1440", "86400"],
+                    [1, "0", "0"],
+                ] as const) {
+                    await setup.times.last().click();
+                    await dialog.locator("button[aria-pressed]").nth(rule).click();
+                    await dialog.getByRole("textbox").nth(0).fill(minutes);
+                    await dialog.getByRole("textbox").nth(1).fill(seconds);
+                    await dialog.locator("button[type='submit']").click();
+                    await expect(dialog).toHaveCount(0);
+                    await expectStartable();
+                }
+                // 全部 0 は、無制限を選んだのと同じに見える。
+                await expect(setup.times.last()).toHaveAttribute("aria-pressed", "false");
+            };
+
+            await expectStill({ ...targets, 考慮時間: setup.aiTime }, async () => {
+                await chooseEveryTime();
+                // 自分の時間を決めておくと、「自分と同じ」も選べる。
+                await setup.times.nth(1).click();
+                // 時間や読む量を打つダイアログを開く項目は除く。
+                const values = await setup.aiTime
+                    .locator("option:not([value^='custom'])")
+                    .evaluateAll((options) => options.map((o) => (o as HTMLOptionElement).value));
+                expect(values.length).toBeGreaterThan(3);
+                for (const value of values) {
+                    await setup.aiTime.selectOption(value);
+                    await expect(setup.start).toBeEnabled();
+                }
             });
+            await setup.kinds.humans.click();
+            await expectStill(targets, chooseEveryTime);
         });
     }
 }
@@ -327,6 +362,7 @@ for (const locale of LOCALES) {
         "pc-low",
         "hd",
         "laptop",
+        "sp",
         "short",
         "se",
         "android",
@@ -349,8 +385,10 @@ for (const locale of LOCALES) {
             const still = {
                 先手: tabs.nth(0),
                 盤の表示: tabs.nth(3),
-                閉じる: dialog.locator("button").last(),
+                閉じる: dialog.locator("button:text-matches('^(閉じる|Close|关闭|關閉)$')"),
+                対局開始: dialog.locator("button[aria-busy]"),
             };
+            await expect(still.対局開始).toBeEnabled();
             for (let index = 0; index < 4; index++) {
                 await expectStill(still, () => tabs.nth(index).click());
                 const panel = dialog.locator("[role='tabpanel']:not(.invisible)");
@@ -383,6 +421,187 @@ for (const locale of LOCALES) {
             });
             await expectReachable(rows);
             await expectWholeText({ パス権の行: steps.first().locator("xpath=../../..") });
+        });
+    }
+}
+
+for (const size of ["laptop", "se", "landscape-812"] as const) {
+    test(`詳細設定のどのタブからでも、そのまま対局を始められる ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        test.setTimeout(180_000);
+        await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+        for (let index = 0; index < 4; index++) {
+            await test.step(`${index + 1} 番目のタブ`, async () => {
+                const setup = await openSetup(page, baseURL);
+                await setup.opponent.selectOption(SIMPLE_AI);
+                await setup.advanced.click();
+                const dialog = page.getByRole("dialog");
+                await dialog.getByRole("tab").nth(index).click();
+                await dialog.locator("button[aria-busy]").click();
+                await expect(dialog).toHaveCount(0);
+                const match = matchParts(page);
+                await expect(match.pause).toBeEnabled({ timeout: 40_000 });
+                await expect(setup.section).toHaveCount(0);
+            });
+        }
+    });
+}
+
+for (const locale of LOCALES) {
+    test(`高さ 600px の窓でも、対局の設定が 1 画面に収まる ${locale}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize({ width: 1280, height: 600 });
+        const setup = await openSetup(page, baseURL, { locale });
+        await expect(setup.quickStart).toBeVisible();
+        await expectNoPageScroll(page);
+        await expectReachable({ 対局開始: setup.start, 簡易AI: setup.quickStart });
+    });
+
+    for (const size of ["pc", "se", "small"] as const) {
+        test(`始められない局面なら、詳細設定でもその理由を読んで平手で始められる ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(SIZES[size]);
+            const setup = await openSetup(page, baseURL, { locale });
+            await page.evaluate(() =>
+                window.sessionStorage.setItem(
+                    "ramu_review_kifu",
+                    JSON.stringify({ sfen: "4k4/9/4P4/9/9/9/9/9/9 b G 1", moves: [] }),
+                ),
+            );
+            await page.reload();
+            await expect(setup.start).toHaveAttribute("aria-describedby", /./, { timeout: 40_000 });
+            await setup.opponent.selectOption(SIMPLE_AI);
+            await setup.advanced.click();
+            const dialog = page.getByRole("dialog");
+            const start = dialog.locator("button[aria-busy]");
+            const reason = dialog.locator(`[id="${await start.getAttribute("aria-describedby")}"]`);
+            await expect(reason).toHaveText(/\S/);
+            await expectReachable({ 理由: reason, 対局開始: start });
+            await expectWholeText({ 対局開始: start });
+            await start.click();
+            await expect(matchParts(page).pause).toBeEnabled({ timeout: 40_000 });
+        });
+    }
+}
+
+for (const size of ["pc", "se", "landscape-667"] as const) {
+    const stopManifest = (page: Page, answer: (route: Route) => unknown) =>
+        page.route(/\/manifest\.json/, answer);
+
+    test(`AI の一覧を取得できなければ、知らせから簡易 AI に替えて始められる ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+        const setup = await openSetup(page, baseURL);
+        await stopManifest(page, (route) => route.abort());
+        await setup.start.click();
+        const simple = setup.section.locator("[role='alert'] + button");
+        await expectReachable({ 簡易AIにして始める: simple });
+        await simple.click();
+        await expect(matchParts(page).pause).toBeEnabled({ timeout: 40_000 });
+    });
+
+    test(`AI の一覧の取得が応答しなければ、準備をやめて設定に戻れる ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+        const setup = await openSetup(page, baseURL);
+        await stopManifest(page, () => {});
+        // 2 回目は、やめた知らせが出ている所から始め直す。
+        for (let attempt = 0; attempt < 2; attempt++) {
+            await expectStill({ 対局開始: setup.start, 相手: setup.opponent }, async () => {
+                await setup.start.click();
+                await expect(setup.start).toHaveAttribute("aria-busy", "true");
+                const cancel = setup.section.getByRole("button", { name: "準備をやめる" });
+                await expectReachable({ 準備をやめる: cancel });
+                await cancel.click();
+                await expect(setup.start).toBeEnabled();
+            });
+        }
+        await setup.section.locator("[role='status'] + button").click();
+        await expect(matchParts(page).pause).toBeEnabled({ timeout: 40_000 });
+    });
+}
+
+for (const locale of ["ja", "en"] as const) {
+    for (const size of ["pc", "laptop", "se", "small", "landscape-812", "landscape-667"] as const) {
+        for (const kind of ["vsAi", "aiVsAi"] as const) {
+            test(`AI のダウンロードに失敗しても、その場で簡易 AI に替えて始められる ${kind} ${locale} ${size}`, async ({
+                page,
+                baseURL,
+            }) => {
+                test.setTimeout(120_000);
+                await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+                const setup = await openSetup(page, baseURL, { locale });
+                await page.route(/\/nnue\/files\/[^/]+\.bin/, (route) => route.abort());
+                await setup.kinds[kind].click();
+                if (kind === "aiVsAi") {
+                    await setup.senteAi.selectOption(COCO);
+                    await setup.goteAi.selectOption(RAMU);
+                } else {
+                    await setup.opponent.selectOption(RAMU);
+                }
+                await setup.start.click();
+                const dialog = page.getByRole("dialog");
+                const buttons = dialog.getByRole("button");
+                const targets = {
+                    閉じる: buttons.nth(0),
+                    ダウンロード: buttons.nth(1),
+                    簡易AIにして始める: buttons.nth(2),
+                };
+                await expectReachable(targets);
+                await expectStill(targets, async () => {
+                    await targets.ダウンロード.click();
+                    await expect(dialog.getByRole("alert")).toBeVisible({ timeout: 40_000 });
+                });
+                await expectReachable(targets);
+                await targets.簡易AIにして始める.click();
+                await expect(dialog).toHaveCount(0);
+                await expect(matchParts(page).pause).toBeEnabled({ timeout: 40_000 });
+            });
+        }
+    }
+
+    for (const size of ["pc", "se", "small", "landscape-667", "keyboard"] as const) {
+        test(`時間と読む量の指定は、打ちかけでも中身だけを送り、決定がいつも見える ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            const viewport = {
+                ...SIZES,
+                ...LANDSCAPE_SIZES,
+                keyboard: { width: 667, height: 210 },
+            };
+            await page.setViewportSize(viewport[size]);
+            const setup = await openSetup(page, baseURL, { locale });
+            const dialog = page.getByRole("dialog");
+            for (const value of ["custom", "custom-nodes", "custom-depth"]) {
+                await setup.aiTime.selectOption(value);
+                const targets = {
+                    題: dialog.getByRole("heading"),
+                    決定: dialog.locator("button[type='submit']"),
+                };
+                await expectReachable(targets);
+                await expectStill(targets, async () => {
+                    await dialog.getByRole("textbox").last().fill("");
+                    await expect(dialog.getByRole("alert")).toBeAttached();
+                });
+                if (size !== "keyboard") {
+                    await expectReachable({ 理由: dialog.getByRole("alert") });
+                }
+                await targets.決定.click();
+                await expect(dialog.getByRole("textbox").last()).toBeFocused();
+                await expectReachable(targets);
+                await closeDialogs(page);
+            }
         });
     }
 }

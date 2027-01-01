@@ -72,8 +72,6 @@ interface UseGameControlsProps {
     isEditMode: boolean;
     /** 局面準備完了かどうか */
     positionReady: boolean;
-    /** 時計が成り立たず始められないときの理由 */
-    startTimeProblem?: string | null;
     /** 開始局面のSFEN */
     startSfen: string;
     /** パス権設定 */
@@ -188,7 +186,6 @@ export function useGameControls({
     isPaused,
     isEditMode,
     positionReady,
-    startTimeProblem,
     startSfen,
     passRightsSettings,
     sides,
@@ -324,7 +321,7 @@ export function useGameControls({
             // 玉の無い側がある・二歩など、対局として成り立たない局面は編集や SFEN の読み込みで作れる
             // （準備を待つ間にも局面を読み込めるので、対局を動かす直前にもう一度確かめる）
             const refuseUnplayable = (): boolean => {
-                const reason = matchStartProblem(positionRef.current)?.text ?? startTimeProblem;
+                const reason = matchStartProblem(positionRef.current)?.text;
                 if (!reason) return false;
                 setMessage({ text: reason, type: "warning" });
                 return true;
@@ -362,7 +359,11 @@ export function useGameControls({
             const prepared = await prepareEngines();
             if (signal.aborted) return;
             if (!prepared) {
-                setMessage({ text: t("match.matchControls.engineInitError"), type: "error" });
+                setMessage({
+                    text: t("match.matchControls.engineInitError"),
+                    type: "error",
+                    aiUnavailable: true,
+                });
                 return;
             }
             // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。

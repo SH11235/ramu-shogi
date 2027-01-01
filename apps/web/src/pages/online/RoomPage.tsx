@@ -313,20 +313,31 @@ function JoinFormSection({
     players: { b: RoomPlayer; w: RoomPlayer };
     onJoin: (seat: "b" | "w" | "s") => void;
 }): ReactElement {
+    const nameInputRef = useRef<HTMLInputElement>(null);
+    const [triedWithoutName, setTriedWithoutName] = useState(false);
     const nameMissing = !joinName.trim();
-    // 押せない理由が出ているあいだは、前に断られた理由より今直すべきことを出す
+    // 開いた時点では誤りとして見せず、参加しようとしてから赤くする
+    const nameRefused = nameMissing && triedWithoutName;
+    // 名前を求める文が出ているあいだは、前に断られた理由より今直すべきことを出す
     const message = nameMissing ? null : (nameSaveError ?? joinError);
-    const disabled = isJoining || nameMissing;
     const describedBy = nameMissing ? "join-name-hint" : undefined;
+    const join = (seat: "b" | "w" | "s") => {
+        if (!nameMissing) {
+            onJoin(seat);
+            return;
+        }
+        setTriedWithoutName(true);
+        nameInputRef.current?.focus();
+    };
     const seatButton = (side: "b" | "w"): ReactElement => (
         <SeatButton
             side={side}
             player={players[side]}
             rejoinable={unansweredSeats.includes(side)}
             connecting={isJoining && joinSeat === side}
-            disabled={disabled}
+            disabled={isJoining}
             describedBy={describedBy}
-            onJoin={() => onJoin(side)}
+            onJoin={() => join(side)}
         />
     );
     return (
@@ -340,10 +351,15 @@ function JoinFormSection({
                     <span className="text-destructive">*</span>
                 </label>
                 <input
+                    ref={nameInputRef}
                     id="join-name"
                     type="text"
                     value={joinName}
-                    onChange={(e) => onJoinNameChange(e.target.value)}
+                    onChange={(e) => {
+                        setTriedWithoutName(false);
+                        onJoinNameChange(e.target.value);
+                    }}
+                    aria-invalid={nameRefused || undefined}
                     placeholder={t("online.room.namePlaceholder")}
                     maxLength={20}
                     disabled={isJoining}
@@ -354,7 +370,7 @@ function JoinFormSection({
                     }
                     className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50"
                 />
-                {/* 名前の説明・押せない理由・失敗の理由を同じ枠で入れ替える。長い文を見えない形で重ねて
+                {/* 名前の説明・名前を求める文・失敗の理由を同じ枠で入れ替える。長い文を見えない形で重ねて
                     高さにし、文が替わってもボタンを動かさない。名前欄に結ぶのは名前の保存に失敗した理由だけ */}
                 <div className="grid text-xs">
                     <MessageSizers messages={JOIN_MESSAGE_SIZERS.map((id) => t(id))} />
@@ -363,7 +379,10 @@ function JoinFormSection({
                         className={
                             message || waitingForJoinReply
                                 ? "sr-only"
-                                : "col-start-1 row-start-1 text-wafuu-sumi-light"
+                                : cn(
+                                      "col-start-1 row-start-1",
+                                      nameRefused ? "text-destructive" : "text-wafuu-sumi-light",
+                                  )
                         }
                     >
                         {nameMissing
@@ -391,9 +410,9 @@ function JoinFormSection({
                 <Button
                     type="button"
                     variant="ghost"
-                    disabled={disabled}
+                    disabled={isJoining}
                     aria-describedby={describedBy}
-                    onClick={() => onJoin("s")}
+                    onClick={() => join("s")}
                     className="col-span-2"
                 >
                     {isJoining && joinSeat === "s"

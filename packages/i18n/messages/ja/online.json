@@ -10,11 +10,9 @@
     "create.durationPrecision": "{field}の小数は 0.001 {unit}単位までにしてください",
     "create.mainTimeLabel": "持ち時間",
     "create.minuteUnit": "分",
-    "create.zeroFischerError": "フィッシャーでは持ち時間を 0 にはできません。時間を決めずに指すなら「無制限」を選んでください",
     "create.byoyomiInputLabel": "秒読み",
     "create.incrementInputLabel": "1 手ごとの加算",
     "create.secondUnit": "秒",
-    "create.zeroByoyomiError": "持ち時間と秒読みを両方 0 にはできません。時間を決めずに指すなら「無制限」を選んでください",
     "create.passRightsError": "パス権の回数は 1〜{maximum} 回の整数で入れてください",
     "create.invalidSupportCount": "{side}の回数は 0 以上の整数を入力してください",
     "create.supportCountTooLarge": "{side}の回数が大きすぎます。もっと小さい数で入れてください",
@@ -33,11 +31,8 @@
     "create.saveNameError": "名前を保存できませんでした。名前を見直してもう一度お試しください",
     "create.networkError": "ルームを作れませんでした。通信状況を確認してもう一度お試しください",
     "create.nameRequiredHint": "名前を入れると作れます",
-    "create.sfenRequiredHint": "正しい SFEN を入れると作れます",
-    "create.startPositionRequiredHint": "開始局面を直すと作れます",
-    "create.clockRequiredHint": "持ち時間を直すと作れます",
-    "create.passRightsRequiredHint": "パス権の回数を直すと作れます",
-    "create.supportRequiredHint": "AI サポートの設定を直すと作れます",
+    "create.sfenRequiredHint": "正しい SFEN なら使えます",
+    "create.startPositionRequiredHint": "開始局面を直すと使えます",
     "create.heading": "ルームを作る",
     "create.description": "作ると招待リンクができます。リンクを相手に送ると、同じルームで対局できます。",
     "create.nameLabel": "あなたの名前",
@@ -131,5 +126,6 @@
     "room.supportOffLabel": "AI サポートなし",
     "room.currentStartPosition": "今の開始局面: {position}",
     "create.customClockButton": "ほかの時間を決める",
-    "create.aiOnShortLabel": "AI あり"
+    "create.aiOnShortLabel": "AI あり",
+    "create.resetAndCreateButton": "平手に戻して作る"
 }

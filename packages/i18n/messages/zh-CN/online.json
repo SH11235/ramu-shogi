@@ -10,11 +10,9 @@
     "create.durationPrecision": "{field}的小数精度最多为 0.001 {unit}",
     "create.mainTimeLabel": "基本用时",
     "create.minuteUnit": "分钟",
-    "create.zeroFischerError": "菲舍尔加秒下基本用时不能为 0。如不限时对局，请选择“无限制”",
     "create.byoyomiInputLabel": "读秒",
     "create.incrementInputLabel": "每步加秒",
     "create.secondUnit": "秒",
-    "create.zeroByoyomiError": "基本用时和读秒不能同时为 0。如不限时对局，请选择“无限制”",
     "create.passRightsError": "跳过权次数请填写 1～{maximum} 次的整数",
     "create.invalidSupportCount": "{side}的次数请输入不小于 0 的整数",
     "create.supportCountTooLarge": "{side}的次数过大。请输入更小的数值",
@@ -33,11 +31,8 @@
     "create.saveNameError": "无法保存名称。请检查名称后重试",
     "create.networkError": "无法创建房间。请检查网络连接后重试",
     "create.nameRequiredHint": "填写名称后即可创建",
-    "create.sfenRequiredHint": "输入正确的 SFEN 后即可创建",
-    "create.startPositionRequiredHint": "修正起始局面后即可创建",
-    "create.clockRequiredHint": "修正基本用时后即可创建",
-    "create.passRightsRequiredHint": "修正跳过权次数后即可创建",
-    "create.supportRequiredHint": "修正 AI 辅助设置后即可创建",
+    "create.sfenRequiredHint": "输入正确的 SFEN 即可使用",
+    "create.startPositionRequiredHint": "修正起始局面即可使用",
     "create.heading": "创建房间",
     "create.description": "创建后会生成邀请链接。将链接发给对方，即可在同一房间内对局。",
     "create.nameLabel": "您的名称",
@@ -131,5 +126,6 @@
     "room.supportOffLabel": "无 AI 辅助",
     "room.currentStartPosition": "当前局面：{position}",
     "create.customClockButton": "自定义时间",
-    "create.aiOnShortLabel": "有 AI"
+    "create.aiOnShortLabel": "有 AI",
+    "create.resetAndCreateButton": "改为无让子并创建"
 }

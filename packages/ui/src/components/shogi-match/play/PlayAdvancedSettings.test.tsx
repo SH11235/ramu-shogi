@@ -152,10 +152,12 @@ describe("PlayAdvancedSettings（読む量）", () => {
 
         fireEvent.change(input, { target: { value: "0" } });
         expect(input.getAttribute("aria-invalid")).toBe("true");
-        expect(screen.getByText("1 以上の整数で入れてください")).toBeTruthy();
+        expect(screen.getByText("1 以上の整数で入れてください。20万局面で始めます")).toBeTruthy();
         fireEvent.change(input, { target: { value: String(SEARCH_NODES_MAX + 1) } });
         expect(
-            screen.getByText(`${SEARCH_NODES_MAX.toLocaleString()} 以下にしてください`),
+            screen.getByText(
+                `${SEARCH_NODES_MAX.toLocaleString()} 以下にしてください。20万局面で始めます`,
+            ),
         ).toBeTruthy();
         expect(snapshot.limits.sente).toEqual({ kind: "nodes", nodes: 200_000 });
         fireEvent.blur(input);
@@ -259,6 +261,74 @@ describe("PlayAdvancedSettings（持ち時間）", () => {
         expect(snapshot.time.sente.mainMs).toBe(119_000);
         fireEvent.change(minutes(), { target: { value: "9999" } });
         expect(snapshot.time.sente.mainMs).toBe(86_400_000);
+    });
+
+    const field = (name: string, index: number) =>
+        screen.getAllByRole<HTMLInputElement>("spinbutton", { name })[index];
+
+    it("AI の時間は、空や全部 0 の間は保存せず、欄の組を離れたら保存してある時間に戻す", () => {
+        const snapshot = renderSettings({ sides: { sente: HUMAN, gote: AI } });
+        const byoyomi = field("秒読み", 1);
+        fireEvent.change(byoyomi, { target: { value: "" } });
+        expect(byoyomi.value).toBe("");
+        expect(byoyomi.getAttribute("aria-invalid")).toBe("true");
+        expect(screen.getByText("数を入れてください。1手3秒で始めます")).toBeTruthy();
+        fireEvent.change(byoyomi, { target: { value: "0" } });
+        expect(screen.getByText("0 秒では指せません。1手3秒で始めます")).toBeTruthy();
+        expect(snapshot.time.gote).toEqual(AI_3S);
+
+        // 先に秒読みを 0 にしてから持ち時間を入れる順でも、切れ負けにできる。
+        const goteMinutes = field("持ち時間（分）", 1);
+        fireEvent.blur(byoyomi, { relatedTarget: goteMinutes });
+        expect(byoyomi.value).toBe("0");
+        fireEvent.change(goteMinutes, { target: { value: "5" } });
+        expect(snapshot.time.gote).toEqual({ ...AI_3S, mainMs: 300_000, byoyomiMs: 0 });
+
+        fireEvent.change(goteMinutes, { target: { value: "0" } });
+        fireEvent.blur(goteMinutes);
+        expect(goteMinutes.value).toBe("5");
+        expect(snapshot.time.gote.mainMs).toBe(300_000);
+    });
+
+    it("保存してある AI の時間が全部 0 なら、欄にも実際に使う時間を見せる", () => {
+        const zero = { ...AI_3S, byoyomiMs: 0 };
+        const snapshot = renderSettings({
+            sides: { sente: HUMAN, gote: AI },
+            time: { sente: clock, gote: zero },
+        });
+        expect(field("秒読み", 1).value).toBe("3");
+        expect(snapshot.time.gote).toEqual(zero);
+    });
+
+    it("加算だけにすると、最初の時間を言葉で示し、入れた 0 分は 0 分のまま残す", () => {
+        const snapshot = renderSettings({
+            sides: { sente: HUMAN, gote: AI },
+            time: { sente: clock, gote: AI_3S },
+        });
+        fireEvent.change(field("1手ごとに +", 0), { target: { value: "5" } });
+        expect(snapshot.time.sente).toEqual({ ...clock, byoyomiMs: 0, incrementMs: 5_000 });
+        expect(minutes()).toHaveProperty("value", "0");
+        expect(screen.getByText("最初は 5 秒で、指すたびに 5 秒増えます")).toBeTruthy();
+    });
+
+    it("人の時間を全部 0 にすると無制限になり、入れ直すとよく使う時間が入る", () => {
+        const snapshot = renderSettings({
+            sides: { sente: HUMAN, gote: AI },
+            time: { sente: { ...clock, byoyomiMs: 10_000 }, gote: AI_3S },
+        });
+        const timed = screen.getByRole<HTMLInputElement>("checkbox", { name: "時間制限あり" });
+        expect(timed.checked).toBe(true);
+        fireEvent.change(field("秒読み", 0), { target: { value: "0" } });
+        expect(timed.checked).toBe(false);
+        expect(screen.getByText("すべて 0 なので、時間は無制限になります")).toBeTruthy();
+        fireEvent.click(timed);
+        expect(timed.checked).toBe(true);
+        expect(snapshot.time.sente).toEqual({
+            mainMs: 600_000,
+            byoyomiMs: 30_000,
+            incrementMs: 0,
+            enabled: true,
+        });
     });
 });
 

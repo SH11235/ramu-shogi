@@ -37,8 +37,10 @@ function chooseCustomSfen(): void {
 }
 
 describe("CreateRoomPage の SFEN 直接入力", () => {
-    it("正しい局面を入れたあとで誤りにしたら、直前の局面で部屋を作らない", () => {
-        const fetchMock = vi.fn();
+    it("正しい局面を入れたあとで誤りにしたら、直前の局面では作らず、押すと平手に戻して作る", async () => {
+        const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) =>
+            Response.json({ error: "RATE_LIMITED" }, { status: 429 }),
+        );
         vi.stubGlobal("fetch", fetchMock);
         render(<CreateRoomPage />);
         fireEvent.change(screen.getByPlaceholderText("プレイヤー名"), {
@@ -46,17 +48,24 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         });
         chooseCustomSfen();
         const sfen = screen.getByRole("textbox", { name: "開始局面の SFEN" });
-        const submit = screen.getByRole("button", { name: "ルームを作る" }) as HTMLButtonElement;
-
         fireEvent.change(sfen, { target: { value: VALID_SFEN } });
-        expect(submit.disabled).toBe(false);
+        expect(screen.getByRole("button", { name: "ルームを作る" })).toBeTruthy();
 
         fireEvent.change(sfen, { target: { value: "4k4/9/9 x" } });
 
-        expect(submit.disabled).toBe(true);
-        expect(screen.getByText("正しい SFEN を入れると作れます")).toBeTruthy();
-        fireEvent.click(submit);
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(screen.queryByRole("button", { name: "ルームを作る" })).toBeNull();
+        fireEvent.click(
+            screen.getByRole("button", {
+                name: "平手に戻して作る",
+                description: "正しい SFEN なら使えます",
+            }),
+        );
+        await screen.findByRole("alert");
+        expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).settings.startSfen).toBe(
+            "startpos",
+        );
+        expect(screen.getByRole("combobox", { name: "開始局面を選択" }).textContent).toBe("平手");
+        expect(screen.getByRole("button", { name: "ルームを作る" })).toBeTruthy();
     });
 
     it("断られたあとで SFEN を誤りに直したら、前の理由ではなく今の入力の理由を出す", async () => {
@@ -77,7 +86,7 @@ describe("CreateRoomPage の SFEN 直接入力", () => {
         fireEvent.change(sfen, { target: { value: "4k4/9/9 x" } });
 
         expect(screen.queryByRole("alert")).toBeNull();
-        expect(screen.getByText("正しい SFEN を入れると作れます")).toBeTruthy();
+        expect(screen.getByText("正しい SFEN なら使えます")).toBeTruthy();
     });
 
     it("SFEN の欄は説明と誤りの枠に結ばれている", () => {

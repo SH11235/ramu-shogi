@@ -1,7 +1,8 @@
 import type { GameResult, Player } from "@shogi/app-core";
 import { useEffect, useEffectEvent, useRef } from "react";
 import type { EngineSearchLimits, Message, SideSetting } from "../types";
-import { clockSettingsForLimits } from "../utils/searchLimits";
+import { matchClockSettings } from "../utils/searchLimits";
+import { losesOnTime } from "../utils/timeSettings";
 import { type ClockSettings, useClockManager } from "./useClockManager";
 
 const clockSettingsKey = (settings: ClockSettings): string =>
@@ -40,13 +41,10 @@ export function useMatchClock({
     endMatchRef: { current: ((result: GameResult) => Promise<void>) | null };
     setMessage: (message: Message | null) => void;
 }) {
-    // 対局画面では、AI の「1 手◯秒」は考える長さの目安で、切れても負けにしない
-    // （端末が重いと、AI が制限ぎりぎりまで考えて時計だけ先に 0 になることがある）。
-    // 持ち時間のある決まり（秒読み・加算・切れ負け）は時計どおりに負けにする。
+    const clockTimeSettings = matchClockSettings(timeSettings, sides, engineSearchLimits);
     const isTimeExemptAi = (side: Player): boolean =>
-        isPlayScreen && sides[side].role === "engine" && timeSettings[side].mainMs === 0;
+        isPlayScreen && !losesOnTime(timeSettings[side], { isAi: sides[side].role === "engine" });
     const handleTimeExpired = async (side: Player) => {
-        if (isTimeExemptAi(side)) return;
         const winner: Player = side === "sente" ? "gote" : "sente";
         const result: GameResult = {
             winner,
@@ -56,10 +54,10 @@ export function useMatchClock({
         await endMatchRef.current?.(result);
     };
 
-    const clockTimeSettings = clockSettingsForLimits(timeSettings, sides, engineSearchLimits);
     const clock = useClockManager({
         timeSettings: clockTimeSettings,
         isMatchRunning,
+        isTimeExempt: isTimeExemptAi,
         onTimeExpired: handleTimeExpired,
         matchEndedRef,
         onClockError: (text: string) => {
@@ -73,7 +71,7 @@ export function useMatchClock({
     const endIfFlaggedBeforeMove = (mover: Player): boolean => {
         // 合法手を調べている間などに終局していたら、その手は受け付けない。
         if (matchEndedRef.current) return true;
-        if (isTimeExemptAi(mover) || !hasExpiredAtMove(mover)) return false;
+        if (!hasExpiredAtMove(mover)) return false;
         void handleTimeExpired(mover);
         return true;
     };
@@ -93,5 +91,5 @@ export function useMatchClock({
         }
     }, [isMatchRunning, isPaused, settingsKey]);
 
-    return { ...clock, endIfFlaggedBeforeMove };
+    return { ...clock, clockTimeSettings, endIfFlaggedBeforeMove };
 }

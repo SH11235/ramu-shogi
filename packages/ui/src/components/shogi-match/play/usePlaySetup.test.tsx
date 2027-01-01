@@ -131,6 +131,42 @@ const AI_3S = { mainMs: 0, byoyomiMs: 3_000, incrementMs: 0, enabled: true };
 beforeEach(() => localStorage.clear());
 
 describe("usePlaySetup（対局画面のかんたん設定）", () => {
+    it("全部 0 の時間は、人は無制限、AI は 1 手 3 秒として見せ、保存してある値は変えない", () => {
+        const zero = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: true };
+        const { hook, snapshot } = setupHarness({
+            sides: { sente: HUMAN, gote: AI_L5 },
+            time: { sente: zero, gote: zero },
+        });
+        expect(hook.result.current.myTimeId).toBe("none");
+        expect(hook.result.current.aiTimeId).toBe("3");
+        act(() => hook.result.current.chooseMyTime(MY_TIME_CHOICES[1]));
+        expect(snapshot.time.gote).toEqual(zero);
+        act(() => hook.result.current.chooseKind("humans"));
+        expect(hook.result.current.bothTimeId).toBe("none");
+    });
+
+    it("簡易 AI にするときは、AI の側だけを強さを保って替える", () => {
+        const { hook, snapshot } = setupHarness({
+            sides: { sente: AI_L5, gote: AI_L5 },
+            time: { sente: AI_3S, gote: AI_3S },
+        });
+        act(() => hook.result.current.chooseSimpleAi());
+        expect([snapshot.sente, snapshot.gote]).toEqual([NONE_NNUE_SELECTION, NONE_NNUE_SELECTION]);
+        expect(snapshot.sides.gote.skillLevel).toEqual({ skillLevel: 5 });
+    });
+
+    it("配布 AI を指定すると、その AI を使う側だけを簡易 AI に替える", () => {
+        const COCO = { presetKey: "coco", nnueId: null };
+        const { hook, snapshot } = setupHarness({
+            sides: { sente: AI_L5, gote: AI_L5 },
+            time: { sente: AI_3S, gote: AI_3S },
+            sente: COCO,
+            gote: RAMU,
+        });
+        act(() => hook.result.current.chooseSimpleAi(["ramu"]));
+        expect([snapshot.sente, snapshot.gote]).toEqual([COCO, NONE_NNUE_SELECTION]);
+    });
+
     it("人 対 AI の設定を、自分の手番・相手・強さ・時間として読む", () => {
         const { hook } = setupHarness({
             sides: { sente: HUMAN, gote: AI_L5 },

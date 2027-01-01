@@ -1,6 +1,7 @@
 import {
     type Hands,
     isKingInCheck,
+    listLegalMoves,
     type PieceType,
     type Player,
     type PositionState,
@@ -246,6 +247,11 @@ export function matchStartProblem(position: PositionState): MatchStartProblem | 
         if (hasStuckPiece(position, owner)) {
             return studyable(t("match.positionEditor.unmovablePieceError", { side }));
         }
+    }
+    // 詰んでいる局面は、始めた瞬間に手番の側の負けで終わる。王手でなければ、パス権で指し継げることがある。
+    if (isKingInCheck(position) && listLegalMoves(position).length === 0) {
+        const side = t(OWNER_LABELS[position.turn]);
+        return studyable(t("match.positionEditor.noLegalMovesError", { side }));
     }
     return null;
 }

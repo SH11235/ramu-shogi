@@ -8,6 +8,7 @@ import {
     type PresetConfig,
 } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
+import { useRef, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PresetDownloadTask } from "../../../providers/usePresetDownloadTask";
 import { useGameControls } from "./useGameControls";
@@ -201,6 +202,43 @@ describe("match download consent", () => {
         expect(await pending).toBe(true);
         expect(mocks.download.mock.calls.map(([key]) => key)).toEqual(["COCO", "RAMU", "RAMU"]);
     });
+    it("continues the same start after a failed download once the replacement has been rendered", async () => {
+        mocks.download.mockImplementation(async (key: string) => {
+            if (key === "RAMU") throw new Error("network failed");
+        });
+        const available = new Set<string>();
+        mocks.refreshList.mockImplementation(async () => void available.add("COCO"));
+        const resolveNnue = vi.fn(async (value: { presetKey: string | null }) => {
+            if (!available.has(value.presetKey ?? "")) throw missing();
+            return null;
+        });
+        const { result } = renderHook(() => {
+            const [replaced, setReplaced] = useState<string[]>([]);
+            const rendered = useRef(replaced);
+            rendered.current = replaced;
+            const download = useMatchNnueDownload({
+                manifestUrl: "https://example.com/manifest",
+                resolveNnue,
+                setMessage: vi.fn(),
+            });
+            return { ...download, rendered, setReplaced };
+        });
+        let pending: Promise<string[] | null> = Promise.resolve(null);
+        await act(async () => {
+            pending = result.current
+                .ensureMatchNnue([selection("COCO"), selection("RAMU")])
+                .then((ready) => (ready ? result.current.rendered.current : null));
+        });
+        await act(async () => {
+            await result.current.download();
+        });
+        expect(result.current.error).toBe("network failed");
+        await act(async () => {
+            result.current.proceedWith(result.current.setReplaced);
+        });
+        expect(await pending).toEqual(["RAMU"]);
+        expect(result.current.presets).toEqual([]);
+    });
     it("does not mistake a damaged or custom model for a missing downloadable preset", async () => {
         const resolveNnue = vi
             .fn()
@@ -219,7 +257,11 @@ describe("match download consent", () => {
         });
         expect(ready).toBe(false);
         expect(mocks.download).not.toHaveBeenCalled();
-        expect(setMessage).toHaveBeenLastCalledWith({ text: "invalid model", type: "error" });
+        expect(setMessage).toHaveBeenLastCalledWith({
+            text: "invalid model",
+            type: "error",
+            aiUnavailable: true,
+        });
     });
 });
 
