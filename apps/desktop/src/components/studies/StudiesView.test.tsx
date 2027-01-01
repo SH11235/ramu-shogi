@@ -8,7 +8,7 @@ import {
 import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "@shogi/ui";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { StudiesView } from "./StudiesView";
+import { type StudiesReturnTarget, StudiesView } from "./StudiesView";
 
 const unreachable = async () =>
     ({ ok: false, status: 0, error: { error: "NETWORK_ERROR" } }) as const;
@@ -160,6 +160,44 @@ describe("StudiesView（Desktop の研究ノートの一覧）", () => {
         );
         const row = (await screen.findByText("最初のノート")).closest("button");
         await waitFor(() => expect(document.activeElement).toBe(row));
+    });
+
+    it("局面を並べる画面から戻ると、見ていた行の高さへ送り、押したボタンへフォーカスを戻す", async () => {
+        const sync = createSync();
+        await sync.createStudy(createDoc(FIRST, "最初のノート"));
+        const onSetUpPosition = vi.fn();
+        const view = (returnTo?: StudiesReturnTarget) => (
+            <StudiesView
+                sync={sync}
+                onBackToLocal={vi.fn()}
+                onSetUpPosition={onSetUpPosition}
+                onOpenStudy={vi.fn()}
+                returnTo={returnTo}
+            />
+        );
+        const rowTop = vi
+            .spyOn(HTMLButtonElement.prototype, "getBoundingClientRect")
+            .mockReturnValue(new DOMRect(0, 120, 300, 50));
+        const first = render(view());
+        await screen.findByText("最初のノート");
+        fireEvent.click(screen.getByRole("button", { name: "局面を並べて作る" }));
+        expect(onSetUpPosition).toHaveBeenCalledWith({
+            studyId: FIRST,
+            viewportTop: 120,
+            fromSetUpPosition: true,
+        });
+        first.unmount();
+
+        rowTop.mockReturnValue(new DOMRect(0, 900, 300, 50));
+        const scrollBy = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+        render(view(onSetUpPosition.mock.calls[0][0]));
+        await screen.findByText("最初のノート");
+        expect(scrollBy).toHaveBeenCalledWith({ top: 780, behavior: "instant" });
+        expect(document.activeElement).toBe(
+            screen.getByRole("button", { name: "局面を並べて作る" }),
+        );
+        rowTop.mockRestore();
+        scrollBy.mockRestore();
     });
 
     it("一覧を読めなくても、ノートを作る手段は残す", async () => {

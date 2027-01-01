@@ -102,8 +102,9 @@ export function PlayMobileLayout({ onOpenAbout, devTools }: PlayMobileLayoutProp
     const showReading = hasEngine && displaySettings.showEngineReading;
 
     const isLandscape = useIsLandscapePhone();
-    // 設定中と終局後は盤を操作できない。フォーカスや読み上げの対象からも外す。
-    const boardInert = phase === "setup" || phase === "finished";
+    // 設定中と終局後、研究ノートの作成中は盤を操作できない。フォーカスや読み上げの対象からも外す。
+    const boardInert =
+        phase === "setup" || phase === "finished" || play?.studyPosition?.creating === true;
     const { maxWidth: boardMaxWidth, spareHeight } = useStableBoardMaxWidth(
         isEditing ? editingScreenHeight : undefined,
     );

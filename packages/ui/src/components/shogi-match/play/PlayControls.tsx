@@ -759,6 +759,7 @@ export function PlayPositionEditorPanel({
                 })}
                 value={play?.editTurn ?? null}
                 onChange={(side) => play?.setEditTurn(side)}
+                disabled={play?.studyPosition?.creating}
                 size="lg"
                 layout="fill"
                 className="min-w-0 flex-1 flex-nowrap"

@@ -49,8 +49,9 @@ export function StudyPositionPage(): ReactElement {
         if (sfen === null) clearStudyPosition();
         else keepStudyPosition(sfen);
     };
-    const cancel = () => {
-        clearStudyPosition();
+    const cancel = (discards: boolean) => {
+        // 前に並べた局面を読み込み終える前にやめたときは、その控えを残す。
+        if (discards) clearStudyPosition();
         if (canGoBack) router.history.back();
         else if (from !== undefined) {
             void navigate({ to: "/studies/$studyId", params: { studyId: from }, replace: true });

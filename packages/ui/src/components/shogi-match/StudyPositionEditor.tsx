@@ -18,7 +18,8 @@ interface StudyPositionEditorProps
     onPositionChange?: (sfen: string | null) => void;
     /** 並べた局面のノートを作って開く。作れなかった理由は、受け取った側が出してから終える */
     onCreate: (tree: KifuTree) => Promise<void>;
-    onCancel: () => void;
+    /** やめる。`discards` が偽なら、前に並べた局面をまだ盤に出していないことがある */
+    onCancel: (discards: boolean) => void;
 }
 
 /**

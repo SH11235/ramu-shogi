@@ -404,7 +404,10 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                 <main className="mx-auto flex min-h-svh max-w-[1100px] flex-col px-4 pt-4 md:px-5 page-fill:h-dvh page-fill:overflow-hidden page-fill:pb-4">
                     <StudiesView
                         onBackToLocal={() => setAppMode("local")}
-                        onSetUpPosition={() => setAppMode("study-position")}
+                        onSetUpPosition={(returnTo) => {
+                            setStudiesReturnTo(returnTo);
+                            setAppMode("study-position");
+                        }}
                         returnTo={studiesReturnTo}
                         onOpenStudy={(id, returnTo) => {
                             setStudiesReturnTo(returnTo);

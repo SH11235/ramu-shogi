@@ -75,6 +75,7 @@ export function PieceBoxButton({
                     data-usage-action="play.piece_box"
                     type="button"
                     variant="outline"
+                    disabled={play.studyPosition?.creating}
                     className={cn("shrink-0 gap-1.5", PLAY_OUTLINE_BUTTON, className)}
                 >
                     <svg
@@ -192,7 +193,7 @@ export function PieceBoxButton({
 /** 開始局面の編集を 1 つ元に戻す。Ctrl+Z（⌘Z）でも戻せる。 */
 export function UndoEditButton({ className }: { className?: string }): ReactElement {
     const { play } = useShogiMatchConfig();
-    const undo = play?.busy ? null : (play?.undoEdit ?? null);
+    const undo = play?.busy || play?.studyPosition?.creating ? null : (play?.undoEdit ?? null);
     const undoByKey = useEffectEvent((event: KeyboardEvent) => {
         if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey)) return;
         if (event.shiftKey || event.altKey || event.isComposing) return;

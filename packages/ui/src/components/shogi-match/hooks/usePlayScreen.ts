@@ -203,6 +203,10 @@ export function usePlayScreen({
         });
     };
     const [pendingOpenStudy, setPendingOpenStudy] = useState(false);
+    const [isFinalizingStudy, setIsFinalizingStudy] = useState(false);
+    const isCreatingStudy =
+        studyPosition !== undefined &&
+        (studyPosition.creating || isFinalizingStudy || pendingOpenStudy);
     // 「もう一局」の進み具合: 盤を戻している → 戻し終えた → 先後を決めた → 対局を始めている。
     const [rematch, setRematch] = useState<"resetting" | "ready" | "drawn" | "starting" | null>(
         null,
@@ -590,7 +594,7 @@ export function usePlayScreen({
                     : restoringFinished
                       ? "finished"
                       : playPhase,
-              studyPosition: studyPosition ?? null,
+              studyPosition: studyPosition ? { ...studyPosition, creating: isCreatingStudy } : null,
               preparingRematch: rematch !== null && !isMatchRunning,
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),
@@ -629,7 +633,10 @@ export function usePlayScreen({
                   setStartChosen(true);
                   closeEditor(editOriginal === null);
               },
-              cancelPositionEditor: studyPosition?.onCancel ?? (() => closeEditor(true)),
+              cancelPositionEditor: () => {
+                  if (studyPosition) studyPosition.onCancel(editedStart !== null);
+                  else closeEditor(true);
+              },
               // 研究ノートの局面は、読み直した後の編集でも、平手から並べた分が失われる。
               hasEdits: studyPosition ? editedStart !== null : editOriginal !== null,
               resetToStartpos: () => {
@@ -668,7 +675,7 @@ export function usePlayScreen({
               recordPlayerNames: recordPlayerNames(),
               editTurn: position.turn,
               setEditTurn: (turn: Player) => {
-                  if (!editAllowed || turn === positionRef.current.turn) return;
+                  if (!editAllowed || isCreatingStudy || turn === positionRef.current.turn) return;
                   void applyEditedPosition({ ...positionRef.current, turn });
               },
               inCheck: isMatchRunning && isKingInCheck(position),
@@ -711,9 +718,12 @@ export function usePlayScreen({
                             } else if (isEditMode) {
                                 // 局面の準備が済んでいなければ、確定できない（待ちだけが残るのを避ける）。
                                 if (!positionReady) return;
-                                void handleStartReview().then((finalized) => {
-                                    if (finalized) setPendingOpenStudy(true);
-                                });
+                                setIsFinalizingStudy(true);
+                                void handleStartReview()
+                                    .then((finalized) => {
+                                        if (finalized) setPendingOpenStudy(true);
+                                    })
+                                    .finally(() => setIsFinalizingStudy(false));
                             } else {
                                 openStudyNow();
                             }

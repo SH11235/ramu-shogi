@@ -225,8 +225,29 @@ describe("usePlayScreen の研究ノートの局面を並べる編集", () => {
     it("やめると、盤を戻さず開いた側へ知らせる", () => {
         const { hook, options } = renderPlayScreen({ studyPosition, playPhase: "editing" });
         act(() => hook.result.current?.cancelPositionEditor());
-        expect(onCancel).toHaveBeenCalledOnce();
+        expect(onCancel).toHaveBeenLastCalledWith(false);
+        hook.rerender({ ...options, startSfen: "4k4/9/9/9/9/9/9/9/4K4 b - 1" });
+        act(() => hook.result.current?.cancelPositionEditor());
+        expect(onCancel).toHaveBeenLastCalledWith(true);
         expect(options.applyEditedPosition).not.toHaveBeenCalled();
+    });
+
+    it("作ると決めてから局面を確定し終えるまでも、作成中として編集を止める", async () => {
+        const review = deferred();
+        const { hook } = renderPlayScreen({
+            studyPosition,
+            playPhase: "editing",
+            isEditMode: true,
+            editAllowed: true,
+            startSfen: "4k4/9/9/9/9/9/9/9/4K4 b - 1",
+            onOpenAsStudy: vi.fn(),
+            handleStartReview: vi.fn(() => review.promise.then(() => false)),
+        });
+        expect(hook.result.current?.studyPosition?.creating).toBe(false);
+        act(() => hook.result.current?.openStudy?.());
+        expect(hook.result.current?.studyPosition?.creating).toBe(true);
+        await act(async () => review.resolve());
+        expect(hook.result.current?.studyPosition?.creating).toBe(false);
     });
 
     it("読み直した後も、平手から変えてあれば、やめる前に確かめられる", () => {

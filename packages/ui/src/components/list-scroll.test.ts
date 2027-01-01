@@ -1,6 +1,6 @@
 import { renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { returnToListRow, showListTop, useListTopOnChange } from "./list-scroll";
+import { findTopListRow, returnToListRow, showListTop, useListTopOnChange } from "./list-scroll";
 
 /** 上端 100・下端 500 の欄と、その中の高さ 50 の行を作る。 */
 function setUp(overflowY: string) {
@@ -46,6 +46,17 @@ describe("returnToListRow", () => {
         expect(windowScrollBy).toHaveBeenCalledWith({ top: 660, behavior: "instant" });
         expect(scrollBy).not.toHaveBeenCalled();
     });
+});
+
+it("findTopListRow は、欄の上へ送られた行を飛ばす", () => {
+    const { row } = setUp("auto");
+    const passed = document.createElement("button");
+    row.before(passed);
+    vi.spyOn(passed, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 60, 300, 50));
+    expect(findTopListRow([passed, row])).toBe(row);
+    expect(findTopListRow([])).toBeUndefined();
+    document.body.replaceChildren();
+    vi.unstubAllGlobals();
 });
 
 it("showListTop は送った欄を先頭に戻す", () => {

@@ -100,8 +100,9 @@ export function PlayPCLayout({
     const phase = play?.phase ?? "setup";
     const isEditing = phase === "editing";
     const inGame = phase === "playing" || phase === "paused" || phase === "finished";
-    // 設定中と終局後は盤を操作できない。フォーカスや読み上げの対象からも外す。
-    const boardInert = phase === "setup" || phase === "finished";
+    // 設定中と終局後、研究ノートの作成中は盤を操作できない。フォーカスや読み上げの対象からも外す。
+    const boardInert =
+        phase === "setup" || phase === "finished" || play?.studyPosition?.creating === true;
     const hasHumanPlayer = sides.sente.role === "human" || sides.gote.role === "human";
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
 

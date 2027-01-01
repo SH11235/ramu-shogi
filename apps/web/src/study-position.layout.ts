@@ -197,6 +197,60 @@ test("一覧から並べて、読み直しても続きから、ノートにし�
     await expect(square(page, "7g")).toHaveAccessibleName(/先手の歩/);
 });
 
+test("ノートを作っている間は並べ替えられず、押したときの局面がノートになる", async ({
+    page,
+    baseURL,
+}) => {
+    // 保存先は、一覧を開いたときに作られる。
+    await openAt(page, baseURL, "/studies");
+    await button(page, "局面を並べて作る").click();
+    await waitForEditor(page);
+    await arrange(page, "twoKingsOption");
+    // 保存先の全部の表を書き込みの途中にしておき、ノートの保存を待たせる。
+    const release = await page.evaluateHandle(async () => {
+        const held = { until: false };
+        for (const { name } of await indexedDB.databases()) {
+            const db = await new Promise<IDBDatabase>((resolve, reject) => {
+                const request = indexedDB.open(name as string);
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            const names = [...db.objectStoreNames];
+            if (names.length === 0) continue;
+            const store = db.transaction(names, "readwrite").objectStore(names[0]);
+            const keepAlive = () => {
+                if (held.until) db.close();
+                else store.count().onsuccess = keepAlive;
+            };
+            keepAlive();
+        }
+        return held;
+    });
+    const targets = parts(page);
+    const creating = page.getByRole("button", { name: /作成中/ }).locator("visible=true");
+    const { 作る, ...others } = targets;
+    await expectStill(others, async () => {
+        await 作る.click();
+        await expect(creating).toBeDisabled();
+    });
+    for (const name of ["駒箱", "元に戻す", "先手番", "後手番"] as const)
+        await expect(targets[name], name).toBeDisabled();
+    await page.keyboard.press("Control+z");
+    // 止めた盤は押せないので、座標で押す。
+    for (const name of ["5i", "5h"]) {
+        const box = await square(page, name).boundingBox();
+        if (!box) throw new Error(`${name} が見えていない`);
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    }
+    await expectTwoKings(page);
+    await release.evaluate((held) => {
+        held.until = true;
+    });
+    await page.waitForURL(/\/studies\/[0-9a-f-]{36}/, { timeout: 40_000 });
+    await expect(creating).toHaveCount(0);
+    await expectTwoKings(page);
+});
+
 test("元のノートから開いた編集をやめると、並べた駒を捨てると確かめてから、そのノートへ戻る", async ({
     page,
     baseURL,

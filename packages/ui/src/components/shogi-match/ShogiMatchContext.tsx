@@ -18,10 +18,10 @@ export type PlayPhase = "setup" | "editing" | "playing" | "paused" | "finished";
 
 /** 研究ノートの開始局面を並べるために開いた編集。対局の設定へは行かない。 */
 export interface StudyPositionEditing {
-    /** 並べた局面のノートを作って開いている最中か */
+    /** 並べた局面のノートを作って開いている最中か。この間の編集はノートに入らないので、受け付けない */
     creating: boolean;
-    /** 並べるのをやめて、開いた元の画面へ戻る */
-    onCancel: () => void;
+    /** 並べるのをやめて、開いた元の画面へ戻る。`discards` は、利用者が並べた駒を捨てると決めたか */
+    onCancel: (discards: boolean) => void;
 }
 
 /** 対局画面（`screen="play"`）のレイアウトが使う状態と操作。 */

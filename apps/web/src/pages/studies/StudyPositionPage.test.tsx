@@ -68,21 +68,30 @@ describe("研究ノートの局面を並べる画面", () => {
         open();
         expect(editor.initialSfen).toBeUndefined();
         editor.onPositionChange?.(TWO_KINGS);
-        editor.onCancel();
+        editor.onCancel(true);
         open();
         expect(editor.initialSfen).toBeUndefined();
     });
 
+    it("前に並べた局面を読み込み終える前にやめても、その局面は残る", () => {
+        open();
+        editor.onPositionChange?.(TWO_KINGS);
+        open();
+        editor.onCancel(false);
+        open();
+        expect(editor.initialSfen).toBe(TWO_KINGS);
+    });
+
     it("やめると来た画面へ戻り、直接開いたときは元のノートか一覧へ移る", () => {
         open();
-        editor.onCancel();
+        editor.onCancel(true);
         expect(back).toHaveBeenCalledOnce();
         expect(navigate).not.toHaveBeenCalled();
 
         canGoBack = false;
         search = { from: "origin" };
         open();
-        editor.onCancel();
+        editor.onCancel(true);
         expect(navigate).toHaveBeenLastCalledWith({
             to: "/studies/$studyId",
             params: { studyId: "origin" },
@@ -90,7 +99,7 @@ describe("研究ノートの局面を並べる画面", () => {
         });
         search = {};
         open();
-        editor.onCancel();
+        editor.onCancel(true);
         expect(navigate).toHaveBeenLastCalledWith({ to: "/studies", replace: true });
         expect(back).toHaveBeenCalledOnce();
     });

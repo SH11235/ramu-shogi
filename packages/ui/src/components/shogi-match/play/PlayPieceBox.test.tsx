@@ -439,5 +439,8 @@ describe("研究ノートの局面を並べる編集", () => {
         );
         expect(create.disabled).toBe(true);
         expect(create.textContent).toContain("作成中…");
+        // 作り始めた後の編集は、ノートに入らない。
+        for (const name of ["駒箱", "先手", "後手"])
+            expect(button(name).matches(":disabled"), name).toBe(true);
     });
 });
