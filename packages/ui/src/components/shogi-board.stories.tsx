@@ -26,13 +26,14 @@ const emptySquares = (sfen: string) =>
 
 function BoardFrame({
     pattern = "plain",
+    cellSize = 56,
     ...props
-}: ComponentProps<typeof ShogiBoard> & { pattern?: "plain" | "checkered" }) {
+}: ComponentProps<typeof ShogiBoard> & { pattern?: "plain" | "checkered"; cellSize?: number }) {
     return (
         <BoardPatternProvider pattern={pattern}>
             <div
                 className="flex min-h-screen items-start justify-center bg-background p-2 sm:p-8"
-                style={{ "--shogi-cell-size": "56px" } as CSSProperties}
+                style={{ "--shogi-cell-size": `${cellSize}px` } as CSSProperties}
             >
                 <div className="w-full max-w-[540px]">
                     <ShogiBoard showBoardLabels onSelect={() => {}} {...props} />
@@ -105,5 +106,10 @@ export const Recapture: Story = {
 
 /** ヒントの手を出したまま角を選んだところ */
 export const SelectedPieceWithHint: Story = {
-    args: { ...SelectedPiece.args, hintMove: { from: "8h", to: "2b", side: "sente" } },
+    args: { ...SelectedPiece.args, hintMove: { from: "8h", to: "2b" } },
+};
+
+/** マスの幅が px の端数になる盤。行の間にすき間が出ても、罫線と同じ色に見える */
+export const FractionalCells: Story = {
+    args: { cellSize: 48.6 },
 };

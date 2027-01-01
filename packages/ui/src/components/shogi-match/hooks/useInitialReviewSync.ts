@@ -21,6 +21,7 @@ interface LoadedReviewSignature {
     sfen: string;
     movesKey: string;
     moveDataKey: string;
+    source?: object;
 }
 
 export interface InitialReviewInput {
@@ -28,6 +29,11 @@ export interface InitialReviewInput {
     sfen: string;
     moves: string[];
     moveData?: (ReviewMoveEval | undefined)[];
+    /**
+     * 棋譜を丸ごと受け取るたびに替わるもの（観戦の全体の通知、保存済みの棋譜など）。替わったときは、同じ手順でも
+     * 前の評価値・読み筋・消費時間を残さない。省略時と、替わらない間は、後から届いた分だけを足す。
+     */
+    source?: object;
     /**
      * 最初に取り込んだときに開く局面。`"start"` は開始局面、数値はその手数、省略時は最終手。
      * 取り込んだ後の更新（手が伸びた・評価値が届いた）には効かない。
@@ -49,7 +55,9 @@ export const getInitialReviewSyncMode = (
 ): InitialReviewSyncMode => {
     if (!loaded) return "import";
     if (loaded.sfen !== next.sfen || loaded.movesKey !== next.movesKey) return "import";
-    if (loaded.moveDataKey !== next.moveDataKey) return "diff";
+    if (loaded.moveDataKey !== next.moveDataKey) {
+        return loaded.source === next.source ? "diff" : "import";
+    }
     return "skip";
 };
 
@@ -74,7 +82,7 @@ export const applyReviewMoveDataDiff = (
         if (isSameReviewMoveEval(previousMoveData?.[index], data)) continue;
 
         result.changed++;
-        // 評価値のクリアは diff 経路では非対応。moves 変化時の import 経路で
+        // 評価値のクリアは diff 経路では非対応。moves か source が替わったときの import 経路で
         // 棋譜ツリーを再構築し、その際に古い評価値もリセットされる。
         if (!data) continue;
         const updateResult = navigation.updateMoveEvalAtPly(
@@ -113,22 +121,25 @@ export function useInitialReviewSync({
         sfen: string,
         moves: string[],
         options?: {
-            gotoPly?: number;
+            gotoPly?: number | (() => number | undefined);
             isStale?: () => boolean;
             moveData?: (ReviewMoveEval | undefined)[];
         },
     ) => Promise<void>;
-}): boolean {
+}): { ready: boolean; loading: boolean; imported: boolean } {
     const [settled, setSettled] = useState<LoadedReviewSignature | null>(null);
+    const [imported, setImported] = useState(false);
     const reportImportError = useEffectEvent((error: unknown) => onImportError?.(error));
     const loadedReviewRef = useRef<LoadedReviewSignature | null>(null);
     const loadedReviewMoveDataRef = useRef<(ReviewMoveEval | undefined)[] | undefined>(undefined);
+    const latestImportRef = useRef(0);
     const importSfenRef = useRef(importSfen);
     importSfenRef.current = importSfen;
     const navigationRef = useRef(navigation);
     navigationRef.current = navigation;
     const reviewSfen = initialReview?.sfen;
     const reviewMoves = initialReview?.moves;
+    const reviewSource = initialReview?.source;
     const reviewMoveData = initialReview?.moveData;
     const reviewMoveDataKey = stringifyReviewMoveData(reviewMoveData);
     const getLatestReview = useEffectEvent(() => initialReview);
@@ -160,9 +171,11 @@ export function useInitialReviewSync({
             sfen: reviewSfen,
             movesKey,
             moveDataKey: reviewMoveDataKey,
+            source: reviewSource,
         };
         const syncMode = getInitialReviewSyncMode(loaded, nextSignature);
         if (syncMode === "skip") {
+            loadedReviewRef.current = nextSignature;
             return;
         }
         if (syncMode === "diff") {
@@ -173,26 +186,34 @@ export function useInitialReviewSync({
             return;
         }
 
-        // 再構築前のカーソルを捕捉する。末尾追従中 (currentPly === totalPly) なら
-        // 最新手まで進め、途中検討中ならその ply を維持する。
-        const navState = navigationRef.current.state;
-        const wasFollowingTip = navState.currentPly === navState.totalPly;
-        const restorePly = navState.currentPly;
+        // 取り込みの間も手送りできるので、棋譜を入れ替える直前のカーソルから決める。
+        const getRestorePly = () => {
+            // 末尾追従中 (currentPly === totalPly) なら最新手まで進める。
+            const { currentPly, totalPly } = navigationRef.current.state;
+            if (currentPly === totalPly) return undefined;
+            // さかのぼって見ている手順が新しい棋譜にも残っているときだけ、その手に留まる。
+            const keepsShownLine =
+                (loaded === null || loaded.sfen === reviewSfen) &&
+                navigationRef.current
+                    .getMovesArray()
+                    .every((move, index) => move === reviewMoves[index]);
+            return keepsShownLine ? currentPly : undefined;
+        };
         const initialPly = getOpeningPly(loaded === null);
 
         // await 前に確定して StrictMode の二重実行を冪等化する。連続着手で先行 import が
         // 後着 import に追い越されたら、isStale で古い import の state 適用を中止する。
+        // 取り込みの途中に差分だけが届いても loadedReviewRef は進むので、追い越しは通し番号で見分ける。
+        const importId = ++latestImportRef.current;
+        const isStale = () => latestImportRef.current !== importId;
         loadedReviewRef.current = nextSignature;
         const importMoveData = getLatestReview()?.moveData;
         loadedReviewMoveDataRef.current = importMoveData;
         void importSfenRef
             .current(reviewSfen, reviewMoves, {
-                gotoPly: initialPly ?? (wasFollowingTip ? undefined : restorePly),
+                gotoPly: initialPly ?? getRestorePly,
                 moveData: importMoveData,
-                isStale: () =>
-                    loadedReviewRef.current?.sfen !== reviewSfen ||
-                    loadedReviewRef.current?.movesKey !== movesKey ||
-                    loadedReviewRef.current?.moveDataKey !== reviewMoveDataKey,
+                isStale,
             })
             .then(() => {
                 // importSfen の resolve 時点では React の commit が未完了のことがあるため、
@@ -202,12 +223,7 @@ export function useInitialReviewSync({
                 // (.then() 時点では既に非同期コンテキストのため flushSync による
                 // 同期 commit の強制は使えない)
                 setTimeout(() => {
-                    if (
-                        loadedReviewRef.current?.sfen !== reviewSfen ||
-                        loadedReviewRef.current?.movesKey !== movesKey
-                    ) {
-                        return;
-                    }
+                    if (isStale()) return;
                     const latestReview = getLatestReview();
                     if (
                         latestReview?.sfen !== reviewSfen ||
@@ -216,11 +232,14 @@ export function useInitialReviewSync({
                         return;
                     }
                     setSettled(nextSignature);
+                    setImported(true);
+                    // 丸ごと替わった棋譜は、この後の effect が取り込み直す。
+                    if (latestReview.source !== loadedReviewRef.current?.source) return;
                     const latestMoveData = latestReview.moveData;
                     const result = applyReviewMoveDataDiff(
                         navigationRef.current,
                         reviewMoves,
-                        loadedReviewMoveDataRef.current,
+                        importMoveData,
                         latestMoveData,
                     );
                     // skipped > 0 (ply 未登録等) の場合は ref を確定せず、
@@ -232,6 +251,7 @@ export function useInitialReviewSync({
                             sfen: reviewSfen,
                             movesKey,
                             moveDataKey: stringifyReviewMoveData(latestMoveData),
+                            source: latestReview.source,
                         };
                     }
                 }, 0);
@@ -240,11 +260,7 @@ export function useInitialReviewSync({
                 // SFEN 解析失敗などで取り込みが reject したら loaded マークを巻き戻し、
                 // 同一内容の再取り込み (再 snapshot 等) を可能にする。より新しい取り込みが
                 // 先行していれば (参照不一致) リセットしない。
-                if (
-                    loadedReviewRef.current?.sfen === reviewSfen &&
-                    loadedReviewRef.current?.movesKey === movesKey &&
-                    loadedReviewRef.current?.moveDataKey === reviewMoveDataKey
-                ) {
+                if (!isStale()) {
                     setSettled(nextSignature);
                     reportImportError(err);
                     loadedReviewRef.current = null;
@@ -252,11 +268,16 @@ export function useInitialReviewSync({
                 }
                 console.error("[rshogi] initialReview の取り込みに失敗しました", err);
             });
-    }, [positionReady, reviewSfen, reviewMoves, reviewMoveDataKey]);
-    return (
-        positionReady &&
-        (!initialReview ||
-            (settled?.sfen === initialReview.sfen &&
-                settled.movesKey === initialReview.moves.join(" ")))
-    );
+    }, [positionReady, reviewSfen, reviewMoves, reviewMoveDataKey, reviewSource]);
+    return {
+        ready:
+            positionReady &&
+            (!initialReview ||
+                (settled?.sfen === initialReview.sfen &&
+                    settled.movesKey === initialReview.moves.join(" "))),
+        // 一度取り込んだ後（失敗を含む）は、観戦で手が増えて取り込み直す間も true に戻さない。
+        loading: initialReview !== undefined && settled === null,
+        // 盤に出ている局面が、渡された棋譜のものになったか。取り込みに失敗した間は false のまま。
+        imported,
+    };
 }

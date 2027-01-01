@@ -52,6 +52,172 @@ describe("FloatingWindow", () => {
         expect(onClose).toHaveBeenCalledTimes(2);
     });
 
+    it("ほかの操作が受けた Esc と、手前のダイアログの Esc では閉じない", () => {
+        const onClose = vi.fn();
+        render(
+            <FloatingWindow title="詳細" onClose={onClose} {...GEOMETRY}>
+                本文
+            </FloatingWindow>,
+        );
+        const handled = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+        handled.preventDefault();
+        document.dispatchEvent(handled);
+        const dialog = document.createElement("div");
+        dialog.setAttribute("role", "dialog");
+        dialog.dataset.state = "open";
+        document.body.append(dialog);
+        fireEvent.keyDown(document, { key: "Escape" });
+        expect(onClose).not.toHaveBeenCalled();
+        dialog.remove();
+        fireEvent.keyDown(document, { key: "Escape" });
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it("画面からはみ出す位置と大きさは、画面の中へ戻す", () => {
+        render(
+            <FloatingWindow
+                title="詳細"
+                onClose={() => {}}
+                {...GEOMETRY}
+                initialPosition={{ x: window.innerWidth - 50, y: window.innerHeight - 50 }}
+            >
+                本文
+            </FloatingWindow>,
+        );
+        expect(windowElement().style.left).toBe(`${window.innerWidth - 300}px`);
+        expect(windowElement().style.top).toBe(`${window.innerHeight - 200}px`);
+    });
+
+    it("列を渡すと、列の右端に合わせて列の幅から左へ広げて開く", () => {
+        const element = document.createElement("div");
+        element.getBoundingClientRect = () => new DOMRect(70, 65, 222, 508);
+        render(
+            <FloatingWindow
+                title="詳細"
+                onClose={() => {}}
+                {...GEOMETRY}
+                host={{ element, mode: "window" }}
+            >
+                本文
+            </FloatingWindow>,
+        );
+        const { left, top, width, height } = windowElement().style;
+        expect([left, top, width, height]).toEqual(["8px", "65px", "292px", "200px"]);
+    });
+
+    it("動かしていない窓は、開き直す・画面の大きさが変わる・列が替わるたびに列へ合わせ、動かした窓は動かさない", () => {
+        const columnAt = (rect: DOMRect) => {
+            const element = document.createElement("div");
+            element.getBoundingClientRect = () => rect;
+            return element;
+        };
+        const column = columnAt(new DOMRect(340, 65, 222, 508));
+        const view = (open: boolean, element = column) => (
+            <FloatingWindow
+                title="詳細"
+                onClose={() => {}}
+                {...GEOMETRY}
+                open={open}
+                host={{ element, mode: "window" }}
+            >
+                本文
+            </FloatingWindow>
+        );
+        const { rerender } = render(view(true));
+        expect(windowElement().style.left).toBe("250px");
+
+        rerender(view(false));
+        column.getBoundingClientRect = () => new DOMRect(70, 65, 222, 508);
+        rerender(view(true));
+        expect(windowElement().style.left).toBe("8px");
+        expect(windowElement().style.width).toBe("292px");
+
+        column.getBoundingClientRect = () => new DOMRect(340, 65, 222, 508);
+        act(() => void window.dispatchEvent(new Event("resize")));
+        expect(windowElement().style.left).toBe("250px");
+        expect(windowElement().style.width).toBe("320px");
+
+        rerender(view(true, columnAt(new DOMRect(70, 65, 222, 508))));
+        expect(windowElement().style.left).toBe("8px");
+
+        const handle = screen.getByRole("toolbar", { name: "ウィンドウ移動ハンドル" });
+        fireEvent.mouseDown(handle, { clientX: 50, clientY: 50 });
+        drag(90, 50);
+        rerender(view(false));
+        rerender(view(true));
+        expect(windowElement().style.left).toBe("48px");
+    });
+
+    it("列いっぱいに出すときは列の中に描き、覆う側を操作の対象から外して、閉じると戻す", () => {
+        const element = document.createElement("div");
+        const covered = document.createElement("div");
+        document.body.append(element, covered);
+        const ui = (open: boolean) => (
+            <FloatingWindow
+                title="詳細"
+                onClose={() => {}}
+                {...GEOMETRY}
+                open={open}
+                host={{ element, mode: "sheet", covered }}
+            >
+                本文
+            </FloatingWindow>
+        );
+        const { rerender } = render(ui(true));
+        expect(element.textContent).toContain("本文");
+        expect(covered.inert).toBe(true);
+        expect(screen.queryByRole("toolbar")).toBeNull();
+        rerender(ui(false));
+        expect(element.textContent).toBe("");
+        expect(covered.inert).toBe(false);
+        element.remove();
+        covered.remove();
+    });
+
+    it("列いっぱいに出すとき、覆った側にあったフォーカスを受け取り、閉じると戻す", () => {
+        const ui = (
+            open: boolean,
+            findReturnFocus?: (covered: HTMLElement) => HTMLElement | null,
+        ) => {
+            const [element, covered] = [byId("place"), byId("covered")];
+            return element && covered ? (
+                <FloatingWindow
+                    title="詳細"
+                    onClose={() => {}}
+                    open={open}
+                    host={{ element, mode: "sheet", covered }}
+                    findReturnFocus={findReturnFocus}
+                    {...GEOMETRY}
+                >
+                    本文
+                </FloatingWindow>
+            ) : null;
+        };
+        const byId = (id: string) => document.getElementById(id);
+        const outside = document.createElement("div");
+        outside.innerHTML =
+            '<div id="covered"><button id="first"></button><button id="current"></button></div><div><div id="place"></div></div><button id="other"></button>';
+        document.body.append(outside);
+        const { rerender } = render(ui(false));
+
+        byId("first")?.focus();
+        rerender(ui(true));
+        expect(document.activeElement).toBe(screen.getByRole("button", { name: "閉じる" }));
+        rerender(ui(false));
+        expect(document.activeElement).toBe(byId("first"));
+
+        const current = (covered: HTMLElement) => covered.querySelector<HTMLElement>("#current");
+        rerender(ui(true, current));
+        rerender(ui(false, current));
+        expect(document.activeElement).toBe(byId("current"));
+
+        rerender(ui(true));
+        byId("other")?.focus();
+        rerender(ui(false));
+        expect(document.activeElement).toBe(byId("other"));
+        outside.remove();
+    });
+
     it("見出しの帯をつかんで動かせる", () => {
         render(
             <FloatingWindow title="詳細" onClose={() => {}} {...GEOMETRY}>

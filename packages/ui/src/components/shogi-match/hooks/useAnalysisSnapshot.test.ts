@@ -1,8 +1,11 @@
+import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { DEFAULT_ANALYSIS_SETTINGS } from "../types";
 import {
     analysisSnapshotEntryToRecordedEvalInfoEvent,
     analysisSnapshotMultiPvToRecordedEvalInfoEvent,
     applyAnalysisSnapshotEntryEvals,
+    useMatchSnapshotReports,
 } from "./useAnalysisSnapshot";
 
 describe("analysisSnapshotEntryToRecordedEvalInfoEvent", () => {
@@ -127,6 +130,30 @@ describe("applyAnalysisSnapshotEntryEvals", () => {
         expect(recordEvalByPly).toHaveBeenCalledWith(
             2,
             expect.objectContaining({ multipv: 1, scoreCp: 50 }),
+        );
+    });
+});
+
+describe("useMatchSnapshotReports", () => {
+    it("棋譜を取り込むまでは仮の開始局面を知らせず、取り込んだら見ている局面から知らせる", () => {
+        const onPositionSnapshot = vi.fn();
+        const { rerender } = renderHook(
+            ({ moves, positionLoaded }) =>
+                useMatchSnapshotReports({
+                    startSfen: "startpos",
+                    moves,
+                    kifMoves: [],
+                    analysisSettings: DEFAULT_ANALYSIS_SETTINGS,
+                    positionLoaded,
+                    onPositionSnapshot,
+                }),
+            { initialProps: { moves: [] as string[], positionLoaded: false } },
+        );
+        rerender({ moves: ["7g7f"], positionLoaded: false });
+        expect(onPositionSnapshot).not.toHaveBeenCalled();
+        rerender({ moves: ["7g7f"], positionLoaded: true });
+        expect(onPositionSnapshot).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ sfen: "startpos", moves: ["7g7f"] }),
         );
     });
 });

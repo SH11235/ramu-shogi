@@ -41,6 +41,27 @@ const state = (
 afterEach(cleanup);
 
 describe("MatchNnueDownloadDialog", () => {
+    it("進み具合の棒は、共通の部品で 0〜100 の値を出す", () => {
+        const mb = 1024 * 1024;
+        render(
+            <MatchNnueDownloadDialog
+                state={state({
+                    busy: true,
+                    progress: {
+                        loaded: mb / 4,
+                        total: mb,
+                        phase: "downloading",
+                        targetKey: "ramu",
+                    },
+                })}
+            />,
+        );
+        const bar = screen.getByRole("progressbar", { name: "AIのダウンロード進捗" });
+        expect(bar.tagName).toBe("DIV");
+        expect(bar.getAttribute("aria-valuenow")).toBe("25");
+        expect(bar.firstElementChild?.className).toContain("bg-wafuu-shu");
+    });
+
     it("どの状態でもボタンは 2 つで、状態が変わると次に押すボタンへフォーカスを移す", () => {
         const { rerender } = render(<MatchNnueDownloadDialog state={state({})} />);
         const buttonCount = () => screen.getAllByRole("button").filter((b) => b.textContent).length;

@@ -9,8 +9,9 @@ import type {
     PositionState,
     PresetConfig,
 } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 import { Card } from "../../card";
 import { SECTION_TITLE_CLASS } from "../../heading-styles";
@@ -31,7 +32,6 @@ import {
 import type { KifMove } from "../utils/kifFormat";
 import { BatchAnalysisDropdown } from "./BatchAnalysisDropdown";
 import { BatchAnalysisProgressBanner } from "./BatchAnalysisProgressBanner";
-import { EvalHintBanner } from "./EvalHintBanner";
 import { ExpandedMoveDetails } from "./ExpandedMoveDetails";
 import { InlineBranchList } from "./InlineBranchList";
 import { KifCopyButton } from "./KifCopyButton";
@@ -43,13 +43,6 @@ import { KifuNavigationToolbar } from "./KifuNavigationToolbar";
 import { KifuViewModeTabs } from "./KifuViewModeTabs";
 
 export type { KifuViewMode };
-
-/**
- * 評価値データが存在するかチェック
- */
-function hasEvalData(kifMoves: KifMove[]): boolean {
-    return kifMoves.some((m) => m.evalCp !== undefined || m.evalMate !== undefined);
-}
 
 interface BranchInfo {
     hasBranches: boolean;
@@ -104,6 +97,10 @@ interface KifuPanelProps {
     /** 見出しの横の手数を出さない（手数を移動の欄だけで示す画面） */
     hideMoveCount?: boolean;
     showKeyboardHelp?: boolean;
+    /** 棋譜をまだ読み込んでいない。「まだ指し手がありません」の代わりに読み込み中と出す。 */
+    loading?: boolean;
+    /** 指し手が無いときに、既定の文の代わりに出す内容 */
+    emptyNote?: ReactNode;
     /** 分岐マーカー（ply -> 分岐数） */
     branchMarkers?: Map<number, number>;
     /** AI 解析使用マーカー（対局後の検討室で表示） */
@@ -173,6 +170,8 @@ interface KifuPanelProps {
     isOnMainLine?: boolean;
     /** 手の詳細を選択したときのコールバック（右パネル表示用） */
     onMoveDetailSelect?: (move: KifMove | null, position: PositionState | null) => void;
+    /** `onMoveDetailSelect` で開いた詳細に、いま出ている手 */
+    openDetailPly?: number | null;
 }
 
 export function KifuPanel({
@@ -187,6 +186,8 @@ export function KifuPanel({
     navigationDisabled = false,
     hideMoveCount = false,
     showKeyboardHelp = false,
+    loading = false,
+    emptyNote,
     branchMarkers,
     positionHistory,
     onAddPvAsBranch,
@@ -218,10 +219,10 @@ export function KifuPanel({
     onViewModeChange,
     isOnMainLine = true,
     onMoveDetailSelect,
+    openDetailPly = null,
     analysisMarkers,
 }: KifuPanelProps): ReactElement {
     // _onBranchSwitch: 将来的に分岐切り替え機能で使用予定
-    const [hintDismissed, setHintDismissed] = useState(false);
 
     // analysisMarkers を ply → Set<seat> に変換（棋譜行でのルックアップ用）
     const analysisMarkersByPly = (() => {
@@ -291,16 +292,16 @@ export function KifuPanel({
         selectBranch(branch);
     };
 
-    const evalDataExists = hasEvalData(kifMoves);
     const movesWithoutPv = kifMoves.filter((m) => !m.pv || m.pv.length === 0).length;
-    const showHintBanner = !showEval && evalDataExists && !hintDismissed && onShowEvalChange;
 
     return (
         <TooltipProvider delayDuration={300}>
             <Card elevation="raised" className="w-[var(--panel-width)] p-3">
                 <div className="mb-2 grid grid-cols-[1fr_auto_auto] items-center gap-2">
                     <div className="flex items-baseline gap-2">
-                        <span className={SECTION_TITLE_CLASS}>{t("match.kifuPanel.heading")}</span>
+                        <span className={cn(SECTION_TITLE_CLASS, "whitespace-nowrap")}>
+                            {t("match.kifuPanel.heading")}
+                        </span>
                         {!hideMoveCount && (
                             <span className="text-sm text-wafuu-sumi-light">
                                 {kifMoves.length === 0
@@ -316,7 +317,6 @@ export function KifuPanel({
                         {onShowEvalChange && (
                             <KifuEvalToggle
                                 showEval={showEval}
-                                evalDataExists={evalDataExists}
                                 onShowEvalChange={onShowEvalChange}
                             />
                         )}
@@ -339,7 +339,9 @@ export function KifuPanel({
                             />
                         )}
                     </div>
-                    {onCopyKif && kifMoves.length > 0 && <KifCopyButton getKif={onCopyKif} />}
+                    {onCopyKif && (
+                        <KifCopyButton getKif={onCopyKif} disabled={kifMoves.length === 0} />
+                    )}
                 </div>
 
                 {navigation && (
@@ -355,6 +357,7 @@ export function KifuPanel({
                         disabled={navigationDisabled}
                         isRewound={navigation.isRewound}
                         canGoForward={navigation.canGoForward}
+                        loading={loading}
                         className="mb-2"
                     />
                 )}
@@ -391,14 +394,6 @@ export function KifuPanel({
                         totalCount={batchAnalysis.totalCount}
                         inProgress={batchAnalysis.inProgress}
                         onCancel={onCancelBatchAnalysis}
-                        className="mb-2"
-                    />
-                )}
-
-                {showHintBanner && (
-                    <EvalHintBanner
-                        onEnable={() => onShowEvalChange(true)}
-                        onDismiss={() => setHintDismissed(true)}
                         className="mb-2"
                     />
                 )}
@@ -449,7 +444,9 @@ export function KifuPanel({
                     >
                         {kifMoves.length === 0 ? (
                             <div className="text-sm text-wafuu-sumi-light text-center py-4">
-                                {t("match.kifuPanel.emptyMessage")}
+                                {loading
+                                    ? t("viewer.record.loadingMessage")
+                                    : (emptyNote ?? t("match.kifuPanel.emptyMessage"))}
                             </div>
                         ) : (
                             kifMoves.map((move, index) => {
@@ -464,16 +461,19 @@ export function KifuPanel({
                                     false;
                                 const hasPv = (move.pv && move.pv.length > 0) || hasMultiPv;
                                 const canExpand = Boolean(position && (hasPv || onAnalyzePly));
-                                // 外部のウィンドウに出すときは、開閉の状態を行で持たない
                                 const isDetailExpanded =
-                                    !onMoveDetailSelect && expandedMoveDetail === move.ply;
+                                    (onMoveDetailSelect ? openDetailPly : expandedMoveDetail) ===
+                                    move.ply;
 
-                                // 読み筋・解析の詳細を開く（行の右端の ▾）。その局面へも移る。
+                                // 読み筋・解析の詳細を開閉する（行の右端の ▾）。開くときはその局面へも移る。
                                 const handleDetailToggle = () => {
                                     if (!canExpand || !position) return;
+                                    if (onMoveDetailSelect && isDetailExpanded) {
+                                        onMoveDetailSelect(null, null);
+                                        return;
+                                    }
                                     onPlySelect?.(move.ply);
                                     if (onMoveDetailSelect) {
-                                        // 外部のウィンドウに出す。閉じるのはウィンドウ側で行う。
                                         onMoveDetailSelect(move, position);
                                         return;
                                     }
@@ -496,14 +496,13 @@ export function KifuPanel({
                                             analysisSeats={analysisMarkersByPly.get(move.ply)}
                                             canExpand={canExpand}
                                             isDetailExpanded={isDetailExpanded}
-                                            detailInWindow={!!onMoveDetailSelect}
                                             rowRef={isCurrent ? currentRowRef : undefined}
                                             // 行を押したら、その局面へ移るだけ（読み筋は開かない）
                                             onSelect={() => onPlySelect?.(move.ply)}
                                             onToggleBranches={() => togglePlyExpansion(move.ply)}
                                             onToggleDetail={handleDetailToggle}
                                         />
-                                        {isDetailExpanded && position && (
+                                        {!onMoveDetailSelect && isDetailExpanded && position && (
                                             <div>
                                                 <ExpandedMoveDetails
                                                     move={move}

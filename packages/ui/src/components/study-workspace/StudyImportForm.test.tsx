@@ -204,7 +204,17 @@ describe("StudyImportForm", () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
         render(<StudyImportForm onImport={onImport} />);
         dropFile(new File(["これは棋譜ではありません"], "memo.txt"));
-        expect(await screen.findByRole("alert")).toBeTruthy();
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toBe(
+            "棋譜として読めません。1 行目から貼り付けてください（CSA / KIF / SFEN / 定跡 JSON）",
+        );
+        // 2 行で切れても、全文を確かめられる。
+        expect(alert.title).toBe(alert.textContent);
+        // 欄が空で押せない理由は、読み上げに残す。
+        const submit = screen.getByRole("button", { name: "研究ノートを作る" });
+        expect(
+            document.getElementById(submit.getAttribute("aria-describedby") ?? "")?.textContent,
+        ).toBe("棋譜を貼り付けると押せます");
         expect(onImport).not.toHaveBeenCalled();
     });
 
@@ -233,14 +243,14 @@ describe("StudyImportForm", () => {
         expect(onImport).not.toHaveBeenCalled();
     });
 
-    it("受け付ける形式をファイルの入力に結び付け、貼り付けのボタンの文言を変えられる", () => {
-        render(<StudyImportForm onImport={vi.fn()} submitLabel="ノートを作る" />);
+    it("受け付ける形式をファイルの入力に結び付ける", () => {
+        render(<StudyImportForm onImport={vi.fn()} />);
         expect(
             screen.getByLabelText(
                 "棋譜のファイル（.csa / .kif / .kifu / .sfen / .txt / .json / .jsonl）",
             ),
         ).toBeTruthy();
-        expect(screen.getByRole("button", { name: "ノートを作る" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "研究ノートを作る" })).toBeTruthy();
         expect(screen.getByRole("button", { name: "ファイルを選ぶ" })).toBeTruthy();
     });
 });
@@ -248,7 +258,7 @@ describe("StudyImportForm", () => {
 describe("StudyStartFromHirateButton", () => {
     it("別の操作が進んでいる間は、文言を変えずにボタンを無効にする", () => {
         const onImport = vi.fn();
-        render(<StudyStartFromHirateButton onImport={onImport} busy />);
+        render(<StudyStartFromHirateButton onImport={onImport} onErrorChange={vi.fn()} busy />);
         const button = screen.getByRole<HTMLButtonElement>("button", {
             name: "平手から研究ノートを作る",
         });
@@ -259,7 +269,7 @@ describe("StudyStartFromHirateButton", () => {
 
     it("平手の開始局面で、指し手の無いノートを作る", async () => {
         const onImport = vi.fn().mockResolvedValue(undefined);
-        render(<StudyStartFromHirateButton onImport={onImport} />);
+        render(<StudyStartFromHirateButton onImport={onImport} onErrorChange={vi.fn()} />);
         fireEvent.click(screen.getByRole("button", { name: "平手から研究ノートを作る" }));
         await waitFor(() => expect(onImport).toHaveBeenCalledTimes(1));
         expect(onImport).toHaveBeenCalledWith({
@@ -277,7 +287,7 @@ describe("StudyStartFromHirateButton", () => {
                     finish = resolve;
                 }),
         );
-        render(<StudyStartFromHirateButton onImport={onImport} />);
+        render(<StudyStartFromHirateButton onImport={onImport} onErrorChange={vi.fn()} />);
         fireEvent.click(screen.getByRole("button", { name: "平手から研究ノートを作る" }));
         const busy = await screen.findByRole<HTMLButtonElement>("button", { name: "作成中…" });
         expect(busy.disabled).toBe(true);
@@ -290,10 +300,13 @@ describe("StudyStartFromHirateButton", () => {
         expect(ready.disabled).toBe(false);
     });
 
-    it("作れなかったときは理由を出す", async () => {
+    it("作れなかった理由は、差し込まずに呼び出し側へ渡す", async () => {
         const onImport = vi.fn().mockRejectedValue(new Error("上限を超えています"));
-        render(<StudyStartFromHirateButton onImport={onImport} />);
+        const onErrorChange = vi.fn();
+        render(<StudyStartFromHirateButton onImport={onImport} onErrorChange={onErrorChange} />);
         fireEvent.click(screen.getByRole("button", { name: "平手から研究ノートを作る" }));
-        expect((await screen.findByRole("alert")).textContent).toBe("上限を超えています");
+        await waitFor(() => expect(onErrorChange).toHaveBeenLastCalledWith("上限を超えています"));
+        // ボタンの下に差し込むと、下の操作が動く。
+        expect(screen.queryByRole("alert")).toBeNull();
     });
 });

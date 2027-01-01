@@ -1,3 +1,4 @@
+import { parseStudySfen } from "@shogi/app-core";
 import { formatNumber, type SimpleMessageId, t } from "@shogi/i18n";
 // 開始局面セレクター
 // ローカル対局・オンライン対局で共通使用
@@ -6,6 +7,7 @@ import type { ReactElement } from "react";
 import { useEffect, useId, useState } from "react";
 import { Input } from "./input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select";
+import { matchStartProblem } from "./shogi-match/utils/boardUtils";
 
 // ─── プリセット定義 ────────────────────────────────────────────────────────────
 
@@ -44,6 +46,10 @@ export const POSITION_PRESETS: PositionPreset[] = [
 
 const CUSTOM_VALUE = "custom";
 
+export function isPresetStartSfen(value: string | null): boolean {
+    return POSITION_PRESETS.some((p) => p.value === value && p.value !== CUSTOM_VALUE);
+}
+
 const ONLINE_MAX_START_PLY = 1_000_000;
 const ONLINE_MAX_SFEN_LENGTH = 512;
 
@@ -77,7 +83,8 @@ export function onlineStartSfenProblem(value: string): string | null {
     if (!/^(0|-?[1-9]\d*)$/.test(ply)) return t("preset.position.invalidOnlineSfenError");
     if (Number(ply) < 1 || Number(ply) > ONLINE_MAX_START_PLY)
         return t("preset.position.plyRangeError", { maxPly: formatNumber(ONLINE_MAX_START_PLY) });
-    return null;
+    // サーバーは詰みや相手の玉を取れる局面でも部屋を作るが、始めた瞬間に終わるか反則の手しか無い
+    return matchStartProblem(parseStudySfen(fields.join(" ")))?.text ?? null;
 }
 
 // 盤上と持ち駒の駒を、成りを外した駒の文字 (先手は大文字、後手は小文字) ごとに数える。
@@ -170,7 +177,7 @@ export function PositionPresetSelector({
 }: PositionPresetSelectorProps): ReactElement {
     const messageId = useId();
     // プリセットの中に一致するものがあるかチェック
-    const isPreset = POSITION_PRESETS.some((p) => p.value !== CUSTOM_VALUE && p.value === value);
+    const isPreset = isPresetStartSfen(value);
     const selectValue = isPreset ? value : CUSTOM_VALUE;
     const [customSfen, setCustomSfen] = useState(isPreset ? "" : value);
     const [sfenError, setSfenError] = useState<string | null>(null);
@@ -179,6 +186,7 @@ export function PositionPresetSelector({
     // 離れたときの value が、入力欄を最後にそろえた (通知した・合わせた) ものなら、打ちかけの
     // 不正な文字列を残す
     const [editing, setEditing] = useState(false);
+    const [listOpen, setListOpen] = useState(false);
     const [prevValue, setPrevValue] = useState(value);
     const [syncedValue, setSyncedValue] = useState(value);
 
@@ -201,9 +209,17 @@ export function PositionPresetSelector({
         if (isPreset) setEditing(false);
         else if (!editing) syncCustomSfen(value);
     }
+    if (disabled) {
+        if (listOpen) setListOpen(false);
+        // 無効になった入力欄は blur を出さないので、離れたときと同じく value へ合わせる
+        if (editing) {
+            setEditing(false);
+            if (value !== syncedValue) syncCustomSfen(value);
+        }
+    }
     const selectedPreset = POSITION_PRESETS.find((p) => p.value === selectValue);
-    const shownError = selectValue === CUSTOM_VALUE ? (sfenError ?? problem) : null;
     const inputError = selectValue === CUSTOM_VALUE ? sfenError : null;
+    const shownError = inputError ?? problem;
 
     useEffect(() => {
         onInputErrorChange?.(inputError);
@@ -234,7 +250,13 @@ export function PositionPresetSelector({
 
     return (
         <div className="flex flex-col gap-2">
-            <Select value={selectValue} onValueChange={handleSelectChange} disabled={disabled}>
+            <Select
+                value={selectValue}
+                onValueChange={handleSelectChange}
+                open={listOpen}
+                onOpenChange={setListOpen}
+                disabled={disabled}
+            >
                 <SelectTrigger aria-label={t("preset.position.selectLabel")}>
                     <SelectValue placeholder={t("preset.position.selectPlaceholder")} />
                 </SelectTrigger>

@@ -173,7 +173,7 @@ test.describe("背の低い PC の取り込み棋譜", () => {
 
         await page.getByRole("button", { name: "評価値グラフ", exact: true }).click();
         const graph = page.getByRole("dialog", { name: "評価値グラフ" });
-        await expect(graph.getByText("取込値", { exact: true })).toBeVisible();
+        await expect(graph.getByText("棋譜の値", { exact: true })).toBeVisible();
         await expectFullyReadableMove(row(24));
         await page.keyboard.press("Escape");
         await expect(graph).toBeHidden();
@@ -253,9 +253,12 @@ for (const { viewport, isMobile } of [
             await page.keyboard.press("Enter");
 
             const dialog = page.getByRole("dialog", { name: "詳細設定" });
-            await expect(dialog.getByRole("checkbox", { name: "時間制限あり" })).toBeFocused();
+            await expect(dialog.getByRole("tab", { name: "☗ 先手" })).toBeFocused();
+            // 準備が済むまで「対局開始」は押せず、フォーカスの順にも入らない。
+            const start = dialog.getByRole("button", { name: "対局開始", exact: true });
+            await expect(start).toBeEnabled({ timeout: 15_000 });
             await page.keyboard.press("Shift+Tab");
-            await expect(dialog.getByRole("button", { name: "閉じる", exact: true })).toBeFocused();
+            await expect(start).toBeFocused();
             await page.keyboard.press("Escape");
             await expect(dialog).toBeHidden();
             await expect(trigger).toBeFocused();
@@ -311,10 +314,10 @@ test("持ち時間の「指定」は時間だけを聞き、決めた時間が�
 
 // 局面編集の下端に留める行（先に指す人・この局面に決める）が、開いた直後に何を覆うかを確かめる。
 // 押せるかは中心の点に何が描かれているかで見る（click は覆われていても画面を送って押してしまう）。
-for (const [width, height, fitsOneScreen] of [
-    [375, 812, true],
-    [390, 664, true],
-    [320, 568, false],
+for (const [width, height] of [
+    [375, 812],
+    [390, 664],
+    [320, 568],
 ] as const) {
     test(`${width}x${height} の開始局面の編集で、先に指す人を選べ、決めるボタンが画面に入る`, async ({
         page,
@@ -341,8 +344,10 @@ for (const [width, height, fitsOneScreen] of [
             });
             const pinnedTop = fieldset.closest("section")?.getBoundingClientRect().top ?? 0;
             const handButtons = [
-                ...document.querySelectorAll<HTMLElement>('button[aria-label$="を減らす"]'),
-            ].map((button) => button.getBoundingClientRect().bottom);
+                ...document.querySelectorAll<HTMLElement>('[data-zone^="hand-"] button'),
+            ]
+                .filter((button) => button.checkVisibility())
+                .map((button) => button.getBoundingClientRect().bottom);
             return {
                 options,
                 pinnedTop,
@@ -351,12 +356,10 @@ for (const [width, height, fitsOneScreen] of [
             };
         });
         expect(layout.options).toEqual([true, true]);
-        // 両方の持ち駒の「−」（7 種ずつ）
+        // 両方の持ち駒（7 種ずつ。押すと枚数を変えられる）
         expect(layout.handButtonCount).toBe(14);
-        if (fitsOneScreen) {
-            // 盤と両方の持ち駒の ± も、下端に留める行に覆われずに入る。
-            expect(layout.handBottom).toBeLessThanOrEqual(layout.pinnedTop);
-        }
+        // 盤と両方の持ち駒も、下端に留める行に覆われずに入る。
+        expect(layout.handBottom).toBeLessThanOrEqual(layout.pinnedTop);
         await ai.click();
         await expect(ai).toHaveAttribute("aria-pressed", "true");
     });
@@ -638,6 +641,9 @@ test("ルームを作る画面で、AI サポートやパス権を切り替え�
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto("/online/create");
     await page.getByPlaceholder("プレイヤー名").fill("Alice");
+    const submit = page.getByRole("button", { name: "ルームを作る", exact: true });
+    const createY = (await submit.boundingBox())?.y;
+    await page.getByRole("button", { name: "詳細設定" }).click();
     await page.getByRole("checkbox", { name: "AI サポート" }).check();
     for (const side of ["先手（▲）", "後手（△）"]) {
         await page
@@ -648,22 +654,31 @@ test("ルームを作る画面で、AI サポートやパス権を切り替え�
     }
     await page.getByRole("spinbutton", { name: "1 回に考える時間" }).fill("1.2345");
 
-    const submit = page.getByRole("button", { name: "ルームを作る", exact: true });
-    const submitY = async () => (await submit.boundingBox())?.y;
-    const initialY = await submitY();
-    expect(initialY).toBeDefined();
+    // 詳細設定の中は送れるので、最初の欄から最後の欄までの距離を比べる
+    const lastFieldY = () =>
+        page.getByRole("dialog").evaluate((dialog) => {
+            const top = (selector: string) =>
+                dialog.querySelector(selector)?.getBoundingClientRect().top;
+            return (top("#ai-search-time") ?? 0) - (top("[name='pass-rights']") ?? 0);
+        });
+    const initialY = await lastFieldY();
+    expect(initialY).toBeGreaterThan(0);
 
     await page
         .getByRole("group", { name: "先手（▲）が AI に聞ける回数" })
         .getByRole("radio", { name: "何回でも" })
         .check();
-    expect(await submitY()).toBe(initialY);
+    expect(await lastFieldY()).toBe(initialY);
 
     await page.getByRole("checkbox", { name: "AI サポート" }).uncheck();
-    expect(await submitY()).toBe(initialY);
+    expect(await lastFieldY()).toBe(initialY);
 
     await page.getByRole("radio", { name: "あり", exact: true }).check();
-    expect(await submitY()).toBe(initialY);
+    expect(await lastFieldY()).toBe(initialY);
     await page.getByRole("radio", { name: "なし", exact: true }).check();
-    expect(await submitY()).toBe(initialY);
+    expect(await lastFieldY()).toBe(initialY);
+
+    await page.getByRole("button", { name: "閉じる" }).click();
+    expect(createY).toBeDefined();
+    expect((await submit.boundingBox())?.y).toBe(createY);
 });

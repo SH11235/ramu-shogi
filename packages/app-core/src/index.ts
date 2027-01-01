@@ -58,7 +58,13 @@ export {
 export type { CsaMoveIssue, CsaParseIssue, CsaStartPositionIssue } from "./game/csa-error";
 export { CsaParseError } from "./game/csa-error";
 // game/csa-move
-export { applyCsaMoveStrict, isCheckmate, isKingInCheck } from "./game/csa-move";
+export type { IllegalMoveReason } from "./game/csa-move";
+export {
+    applyCsaMoveStrict,
+    illegalMoveReason,
+    isCheckmate,
+    isKingInCheck,
+} from "./game/csa-move";
 // game/csa-position
 export { buildCsaStartPosition, parseCsaStartPosition } from "./game/csa-position";
 // game/csa-record
@@ -112,7 +118,7 @@ export {
     truncateFromCurrent,
 } from "./game/kifu-tree";
 // game/legal-moves
-export { listLegalMoves } from "./game/legal-moves";
+export { isLegalMove, listLegalMoves } from "./game/legal-moves";
 // game/move-notation
 export { canPromoteOnMove, dropNeedsMarker, relativeMoveNotation } from "./game/move-notation";
 // game/position-service
@@ -164,7 +170,8 @@ export {
 export { NnueError } from "./nnue/errors";
 
 export { inspectNnueHeader } from "./nnue/header";
-
+// nnue/in-use
+export { createNnueHold, deleteUnusedNnue } from "./nnue/in-use";
 // nnue/speed
 export type {
     NnueSpeedData,
@@ -207,6 +214,7 @@ export {
 } from "./nnue/types";
 // nnue/usability
 export {
+    comparePresetVersions,
     findNnueMetaProblem,
     latestPresetMeta,
     NnueMetaProblem,
@@ -348,6 +356,8 @@ export {
 } from "./study/preview";
 // study/score
 export {
+    isStudyResultUnset,
+    isStudyScoreUnset,
     kifuEvalToStudyScore,
     legacyEvalToStudyScore,
     STUDY_LEGACY_MATE_WITHOUT_PLY,

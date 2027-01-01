@@ -30,7 +30,7 @@ import {
     studyRootNodeId,
 } from "@shogi/app-core";
 import { type SimpleMessageId, t } from "@shogi/i18n";
-import { formatRejectedMove, parseToSquare } from "../../notation/moveDisplay";
+import { formatMoveSimple, parseToSquare } from "../../notation/moveDisplay";
 import { sidesWithoutKing, validateEditedPosition } from "../shogi-match/utils/boardUtils";
 import { csaParseErrorText } from "../shogi-match/utils/csaParseErrorText";
 import {
@@ -181,7 +181,7 @@ const positionOnlySource = (startSfen: string): MoveStudySource => {
     const normalized = normalizeStudyStartSfen(startSfen);
     // 手数の欄が数でないもの（`… b - 7g7f` のように、指し手が手数の欄に入ったもの）は断る。
     if (!/^[1-9]\d*$/.test(normalized.split(" ")[3] ?? "")) {
-        throw new Error(t("study.import.unknownFormatError"));
+        throw new Error(t("study.import.unreadableRecordError"));
     }
     return { kind: "moves", startSfen: normalized, moves: [] };
 };
@@ -463,9 +463,10 @@ export function explainImportError(error: unknown) {
         return new Error(
             issue.code === "illegalMove"
                 ? t("core.bookImport.illegalMoveError", {
-                      move: formatRejectedMove(
+                      move: formatMoveSimple(
                           issue.move,
-                          issue.position,
+                          issue.position.turn,
+                          issue.position.board,
                           issue.previousMove ? parseToSquare(issue.previousMove) : undefined,
                       ),
                   })
@@ -588,7 +589,7 @@ function parseKifuSource(text: string, sourceName: string | undefined): StudyKif
         isPosition = false;
     }
     if (!isPosition) {
-        throw new Error(t("study.import.unknownFormatError"));
+        throw new Error(t("study.import.unreadableRecordError"));
     }
     if (moves.length === 0) return positionOnlySource(sfen);
     assertStandardMoves(moves);

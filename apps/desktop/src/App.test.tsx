@@ -49,6 +49,11 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
             エンジンの管理
         </button>
     ),
+    StudyPositionEditor: ({ onCancel }: { onCancel: () => void }) => (
+        <button type="button" onClick={onCancel}>
+            編集をやめる
+        </button>
+    ),
     RshogiCsaViewer: () => null,
     RshogiCsaLiveViewer: () => null,
 }));
@@ -59,29 +64,32 @@ vi.mock("@shogi/engine-tauri", async (importOriginal) => ({
     getNativeBatchParallelism: async () => 1,
 }));
 
-it("棋譜の詳細から一覧へ戻ると適用した検索条件を復元し、クリアで全件に戻る", async () => {
+it("棋譜の詳細から一覧へ戻ると適用した検索条件を復元し、すべて外すと全件に戻る", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "rshogi viewer" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "名前" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "対局者名" }), {
         target: { value: "GreatBlue" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "検索" }));
-    const results = await screen.findByRole("group", { name: "検索結果" });
+    fireEvent.submit(screen.getByRole("form", { name: "棋譜検索" }));
+    const results = await screen.findByRole("region", { name: "検索結果" });
     fireEvent.click(await within(results).findByRole("button", { name: /GreatBlue/ }));
     fireEvent.click(await screen.findByRole("button", { name: /一覧へ戻る/ }));
 
-    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "名前" }).value).toBe("GreatBlue");
-    const restored = await screen.findByRole("group", { name: "検索結果" });
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "対局者名" }).value).toBe(
+        "GreatBlue",
+    );
+    const restored = await screen.findByRole("region", { name: "検索結果" });
     const restoredRow = await within(restored).findByRole("button", { name: /GreatBlue/ });
     expect(document.activeElement).toBe(restoredRow);
-    fireEvent.click(screen.getByRole("button", { name: "クリア" }));
-    expect(await screen.findByRole("group", { name: "棋譜一覧" })).toBeTruthy();
-    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "名前" }).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "すべて外す" }));
+    expect(await screen.findByRole("region", { name: "棋譜一覧" })).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "対局者名" }).value).toBe("");
 });
 
 it("進行中の対局から戻ると元の行に戻り、ローカル対局から開き直した場合は戻らない", async () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "rshogi viewer" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^進行中の対局 \d/ }));
     const liveRow = await screen.findByRole("button", { name: /Challenger-A/ });
     liveRow.focus();
     fireEvent.click(liveRow);
@@ -92,6 +100,7 @@ it("進行中の対局から戻ると元の行に戻り、ローカル対局か�
 
     fireEvent.click(screen.getByRole("button", { name: /ローカル対局へ戻る/ }));
     fireEvent.click(screen.getByRole("button", { name: "rshogi viewer" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^進行中の対局 \d/ }));
     const freshRow = await screen.findByRole("button", { name: /Challenger-A/ });
     expect(document.activeElement).not.toBe(freshRow);
 });
@@ -103,12 +112,15 @@ it("すでに別の操作に置かれたフォーカスを観戦一覧の行へ�
     const noop = () => {};
     render(
         <RshogiViewerListView
-            returnTo={{ gameId: "live-lobby-cross-fischer-1777400000000", live: true }}
-            search={{}}
+            returnTo={{
+                gameId: "live-lobby-cross-fischer-1777400000000",
+                live: true,
+                viewportTop: 0,
+            }}
+            search={{ live: 1 }}
             onSearchChange={noop}
             onBackToLocal={noop}
             onSelectGame={noop}
-            onSelectLiveGame={noop}
         />,
     );
     expect(await screen.findByRole("button", { name: /Challenger-A/ })).toBeTruthy();
@@ -129,4 +141,13 @@ it("外部エンジン管理をダイアログで開き、閉じると設定を�
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
     await waitFor(() => expect(document.activeElement).toBe(open));
+});
+
+it("研究ノートの一覧から局面を並べる画面を開き、やめると一覧へ戻る", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "研究ノート" }));
+    fireEvent.click(await screen.findByRole("button", { name: "局面を並べて作る" }));
+    expect(screen.queryByRole("button", { name: "局面を並べて作る" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "編集をやめる" }));
+    expect(await screen.findByRole("button", { name: "局面を並べて作る" })).toBeTruthy();
 });

@@ -6,11 +6,14 @@
  */
 
 import { t, tRich } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { FlipBoardIcon } from "../../line-icons";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { remainingPassRights } from "../utils/passRightsSettings";
+import { remainingInBox } from "../utils/pieceBox";
+import { matchClockSettings } from "../utils/searchLimits";
 import { ClockDisplay } from "./ClockDisplay";
 import { MatchControls } from "./MatchControls";
 import { PCBoardContent } from "./PCBoardContent";
@@ -30,11 +33,17 @@ interface PCBoardSectionProps {
     candidateNote: string | null;
     /** 盤上部の対局時計を隠す（観戦/検討モードでは時計をスコアボードに集約するため） */
     hideClock?: boolean;
+    /** 手番・反転の行の左に置く操作 */
+    statusActions?: ReactNode;
 }
 
-export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps): ReactElement {
+export function PCBoardSection({
+    candidateNote,
+    hideClock,
+    statusActions,
+}: PCBoardSectionProps): ReactElement {
     // 対局設定を取得
-    const { timeSettings } = useMatchSettings();
+    const { timeSettings, engineSearchLimits } = useMatchSettings();
     const { viewerMode, boardTopContent } = useShogiMatchConfig();
 
     // 対局進行状態は Context から取得
@@ -44,6 +53,7 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
         clocks,
         isMatchRunning,
         moves,
+        canUndo,
         position,
         sides,
         flipBoard,
@@ -83,7 +93,6 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
     } = useMatchState();
 
     const topHandInfo = getHandInfo("top");
@@ -108,7 +117,11 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                         !viewerMode && (
                             <ClockDisplay
                                 clocks={clocks}
-                                timeSettings={timeSettings}
+                                timeSettings={matchClockSettings(
+                                    timeSettings,
+                                    sides,
+                                    engineSearchLimits,
+                                )}
                                 isRunning={isMatchRunning}
                             />
                         )
@@ -116,6 +129,11 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
 
                     {/* ステータス行: [手数] [手番] [反転ボタン] */}
                     <div className="flex items-center justify-end w-full gap-4">
+                        {statusActions && (
+                            <div className="mr-auto flex min-w-0 items-center gap-2">
+                                {statusActions}
+                            </div>
+                        )}
                         {/* 棋譜を見るだけの画面では、手数は棋譜の欄の移動の欄で見せる。移動の欄の手数は
                             読み上げられないので、観戦で手が届いたときの通知のためにここは隠して残す。 */}
                         <output
@@ -185,16 +203,32 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                         }}
                         onPromotionChoice={handlePromotionChoice}
                         onHandSelect={handleHandSelect}
-                        onPiecePointerDown={handlePiecePointerDown}
+                        onPiecePointerDown={
+                            isEditMode && !isMatchRunning ? handlePiecePointerDown : undefined
+                        }
                         onPieceTogglePromote={handlePieceTogglePromote}
-                        onHandPiecePointerDown={handleHandPiecePointerDown}
+                        onHandPiecePointerDown={
+                            isEditMode && !isMatchRunning ? handleHandPiecePointerDown : undefined
+                        }
                         onIncrementHand={handleIncrementHand}
                         onDecrementHand={handleDecrementHand}
+                        getBoxRemaining={(owner, piece) => remainingInBox(position, owner, piece)}
                         topHand={topHandInfo}
                         bottomHand={bottomHandInfo}
                         passRightsSettings={passRightsSettings}
-                        passRights={position.passRights}
+                        passRights={
+                            viewerMode || !passRightsSettings
+                                ? position.passRights
+                                : remainingPassRights(position, passRightsSettings)
+                        }
                         turn={position.turn}
+                        // 棋譜を見るだけの画面は、盤を画面の高さに収めるため、持ち駒を盤の左右に置く。
+                        {...(viewerMode && {
+                            handPlacement: "sides" as const,
+                            handSize: "medium" as const,
+                            handFrame: "outline" as const,
+                            balanceBottomLabelSpace: false,
+                        })}
                     />
 
                     {/* 対局コントロール（盤面の下） */}
@@ -206,11 +240,7 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                         onEnterEditMode={isPaused ? enterEditModeFromPaused : handleEnterEditMode}
                         onResign={handleResign}
                         onUndo={handleUndo}
-                        canUndo={
-                            moves.length > 0 &&
-                            !(sides.sente.role === "engine" && sides.gote.role === "engine") &&
-                            sides[position.turn].role === "human"
-                        }
+                        canUndo={canUndo}
                         isMatchRunning={isMatchRunning}
                         gameMode={gameMode}
                         message={message}
@@ -222,9 +252,6 @@ export function PCBoardSection({ candidateNote, hideClock }: PCBoardSectionProps
                                       canPass: canMakePassMove,
                                       disabledReason: passButtonDisabledReason,
                                       onPass: handlePassMove,
-                                      remainingPassRights:
-                                          position.passRights?.[position.turn] ?? 0,
-                                      showConfirmDialog: shouldShowPassConfirm,
                                   }
                                 : undefined
                         }

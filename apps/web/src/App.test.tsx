@@ -5,6 +5,7 @@ import { readResumeRequest, requestResume, savePlayHandoff } from "./lib/playHan
 
 interface CapturedShogiMatchProps {
     initialReview?: { sfen: string; moves: string[] };
+    openEditorOnReady?: string;
     reviewMode?: boolean;
     viewerMode?: boolean;
     onPlayPhaseChange?: (phase: string) => void;
@@ -14,6 +15,7 @@ interface CapturedShogiMatchProps {
 const capturedProps: CapturedShogiMatchProps[] = [];
 let shouldBlock: (() => Promise<boolean>) | undefined;
 
+vi.mock("./pages/studies/StudyPositionPage", () => ({ StudyPositionPage: () => null }));
 vi.mock("@shogi/ui", () => ({
     ShogiMatch: (props: CapturedShogiMatchProps) => {
         capturedProps.push(props);

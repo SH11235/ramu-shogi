@@ -44,14 +44,16 @@ export const isStaleAssetError = (error: unknown): boolean => {
  *
  * `canWait` は、画面を出せていないときだけ true にする。false なら、待ってから読み直す回には入らず false を返す
  * (裏の読み込みの失敗で、操作している画面を途中で読み直さない)。
+ * `evenOffline` は、取り消した予約を戻すときだけ true にする。圏外でも予約し、通信が戻ってから読み直す。
  *
  * 起動用の JS が 404 だとこのモジュールも動かないので、ビルド時に文字列にして index.html にも埋め込む。
  * そのため外の変数を使わない。二つの写しが二重に数えないよう、予約のタイマーの ID は html 要素に持つ。
  *
  * 別のページへ移り始めた直後 (`recoverStartup` が時刻を記録する) は、読み直すと移動を取り消してしまうので先へ延ばす。
  * 移動が済めば予約はページごと消え、離脱の確認で留まるか「戻る」で復元されれば、その後に読み直す。
+ * 待つ間に圏外になったときも、通信が戻るまで先へ延ばす。
  */
-export function reloadForStaleDeploy(canWait = false): boolean {
+export function reloadForStaleDeploy(canWait = false, evenOffline = false): boolean {
     const storageKey = "ramu-shogi:stale-asset-reloads";
     // 前の版の画面なら 1 回目で直る。2 回目からは切り替えが終わるのを待つ
     const delays = [0, 1_000, 2_000, 4_000, 8_000, 16_000];
@@ -59,11 +61,13 @@ export function reloadForStaleDeploy(canWait = false): boolean {
     const resetAfterMs = 60_000;
     const leavingMs = 10_000;
     const { dataset } = document.documentElement;
+    // 圏外で読み直すと、アプリごと消えてブラウザのエラー画面になる
+    if (navigator.onLine === false && !evenOffline) return false;
     if (dataset.staleReload) return true;
 
     const isLeaving = () => Date.now() - Number(dataset.leftAt ?? 0) < leavingMs;
     const reload = () => {
-        if (isLeaving()) {
+        if (isLeaving() || navigator.onLine === false) {
             dataset.staleReload = String(window.setTimeout(reload, leavingMs));
             return;
         }
@@ -98,8 +102,15 @@ export function reloadForStaleDeploy(canWait = false): boolean {
     }
 }
 
-/** 予約した reload をやめる。利用者がアプリの中で別の画面へ移り始めたときに使う。予約があれば true。 */
+/** 利用者がアプリの中で別の画面へ移り始めた回数 */
+let screenChanges = 0;
+
+/**
+ * 予約した reload と、サーバーの答えを待っている reload をやめる。利用者がアプリの中で別の画面へ移り始めた
+ * ときに使う。予約があれば true。答えを待っていただけなら、元の画面は使えているので false を返す。
+ */
 export const cancelStaleReload = (): boolean => {
+    screenChanges += 1;
     const { dataset } = document.documentElement;
     if (!dataset.staleReload) return false;
     window.clearTimeout(Number(dataset.staleReload));
@@ -172,6 +183,33 @@ export const assetReturnsNotOk = async (url: string | URL): Promise<boolean> => 
     }
 };
 
+/** サーバーが答えるか。欠けたファイルが 404 なのか通信が切れたのかは、失敗の文言では分からない。 */
+const serverAnswers = async (): Promise<boolean> => {
+    try {
+        await fetch(import.meta.url, {
+            method: "HEAD",
+            cache: "no-store",
+            signal: AbortSignal.timeout(5_000),
+        });
+        return true;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * 裏の読み込みの失敗から読み直す。通信が切れた直後は `navigator.onLine` がまだ true のことがあり、読み直すと
+ * 使っている画面が消えてブラウザのエラー画面になるので、サーバーが答えるのを確かめてからにする。
+ */
+const reloadIfServerAnswers = async (error: unknown): Promise<void> => {
+    const startedAt = screenChanges;
+    if (!(await serverAnswers())) console.error("通信が切れて読み込めませんでした", error);
+    // 移った先を読み直すと、書きかけの入力が消える
+    else if (startedAt !== screenChanges)
+        console.error("別の画面へ移ったので、読み直しません", error);
+    else if (!reloadForStaleDeploy()) console.error("読み直しても読み込めませんでした", error);
+};
+
 let handlersInstalled = false;
 
 /**
@@ -185,16 +223,21 @@ export const installStaleDeployReloadHandlers = (): void => {
 
     // Vite が dispatch する chunk preload 失敗イベント。発火時点で stale 確定なので署名チェック不要。
     // preventDefault すると import が undefined で成功し、呼び出し側が stale と見分けられなくなるので呼ばない。
-    window.addEventListener("vite:preloadError", () => {
-        reloadForStaleDeploy();
+    window.addEventListener("vite:preloadError", (event) => {
+        void reloadIfServerAnswers("payload" in event ? event.payload : event);
     });
 
     window.addEventListener("unhandledrejection", (event) => {
-        if (reloadOnStaleAsset(event.reason)) event.preventDefault();
+        if (!isStaleAssetError(event.reason)) return;
+        event.preventDefault();
+        void reloadIfServerAnswers(event.reason);
     });
 
     // ErrorEvent 以外 (リソース読込エラー等) では error/message が無く空文字 → 署名不一致で no-op。
     window.addEventListener("error", (event) => {
-        if (reloadOnStaleAsset(event.error ?? event.message)) event.preventDefault();
+        const error = event.error ?? event.message;
+        if (!isStaleAssetError(error)) return;
+        event.preventDefault();
+        void reloadIfServerAnswers(error);
     });
 };

@@ -41,6 +41,11 @@ function renderButtons() {
     );
 }
 
+/** 見えている結果の文（場所を空けておくための、見えない同じ文は数えない）。 */
+const copyResult = () =>
+    screen.getAllByText(/コピーしました/).find((element) => !element.closest(".invisible"))
+        ?.textContent;
+
 beforeEach(() => {
     writeText.mockClear();
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
@@ -62,7 +67,7 @@ describe("KifuCopyButtons", () => {
             fireEvent.click(screen.getByRole("button", { name: "CSA 形式でコピー" })),
         );
         expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining("+7776FU"));
-        expect(screen.getByText("CSA をコピーしました")).toBeTruthy();
+        expect(copyResult()).toBe("CSA をコピーしました");
     });
 
     it("reports a clipboard rejection and clears the error after a successful retry", async () => {
@@ -74,6 +79,25 @@ describe("KifuCopyButtons", () => {
         fireEvent.click(usi);
         expect(await screen.findByText("USI をコピーしました")).toBeTruthy();
         expect(screen.queryByText(/コピーできませんでした/)).toBeNull();
+    });
+
+    it("見出しと入れ替えて結果を出し、しばらくすると見出しへ戻す", async () => {
+        vi.useFakeTimers();
+        try {
+            renderButtons();
+            const heading = screen.getByText("棋譜をコピー");
+            expect(heading.className).not.toContain("invisible");
+            await act(async () =>
+                fireEvent.click(screen.getByRole("button", { name: "KIF 形式でコピー" })),
+            );
+            expect(copyResult()).toBe("KIF をコピーしました");
+            expect(heading.className).toContain("invisible");
+            await act(async () => vi.runAllTimersAsync());
+            expect(copyResult()).toBeUndefined();
+            expect(heading.className).not.toContain("invisible");
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it("writes the start position for USI and disables CSA when the game did not start from 平手", () => {

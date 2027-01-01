@@ -1,6 +1,6 @@
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { MouseEventHandler, ReactElement } from "react";
 
 /** "header": 盤の上の行（手数・反転・サウンド）に並べる、同じ大きさの小さなボタン。 */
 type MobileSettingsActionsVariant = "navigation" | "fab" | "header";
@@ -8,7 +8,7 @@ type MobileSettingsActionsVariant = "navigation" | "fab" | "header";
 interface MobileSettingsActionsProps {
     variant: MobileSettingsActionsVariant;
     /** 対局設定ボタンクリック */
-    onSettingsClick?: () => void;
+    onSettingsClick?: MouseEventHandler<HTMLButtonElement>;
     /** AI（評価関数）ボタンクリック */
     onNnueManagerClick?: () => void;
 }

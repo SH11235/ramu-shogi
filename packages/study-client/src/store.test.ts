@@ -337,7 +337,20 @@ describe.each(implementations)("保存層（$name）", ({ create }) => {
 });
 
 describe("IndexedDB の保存層", () => {
-    it("要約に局面の無い古い行は、一覧を読むときに文書から求めて書き足す", async () => {
+    it.each([
+        [
+            "局面の無い",
+            (summary: Record<string, unknown>) => {
+                delete summary.preview;
+            },
+        ],
+        [
+            "最初の手の無い",
+            (summary: Record<string, unknown>) => {
+                summary.preview = { finalSfen: "startpos", plies: 0, openings: [] };
+            },
+        ],
+    ])("要約に%s古い行は、一覧を読むときに文書から求めて書き足す", async (_label, makeOld) => {
         const indexedDB = new IDBFactory();
         const store = createIndexedDbStudyStore({ indexedDB });
         await store.transact(TEST_STUDY_ID, () => ({ study: stored(), result: undefined }));
@@ -366,9 +379,7 @@ describe("IndexedDB の保存層", () => {
             db.close();
             return row;
         };
-        await rawRow((row) => {
-            delete row.summary.preview;
-        });
+        await rawRow((row) => makeOld(row.summary));
 
         const reopened = createIndexedDbStudyStore({ indexedDB });
         const expected = summarizeStudyPreview(createTestDocument());

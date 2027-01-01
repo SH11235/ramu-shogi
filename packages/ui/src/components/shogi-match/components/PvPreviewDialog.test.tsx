@@ -104,6 +104,47 @@ describe("PvPreviewDialog の盤の向き", () => {
 });
 
 describe("読み筋の送り", () => {
+    it("途中の局面から開いた読み筋の始まりを、棋譜の開始局面と書かない", () => {
+        render(
+            <PvPreviewDialog
+                onClose={() => {}}
+                startPosition={createInitialPositionState()}
+                ply={4}
+                pv={["7g7f", "3c3d"]}
+            />,
+        );
+        const dialog = screen.getByRole("dialog");
+        expect(within(dialog).getByText("0/2手")).toBeTruthy();
+        expect(dialog.textContent).not.toContain("開始局面");
+    });
+
+    it("まだ見えていない手が残っている側だけ、読み筋の列の端を薄くする", () => {
+        const startPosition = createInitialPositionState();
+        const pv = ["7g7f", "3c3d"];
+        render(
+            <PvPreviewDialog onClose={() => {}} startPosition={startPosition} ply={0} pv={pv} />,
+        );
+        const [first] = convertPvToDisplay(pv, startPosition);
+        const list = screen.getByRole("button", { name: first.displayText }).parentElement;
+        if (!list) throw new Error("読み筋のリストがありません");
+        Object.defineProperties(list, {
+            clientWidth: { value: 100 },
+            scrollWidth: { value: 300 },
+        });
+        const fadedAt = (scrollLeft: number) => {
+            list.scrollLeft = scrollLeft;
+            fireEvent.scroll(list);
+            const mask = list.className.match(/\[mask-image:[^\]]*\]/)?.[0] ?? "";
+            return {
+                left: /to_left|to_right,transparent/.test(mask),
+                right: /to_right.*transparent\)/.test(mask),
+            };
+        };
+        expect(fadedAt(0)).toEqual({ left: false, right: true });
+        expect(fadedAt(90)).toEqual({ left: true, right: true });
+        expect(fadedAt(200)).toEqual({ left: true, right: false });
+    });
+
     it("手を送ったときだけ選んだ手を見える位置に送り、開始局面で先頭に戻す", () => {
         const startPosition = createInitialPositionState();
         const pv = ["7g7f", "3c3d"];

@@ -1798,6 +1798,14 @@ describe("同期エンジン", () => {
             });
             expect((await localDoc(harness)).tree.nodes[firstId].comment).toBe("");
 
+            // 書けなかった編集は送るものに入らないので、送信が終わっても表示を保つ。
+            await harness.sync.flush(TEST_STUDY_ID);
+            expect(harness.sync.getStatus(TEST_STUDY_ID)).toMatchObject({
+                state: "error",
+                reason: "storage_quota",
+                message: "quota exceeded",
+            });
+
             failure = new StudyStorageError(
                 { code: "storageUnavailable", operation: "write" },
                 "unavailable",

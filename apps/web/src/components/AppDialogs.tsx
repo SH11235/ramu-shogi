@@ -23,7 +23,7 @@ interface ConfirmOptions extends DialogOptions {
     cancelLabel?: string;
     /**
      * 主ボタンにする側。"cancel" は、決定がやり直せない操作 (対局を捨てて離れるなど) で、
-     * やめる側を主ボタンにして目立たせる。
+     * 取り消す側を主ボタンにして目立たせる。
      */
     primary?: "action" | "cancel";
     /**
@@ -85,7 +85,7 @@ function createDialogQueue() {
         },
         // 決定のボタンは押すと閉じる処理（onOpenChange）も呼ぶので、答えた相手を指定して二重に答えない
         answer: settle,
-        /** 答えを待っている同じ key の確認を、false（やめる）として閉じる。 */
+        /** 答えを待っている同じ key の確認を、false（キャンセル）として閉じる。 */
         dismiss: (key: string) => {
             for (const item of queue.filter((entry) => entry.options.key === key)) {
                 settle(item, false);
@@ -105,7 +105,7 @@ export const confirmDialog = dialogQueue.confirm;
 export const alertDialog = dialogQueue.alert;
 export const dismissDialog = dialogQueue.dismiss;
 
-/** 確認は「やめる」、お知らせは「OK」にフォーカスする。 */
+/** 確認は「キャンセル」、お知らせは「OK」にフォーカスする。 */
 function focusDefaultButton(
     cancel: HTMLButtonElement | null,
     action: HTMLButtonElement | null,
@@ -145,12 +145,12 @@ export function AppDialogHost(): ReactElement {
         <AlertDialog
             open={request !== undefined}
             onOpenChange={(open) => {
-                // Esc は「やめる」と同じ扱いにする
+                // Esc は「キャンセル」と同じ扱いにする
                 if (!open && request) dialogQueue.answer(request, false);
             }}
         >
             <AlertDialogContent
-                // お知らせ（alert）には「やめる」が無く、Radix の既定ではフォーカスが背後に残る
+                // お知らせ（alert）には「キャンセル」が無く、Radix の既定ではフォーカスが背後に残る
                 onOpenAutoFocus={(event) => {
                     event.preventDefault();
                     focusDefaultButton(cancelRef.current, actionRef.current);
@@ -180,7 +180,7 @@ export function AppDialogHost(): ReactElement {
                             }
                             onClick={() => request && dialogQueue.answer(request, false)}
                         >
-                            {options?.cancelLabel ?? t("common.cancelButton")}
+                            {options?.cancelLabel ?? t("common.dismissButton")}
                         </AlertDialogCancel>
                     )}
                     {!cancelIsPrimary && action}

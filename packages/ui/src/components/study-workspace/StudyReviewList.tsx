@@ -111,7 +111,10 @@ export function StudyReviewList({
     return (
         <section
             aria-label={t("study.reviewList.heading")}
-            className={cn(cardVariants({ variant: "wafuu", elevation: "raised" }), "px-2 py-1")}
+            className={cn(
+                cardVariants({ variant: "wafuu", elevation: "raised" }),
+                "px-2 py-1 [@media(max-height:600px)]:pt-0",
+            )}
         >
             <h2 className="sr-only">{t("study.reviewList.heading")}</h2>
             {summary}

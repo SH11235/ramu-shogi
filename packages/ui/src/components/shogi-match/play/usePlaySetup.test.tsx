@@ -3,7 +3,7 @@ import { NONE_NNUE_SELECTION } from "@shogi/app-core";
 import { act, renderHook } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
 import type { ClockSettings } from "../hooks/useClockManager";
 import type { EngineSearchLimits, EngineThreadSettings, SideSetting } from "../types";
@@ -74,6 +74,7 @@ function SettingsWrapper({
             passRightsSettings={DEFAULT_PASS_RIGHTS_SETTINGS}
             onPassRightsSettingsChange={() => {}}
             settingsLocked={false}
+            passRightsLocked={false}
             isDevMode={false}
             engineThreads={threads}
             onEngineThreadsChange={setThreads}
@@ -98,7 +99,6 @@ function SettingsWrapper({
             ]}
             onOpenNnueManager={() => {}}
             onOpenDisplaySettings={() => {}}
-            onOpenPassRightsSettings={() => {}}
         >
             {children}
         </MatchSettingsProvider>
@@ -128,7 +128,45 @@ const AI_L5: SideSetting = { role: "engine", engineId: "wasm", skillLevel: { ski
 const UNLIMITED = { mainMs: 0, byoyomiMs: 10_000, incrementMs: 0, enabled: false };
 const AI_3S = { mainMs: 0, byoyomiMs: 3_000, incrementMs: 0, enabled: true };
 
+beforeEach(() => localStorage.clear());
+
 describe("usePlaySetup（対局画面のかんたん設定）", () => {
+    it("全部 0 の時間は、人は無制限、AI は 1 手 3 秒として見せ、保存してある値は変えない", () => {
+        const zero = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: true };
+        const { hook, snapshot } = setupHarness({
+            sides: { sente: HUMAN, gote: AI_L5 },
+            time: { sente: zero, gote: zero },
+        });
+        expect(hook.result.current.myTimeId).toBe("none");
+        expect(hook.result.current.aiTimeId).toBe("3");
+        act(() => hook.result.current.chooseMyTime(MY_TIME_CHOICES[1]));
+        expect(snapshot.time.gote).toEqual(zero);
+        act(() => hook.result.current.chooseKind("humans"));
+        expect(hook.result.current.bothTimeId).toBe("none");
+    });
+
+    it("簡易 AI にするときは、AI の側だけを強さを保って替える", () => {
+        const { hook, snapshot } = setupHarness({
+            sides: { sente: AI_L5, gote: AI_L5 },
+            time: { sente: AI_3S, gote: AI_3S },
+        });
+        act(() => hook.result.current.chooseSimpleAi());
+        expect([snapshot.sente, snapshot.gote]).toEqual([NONE_NNUE_SELECTION, NONE_NNUE_SELECTION]);
+        expect(snapshot.sides.gote.skillLevel).toEqual({ skillLevel: 5 });
+    });
+
+    it("配布 AI を指定すると、その AI を使う側だけを簡易 AI に替える", () => {
+        const COCO = { presetKey: "coco", nnueId: null };
+        const { hook, snapshot } = setupHarness({
+            sides: { sente: AI_L5, gote: AI_L5 },
+            time: { sente: AI_3S, gote: AI_3S },
+            sente: COCO,
+            gote: RAMU,
+        });
+        act(() => hook.result.current.chooseSimpleAi(["ramu"]));
+        expect([snapshot.sente, snapshot.gote]).toEqual([COCO, NONE_NNUE_SELECTION]);
+    });
+
     it("人 対 AI の設定を、自分の手番・相手・強さ・時間として読む", () => {
         const { hook } = setupHarness({
             sides: { sente: HUMAN, gote: AI_L5 },
@@ -315,10 +353,6 @@ describe("usePlaySetup（対局画面のかんたん設定）", () => {
             incrementMs: 0,
             enabled: true,
         });
-        // 自分 対 AI に戻すと、後手が内蔵エンジンになる
-        act(() => hook.result.current.chooseKind("vs-ai"));
-        expect(snapshot.sides.gote.role).toBe("engine");
-        expect(hook.result.current.kind).toBe("vs-ai");
     });
 
     it("ノード数で読む AI は時間の選択肢に当たらず、時間を選び直すと時計どおりに戻る", () => {
@@ -351,15 +385,95 @@ describe("usePlaySetup（対局画面のかんたん設定）", () => {
         expect(hook.result.current.aiThreads).toBe(2);
     });
 
-    it("人 対 人から自分 対 AI に戻すと、AI の読む量は時計どおりに戻る", () => {
+    it("前の設定が無い組み合わせから自分 対 AI にすると、AI の読む量は時計どおりになる", () => {
+        const { hook, snapshot } = setupHarness({
+            sides: { sente: HUMAN, gote: HUMAN },
+            time: { sente: UNLIMITED, gote: UNLIMITED },
+        });
+        act(() => hook.result.current.chooseKind("vs-ai"));
+        expect(snapshot.sides.gote.role).toBe("engine");
+        expect(snapshot.time.gote.enabled).toBe(true);
+        expect(snapshot.limits.gote).toEqual({ kind: "clock" });
+    });
+
+    it("組み合わせを行き来すると、それぞれで決めた相手・強さ・手番・時間・スレッド数・読む量に戻る", () => {
         const { hook, snapshot } = setupHarness({
             sides: { sente: HUMAN, gote: AI_L5 },
             time: { sente: UNLIMITED, gote: AI_3S },
         });
-        act(() => hook.result.current.chooseAiSearchLimit({ kind: "nodes", nodes: 50_000 }));
+        const setup = () => hook.result.current;
+        const values = () => structuredClone(snapshot);
+        act(() => setup().chooseSide("gote"));
+        act(() => setup().chooseLevel(12));
+        act(() => setup().chooseMyTime(MY_TIME_CHOICES[2]));
+        act(() => setup().chooseAiThreads(2));
+        act(() => setup().chooseAiSearchLimit({ kind: "nodes", nodes: 50_000 }));
+        const vsAi = values();
+
+        act(() => setup().chooseKind("humans"));
+        act(() => setup().chooseBothTime(MY_TIME_CHOICES[1]));
+        const humans = values();
+
+        act(() => setup().chooseKind("ai-vs-ai"));
+        act(() => setup().chooseSideAi("sente", "material"));
+        act(() => setup().chooseSideLevel("gote", 3));
+        act(() => setup().chooseSideTime("gote", AI_MATCH_TIME_CHOICES[1]));
+        const aiVsAi = values();
+
+        act(() => setup().chooseKind("vs-ai"));
+        expect(snapshot).toEqual(vsAi);
+        act(() => setup().chooseKind("humans"));
+        expect(snapshot).toEqual(humans);
+        act(() => setup().chooseKind("ai-vs-ai"));
+        expect(snapshot).toEqual(aiVsAi);
+    });
+
+    it("控えた設定は開き直しても残り、壊れた控えは使わない", () => {
+        const initial = {
+            sides: { sente: HUMAN, gote: AI_L5 },
+            time: { sente: UNLIMITED, gote: AI_3S },
+        };
+        const first = setupHarness(initial);
+        act(() => first.hook.result.current.chooseMyTime(MY_TIME_CHOICES[2]));
+        act(() => first.hook.result.current.chooseKind("humans"));
+        first.hook.unmount();
+
+        const humans = {
+            sides: { sente: HUMAN, gote: HUMAN },
+            time: { sente: UNLIMITED, gote: UNLIMITED },
+        };
+        const second = setupHarness(humans);
+        act(() => second.hook.result.current.chooseKind("vs-ai"));
+        expect(second.snapshot.sides.gote).toEqual(AI_L5);
+        expect(second.hook.result.current.myTimeId).toBe(MY_TIME_CHOICES[2].id);
+        second.hook.unmount();
+
+        localStorage.setItem("shogi-play-setups", JSON.stringify({ "vs-ai": { sides: {} } }));
+        const third = setupHarness(humans);
+        act(() => third.hook.result.current.chooseKind("vs-ai"));
+        expect(third.hook.result.current.kind).toBe("vs-ai");
+        expect(third.snapshot.time.gote.enabled).toBe(true);
+    });
+
+    it("振り駒の選択は組み合わせを替えても残り、引くと先後が設定に入る", () => {
+        const { hook, snapshot } = setupHarness({
+            sides: { sente: HUMAN, gote: AI_L5 },
+            time: { sente: UNLIMITED, gote: AI_3S },
+        });
+        act(() => hook.result.current.setRandomSide(true));
         act(() => hook.result.current.chooseKind("humans"));
         act(() => hook.result.current.chooseKind("vs-ai"));
-        expect(snapshot.limits.gote).toEqual({ kind: "clock" });
+        expect(hook.result.current.randomSide).toBe(true);
+
+        const random = vi.spyOn(Math, "random").mockReturnValue(0.9);
+        let side: string | null = null;
+        act(() => {
+            side = hook.result.current.drawSide();
+        });
+        random.mockRestore();
+        expect(side).toBe("gote");
+        expect(snapshot.sides).toEqual({ sente: AI_L5, gote: HUMAN });
+        expect(hook.result.current.randomSide).toBe(true);
     });
 
     it("AI 対 AI ではスレッド数・読む量を先後で別に決める", () => {

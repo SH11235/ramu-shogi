@@ -36,7 +36,12 @@ export function StudyNavBar({
     // するのは、文字を大きくする設定でも狭い盤の列に収めるため。
     const farClass = "w-11 min-w-[36px] shrink touch-manipulation";
     const stepClass =
-        "w-[4.5rem] min-w-[40px] shrink touch-manipulation border-border bg-background text-wafuu-sumi";
+        "w-[4.5rem] min-w-[40px] shrink touch-manipulation border-border bg-background text-wafuu-sumi aria-disabled:hover:bg-background";
+    // 押したボタンを disabled にするとフォーカスを失うので、押せないことは aria-disabled で伝える。
+    const step = (onStep: () => void, atEnd: boolean) => ({
+        "aria-disabled": atEnd || undefined,
+        onClick: atEnd ? undefined : onStep,
+    });
     return (
         <nav
             aria-label={t("study.navBar.regionLabel")}
@@ -46,24 +51,21 @@ export function StudyNavBar({
             <StudyIconButton
                 label={t("study.navBar.firstButton")}
                 className={cn(farClass, HIT_AREA_LEFT)}
-                onClick={onToStart}
-                disabled={index <= 0}
+                {...step(onToStart, index <= 0)}
             >
                 <FirstIcon />
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.backTenButton")}
                 className={cn(farClass, HIT_AREA_RIGHT)}
-                onClick={onBackTen}
-                disabled={index <= 0}
+                {...step(onBackTen, index <= 0)}
             >
                 <BackTenIcon />
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.previousButton")}
                 className={cn(stepClass, "ms-[clamp(8px,10%-25px,12px)]")}
-                onClick={onBack}
-                disabled={index <= 0}
+                {...step(onBack, index <= 0)}
             >
                 <PrevIcon className="h-5 w-5" />
             </StudyIconButton>
@@ -73,24 +75,21 @@ export function StudyNavBar({
             <StudyIconButton
                 label={t("study.navBar.nextButton")}
                 className={cn(stepClass, "me-[clamp(8px,10%-25px,12px)]")}
-                onClick={onForward}
-                disabled={index >= total}
+                {...step(onForward, index >= total)}
             >
                 <NextIcon className="h-5 w-5" />
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.forwardTenButton")}
                 className={cn(farClass, HIT_AREA_LEFT)}
-                onClick={onForwardTen}
-                disabled={index >= total}
+                {...step(onForwardTen, index >= total)}
             >
                 <ForwardTenIcon />
             </StudyIconButton>
             <StudyIconButton
                 label={t("study.navBar.lastButton")}
                 className={cn(farClass, HIT_AREA_RIGHT)}
-                onClick={onToEnd}
-                disabled={index >= total}
+                {...step(onToEnd, index >= total)}
             >
                 <LastIcon />
             </StudyIconButton>

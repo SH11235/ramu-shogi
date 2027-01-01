@@ -56,9 +56,11 @@ function BoxPiece({
 export function PieceBoxButton({
     className,
     side = "bottom",
+    align = side === "top" ? "start" : "end",
 }: {
     className?: string;
-    side?: "top" | "bottom";
+    side?: "top" | "bottom" | "left";
+    align?: "start" | "end";
 }): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const { position } = useMatchState();
@@ -73,6 +75,7 @@ export function PieceBoxButton({
                     data-usage-action="play.piece_box"
                     type="button"
                     variant="outline"
+                    disabled={play.studyPosition?.creating}
                     className={cn("shrink-0 gap-1.5", PLAY_OUTLINE_BUTTON, className)}
                 >
                     <svg
@@ -96,7 +99,7 @@ export function PieceBoxButton({
             </PopoverTrigger>
             <PopoverContent
                 side={side}
-                align={side === "top" ? "start" : "end"}
+                align={align}
                 collisionPadding={8}
                 aria-label={t("match.pieceBox.title")}
                 className="flex max-h-[var(--radix-popover-content-available-height)] w-[min(22rem,calc(100vw-16px))] flex-col gap-3 overflow-y-auto p-3"
@@ -190,7 +193,7 @@ export function PieceBoxButton({
 /** 開始局面の編集を 1 つ元に戻す。Ctrl+Z（⌘Z）でも戻せる。 */
 export function UndoEditButton({ className }: { className?: string }): ReactElement {
     const { play } = useShogiMatchConfig();
-    const undo = play?.busy ? null : (play?.undoEdit ?? null);
+    const undo = play?.busy || play?.studyPosition?.creating ? null : (play?.undoEdit ?? null);
     const undoByKey = useEffectEvent((event: KeyboardEvent) => {
         if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey)) return;
         if (event.shiftKey || event.altKey || event.isComposing) return;
@@ -224,7 +227,16 @@ export function UndoEditButton({ className }: { className?: string }): ReactElem
  * 駒を選んでいる間だけ、`children` の場所に次の操作を出す。同じマスに重ねて、入れ替わっても
  * 高さを変えない。
  */
-export function PieceBoxStatus({ children }: { children: ReactNode }): ReactElement {
+export function PieceBoxStatus({
+    children,
+    compact = false,
+    className,
+}: {
+    children: ReactNode;
+    /** 高さの決まった狭い行に入れる（文を小さくし、2 行までにする） */
+    compact?: boolean;
+    className?: string;
+}): ReactElement {
     const { play } = useShogiMatchConfig();
     const { position } = useMatchState();
     const box = play?.pieceBox;
@@ -241,9 +253,17 @@ export function PieceBoxStatus({ children }: { children: ReactNode }): ReactElem
         return () => window.removeEventListener("keydown", releaseOnEscape);
     }, [active]);
 
-    const smallButton = cn("shrink-0 px-2.5 text-sm", PLAY_OUTLINE_BUTTON);
+    const smallButton = cn(
+        "shrink-0 text-sm",
+        compact ? "h-11 px-2" : "px-2.5",
+        PLAY_OUTLINE_BUTTON,
+    );
+    const statusClass = cn(
+        "min-w-0 flex-1 leading-tight",
+        compact ? "line-clamp-2 text-xs" : "text-sm",
+    );
     return (
-        <div className="grid">
+        <div className={cn("grid min-w-0", className)}>
             <div
                 inert={active}
                 className={cn("col-start-1 row-start-1 min-w-0", active && "invisible")}
@@ -257,7 +277,7 @@ export function PieceBoxStatus({ children }: { children: ReactNode }): ReactElem
                 {box && picked && (
                     <>
                         <BoxPiece owner={box.owner} pieceType={picked} className="h-9 w-9" />
-                        <span className="min-w-0 flex-1 text-sm leading-tight">
+                        <span className={statusClass}>
                             {t("match.pieceBox.placeStatus")}
                             <span className="block text-xs text-wafuu-sumi-light">
                                 {t("match.pieceBox.remainingLabel")}{" "}
@@ -272,7 +292,7 @@ export function PieceBoxStatus({ children }: { children: ReactNode }): ReactElem
                             className={smallButton}
                             onClick={box.release}
                         >
-                            {t("match.pieceBox.releaseButton")}
+                            {t("match.positionEditor.finishPlacementButton")}
                         </Button>
                     </>
                 )}
@@ -284,9 +304,7 @@ export function PieceBoxStatus({ children }: { children: ReactNode }): ReactElem
                             promoted={moving.piece.promoted}
                             className="h-9 w-9"
                         />
-                        <span className="min-w-0 flex-1 text-sm leading-tight">
-                            {t("match.pieceBox.moveStatus")}
-                        </span>
+                        <span className={statusClass}>{t("match.pieceBox.moveStatus")}</span>
                         {isPromotable(moving.piece.type) && (
                             <Button
                                 type="button"

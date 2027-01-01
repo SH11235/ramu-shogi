@@ -8,6 +8,8 @@ interface TestSession {
 }
 
 let session: TestSession = { authenticated: false, user: null };
+let isLoadingSession = false;
+let sessionError: string | null = null;
 const historyPush = vi.fn();
 const invalidate = vi.fn(async () => undefined);
 const refreshSession = vi.fn(async () => undefined);
@@ -17,12 +19,16 @@ vi.mock("@tanstack/react-router", () => ({
     useRouter: () => ({ history: { push: historyPush }, invalidate }),
 }));
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
-vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
+vi.mock("../../components/PageHeader", () => ({
+    PageHeader: ({ items }: { items: { label: string }[] }) => (
+        <nav aria-label="現在地">{items.at(-1)?.label}</nav>
+    ),
+}));
 vi.mock("../../hooks/useAuthSession", () => ({
     useAuthSession: () => ({
         session,
-        sessionError: null,
-        isLoadingSession: false,
+        sessionError,
+        isLoadingSession,
         refreshSession,
     }),
     dispatchAuthSessionSyncEvent: vi.fn(),
@@ -52,6 +58,8 @@ const startLoginAndReadNext = (buttonName = "Google アカウントでログイ�
 describe("AuthPage", () => {
     beforeEach(() => {
         session = { authenticated: false, user: null };
+        isLoadingSession = false;
+        sessionError = null;
         historyPush.mockClear();
         invalidate.mockClear();
         refreshSession.mockClear();
@@ -74,10 +82,28 @@ describe("AuthPage", () => {
         expect(screen.getByText(/元のページに戻ります/)).toBeTruthy();
     });
 
-    it("戻り先が無ければ、これまでどおりトップへ戻す", () => {
+    it("戻り先が無ければトップへ戻す。元のページに戻るとは書かない", () => {
         expect(startLoginAndReadNext()).toBe("/");
-        expect(screen.getByText(/トップページに移動します/)).toBeTruthy();
+        expect(screen.getByText(/オンライン対局の棋譜がマイ棋譜に残ります/)).toBeTruthy();
+        expect(screen.queryByText(/元のページ/)).toBeNull();
     });
+
+    it.each([
+        ["未ログイン", { authenticated: false, user: null }, "ログイン"],
+        [
+            "ログイン後",
+            { authenticated: true, user: { id: "user-1", displayName: "ラム" } },
+            "アカウント設定",
+        ],
+    ] satisfies [string, TestSession, string][])(
+        "%sは、パンくず（タブの名前）と見出しを同じ言葉にする",
+        (_state, nextSession, label) => {
+            session = nextSession;
+            render(<AuthPage />);
+            expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(label);
+            expect(screen.getByRole("navigation", { name: "現在地" }).textContent).toBe(label);
+        },
+    );
 
     it("ログインに失敗して戻されたら、理由を出して、同じ戻り先でやり直せる", () => {
         window.history.replaceState(null, "", "/auth?login_error=failed&next=%2Fgames");
@@ -186,6 +212,100 @@ describe("AuthPage", () => {
             await saveDisplayName();
 
             expect(historyPush).toHaveBeenCalledWith("/");
+        });
+    });
+
+    describe("セッションの取り直し", () => {
+        const nameInput = () =>
+            screen.getByRole<HTMLInputElement>("textbox", { name: "ユーザー名" });
+        const signedInAs = (id: string, displayName: string): TestSession => ({
+            authenticated: true,
+            user: { id, displayName },
+        });
+        /** 名前を「編集中」に書き換えて、取り直しが始まったところまで進める */
+        const editThenReload = () => {
+            session = signedInAs("user-1", "ラム");
+            const view = render(<AuthPage />);
+            const reload = (next: TestSession, loading = false) => {
+                session = next;
+                isLoadingSession = loading;
+                view.rerender(<AuthPage />);
+            };
+            nameInput().focus();
+            fireEvent.change(nameInput(), { target: { value: "編集中" } });
+            reload(session, true);
+            return reload;
+        };
+
+        it("同じ利用者なら、取得中も後も編集中の名前と焦点を残し、取得中は保存しない", () => {
+            const fetchMock = vi.fn();
+            vi.stubGlobal("fetch", fetchMock);
+            const reload = editThenReload();
+            const input = nameInput();
+            expect(input.value).toBe("編集中");
+            fireEvent.click(screen.getByRole("button", { name: "ユーザー名を保存" }));
+            expect(fetchMock).not.toHaveBeenCalled();
+
+            reload(signedInAs("user-1", "別の端末で変えた名前"));
+            expect(nameInput()).toBe(input);
+            expect(document.activeElement).toBe(input);
+            expect(input.value).toBe("編集中");
+
+            reload(signedInAs("user-1", "編集中"));
+            reload(signedInAs("user-1", "もう一度変えた名前"));
+            expect(input.value).toBe("もう一度変えた名前");
+        });
+
+        it("取り直しに失敗したら、確かめられるまで保存もログアウトもせず、編集中の名前と再読み込みは残す", () => {
+            const fetchMock = vi.fn(async () => Response.json({ user: {} }));
+            vi.stubGlobal("fetch", fetchMock);
+            const reload = editThenReload();
+            sessionError = "セッションを確認できませんでした";
+            reload(signedInAs("user-1", "ラム"));
+            const input = nameInput();
+            expect(input.value).toBe("編集中");
+            fireEvent.click(screen.getByRole("button", { name: "ユーザー名を保存" }));
+            fireEvent.submit(input);
+            fireEvent.click(screen.getByRole("button", { name: "ログアウト" }));
+            expect(fetchMock).not.toHaveBeenCalled();
+            fireEvent.click(screen.getByRole("button", { name: "再読み込み" }));
+            expect(refreshSession).toHaveBeenCalledTimes(1);
+
+            sessionError = null;
+            reload(signedInAs("user-1", "ラム"));
+            fireEvent.click(screen.getByRole("button", { name: "ユーザー名を保存" }));
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        });
+
+        it("前後の空白だけを足して保存すると、欄も保存される名前に揃い、その後に変わった名前を出す", async () => {
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(async () => Response.json({ user: {} })),
+            );
+            session = signedInAs("user-1", "ラム");
+            const { rerender } = render(<AuthPage />);
+            fireEvent.change(nameInput(), { target: { value: " ラム " } });
+            fireEvent.click(screen.getByRole("button", { name: "ユーザー名を保存" }));
+
+            expect(await screen.findByText("ユーザー名を更新しました。")).toBeTruthy();
+            expect(nameInput().value).toBe("ラム");
+
+            session = signedInAs("user-1", "別の端末で変えた名前");
+            rerender(<AuthPage />);
+            expect(nameInput().value).toBe("別の端末で変えた名前");
+        });
+
+        it("別の利用者に替わったら、前の利用者の編集中の名前を出さない", () => {
+            editThenReload()(signedInAs("user-2", "ココ"));
+            expect(nameInput().value).toBe("ココ");
+        });
+
+        it("ログアウトして入り直したら、前の編集中の名前を出さない", () => {
+            const reload = editThenReload();
+            reload({ authenticated: false, user: null });
+            expect(screen.queryByRole("textbox")).toBeNull();
+            reload(signedInAs("user-1", "ラム"));
+            expect(nameInput().value).toBe("ラム");
         });
     });
 

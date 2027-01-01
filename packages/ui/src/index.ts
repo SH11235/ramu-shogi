@@ -8,7 +8,7 @@
 // Hooks
 // ============================================================
 
-export { useIsMobile } from "./components/shogi-match/hooks/useMediaQuery";
+export { useIsMobile, useViewerColumns } from "./components/shogi-match/hooks/useMediaQuery";
 export { useDevMode } from "./hooks/useDevMode";
 export { useRoomConnection } from "./hooks/useRoomConnection";
 
@@ -39,6 +39,7 @@ export {
 export { EngineControlPanel } from "./components/engine-control-panel";
 export { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "./components/heading-styles";
 export { Input } from "./components/input";
+export { ListFrame } from "./components/list-frame";
 export {
     ListPageButton,
     ListRow,
@@ -60,7 +61,10 @@ export {
     PositionPresetSelector,
 } from "./components/PositionPresetSelector";
 export { Progress } from "./components/progress";
-export type { RshogiGameBrowserSearch } from "./components/rshogi-csa-game-browser";
+export type {
+    RshogiGameBrowserSearch,
+    RshogiReadGameLists,
+} from "./components/rshogi-csa-game-browser";
 export { RshogiCsaGameBrowser } from "./components/rshogi-csa-game-browser";
 export { RshogiCsaLiveViewer } from "./components/rshogi-csa-live-viewer";
 export { formatRshogiTimeControl } from "./components/rshogi-csa-time-control";
@@ -68,6 +72,8 @@ export { RshogiCsaViewer } from "./components/rshogi-csa-viewer";
 export type { PlayFromPosition } from "./components/rshogi-play-from-position";
 export { ShogiMatch } from "./components/shogi-match";
 export { StoredBoardPatternProvider } from "./components/shogi-match/hooks/useBoardPattern";
+export type { EditedStart } from "./components/shogi-match/hooks/usePlayScreen";
+export { StudyPositionEditor } from "./components/shogi-match/StudyPositionEditor";
 export type { EngineOption } from "./components/shogi-match/types";
 export type { KifEnding } from "./components/shogi-match/utils/kifFormat";
 export { formatEval, formatUsiMateScore } from "./components/shogi-match/utils/kifFormat";

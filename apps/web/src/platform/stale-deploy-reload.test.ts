@@ -183,6 +183,49 @@ describe("reloadForStaleDeploy / reloadOnStaleAsset", () => {
         expect(reloadSpy).toHaveBeenCalledTimes(1);
     });
 
+    it("圏外の失敗では読み直さず、回数も使わない", () => {
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        for (let i = 0; i < 7; i++) expect(reloadForStaleDeploy(true)).toBe(false);
+        vi.runAllTimers();
+        expect(reloadSpy).not.toHaveBeenCalled();
+
+        vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+        expect(reloadForStaleDeploy()).toBe(true);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("読み直しを待つ間に圏外になったら、通信が戻ってから読み直す", () => {
+        reloadForStaleDeploy();
+        openNextPage();
+        expect(reloadForStaleDeploy(true)).toBe(true);
+        const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        vi.advanceTimersByTime(11_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        online.mockReturnValue(true);
+        vi.advanceTimersByTime(10_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it("圏外で予約を戻すと、通信が戻ってから 1 回だけ数えて読み直す", () => {
+        const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        expect(reloadForStaleDeploy(true, true)).toBe(true);
+        vi.advanceTimersByTime(60_000);
+        expect(reloadSpy).not.toHaveBeenCalled();
+        online.mockReturnValue(true);
+        vi.advanceTimersByTime(10_000);
+        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        expect(window.sessionStorage.getItem("ramu-shogi:stale-asset-reloads")).toMatch(/^1:/);
+    });
+
+    it("圏外で戻した予約も、取り消せば通信が戻っても読み直さない", () => {
+        const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        reloadForStaleDeploy(true, true);
+        expect(cancelStaleReload()).toBe(true);
+        online.mockReturnValue(true);
+        vi.advanceTimersByTime(60_000);
+        expect(reloadSpy).not.toHaveBeenCalled();
+    });
+
     it("最後の読み直しから 1 分経った失敗は、すぐ読み直すところから数え直す", () => {
         reloadForStaleDeploy();
         openNextPage();
@@ -234,34 +277,110 @@ describe("installStaleDeployReloadHandlers", () => {
         window.sessionStorage.clear();
         reloadSpy = vi.spyOn(window.location, "reload").mockImplementation(() => undefined);
         vi.spyOn(Date, "now").mockReturnValue(2_000_000);
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => new Response(null, { status: 404 })),
+        );
     });
 
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
-    it("vite:preloadError で reload し、呼び出し側には元のエラーを渡す", () => {
+    it("vite:preloadError で reload し、呼び出し側には元のエラーを渡す", async () => {
         const event = new Event("vite:preloadError", { cancelable: true });
         window.dispatchEvent(event);
-        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
         expect(event.defaultPrevented).toBe(false);
     });
 
-    it("stale な unhandledrejection で reload し、preventDefault する", () => {
+    it("stale な unhandledrejection で reload し、preventDefault する", async () => {
         const event = new Event("unhandledrejection", { cancelable: true });
         Object.assign(event, { reason: new Error("error loading dynamically imported module") });
         window.dispatchEvent(event);
-        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
         expect(event.defaultPrevented).toBe(true);
     });
 
-    it("stale な error イベントで reload し、preventDefault する", () => {
+    it("stale な error イベントで reload し、preventDefault する", async () => {
         const event = new Event("error", { cancelable: true });
         Object.assign(event, { error: new Error("HTTP status code is not ok") });
         window.dispatchEvent(event);
-        expect(reloadSpy).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalledTimes(1));
         expect(event.defaultPrevented).toBe(true);
     });
+
+    it.each(["vite:preloadError", "unhandledrejection", "error"])(
+        "圏外と分かる前に通信が切れて起きた %s では、使っている画面を読み直さない",
+        async (type) => {
+            const fetchMock = vi.fn(async () => {
+                throw new TypeError("Failed to fetch");
+            });
+            vi.stubGlobal("fetch", fetchMock);
+            const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+            const failure = new Error(
+                "Failed to fetch dynamically imported module: /assets/x-abcd.js",
+            );
+            const event = new Event(type, { cancelable: true });
+            Object.assign(event, { payload: failure, reason: failure, error: failure });
+            window.dispatchEvent(event);
+            await vi.waitFor(() =>
+                expect(logged).toHaveBeenCalledWith(expect.any(String), failure),
+            );
+            expect(fetchMock).toHaveBeenCalledOnce();
+            expect(reloadSpy).not.toHaveBeenCalled();
+        },
+    );
+
+    it.each(["unhandledrejection", "error"])(
+        "読み直した先でも起きた %s は、元のエラーを console に残す",
+        async (type) => {
+            reloadForStaleDeploy();
+            openNextPage();
+            reloadSpy.mockClear();
+            const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+            const failure = new Error("HTTP status code is not ok");
+            const event = new Event(type, { cancelable: true });
+            Object.assign(event, { reason: failure, error: failure });
+            window.dispatchEvent(event);
+            await vi.waitFor(() =>
+                expect(logged).toHaveBeenCalledWith(expect.any(String), failure),
+            );
+            expect(reloadSpy).not.toHaveBeenCalled();
+        },
+    );
+
+    it.each(["vite:preloadError", "unhandledrejection", "error"])(
+        "%s の後、サーバーの答えを待つ間に別の画面へ移ったら、移った先を読み直さない",
+        async (type) => {
+            let answer: (response: Response) => void = () => {};
+            vi.stubGlobal(
+                "fetch",
+                vi.fn(() => new Promise<Response>((resolve) => (answer = resolve))),
+            );
+            const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+            const failure = new Error("Unable to preload CSS for /assets/x.css");
+            const fail = () => {
+                const event = new Event(type, { cancelable: true });
+                Object.assign(event, { payload: failure, reason: failure, error: failure });
+                window.dispatchEvent(event);
+            };
+            fail();
+            // 予約した読み直しではないので、元の画面へ戻っても予約し直さない
+            expect(cancelStaleReload()).toBe(false);
+            answer(new Response(null, { status: 404 }));
+            await vi.waitFor(() =>
+                expect(logged).toHaveBeenCalledWith(expect.any(String), failure),
+            );
+            expect(reloadSpy).not.toHaveBeenCalled();
+
+            // 移った先で起きた失敗からは回復する
+            fail();
+            answer(new Response(null, { status: 404 }));
+            await vi.waitFor(() => expect(reloadSpy).toHaveBeenCalledOnce());
+        },
+    );
 
     it("stale でない unhandledrejection では reload せず preventDefault もしない", () => {
         const event = new Event("unhandledrejection", { cancelable: true });

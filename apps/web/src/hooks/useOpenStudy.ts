@@ -22,6 +22,7 @@ interface UseOpenStudyResult {
     openStudy: (prepare: () => Promise<StudyDestination>) => Promise<void>;
     isBusy: boolean;
     error: string | null;
+    dismissError: () => void;
 }
 
 /** 棋譜から研究ノートを開く操作。「研究ノートで開く」と、研究ノートを作る棋譜を選ぶ画面で使う。 */
@@ -57,5 +58,5 @@ export function useOpenStudy(): UseOpenStudyResult {
         }
     };
 
-    return { openStudy, isBusy, error };
+    return { openStudy, isBusy, error, dismissError: () => setError(null) };
 }

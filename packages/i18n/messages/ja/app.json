@@ -35,6 +35,8 @@
     "settingsSync.syncError": "設定を同期できませんでした。この端末の設定は保持しています。",
     "settingsSync.sessionError": "ログイン状態を確認できないため、設定の同期を停止しました。この端末の設定は保持しています。",
     "settingsSync.conflictError": "{setting}の更新が競合しました。この端末の設定は保持しています。設定を変更すると同期を再開します。",
+    "settingsSync.errorLabel": "同期エラー",
+    "settingsSync.recheckingMessage": "確認中...",
     "router.loginRequiredError": "ログインが必要です",
     "router.loadMyGamesError": "マイ棋譜の取得に失敗しました",
     "router.gameNotFoundHeading": "棋譜が見つかりません",
@@ -50,5 +52,6 @@
     "router.createRoomButton": "ルームを作る",
     "router.savedGameNote": "ログインして参加した対局は、<gamesLink>マイ棋譜</gamesLink>で見返せます。",
     "play.studySuggestion": "<intro>棋譜を調べる・検討するなら</intro> <destination><studyLink>研究ノート</studyLink> へ</destination>",
-    "play.leaveSavedDescription": "ここまでの棋譜はこの端末に残り、あとから続きを指せます。対局を止めて離れますか？"
+    "play.leaveSavedDescription": "ここまでの棋譜はこの端末に残り、あとから続きを指せます。対局を止めて離れますか？",
+    "offlineReloadMessage": "オフラインです。通信が戻ったら再読み込みしてください。"
 }

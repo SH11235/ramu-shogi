@@ -10,10 +10,11 @@ import type { Player, PositionState } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Button } from "../../button";
 import { cardVariants } from "../../card";
 import { SECTION_TITLE_CLASS } from "../../heading-styles";
+import { ChevronDownIcon } from "../../line-icons";
 import type { AiHintMove } from "../components/AiHintPanel";
 import { BottomSheet } from "../components/BottomSheet";
 import { useMatchState } from "../contexts/MatchStateContext";
@@ -23,6 +24,7 @@ import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import { hintPositionKey } from "../hooks/usePlayHintSearch";
 import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { DEFAULT_HINT_MULTI_PV } from "../utils/hintSettings";
 import {
     convertPvToDisplay,
     formatMateScore,
@@ -35,6 +37,11 @@ import { PLAY_OUTLINE_BUTTON } from "./playStyles";
 
 /** 読み筋のうち、候補の手のあとに書く手の数。 */
 const PV_SHOWN_MOVES = 7;
+
+/** 候補 1 件の行（手と評価・読み筋の 2 行）と、次の行までの間を足した高さ (rem)。 */
+export const HINT_CANDIDATE_REM = 3.125;
+/** 候補の一覧の下に置く説明の行と、その間の高さ (rem)。最後の候補の後の間は引いてある。 */
+const HINT_INSTRUCTIONS_REM = 1.25;
 
 interface ShownHints {
     moves: AiHintMove[];
@@ -199,7 +206,11 @@ export function HintCandidateItems({
 }): ReactElement {
     const notation = useMoveDisplayNotation();
     return (
-        <ol className="flex flex-col gap-1" aria-live="polite">
+        <ol
+            // 横に倒したスマホでは、5 件が送らずに入るよう 2 列に並べる
+            className="flex flex-col gap-1 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-x-2"
+            aria-live="polite"
+        >
             {moves.map((move, index) => {
                 const pvText = describePv(move, position, notation);
                 return (
@@ -209,7 +220,7 @@ export function HintCandidateItems({
                             disabled={!move.pv?.length}
                             onClick={() => onPreview?.(move)}
                             className={cn(
-                                "flex w-full flex-col gap-0.5 rounded-md px-2 py-1 text-left text-sm transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                "flex w-full flex-col gap-0.5 rounded-md px-2 py-1 text-left text-sm transition-colors hover:bg-wafuu-washi-warm focus-visible:focus-ring-inset",
                                 index === 0 && "bg-background",
                             )}
                         >
@@ -283,15 +294,13 @@ function HintEvaluation({ move, viewer }: { move: AiHintMove; viewer: Player }):
 }
 
 /** 盤に示すヒントの手（いちばんの候補）。無ければ null。 */
-export function usePlayHintMove(): { from: string | null; to: string; side: Player } | null {
-    const { position } = useMatchState();
+export function usePlayHintMove(): { from: string | null; to: string } | null {
     const { moves } = useShownHints();
-    const side = position.turn;
     const usi = moves[0]?.usi;
     if (!usi) return null;
     // 打つ手は "P*5e"、動かす手は "7g7f" / "7g7f+"
-    if (usi[1] === "*") return { from: null, to: usi.slice(2, 4), side };
-    return { from: usi.slice(0, 2), to: usi.slice(2, 4), side };
+    if (usi[1] === "*") return { from: null, to: usi.slice(2, 4) };
+    return { from: usi.slice(0, 2), to: usi.slice(2, 4) };
 }
 
 /** 評価値を、手番の人から見た言葉にする。 */
@@ -337,14 +346,20 @@ export function describeEval(
     return { text: word, tone: good ? "good" : "bad" };
 }
 
-interface PlayHintCardProps {
-    /** 枠で囲まず、詰めて出す（スマホの盤の下） */
-    compact?: boolean;
+export function PlayHintCard({
+    collapsible = false,
+    className,
+}: {
+    /**
+     * 見出しの行だけの高さにし、候補は下の欄の上に重ねて出す（高さの低い窓）。候補の出入りで下の欄を動かさず、
+     * ヒントを使わない間の空きも作らない。重ねた候補は、見出しを押すとたためる。
+     */
+    collapsible?: boolean;
     className?: string;
-}
-
-export function PlayHintCard({ compact = false, className }: PlayHintCardProps): ReactElement {
+}): ReactElement {
     const { play } = useShogiMatchConfig();
+    const [folded, setFolded] = useState(false);
+    const candidatesId = useId();
     const { position, sides, gameMode } = useMatchState();
     const { moves, isThinking, isAnalyzing, isSearching, canContinue } = useShownHints();
     const continueHint = () => play?.resumeHint();
@@ -353,22 +368,73 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
     const idleText =
         gameMode === "paused"
             ? t("match.hint.unavailableWhilePausedMessage")
-            : isMyTurn || play?.preparingRematch
+            : play?.preparingRematch
               ? ""
-              : t("match.hint.availableOnYourTurnMessage");
+              : !isMyTurn
+                ? t("match.hint.availableOnYourTurnMessage")
+                : // 見出しの行だけのときは、候補を待つ空の欄が見えないので、ボタンの文だけで足りる。
+                  collapsible
+                  ? ""
+                  : t("match.hint.emptyMessage");
+
+    const hasMoves = moves.length > 0;
+    const showsCandidates = hasMoves && !(collapsible && folded);
+    const waitingText = isThinking ? t("match.hint.searchingMessage") : idleText;
+    const candidates = (
+        <>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                <HintCandidateList moves={moves} />
+            </div>
+            {collapsible && <HintSearchStatus moves={moves} className="shrink-0" />}
+            <p className="shrink-0 truncate text-xs text-wafuu-sumi-light">
+                {t("match.hint.previewInstructions")}
+            </p>
+        </>
+    );
 
     return (
         <section
             aria-label={t("match.hint.heading")}
             className={cn(
-                "flex flex-col gap-2",
-                !compact && cn(cardVariants({ variant: "washi" }), "p-4"),
+                "flex shrink-0 flex-col gap-2",
+                cardVariants({ variant: "washi" }),
+                collapsible ? "relative z-20 px-4 py-2.5" : "p-4",
+                collapsible && showsCandidates && "rounded-b-none",
                 className,
             )}
         >
             <div className="flex items-center gap-2">
-                <h2 className={SECTION_TITLE_CLASS}>{t("match.hint.heading")}</h2>
-                <HintSearchStatus moves={moves} className="ml-auto" />
+                <h2 className={cn(SECTION_TITLE_CLASS, "shrink-0")}>
+                    {collapsible && hasMoves ? (
+                        <button
+                            type="button"
+                            aria-expanded={showsCandidates}
+                            aria-controls={candidatesId}
+                            onClick={() => setFolded(!folded)}
+                            className="relative -mx-1 flex items-center gap-0.5 rounded px-1 before:absolute before:-inset-y-1.5 before:inset-x-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                            {t("match.hint.heading")}
+                            <ChevronDownIcon
+                                className={cn(
+                                    "h-4 w-4 text-wafuu-sumi-light",
+                                    showsCandidates && "rotate-180",
+                                )}
+                            />
+                        </button>
+                    ) : (
+                        t("match.hint.heading")
+                    )}
+                </h2>
+                {collapsible && !hasMoves ? (
+                    <p
+                        className="line-clamp-2 min-w-0 flex-1 text-xs leading-4 text-wafuu-sumi-light"
+                        aria-live="polite"
+                    >
+                        {waitingText}
+                    </p>
+                ) : (
+                    !collapsible && <HintSearchStatus moves={moves} className="ml-auto" />
+                )}
                 {/* 出し直しはしない（押すたびに答えが変わると、どれを信じるか迷う）。読み足すだけにする。 */}
                 {isSearching ? (
                     <Button
@@ -377,9 +443,9 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
                         className={cn(PLAY_OUTLINE_BUTTON, "ml-auto shrink-0")}
                         onClick={() => play?.stopHint()}
                     >
-                        {t("match.hint.stopButton")}
+                        {t("match.hint.stopReadingButton")}
                     </Button>
-                ) : moves.length > 0 ? (
+                ) : hasMoves ? (
                     canContinue && (
                         <Button
                             type="button"
@@ -395,28 +461,59 @@ export function PlayHintCard({ compact = false, className }: PlayHintCardProps):
                         type="button"
                         variant="outline"
                         className={cn(PLAY_OUTLINE_BUTTON, "ml-auto shrink-0")}
-                        onClick={() => play?.requestHint()}
+                        onClick={() => {
+                            setFolded(false);
+                            play?.requestHint();
+                        }}
                         disabled={!isMyTurn || isAnalyzing}
                     >
                         {t("match.hint.showButton")}
                     </Button>
                 )}
             </div>
-            {moves.length > 0 ? (
-                <>
-                    <HintCandidateList moves={moves} />
-                    <p className="text-xs text-wafuu-sumi-light">
-                        {t("match.hint.previewInstructions")}
-                    </p>
-                </>
+            {collapsible ? (
+                <div
+                    id={candidatesId}
+                    className={cn(
+                        cardVariants({ variant: "washi", elevation: "floating" }),
+                        "absolute -inset-x-px top-full flex-col gap-1.5 rounded-t-none border-t-0 px-4 pb-2.5",
+                        showsCandidates ? "flex" : "hidden",
+                    )}
+                >
+                    {showsCandidates && candidates}
+                </div>
             ) : (
-                <p className="text-xs leading-relaxed text-wafuu-sumi-light" aria-live="polite">
-                    {isThinking ? t("match.hint.searchingMessage") : idleText}
-                </p>
+                // 設定した数の候補と説明の行の高さを先に取り、候補の有無と数で下の棋譜の欄を動かさない。
+                <div
+                    className="flex flex-col gap-2"
+                    style={{
+                        height: `${(play?.hintMultiPv ?? DEFAULT_HINT_MULTI_PV) * HINT_CANDIDATE_REM + HINT_INSTRUCTIONS_REM}rem`,
+                    }}
+                >
+                    {hasMoves ? (
+                        candidates
+                    ) : (
+                        <p
+                            className="text-xs leading-relaxed text-wafuu-sumi-light"
+                            aria-live="polite"
+                        >
+                            {waitingText}
+                        </p>
+                    )}
+                </div>
             )}
         </section>
     );
 }
+
+/**
+ * 隣に「一時停止」が並ぶので、「止める」「続ける」でなく何をするかまで書く。長いので、幅の狭い端末と横に倒した
+ * スマホの欄では文字を小さくし、1 行に入らなければ 2 行に折り返して枠に収める。
+ */
+const LONG_ACTION_CLASS =
+    "max-[449px]:whitespace-normal max-[449px]:text-balance max-[449px]:py-0 max-[449px]:text-xs max-[449px]:leading-4 landscape-phone:whitespace-normal landscape-phone:text-balance landscape-phone:py-0 landscape-phone:text-xs landscape-phone:leading-4";
+/** ボタンの余白を変えると等幅の割り付けが変わって隣が動くので、文字の側を余白へはみ出させる。 */
+const LONG_ACTION_TEXT_CLASS = "min-[360px]:max-[449px]:-mx-1";
 
 /** ヒントを求めるボタン（スマホの操作の行に置く）。読んでいる間は「止める」になる。 */
 export function PlayHintButton({ className }: { className?: string }): ReactElement {
@@ -430,23 +527,22 @@ export function PlayHintButton({ className }: { className?: string }): ReactElem
             <Button
                 type="button"
                 variant="outline"
-                className={cn(PLAY_OUTLINE_BUTTON, className)}
+                className={cn(PLAY_OUTLINE_BUTTON, className, LONG_ACTION_CLASS)}
                 onClick={continueHint}
             >
-                {t("match.hint.continueButton")}
+                <span className={LONG_ACTION_TEXT_CLASS}>{t("match.hint.continueButton")}</span>
             </Button>
         );
     }
     if (isSearching) {
         return (
-            // 隣に「一時停止」が並ぶことがあるので、何を止めるかを書く。幅の狭い端末では文字を小さくする。
             <Button
                 type="button"
                 variant="outline"
-                className={cn(PLAY_OUTLINE_BUTTON, className, "max-[449px]:text-xs")}
+                className={cn(PLAY_OUTLINE_BUTTON, className, LONG_ACTION_CLASS)}
                 onClick={() => play?.stopHint()}
             >
-                {t("match.hint.stopReadingButton")}
+                <span className={LONG_ACTION_TEXT_CLASS}>{t("match.hint.stopReadingButton")}</span>
             </Button>
         );
     }
@@ -507,33 +603,42 @@ export function PlayHintLine({
                 title={t("match.hint.heading")}
                 height="auto"
             >
-                <div className="flex flex-col gap-2 px-1 pb-4">
-                    <div className="flex min-h-10 items-center gap-2">
-                        <HintSearchStatus moves={moves} />
-                        {isSearching ? (
+                {/* 横に倒したスマホでは高さが足りないので、案内を読みの具合とボタンの間に置く */}
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-1 pb-4 landscape-phone:grid-cols-[auto_1fr_auto] landscape-phone:gap-x-4 landscape-phone:-my-2 landscape-phone:gap-y-1 landscape-phone:pb-0">
+                    <div className="flex min-h-10 items-center">
+                        <HintSearchStatus moves={moves} className="whitespace-normal" />
+                    </div>
+                    {isSearching ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className={cn(
+                                PLAY_OUTLINE_BUTTON,
+                                "col-start-2 row-start-1 landscape-phone:col-start-3",
+                            )}
+                            onClick={() => play?.stopHint()}
+                        >
+                            {t("match.hint.stopReadingButton")}
+                        </Button>
+                    ) : (
+                        canContinue && (
                             <Button
                                 type="button"
                                 variant="outline"
-                                className={cn(PLAY_OUTLINE_BUTTON, "ml-auto")}
-                                onClick={() => play?.stopHint()}
+                                className={cn(
+                                    PLAY_OUTLINE_BUTTON,
+                                    "col-start-2 row-start-1 landscape-phone:col-start-3",
+                                )}
+                                onClick={continueHint}
                             >
-                                {t("match.hint.stopButton")}
+                                {t("match.hint.continueButton")}
                             </Button>
-                        ) : (
-                            canContinue && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    className={cn(PLAY_OUTLINE_BUTTON, "ml-auto")}
-                                    onClick={continueHint}
-                                >
-                                    {t("match.hint.continueButton")}
-                                </Button>
-                            )
-                        )}
+                        )
+                    )}
+                    <div className="col-span-full">
+                        <HintCandidateList moves={moves} onSelect={() => setSheetOpen(false)} />
                     </div>
-                    <HintCandidateList moves={moves} onSelect={() => setSheetOpen(false)} />
-                    <p className="text-xs text-wafuu-sumi-light">
+                    <p className="col-span-full text-xs text-wafuu-sumi-light landscape-phone:col-span-1 landscape-phone:col-start-2 landscape-phone:row-start-1">
                         {t("match.hint.previewInstructions")}
                     </p>
                 </div>
@@ -554,31 +659,56 @@ export function HintBestLine({
     onOpen: () => void;
     className?: string;
 }): ReactElement {
+    const evaluation = describeEval(best, viewer);
     return (
         <button
             type="button"
             onClick={onOpen}
             aria-label={t("match.hint.openCandidatesButton")}
             className={cn(
-                "flex items-baseline gap-2 rounded text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex items-center gap-2 rounded text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 className,
             )}
         >
             <span className="shrink-0 rounded border border-wafuu-sumi px-1.5 py-0.5 text-xs font-semibold text-wafuu-sumi">
                 {t("match.hint.heading")}
             </span>
-            <span className="truncate font-semibold text-wafuu-sumi">{best.displayText}</span>
-            <HintEvaluation move={best} viewer={viewer} />
-            {best.depth !== undefined && (
-                <span className="shrink-0 text-xs tabular-nums text-wafuu-sumi-light">
-                    {t("match.hint.depthCompact", { value: best.depth })}
-                </span>
-            )}
+            {/* 手は切らない。並んで入らないものは後ろから次の段へ落として隠す（深さ、評価の言葉、評価値の順）。 */}
+            <span className="flex h-7 min-w-0 flex-wrap content-start gap-x-2 overflow-hidden whitespace-nowrap text-xs *:leading-7">
+                <span className="text-sm font-semibold text-wafuu-sumi">{best.displayText}</span>
+                {evaluation.winner ? (
+                    <span
+                        className={
+                            evaluation.winner === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"
+                        }
+                    >
+                        {evaluation.text}
+                    </span>
+                ) : (
+                    <>
+                        {best.scoreText && (
+                            <span
+                                className={cn(
+                                    "tabular-nums",
+                                    evalTextColor(best.evalCp, best.evalMate),
+                                )}
+                            >
+                                {best.scoreText}
+                            </span>
+                        )}
+                        {evaluation.text && (
+                            <span className="text-wafuu-sumi">{evaluation.text}</span>
+                        )}
+                    </>
+                )}
+                {best.depth !== undefined && (
+                    <span className="tabular-nums text-wafuu-sumi-light">
+                        {t("match.hint.depthCompact", { value: best.depth })}
+                    </span>
+                )}
+            </span>
             {/* 押すと、全部の候補と読み筋が下から出る */}
-            <span
-                aria-hidden
-                className="shrink-0 self-center text-base leading-none text-wafuu-sumi-light"
-            >
+            <span aria-hidden className="shrink-0 text-base leading-none text-wafuu-sumi-light">
                 ›
             </span>
         </button>

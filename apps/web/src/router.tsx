@@ -7,8 +7,13 @@ import type {
     ListPublicGamesResponse,
     RoomInfo,
 } from "@shogi/api-contract";
+import { cn } from "@shogi/design-system";
 import { t, tRich } from "@shogi/i18n";
-import { normalizeRshogiGameBrowserSearch } from "@shogi/ui/game-viewer/search";
+import {
+    normalizeRshogiGameBrowserSearch,
+    type RshogiGameBrowserSearch,
+} from "@shogi/ui/game-viewer/search";
+import { Button } from "@shogi/ui/primitives/button";
 import { createRootRoute, createRoute, createRouter, Link, redirect } from "@tanstack/react-router";
 import { useLayoutEffect, useState } from "react";
 import { AppProviders } from "./AppProviders";
@@ -17,7 +22,10 @@ import { LanguageMenu } from "./components/LanguageMenu";
 import { NotFoundPage } from "./components/NotFoundPage";
 import { PageContainer } from "./components/PageContainer";
 import { PageHeader } from "./components/PageHeader";
+import { PAGE_TITLE_CLASS } from "./components/PageHeading";
 import { PageLoading } from "./components/PageLoading";
+import { PUBLIC_LIST_FRAMES } from "./components/pageFrame";
+import { useIsOnline } from "./hooks/useIsOnline";
 import { clearPlayHandoff } from "./lib/playHandoff";
 import { lazyRouteComponent } from "./platform/lazy-route-component";
 import { startupLocale } from "./platform/locale";
@@ -47,6 +55,12 @@ const playRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/play",
     component: lazyRouteComponent(() => import("./App")),
+    // 見出しは画面の並びによって場所が変わるので付けない
+    pendingComponent: () => (
+        <PageLoading
+            items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.feature.play.label") }]}
+        />
+    ),
 });
 
 const onlineRoute = createRoute({
@@ -72,18 +86,37 @@ interface GamesRouteLoaderData {
     needsAuth: boolean;
     games: GameRecordSummary[];
     nextCursor: string | null;
-    /** アカウントの棋譜を取得できず、端末の対局だけを出すか */
+    /** アカウントの棋譜を取得できなかったか。画面は出し、端末の対局はそのまま見られるようにする */
     accountFailed?: boolean;
 }
 
-/** アカウントの棋譜を取得できなくても、端末に対局があれば一覧を出す。 */
 async function loadGamesPage(): Promise<GamesRouteLoaderData> {
     try {
         return await fetchGamesLoaderData();
     } catch (error) {
-        const { listLocalGames } = await import("./lib/localGames");
-        if (listLocalGames().length === 0) throw error;
+        console.error("マイ棋譜の取得に失敗", error);
         return { needsAuth: false, games: [], nextCursor: null, accountFailed: true };
+    }
+}
+
+interface PublicGamesRouteLoaderData {
+    games: GameRecordSummary[];
+    nextCursor: string | null;
+    /** 取得できなかったか。画面は出し、一覧の欄の中から取り直せるようにする */
+    failed?: boolean;
+}
+
+async function loadPublicGamesPage(): Promise<PublicGamesRouteLoaderData> {
+    try {
+        const response = await fetch("/api/public/games");
+        handleLoaderResponse(response, {
+            errorMessage: t("app.router.loadPublicGamesError"),
+        });
+        const { games, nextCursor } = (await response.json()) as ListPublicGamesResponse;
+        return { games, nextCursor };
+    } catch (error) {
+        console.error("公開棋譜の取得に失敗", error);
+        return { games: [], nextCursor: null, failed: true };
     }
 }
 
@@ -116,12 +149,19 @@ async function fetchGamesLoaderData(): Promise<GamesRouteLoaderData> {
 const gamesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/games",
+    // 「アカウントの棋譜 / この端末の対局」の選択。省くと、ログインの状態と端末の対局の有無で決まる。
+    validateSearch: (raw: Record<string, unknown>): { from?: "account" | "local" } =>
+        raw.from === "account" || raw.from === "local" ? { from: raw.from } : {},
     component: lazyRouteComponent(() => import("./pages/games/GamesPage")),
     loader: loadGamesPage,
+    // 一覧の切り替えではアカウントの棋譜を取り直さない。
+    shouldReload: ({ cause }) => cause !== "stay",
     pendingComponent: () => (
         <PageLoading
             items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.record.games.label") }]}
             heading={t("seo.record.games.label")}
+            headingClassName="max-sm:sr-only"
+            fill
         />
     ),
 });
@@ -198,21 +238,10 @@ const publicGamesRoute = createRoute({
         <PageLoading
             items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.publicGames.label") }]}
             heading={t("seo.publicGames.label")}
+            {...PUBLIC_LIST_FRAMES.publicGames}
         />
     ),
-    loader: async () => {
-        const response = await fetch("/api/public/games");
-
-        handleLoaderResponse(response, {
-            errorMessage: t("app.router.loadPublicGamesError"),
-        });
-
-        const payload = (await response.json()) as ListPublicGamesResponse;
-        return {
-            games: payload.games,
-            nextCursor: payload.nextCursor,
-        };
-    },
+    loader: loadPublicGamesPage,
 });
 
 const publicGameRoute = createRoute({
@@ -221,7 +250,11 @@ const publicGameRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/games/PublicGamePage")),
     pendingComponent: () => (
         <PageLoading
-            items={[{ label: t("seo.siteName"), to: "/" }, { label: t("seo.publicGames.label") }]}
+            items={[
+                { label: t("seo.siteName"), to: "/" },
+                { label: t("seo.publicGames.label"), to: "/public/games" },
+                { label: t("games.detail.breadcrumbLabel") },
+            ]}
         />
     ),
     notFoundComponent: () => (
@@ -274,11 +307,26 @@ const dogSoundsRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/dog-sounds/DogSoundsPage")),
 });
 
+/** 検査が返さなかったキーは、ルーターが URL の値のまま残す。効かない条件を URL からも消すため、undefined で返す。 */
+const NO_RSHOGI_CONDITIONS: Record<keyof RshogiGameBrowserSearch, undefined> = {
+    live: undefined,
+    venue: undefined,
+    event: undefined,
+    name: undefined,
+    result: undefined,
+    from: undefined,
+    to: undefined,
+    page: undefined,
+};
+
 const rshogiViewerListRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/rshogi-viewer",
     // 絞り込み条件 (対局場所・イベントなど) をクエリに置く。不正な値は捨てる。
-    validateSearch: normalizeRshogiGameBrowserSearch,
+    validateSearch: (raw: Record<string, unknown>): RshogiGameBrowserSearch => ({
+        ...NO_RSHOGI_CONDITIONS,
+        ...normalizeRshogiGameBrowserSearch(raw),
+    }),
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiViewerListPage")),
 });
 
@@ -306,7 +354,7 @@ const rshogiPlayerDetailRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/rshogi-viewer/RshogiPlayerDetailPage")),
 });
 
-// 進行中対局一覧は `/rshogi-viewer` に統合した。以前の URL は一覧へ送る。
+// 進行中対局一覧は `/rshogi-viewer` に統合した。以前の URL は進行中の対局を選んだ一覧へ送る。
 // 単局 `/rshogi-viewer/live/$gameId` とはセグメント数が異なるため衝突しない。
 // 単局 `/rshogi-viewer/$gameId` より前に登録して、`live` を gameId として
 // 誤解決しないようにする。
@@ -314,7 +362,7 @@ const rshogiViewerLiveListRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/rshogi-viewer/live",
     beforeLoad: () => {
-        throw redirect({ to: "/rshogi-viewer", replace: true });
+        throw redirect({ to: "/rshogi-viewer", search: { live: 1 }, replace: true });
     },
 });
 
@@ -345,6 +393,8 @@ const studiesRoute = createRoute({
                 { label: t("seo.feature.studies.label") },
             ]}
             heading={t("seo.feature.studies.label")}
+            headingClassName="min-h-10 justify-center"
+            fill
         />
     ),
 });
@@ -356,6 +406,27 @@ const newStudyRoute = createRoute({
     validateSearch: (search: Record<string, unknown>): { from?: "games" } =>
         search.from === "games" ? { from: "games" } : {},
     component: lazyRouteComponent(() => import("./pages/studies/NewStudyFromGamePage")),
+});
+
+const studyPositionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/studies/position",
+    // 「新しいノート」から来たときの、元のノートの ID。履歴に戻る先が無いときに、やめて戻る先になる。
+    validateSearch: (search: Record<string, unknown>): { from?: string } =>
+        typeof search.from === "string" ? { from: search.from } : {},
+    // 盤と駒箱が対局画面と同じなので、対局画面のファイルに入れて一緒に読む。
+    component: lazyRouteComponent(() =>
+        import("./App").then((app) => ({ default: app.StudyPositionPage })),
+    ),
+    pendingComponent: () => (
+        <PageLoading
+            items={[
+                { label: t("seo.siteName"), to: "/" },
+                { label: t("seo.feature.studies.label"), to: "/studies" },
+                { label: t("studiesPage.position.breadcrumbLabel") },
+            ]}
+        />
+    ),
 });
 
 const importStudyRoute = createRoute({
@@ -410,26 +481,27 @@ function ErrorContent({
     error: unknown;
     showOnlineLink?: boolean;
 }) {
+    const isOnline = useIsOnline();
     const message = error instanceof Error ? error.message : String(error);
     return (
         <>
-            <p className="text-destructive">{t("app.router.routeLoadError")}</p>
-            <p className="text-xs text-wafuu-sumi-light">{message}</p>
-            <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="inline-flex min-h-10 items-center self-start text-sm text-wafuu-sumi-light hover:text-wafuu-sumi"
-            >
-                {t("common.reloadButton")}
-            </button>
-            {showOnlineLink && (
-                <Link
-                    to="/online"
-                    className="inline-flex min-h-10 items-center self-start text-sm text-wafuu-sumi-light hover:text-wafuu-sumi"
-                >
-                    {t("seo.feature.online.label")}
-                </Link>
-            )}
+            <h1 className={PAGE_TITLE_CLASS}>{t("app.router.errorBreadcrumbLabel")}</h1>
+            {/* 2 つの文を同じ場所に重ね、通信が切れたり戻ったりしても下のボタンを動かさない */}
+            <div className="grid *:col-start-1 *:row-start-1">
+                <p className={cn(!isOnline && "invisible")}>{t("app.router.routeLoadError")}</p>
+                <p className={cn(isOnline && "invisible")}>{t("app.offlineReloadMessage")}</p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                <Button disabled={!isOnline} onClick={() => window.location.reload()}>
+                    {t("common.reloadButton")}
+                </Button>
+                {showOnlineLink && (
+                    <Button asChild variant="outline">
+                        <Link to="/online">{t("seo.feature.online.label")}</Link>
+                    </Button>
+                )}
+            </div>
+            {isOnline && <p className="wrap-anywhere text-xs text-wafuu-sumi-light">{message}</p>}
         </>
     );
 }
@@ -463,8 +535,9 @@ function DefaultErrorComponent({
             <PageHeader
                 items={[
                     { label: t("seo.siteName"), to: "/" },
-                    { label: t("app.router.errorBreadcrumbLabel") },
+                    { label: t("app.router.errorBreadcrumbLabel"), hideOnMobile: true },
                 ]}
+                right={<HeaderNav />}
             />
             <PageContainer width="form">
                 <ErrorContent error={error} showOnlineLink={showOnlineLink} />
@@ -509,7 +582,6 @@ const roomRoute = createRoute({
             }
             destination={{ to: "/online", label: t("app.router.reenterRoomIdButton") }}
             secondaryDestination={{ to: "/online/create", label: t("app.router.createRoomButton") }}
-            headerRight={<HeaderNav />}
         />
     ),
     validateSearch: (search: Record<string, unknown>) => ({
@@ -536,6 +608,7 @@ const routeTree = rootRoute.addChildren([
     nnueFilesRoute,
     studiesRoute,
     newStudyRoute,
+    studyPositionRoute,
     importStudyRoute,
     studyRoute,
     createRoomRoute,
@@ -566,9 +639,9 @@ router.subscribe("onBeforeNavigate", ({ fromLocation, toLocation, pathChanged })
         // 失敗した画面の読み直しを待つ間に別の画面へ移ったら、移った先を読み直さない
         if (cancelStaleReload()) reloadCancelled = true;
     } else if (reloadCancelled) {
-        // 移った先を読み終える前に戻ると、待ったままの元の画面がまた出てくるので、予約し直す
+        // 移った先を読み終える前に戻ると、待ったままの元の画面がまた出てくるので、圏外でも予約し直す
         reloadCancelled = false;
-        reloadForStaleDeploy(true);
+        reloadForStaleDeploy(true, true);
     }
 
     // URL を開いて来た対局画面は、前のページで済まなかった引き継ぎを使わない

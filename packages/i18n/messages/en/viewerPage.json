@@ -1,5 +1,4 @@
 {
-    "playerDetail.ratingError": "Failed to load rating data: {detail}",
     "playerDetail.breadcrumbLabel": "Rating details",
     "playerDetail.backToRankingsLink": "Back to ratings",
     "playerDetail.loadingGamesMessage": "Loading game history…",
@@ -7,7 +6,6 @@
     "playerDetail.winsLabel": "Wins",
     "playerDetail.lossesLabel": "Losses",
     "playerDetail.drawsLabel": "Draws",
-    "playerDetail.rankingsLink": "← Back to ratings",
     "playerDetail.experimentsLink": "View experiments in nnue-lab",
     "playerDetail.gamesHeading": "Game history",
     "playerDetail.emptyGamesMessage": "No matching game records.",
@@ -16,7 +14,6 @@
     "playerDetail.olderGamesLink": "Older games →",
     "ranking.noGamesMessage": "No games",
     "ranking.unknownDate": "Unknown date",
-    "ranking.loadError": "Failed to load rankings: {detail}",
     "ranking.gameListLink": "View records",
     "ranking.summaryLabel": "Rating summary",
     "ranking.trackedPlayersLabel": "Players",
@@ -42,5 +39,7 @@
     "record.viewerListLink": "Spectate list",
     "playerDetail.notFoundMessage": "Player ID \"{playerId}\" was not found.",
     "playerDetail.gameCount": "{count, plural, one {# game total} other {# games total}}",
-    "ranking.playerActivity": "{count, plural, one {# game} other {# games}} · Last {date}"
+    "ranking.playerActivity": "{count, plural, one {# game} other {# games}} · Last {date}",
+    "ranking.listError": "Failed to load rankings",
+    "playerDetail.playerError": "Could not load the player"
 }

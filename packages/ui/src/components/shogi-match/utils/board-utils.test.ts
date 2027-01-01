@@ -1,5 +1,5 @@
 import type { Hands, PositionState, Square } from "@shogi/app-core";
-import { createInitialPositionState } from "@shogi/app-core";
+import { createInitialPositionState, listLegalMoves, parseStudySfen } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import {
     addToHand,
@@ -8,6 +8,7 @@ import {
     countPieces,
     countTotalPieces,
     matchStartProblem,
+    studyPositionProblem,
     validateEditedPosition,
 } from "./boardUtils";
 
@@ -253,12 +254,56 @@ describe("validateEditedPosition", () => {
         ["8i", "5b", "先手に動けない駒があるので対局はできません", true],
         ["8a", "5h", "後手に動けない駒があるので対局はできません", true],
         ["1i", "9a", "先手に動けない駒があるので対局はできません", true],
-        ["4i", "5b", "手番でない側の玉に王手がかかっています", false],
+        ["4i", "5b", "後手の玉に王手。先に指す人を替えてください", false],
     ] as const)("平手の %s の駒を %s に置いた局面では対局できない", (from, to, text, studyable) => {
         const position = createInitialPositionState();
         position.board[to] = position.board[from];
         position.board[from] = null;
         expect(matchStartProblem(position)).toEqual({ text, studyable });
+    });
+
+    it("両方の玉に王手がかかった局面では、先に指す人を替えるようには勧めない", () => {
+        const position = createInitialPositionState();
+        position.board["5b"] = position.board["4i"];
+        position.board["5h"] = position.board["4a"];
+        position.board["4i"] = null;
+        position.board["4a"] = null;
+        for (const turn of ["sente", "gote"] as const) {
+            expect(matchStartProblem({ ...position, turn })).toEqual({
+                text: "両方の玉に王手がかかっています",
+                studyable: false,
+            });
+        }
+    });
+
+    it("手番の側に指せる手が無い局面では、始めた瞬間に負けになるので対局できない", () => {
+        const position = createInitialPositionState();
+        for (const square of Object.keys(position.board) as Square[]) position.board[square] = null;
+        position.board["5a"] = { owner: "gote", type: "K" };
+        position.board["5b"] = { owner: "sente", type: "G" };
+        position.board["5c"] = { owner: "sente", type: "P" };
+        position.board["5i"] = { owner: "sente", type: "K" };
+        expect(matchStartProblem({ ...position, turn: "gote" })).toEqual({
+            text: "後手に指せる手がないので対局はできません",
+            studyable: true,
+        });
+        expect(
+            matchStartProblem({
+                ...position,
+                turn: "gote",
+                board: { ...position.board, "5c": null },
+            }),
+        ).toBeNull();
+    });
+
+    it("動ける手が無くても王手でなければ、パス権で指し継げるので止めない", () => {
+        const position = createInitialPositionState();
+        for (const square of Object.keys(position.board) as Square[]) position.board[square] = null;
+        position.board["1a"] = { owner: "sente", type: "K" };
+        position.board["3b"] = { owner: "gote", type: "K" };
+        position.board["3d"] = { owner: "gote", type: "B" };
+        expect(listLegalMoves(position)).toEqual([]);
+        expect(matchStartProblem(position)).toBeNull();
     });
 
     it("駒が一組より多い局面では、対局も研究もできない", () => {
@@ -284,7 +329,7 @@ describe("validateEditedPosition", () => {
         position.board["5i"] = null;
         position.hands.sente.K = 1;
 
-        expect(validateEditedPosition(position)).toBe("玉は持ち駒にできません。");
+        expect(validateEditedPosition(position)).toBe("玉は持ち駒にできません");
     });
 
     it("同じ側の玉が2枚ある局面は成り立たない", () => {
@@ -293,4 +338,21 @@ describe("validateEditedPosition", () => {
 
         expect(validateEditedPosition(position)).toBe("玉はそれぞれ1枚まで配置できます。");
     });
+});
+
+const studyProblem = (sfen: string) => studyPositionProblem(parseStudySfen(sfen));
+
+it("対局は始められない局面でも、研究ノートにできるなら止めない", () => {
+    expect(studyProblem("4k4/9/4P4/9/9/9/9/9/9 b G 1")).toBeNull();
+    expect(studyProblem("4k4/9/9/9/4P4/4P4/9/9/4K4 b - 1")).toBeNull();
+    expect(studyProblem("4k3P/9/9/9/9/9/9/9/4K4 b - 1")).toBeNull();
+});
+
+it("玉が無い・手番でない側に王手がかかっている局面は、直し方か理由を返す", () => {
+    expect(studyProblem("9/9/9/9/9/9/9/9/9 b - 1")).toBe("玉を置くと、研究ノートを作れます");
+    expect(studyProblem("4k4/4G4/9/9/9/9/9/9/4K4 b - 1")).toBe(
+        "後手の玉に王手。手番を替えてください",
+    );
+    expect(studyProblem("4k4/4G4/9/9/9/9/9/9/4K4 w - 1")).toBeNull();
+    expect(studyProblem("4k4/4G4/9/9/9/9/9/4g4/4K4 b - 1")).toBe("両方の玉に王手がかかっています");
 });

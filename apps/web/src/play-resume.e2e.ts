@@ -38,7 +38,7 @@ test("対局中に読み込み直しても、続きから指せて、終局後�
     await page.getByRole("alertdialog").getByRole("button", { name: /投了/ }).click();
     await page.getByRole("dialog", { name: "あなたの負け" }).waitFor();
     await page.goto("/games");
-    const list = page.getByRole("region", { name: "この端末の対局" });
+    const list = page.getByRole("list", { name: "この端末の対局" });
     await expect(list.getByRole("listitem")).toHaveCount(1);
     await expect(list.getByText("簡易AI 勝ち (投了)")).toBeVisible();
 });
@@ -65,7 +65,6 @@ test("パス権ありの設定でも、残した対局の続きをパス権な�
                 enabled: true,
                 senteInitialCount: 2,
                 goteInitialCount: 2,
-                confirmDialogThresholdMs: 0,
             }),
         ),
     );
@@ -79,4 +78,33 @@ test("パス権ありの設定でも、残した対局の続きをパス権な�
     await page.getByRole("dialog", { name: "あなたの負け" }).waitFor();
     await page.goto("/games");
     await expect(page.getByText("簡易AI 勝ち (投了)")).toBeVisible();
+});
+
+test("終局後に開いた研究ノートから戻ると、同じ結果の画面から次の対局へ進める", async ({ page }) => {
+    await startAndPlayOneMove(page);
+    await page.getByRole("button", { name: "投了", exact: true }).first().click();
+    await page.getByRole("alertdialog").getByRole("button", { name: /投了/ }).click();
+    const dialog = page.getByRole("dialog", { name: "あなたの負け" });
+    await dialog.getByRole("button", { name: "研究ノートで開く" }).click();
+    await page.waitForURL(/\/studies?\//);
+    const studyUrl = page.url();
+
+    await page.goBack();
+    const headline = page.getByRole("heading", { name: "あなたの負け" }).first();
+    await expect(headline).toBeVisible({ timeout: 20_000 });
+    await expect(square(page, "7f")).toHaveAccessibleName(/歩/);
+    await expect(dialog).toHaveCount(0);
+
+    // もう一度開いても、同じノートに移る。
+    await page.getByRole("button", { name: "研究ノートで開く" }).first().click();
+    await page.waitForURL(studyUrl);
+    await page.goBack();
+    await expect(headline).toBeVisible({ timeout: 20_000 });
+
+    await page.getByRole("button", { name: "もう一局" }).first().click();
+    await expect(page.getByText("あなたの番です").first()).toBeVisible({ timeout: 20_000 });
+    await expect(square(page, "7g")).toHaveAccessibleName(/歩/);
+    await page.goto("/games");
+    const list = page.getByRole("list", { name: "この端末の対局" });
+    await expect(list.getByText("簡易AI 勝ち (投了)")).toHaveCount(1);
 });

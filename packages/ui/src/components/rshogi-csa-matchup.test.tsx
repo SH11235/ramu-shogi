@@ -35,7 +35,7 @@ describe("RshogiMatchup", () => {
     });
 
     const senteOf = (container: HTMLElement) =>
-        container.querySelector<HTMLElement>("span > span") as HTMLElement;
+        container.querySelector<HTMLElement>("span[title]") as HTMLElement;
 
     const layout = (scrollWidth: number, clientWidth: number) => {
         vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(scrollWidth);
@@ -89,12 +89,14 @@ describe("RshogiMatchup", () => {
         layout(0, 0);
         resize();
         expect(senteOf(container).style.width).toBe("");
-        expect(senteOf(container).style.flex).toBe("");
     });
 
     it("1 行で省略する幅では、「_」の折り返し位置を効かせない", () => {
         const { container } = render(<RshogiMatchup senteName="rs_long_name" goteName="水匠" />);
-        expect(container.querySelectorAll("wbr")).toHaveLength(2);
-        expect(senteOf(container).classList.contains("max-sm:[&_wbr]:hidden")).toBe(true);
+        const breaks = [...container.querySelectorAll("wbr")];
+        expect(breaks.map((element) => element.className)).toEqual([
+            "max-sm:hidden",
+            "max-sm:hidden",
+        ]);
     });
 });

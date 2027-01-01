@@ -55,6 +55,8 @@ interface UseClockManagerProps {
     timeSettings: ClockSettings;
     /** 対局が実行中かどうか */
     isMatchRunning: boolean;
+    /** 時間を使い切っても時間切れにしない側か。その側は、使い切った手でも加算を足して指し続ける */
+    isTimeExempt?: (side: Player) => boolean;
     /** 時間切れ時に呼ばれるコールバック */
     onTimeExpired: (side: Player) => Promise<void>;
     /** matchEndedRef (時間切れ判定の重複防止用) */
@@ -161,6 +163,7 @@ function clockStateOf(setting: ClockSettings[Player]): ClockState {
 export function useClockManager({
     timeSettings,
     isMatchRunning,
+    isTimeExempt,
     onTimeExpired,
     matchEndedRef,
     onClockError,
@@ -175,6 +178,11 @@ export function useClockManager({
     useEffect(() => {
         onTimeExpiredRef.current = onTimeExpired;
     }, [onTimeExpired]);
+    const isTimeExemptRef = useRef(isTimeExempt);
+    useEffect(() => {
+        isTimeExemptRef.current = isTimeExempt;
+    }, [isTimeExempt]);
+    const canExpire = (side: Player): boolean => !isTimeExemptRef.current?.(side);
 
     /**
      * 時計をリセットする
@@ -236,7 +244,7 @@ export function useClockManager({
             timeSettings[mover].enabled
         ) {
             const spent = spendTime(prev[mover], now - prev.lastUpdatedAt);
-            expired = spent.expired;
+            expired = spent.expired && canExpire(mover);
             prev = {
                 ...prev,
                 [mover]: { ...prev[mover], mainMs: spent.mainMs, byoyomiMs: spent.byoyomiMs },
@@ -246,7 +254,9 @@ export function useClockManager({
             const increment = prev[side].incrementMs;
             const earned = options?.moved && side === mover && !expired ? increment : 0;
             const revoked = (options?.undone?.[side] ?? 0) * increment;
-            return Math.max(0, prev[side].mainMs + earned - revoked);
+            const left = prev[side].mainMs + earned;
+            // 使った時間は戻らないので、加算を返すと 0 になることがある。戻した手を指せるだけは残す。
+            return Math.max(Math.min(left, increment), left - revoked);
         };
         const next: TickState = {
             ...prev,
@@ -272,6 +282,7 @@ export function useClockManager({
         moveTimeRef.current = { mover, at: now };
         const prev = clocksRef.current;
         if (!isMatchRunning || prev.ticking !== mover || !timeSettings[mover].enabled) return false;
+        if (!canExpire(mover)) return false;
         return spendTime(prev[mover], now - prev.lastUpdatedAt).expired;
     };
 
@@ -295,7 +306,8 @@ export function useClockManager({
 
         const timer = setInterval(() => {
             const prev = clocksRef.current;
-            if (!prev.ticking) return;
+            // 手番は ref のほうが先に替わる。画面への反映前に走っても、時間無制限の側を時間切れにしない。
+            if (!prev.ticking || !timeSettings[prev.ticking].enabled) return;
 
             const now = Date.now();
             const delta = now - prev.lastUpdatedAt;
@@ -320,7 +332,12 @@ export function useClockManager({
                 setClocks(nextState);
 
             // 注: matchEndedRef.current は endMatch 内で設定されるため、ここでは設定しない
-            if (spent.expired && isMatchRunning && !matchEndedRef.current) {
+            if (
+                spent.expired &&
+                isMatchRunning &&
+                !matchEndedRef.current &&
+                !isTimeExemptRef.current?.(side)
+            ) {
                 reportExpired(onTimeExpiredRef.current, side, onClockError);
             }
         }, CLOCK_UPDATE_INTERVAL_MS);

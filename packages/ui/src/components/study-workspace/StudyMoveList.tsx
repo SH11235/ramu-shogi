@@ -6,8 +6,8 @@
  * 評価値（対局時の評価値）がある棋譜では、別の列として並べる。
  *
  * 「本譜」は開始局面から先頭の子をたどった手順（取り込んだ直後は、対局の手順）を指す。
- * 変化の中の枝分かれは、どの枝も「変化」として個別に消せる。見ている変化は本譜と
- * 入れ替えられ、入れ替えられた元の本譜は変化として残る（ほかの変化と同じく消せる）。
+ * 本譜は見ている手から先を消せる。変化の中の枝分かれは、どの枝も「変化」として個別に消せる。
+ * 見ている変化は本譜と入れ替えられ、入れ替えられた元の本譜は変化として残る。
  */
 
 import type {
@@ -26,7 +26,13 @@ import { useMoveDisplayNotation } from "../shogi-match/hooks/useMoveNotation";
 import { formatEval, kifuEvalAdvantage } from "../shogi-match/utils/kifFormat";
 import { StudyAiBadge, type StudyAiComparison } from "./StudyAiComparison";
 import { StudyIconButton } from "./StudyIconButton";
-import { BranchIcon, CommentIcon, TrashIcon } from "./StudyIcons";
+import {
+    BranchIcon,
+    CommentIcon,
+    PromoteLineIcon,
+    ReturnToMainLineIcon,
+    TrashIcon,
+} from "./StudyIcons";
 import {
     formatStudyScore,
     studyBestCandidate,
@@ -58,11 +64,13 @@ interface StudyMoveListProps {
     onBackToMainLine: () => void;
     /** いま見ている手順を本譜にする（元の本譜は変化として残る）。 */
     onPromoteToMainLine?: () => void;
-    /** 変化（そのノードと配下）の削除を求める。確認は呼び出し側で行う。 */
+    /** 手（そのノードと配下）の削除を求める。確認は呼び出し側で行う。 */
     onRequestDeleteVariation?: (nodeId: string, opener: HTMLButtonElement) => void;
     currentMoveButtonRef?: Ref<HTMLButtonElement>;
     treeButtonRef?: Ref<HTMLButtonElement>;
     onOpenTree?: () => void;
+    /** 手が 1 つも無いノートで、1 手目が入る場所に出す案内。編集できないノートでは渡さない。 */
+    emptyHint?: string;
     /**
      * 見出しの行を省き、「木で見る」を本譜・変化の行の右端に置く（スマートフォン。表示を切り替える
      * タブが欄の名前を兼ね、盤の下の高さが足りないため）。本譜に戻る操作は局面の移動の行に任せる。
@@ -73,15 +81,13 @@ interface StudyMoveListProps {
 }
 
 /**
- * 行の列（手数・印・指し手・解析・対局時）。悪手・疑問手の印は指し手の欄に入れると、狭い列で
- * 指し手に押し出されて切れるので、印だけの列を持つ（印のある手が無ければ列を作らない）。
+ * 行の列（手数・印・指し手・解析・棋譜の値）。悪手・疑問手の印は指し手の欄に入れると、狭い列で
+ * 指し手に押し出されて切れるので、印だけの列を持つ。印は解析の途中で現れるので、列は常に取る。
  */
 const ROW_GRIDS = {
-    plain: "grid grid-cols-[1.75rem_minmax(0,1fr)_3.75rem] items-baseline gap-x-1",
-    source: "grid grid-cols-[1.75rem_minmax(0,1fr)_3.75rem_3.75rem] items-baseline gap-x-1",
-    marks: "grid grid-cols-[1.75rem_1.25rem_minmax(0,1fr)_3.75rem] items-baseline gap-x-1",
+    marks: "grid grid-cols-[1.5rem_1.125rem_minmax(0,1fr)_3rem] items-baseline gap-x-1",
     marksSource:
-        "grid grid-cols-[1.75rem_1.25rem_minmax(0,1fr)_3.75rem_3.75rem] items-baseline gap-x-1",
+        "grid grid-cols-[1.5rem_1.125rem_minmax(0,1fr)_2.75rem_3.25rem] items-baseline gap-x-1",
 } as const;
 
 const actionClass =
@@ -98,6 +104,43 @@ function MissingScore(): ReactElement {
         </>
     );
 }
+
+/** 「木で読む」の印。印の無い行をずらさないよう、指し手の後ろに出す。 */
+function TreeMark(): ReactElement {
+    return (
+        <span
+            title={t("study.moveList.treeMarkLabel")}
+            className="shrink-0 text-xs text-wafuu-sumi-light"
+        >
+            {t("study.moveList.treeMarkBadge")}
+        </span>
+    );
+}
+
+/** 数字の列に収めるため、詰みは「+詰15」と縮めて出し、読み上げとマウスを載せたときは全文にする。 */
+function CellScore({
+    text,
+    mate,
+}: {
+    text: string;
+    mate: { winner: "sente" | "gote"; plies: number | null } | null;
+}): ReactElement {
+    if (!text) return <MissingScore />;
+    if (!mate) return <>{text}</>;
+    return (
+        <span title={text}>
+            <span aria-hidden="true">
+                {t("study.positionBand.shortMateScore", {
+                    winner: mate.winner,
+                    plies: String(mate.plies || ""),
+                })}
+            </span>
+            <span className="sr-only">{text}</span>
+        </span>
+    );
+}
+
+const mateOf = (score: StudyScore | null | undefined) => (score?.kind === "mate" ? score : null);
 
 const sideClass = (side: "sente" | "gote" | null): string =>
     side === "sente" ? "text-wafuu-shu" : side === "gote" ? "text-wafuu-ai" : "text-wafuu-sumi";
@@ -139,6 +182,7 @@ export function StudyMoveList({
     currentMoveButtonRef,
     treeButtonRef,
     onOpenTree,
+    emptyHint,
     compact = false,
     allowScrollChaining = false,
     className,
@@ -151,11 +195,7 @@ export function StudyMoveList({
         deleteRef.current = onRequestDeleteVariation;
     }, [onSelect, onRequestDeleteVariation]);
     const hasSource = Object.values(doc.tree.nodes).some((node) => node.source?.score != null);
-    const hasMarks = highlightKinds.size > 0;
-    const rowGrid =
-        ROW_GRIDS[
-            hasMarks ? (hasSource ? "marksSource" : "marks") : hasSource ? "source" : "plain"
-        ];
+    const rowGrid = ROW_GRIDS[hasSource ? "marksSource" : "marks"];
     const comparing = comparison.ais.length > 1;
     const panelRef = useRef<HTMLElement>(null);
     const { setLimit } = comparison;
@@ -174,11 +214,10 @@ export function StudyMoveList({
     }, [comparing, setLimit]);
     const style = comparing
         ? {
-              gridTemplateColumns: `1.25rem ${hasMarks ? "1rem" : ""} minmax(0,1fr) repeat(${comparison.selected.length}, 3rem) ${hasSource ? "3rem" : ""}`,
+              gridTemplateColumns: `1.25rem 1rem minmax(0,1fr) repeat(${comparison.selected.length}, 3rem) ${hasSource ? "3.25rem" : ""}`,
           }
         : undefined;
     const onMainLine = line.every((nodeId) => mainLineIds.has(nodeId));
-    // いま見ている枝の、直近の分岐点から先（本譜は消せないので、本譜の上なら null）。
     const deletableHeadId = studyDeletableBranchHead(doc.tree, currentNodeId, mainLineIds);
 
     const selectedIndex = line.indexOf(currentNodeId);
@@ -258,6 +297,58 @@ export function StudyMoveList({
         return () => observer.disconnect();
     }, [currentNodeId]);
 
+    const iconClass = "border-border bg-background md:h-8 md:w-8";
+    // 使えないボタンも場所を残し、本譜と変化を行き来しても隣のボタンを動かさない。
+    const emptySlot = <span aria-hidden="true" className="h-10 w-10 shrink-0 md:h-8 md:w-8" />;
+    const lineActions = (
+        <>
+            {!compact &&
+                (onMainLine ? (
+                    emptySlot
+                ) : (
+                    <StudyIconButton
+                        data-usage-action="study.back_to_main"
+                        className={iconClass}
+                        label={t("study.moveList.returnToMainLineButton")}
+                        onClick={onBackToMainLine}
+                    >
+                        <ReturnToMainLineIcon />
+                    </StudyIconButton>
+                ))}
+            {onPromoteToMainLine &&
+                (onMainLine ? (
+                    emptySlot
+                ) : (
+                    <StudyIconButton
+                        data-usage-action="study.promote_variation"
+                        className={iconClass}
+                        label={t("study.moveList.promoteVariationButton")}
+                        onClick={onPromoteToMainLine}
+                    >
+                        <PromoteLineIcon />
+                    </StudyIconButton>
+                ))}
+            {onRequestDeleteVariation &&
+                (deletableHeadId ? (
+                    <StudyIconButton
+                        data-usage-action="study.delete_variation"
+                        className={iconClass}
+                        label={
+                            mainLineIds.has(deletableHeadId)
+                                ? t("study.moveList.deleteFromMoveButton")
+                                : t("study.moveList.deleteCurrentVariationButton")
+                        }
+                        onClick={(event) =>
+                            onRequestDeleteVariation(deletableHeadId, event.currentTarget)
+                        }
+                    >
+                        <TrashIcon />
+                    </StudyIconButton>
+                ) : (
+                    emptySlot
+                ))}
+        </>
+    );
     const treeButton = onOpenTree && (
         <button
             data-usage-action="study.tree_view"
@@ -265,51 +356,12 @@ export function StudyMoveList({
             ref={treeButtonRef}
             onClick={onOpenTree}
             title={t("study.moveList.openTreeButtonLabel")}
-            className={actionClass}
+            className={cn(actionClass, "min-w-10 justify-center md:min-w-8")}
         >
             <BranchIcon className="h-3.5 w-3.5" />
-            {/* 狭い画面で変化の操作と並ぶときは絵だけにし、「変化を表示中」を切らさない。 */}
-            <span className={cn(compact && !onMainLine && "sr-only")}>
-                {t("study.moveList.openTreeButton")}
-            </span>
+            {/* 変化の操作 3 つと並べて、どの言語でも入る幅があるときだけ文字を出す。 */}
+            <span className="@max-[16rem]:sr-only">{t("study.moveList.openTreeButton")}</span>
         </button>
-    );
-
-    const variationActions = !onMainLine && (
-        <>
-            {!compact && (
-                <button
-                    data-usage-action="study.back_to_main"
-                    type="button"
-                    onClick={onBackToMainLine}
-                    className={actionClass}
-                >
-                    {t("study.moveList.returnToMainLineButton")}
-                </button>
-            )}
-            {onPromoteToMainLine && (
-                <button
-                    data-usage-action="study.promote_variation"
-                    type="button"
-                    onClick={onPromoteToMainLine}
-                    className={actionClass}
-                >
-                    {t("study.moveList.promoteVariationButton")}
-                </button>
-            )}
-            {deletableHeadId && onRequestDeleteVariation && (
-                <StudyIconButton
-                    data-usage-action="study.delete_variation"
-                    className="border-border bg-background md:h-8 md:w-8"
-                    label={t("study.moveList.deleteCurrentVariationButton")}
-                    onClick={(event) =>
-                        onRequestDeleteVariation(deletableHeadId, event.currentTarget)
-                    }
-                >
-                    <TrashIcon />
-                </StudyIconButton>
-            )}
-        </>
     );
 
     return (
@@ -318,7 +370,11 @@ export function StudyMoveList({
             aria-label={t("study.moveList.heading")}
             className={cn(
                 cardVariants({ variant: "wafuu", elevation: "raised" }),
-                "flex min-h-0 flex-col gap-2 p-3",
+                "flex min-h-0 flex-col",
+                // 低い画面では、枠の余白を詰めて 2 行目を切らずに見せる。
+                compact
+                    ? "gap-1 p-2 [@media(max-height:600px)]:gap-0.5 [@media(max-height:600px)]:pt-1 [@media(max-height:600px)]:pb-0"
+                    : "gap-2 p-3",
                 className,
             )}
         >
@@ -326,28 +382,22 @@ export function StudyMoveList({
             <div
                 data-study-line-status=""
                 className={cn(
-                    "flex h-11 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:h-10 md:px-1.5",
+                    "@container flex h-10 shrink-0 items-center justify-between gap-1 rounded px-1 text-xs md:px-1.5",
                     onMainLine
                         ? "bg-wafuu-washi text-wafuu-sumi-light"
                         : "bg-wafuu-washi-warm text-wafuu-sumi",
                 )}
             >
-                <span className="flex min-w-0 items-center gap-1">
-                    {!onMainLine && <BranchIcon className="h-3.5 w-3.5 shrink-0" />}
-                    <span className="truncate">
-                        {onMainLine
-                            ? t("study.moveList.showingMainLineLabel")
-                            : t("study.moveList.showingVariationLabel")}
-                    </span>
+                <span className="shrink-0">
+                    {onMainLine
+                        ? t("study.moveList.mainLineBadge")
+                        : t("study.moveList.variationBadge")}
                 </span>
-                <div className="flex shrink-0 items-center gap-1">
-                    {compact && variationActions}
+                <div className="flex min-w-0 items-center justify-end gap-1">
+                    {lineActions}
                     {treeButton}
                 </div>
             </div>
-            {!compact && variationActions && (
-                <div className="flex shrink-0 flex-wrap items-center gap-1">{variationActions}</div>
-            )}
             {comparing && (
                 <div className="flex max-h-32 shrink-0 flex-wrap gap-1.5 overflow-y-auto p-0.5">
                     {comparison.ais.map((ai) =>
@@ -417,13 +467,15 @@ export function StudyMoveList({
                     style={style}
                     className={cn(
                         rowGrid,
-                        "sticky top-0 z-10 border border-transparent border-b-border bg-card px-2 pb-1 text-xs text-wafuu-sumi-light",
+                        "sticky top-0 z-10 border border-transparent border-b-border bg-card px-1.5 pb-1 text-xs text-wafuu-sumi-light",
+                        // 低い画面では、見出しの代わりに棋譜を 1 行多く見せる。
+                        compact &&
+                            "[@media(max-height:600px)]:h-0 [@media(max-height:600px)]:overflow-hidden [@media(max-height:600px)]:border-0 [@media(max-height:600px)]:p-0",
                     )}
                     aria-hidden={comparing ? undefined : true}
                 >
                     <span className="text-right">{t("study.moveList.plyColumn")}</span>
-                    {hasMarks && <span />}
-                    <span>{t("study.moveList.moveColumn")}</span>
+                    <span className="col-start-3">{t("study.moveList.moveColumn")}</span>
                     {comparing ? (
                         comparison.selected.map((ai) => (
                             <span key={ai.key} className="flex justify-end">
@@ -431,14 +483,22 @@ export function StudyMoveList({
                             </span>
                         ))
                     ) : (
-                        <span className="text-right">{t("study.moveList.analysisColumn")}</span>
+                        // 列より長い言語の名前は左へはみ出させ、右の「棋譜の値」との間を保つ。
+                        <span className="flex justify-end whitespace-nowrap">
+                            {t("study.moveList.analysisColumn")}
+                        </span>
                     )}
                     {hasSource && (
-                        <span className="text-right">{t("study.moveList.importedColumn")}</span>
+                        <span
+                            className="whitespace-nowrap text-right"
+                            title={t("study.moveList.recordedValueDescription")}
+                        >
+                            {t("study.moveList.recordedValueLabel")}
+                        </span>
                     )}
                 </div>
 
-                <ol>
+                <ol className="@container/list">
                     {Array.from({ length: Math.ceil(line.length / BLOCK_SIZE) }, (_, block) => (
                         <MoveRows
                             key={line[block * BLOCK_SIZE]}
@@ -458,7 +518,7 @@ export function StudyMoveList({
                             currentMoveButtonRef={currentMoveButtonRef}
                             selectRef={selectRef}
                             deleteRef={onRequestDeleteVariation ? deleteRef : undefined}
-                            highlightKinds={hasMarks ? highlightKinds : undefined}
+                            highlightKinds={highlightKinds.size > 0 ? highlightKinds : undefined}
                             treeRequests={treeRequests}
                             unsavedComments={unsavedComments?.size ? unsavedComments : undefined}
                             style={style}
@@ -467,6 +527,11 @@ export function StudyMoveList({
                             selected={comparing ? comparison.selected : undefined}
                         />
                     ))}
+                    {emptyHint && line.length === 1 && (
+                        <li className="flex min-h-8 items-center px-1.5 text-sm text-wafuu-sumi-light">
+                            {emptyHint}
+                        </li>
+                    )}
                 </ol>
             </div>
         </section>
@@ -521,7 +586,6 @@ function MoveRows({
     selected: StudyAiComparison["selected"] | undefined;
 }) {
     "use memo";
-    const hasMarks = highlightKinds !== undefined;
     const comparing = selected !== undefined;
     return line.slice(start, start + BLOCK_SIZE).map((nodeId, offset) => {
         const index = start + offset;
@@ -548,7 +612,6 @@ function MoveRows({
                     index={index}
                     notation={moveNotation}
                     kind={kind}
-                    hasMarks={hasMarks}
                     requested={treeRequests?.includes(nodeId)}
                     unsaved={unsavedComments?.get(nodeId)}
                     hasComment={!!stored && stored.comment !== ""}
@@ -608,12 +671,12 @@ function VariationButton({
 }) {
     "use memo";
     return (
-        <li className="flex items-center gap-1 border border-transparent pl-2 text-xs">
+        <li className="flex items-center gap-1 border border-transparent pl-1.5 text-xs">
             <span
                 aria-hidden="true"
                 className={cn(
                     "shrink-0 text-right font-mono text-xs tabular-nums text-wafuu-sumi-light/60",
-                    comparing ? "w-5" : "w-7",
+                    comparing ? "w-5" : "w-6",
                 )}
             >
                 {index}
@@ -628,17 +691,8 @@ function VariationButton({
                         ? t("study.moveList.mainLineBadge")
                         : t("study.moveList.variationBadge")}
                 </span>
-                <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
-                    {requested !== undefined && (
-                        <span
-                            title={requested ? t("study.moveList.treeMarkLabel") : undefined}
-                            className="inline-block w-5 text-center text-xs text-wafuu-sumi-light"
-                        >
-                            {requested ? t("study.moveList.treeMarkBadge") : ""}
-                        </span>
-                    )}
-                    {siblingLabel}
-                </span>
+                <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">{siblingLabel}</span>
+                {requested && <TreeMark />}
                 {/* 欄が狭いときは手数を次の行へ送り、右の削除のボタンに文字を重ねない。 */}
                 <span className="whitespace-nowrap">
                     {t("study.moveList.variationLengthLabel", { count: length })}
@@ -663,57 +717,69 @@ function StudyMoveName({
     index,
     notation,
     kind,
-    hasMarks,
     requested,
     unsaved,
     hasComment,
+    tight,
 }: {
     tree: KifuTree;
     nodeId: string;
     index: number;
     notation: ReturnType<typeof useMoveDisplayNotation>;
     kind: StudyHighlightKind | undefined;
-    hasMarks: boolean;
     requested: boolean | undefined;
     unsaved: "over_limit" | "conflict" | undefined;
     hasComment: boolean;
+    /** 値の列が 2 つある。狭い一覧では、コメントの印を指し手の横でなく印の列に出す。 */
+    tight: boolean;
 }) {
     const label = studyMoveLabel(tree, nodeId, notation);
+    const origin = label.match(/\(\d\d\)$/)?.[0];
     return (
         <>
             <span className="text-right font-mono text-xs tabular-nums text-wafuu-sumi-light">
                 {index === 0 ? "" : index}
             </span>
-            {hasMarks && (
-                <span className="flex justify-center">
-                    {kind && (
-                        <span
-                            role="img"
-                            aria-label={t(KIND_MARK[kind].label)}
-                            title={t(KIND_MARK[kind].label)}
-                            className={cn(
-                                "flex h-4 w-4 items-center justify-center rounded border text-xs font-semibold leading-none",
-                                KIND_MARK[kind].className,
-                            )}
-                        >
-                            {t(KIND_MARK[kind].text)}
-                        </span>
-                    )}
-                </span>
-            )}
-            {/* 指し手は切らずに出し、コメントなどの印は入る分だけ出す。 */}
+            <span className="relative flex justify-center">
+                {hasComment && tight && (
+                    <CommentIcon
+                        className={cn(
+                            "hidden text-wafuu-sumi-light @max-[16rem]/list:block",
+                            kind
+                                ? "absolute -right-1 -top-1.5 h-3 w-3 rounded-full bg-wafuu-washi"
+                                : "h-3.5 w-3.5",
+                        )}
+                    />
+                )}
+                {kind && (
+                    <span
+                        role="img"
+                        aria-label={t(KIND_MARK[kind].label)}
+                        title={t(KIND_MARK[kind].label)}
+                        className={cn(
+                            "flex h-4 w-4 items-center justify-center rounded border text-xs font-semibold leading-none",
+                            KIND_MARK[kind].className,
+                        )}
+                    >
+                        {t(KIND_MARK[kind].text)}
+                    </span>
+                )}
+            </span>
+            {/* 指し手は切らずに出す。狭いときは、折り返した移動元を高さで隠して先に省き、コメントなどの印は
+                入る分だけ出す。 */}
             <span className="flex min-w-0 items-center gap-1 overflow-hidden">
-                <span className="shrink-0 whitespace-nowrap text-wafuu-sumi">
-                    {requested !== undefined && (
-                        <span
-                            title={requested ? t("study.moveList.treeMarkLabel") : undefined}
-                            className="inline-block w-5 text-center text-xs text-wafuu-sumi-light"
-                        >
-                            {requested ? t("study.moveList.treeMarkBadge") : ""}
-                        </span>
+                <span
+                    title={label}
+                    className="flex h-5 min-w-min flex-wrap overflow-hidden whitespace-nowrap text-wafuu-sumi"
+                >
+                    <span>{origin ? label.slice(0, -origin.length) : label}</span>
+                    {/* 値の列が 2 つある狭い一覧では、コメントの印の有無で移動元が出たり消えたりしないよう、
+                        どの行も出さない。 */}
+                    {origin && (
+                        <span className={cn(tight && "@max-[19.5rem]/list:hidden")}>{origin}</span>
                     )}
-                    {label}
                 </span>
+                {requested && <TreeMark />}
                 {unsaved && (
                     <span
                         role="img"
@@ -733,7 +799,12 @@ function StudyMoveName({
                         aria-label={t("study.moveList.hasCommentLabel")}
                         className="shrink-0"
                     >
-                        <CommentIcon className="h-3.5 w-3.5 text-wafuu-sumi-light" />
+                        <CommentIcon
+                            className={cn(
+                                "h-3.5 w-3.5 text-wafuu-sumi-light",
+                                tight && "@max-[16rem]/list:hidden",
+                            )}
+                        />
                     </span>
                 )}
             </span>
@@ -774,6 +845,12 @@ function StudyMoveScores({
           })
         : [];
     const primarySide = studyScoreSide(scores[0]);
+    const evaluationWinner = evaluation?.scoreMate != null ? analysisSide : null;
+    const analysisMate = liveHere
+        ? mateOf(liveHere.score)
+        : evaluationWinner && evaluation?.scoreMate != null
+          ? { winner: evaluationWinner, plies: Math.abs(evaluation.scoreMate) }
+          : null;
 
     const sourceText = formatStudyScore(sourceScore);
     return (
@@ -794,7 +871,10 @@ function StudyMoveScores({
                                     name: ai.name,
                                 })}
                             </span>
-                            {formatStudyScore(scores[i]) || <MissingScore />}
+                            <CellScore
+                                text={formatStudyScore(scores[i])}
+                                mate={mateOf(scores[i])}
+                            />
                         </span>
                     );
                 })
@@ -806,7 +886,7 @@ function StudyMoveScores({
                     )}
                 >
                     <span className="sr-only">{t("study.moveList.evaluationLabel")} </span>
-                    {analysisText || <MissingScore />}
+                    <CellScore text={analysisText} mate={analysisMate} />
                 </span>
             )}
             {hasSource && (
@@ -816,8 +896,8 @@ function StudyMoveScores({
                         sideClass(sourceText ? displayScoreSide(sourceScore) : null),
                     )}
                 >
-                    <span className="sr-only">{t("study.moveList.importedEvaluationLabel")} </span>
-                    {sourceText || <MissingScore />}
+                    <span className="sr-only">{t("study.moveList.recordedValueLabel")} </span>
+                    <CellScore text={sourceText} mate={mateOf(sourceScore)} />
                 </span>
             )}
         </>
@@ -836,7 +916,6 @@ function MoveButton({
     index,
     notation,
     kind,
-    hasMarks,
     requested,
     unsaved,
     hasComment,
@@ -845,7 +924,7 @@ function MoveButton({
     selected,
     hasSource,
     sourceScore,
-}: React.ComponentProps<typeof StudyMoveName> &
+}: Omit<React.ComponentProps<typeof StudyMoveName>, "tight"> &
     React.ComponentProps<typeof StudyMoveScores> & {
         selectRef: React.RefObject<StudyMoveListProps["onSelect"]>;
         buttonRef: StudyMoveListProps["currentMoveButtonRef"];
@@ -863,7 +942,7 @@ function MoveButton({
             aria-current={isCurrent ? "true" : undefined}
             className={cn(
                 rowGrid,
-                "min-h-10 w-full content-center rounded-md border border-transparent px-2 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:focus-ring-inset",
+                "min-h-10 w-full content-center rounded-md border border-transparent px-1.5 py-1 text-left text-sm transition-colors md:min-h-0 hover:bg-muted/60 focus-visible:focus-ring-inset",
                 isCurrent && "border-border bg-wafuu-kin/20",
             )}
         >
@@ -873,10 +952,10 @@ function MoveButton({
                 index={index}
                 notation={notation}
                 kind={kind}
-                hasMarks={hasMarks}
                 requested={requested}
                 unsaved={unsaved}
                 hasComment={hasComment}
+                tight={hasSource || selected !== undefined}
             />
             <StudyMoveScores
                 nodeId={nodeId}

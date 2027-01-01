@@ -5,7 +5,7 @@ import {
     type PositionState,
     type Square,
 } from "@shogi/app-core";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { type ComponentProps, type ReactElement, useRef, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MatchStateProvider } from "../contexts/MatchStateContext";
@@ -32,9 +32,19 @@ afterEach(cleanup);
 const noop = () => {};
 const openStudy = vi.fn();
 const closePositionEditor = vi.fn();
+const cancelPositionEditor = vi.fn();
+const showSenteSide = vi.fn();
 let latest: PositionState;
 
-function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
+function Editor({
+    canOpenStudy,
+    layout,
+    studyPosition = null,
+}: {
+    canOpenStudy: boolean;
+    studyPosition?: PlayScreenConfig["studyPosition"];
+    layout?: ComponentProps<typeof PlayPositionEditorPanel>["layout"];
+}): ReactElement {
     const [position, setPosition] = useState(createInitialPositionState);
     const positionRef = useRef(position);
     const [owner, setOwner] = useState<Player>("sente");
@@ -76,8 +86,9 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
         setFromSquare,
         applyEditedPosition: actions.applyEditedPosition,
         setPiecePromotion: actions.setPiecePromotion,
+        showSenteSide,
     });
-    const undoEdit = usePositionEditHistory({
+    const history = usePositionEditHistory({
         editing: true,
         position,
         applyEditedPosition: actions.applyEditedPosition,
@@ -102,7 +113,6 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
         promotionSelection: null,
         setPromotionSelection: noop,
         editFromSquare: fromSquare,
-        editTool: "place",
         editPieceType: pieceBox.picked,
         setEditPieceType: setPicked,
         editOwner: owner,
@@ -112,14 +122,16 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
     });
     const play = {
         phase: "editing",
+        studyPosition,
         editTurn: position.turn,
         setEditTurn: noop,
         closePositionEditor,
-        resetToStartpos: noop,
         openStudy: canOpenStudy ? openStudy : null,
         playerNames: { sente: "あなた", gote: "簡易AI" },
         pieceBox,
-        undoEdit,
+        undoEdit: history.undo,
+        hasEdits: history.original !== null,
+        cancelPositionEditor,
     } as unknown as PlayScreenConfig;
     const matchState = {
         position,
@@ -129,7 +141,7 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
     return (
         <ShogiMatchProvider config={{ play }}>
             <MatchStateProvider {...matchState}>
-                <PlayPositionEditorPanel />
+                <PlayPositionEditorPanel layout={layout} />
                 {(["後手の駒台に飛を足す", "後手の駒台を空にする"] as const).map((label, index) => (
                     <button
                         key={label}
@@ -160,6 +172,10 @@ function Editor({ canOpenStudy }: { canOpenStudy: boolean }): ReactElement {
 
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole("button", { name }));
 const openBox = () => press("駒箱");
+const boxStatus = () => screen.getAllByRole("status")[0];
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+const reasonOf = (element: HTMLElement) =>
+    document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent;
 const piecesOnBoard = () => Object.values(latest.board).filter(Boolean).length;
 
 describe("駒箱", () => {
@@ -185,10 +201,10 @@ describe("駒箱", () => {
 
         press("5e");
         expect(latest.board["5e"]).toMatchObject({ owner: "sente", type: "R" });
-        expect(screen.getByRole("status").textContent).toContain("残り 1");
+        expect(boxStatus().textContent).toContain("残り 1");
         press("5d");
         expect(latest.board["5d"]).toMatchObject({ owner: "sente", type: "R" });
-        expect(screen.getByRole("status").textContent).toBe("");
+        expect(boxStatus().textContent).toBe("");
         expect(latest.hands).toEqual({ sente: {}, gote: {} });
     });
 
@@ -199,7 +215,7 @@ describe("駒箱", () => {
         press("先手の飛、残り2枚");
         press("5e");
         press("後手の駒台に飛を足す");
-        expect(screen.getByRole("status").textContent).toBe("");
+        expect(boxStatus().textContent).toBe("");
         press("後手の駒台を空にする");
         press("5d");
         expect(latest.board["5d"]).toBeNull();
@@ -216,7 +232,7 @@ describe("駒箱", () => {
 
         press("成る");
         expect(latest.board["5e"]?.promoted).toBe(true);
-        expect(screen.getByRole("status").textContent).toBe("");
+        expect(boxStatus().textContent).toBe("");
         press("5e");
         press("駒箱へ");
         expect(latest.board["5e"]).toBeNull();
@@ -228,11 +244,11 @@ describe("駒箱", () => {
         openBox();
         press("双玉");
         press("先手の角、残り2枚");
-        expect(screen.getByRole("status").textContent).toContain("置くマスを押す");
+        expect(boxStatus().textContent).toContain("置くマスを押す");
 
         fireEvent.keyDown(window, { key: "Escape" });
 
-        expect(screen.getByRole("status").textContent).toBe("");
+        expect(boxStatus().textContent).toBe("");
         press("5e");
         expect(latest.board["5e"]).toBeNull();
     });
@@ -271,21 +287,65 @@ describe("編集を元に戻す", () => {
     });
 });
 
-describe("玉の無い局面", () => {
-    it("詰将棋の形では、決めるボタンの場所が研究ノートに替わる", () => {
-        render(<Editor canOpenStudy />);
-        expect(screen.getByRole("button", { name: "この局面に決める" })).toBeTruthy();
+describe.each(["panel", "bar", "column"] as const)("%s の欄で編集を終える操作", (layout) => {
+    const buttonNames = () =>
+        within(screen.getByRole("region", { name: "開始局面の編集" }))
+            .getAllByRole("button")
+            .map((element) => element.getAttribute("aria-label") ?? element.textContent);
+
+    it("対局できない局面でもボタンの並びは変わらず、決める操作だけを止めて理由を結ぶ", () => {
+        render(<Editor canOpenStudy layout={layout} />);
+        const before = buttonNames();
+        expect(button("この局面に決める").disabled).toBe(false);
         openBox();
         press("詰将棋");
 
         expect(latest.board["5a"]).toEqual({ owner: "gote", type: "K" });
         expect(piecesOnBoard()).toBe(1);
         expect(latest.turn).toBe("sente");
-        expect(screen.queryByRole("button", { name: /この局面に決める/ })).toBeNull();
-        press(/研究ノートで調べる.*先手の玉がないので対局はできません/);
+        expect(buttonNames()).toEqual(before);
+        expect(button("この局面に決める").disabled).toBe(true);
+        for (const name of ["この局面に決める", "研究ノートで調べる"]) {
+            expect(reasonOf(button(name))).toBe("先手の玉がないので対局はできません");
+        }
+        openStudy.mockClear();
+        press("研究ノートで調べる");
         expect(openStudy).toHaveBeenCalledOnce();
     });
 
+    it("玉が 1 枚も無ければ、研究もできないと示して両方を止める", () => {
+        render(<Editor canOpenStudy layout={layout} />);
+        openBox();
+        press("全部の駒を駒箱へ");
+        expect(button("この局面に決める").disabled).toBe(true);
+        expect(button("研究ノートで調べる").disabled).toBe(true);
+        expect(reasonOf(button("この局面に決める"))).toMatch(/対局も研究もできません/);
+    });
+
+    it("何も変えていなければ、確かめずに編集をやめる", () => {
+        render(<Editor canOpenStudy layout={layout} />);
+        cancelPositionEditor.mockClear();
+        press("編集をやめる");
+        expect(cancelPositionEditor).toHaveBeenCalledOnce();
+    });
+
+    it("駒を動かしていれば、並べた駒が残らないことを確かめてからやめる", () => {
+        render(<Editor canOpenStudy layout={layout} />);
+        cancelPositionEditor.mockClear();
+        press("後手の駒台に飛を足す");
+        press("元に戻す");
+        openBox();
+        press("双玉");
+        press("編集をやめる");
+        expect(cancelPositionEditor).not.toHaveBeenCalled();
+        const dialog = screen.getByRole("alertdialog");
+        expect(dialog.textContent).toContain("並べた駒は残らず、編集を始める前の局面に戻ります。");
+        fireEvent.click(within(dialog).getByRole("button", { name: "編集をやめる" }));
+        expect(cancelPositionEditor).toHaveBeenCalledOnce();
+    });
+});
+
+describe("対局できない局面", () => {
     it("二歩の局面では、対局の代わりに研究ノートへ渡す", () => {
         render(<Editor canOpenStudy />);
         openBox();
@@ -293,26 +353,94 @@ describe("玉の無い局面", () => {
         press("先手の歩、残り18枚");
         press("5e");
         press("5d");
+        expect(reasonOf(button("研究ノートで調べる"))).toBe("先手が二歩なので対局はできません");
         openStudy.mockClear();
-        press(/研究ノートで調べる.*先手が二歩なので対局はできません/);
+        press("研究ノートで調べる");
         expect(openStudy).toHaveBeenCalledOnce();
     });
 
-    it("玉が 1 枚も無ければ、決める操作を止めて、研究もできないと示す", () => {
-        render(<Editor canOpenStudy />);
-        openBox();
-        press("全部の駒を駒箱へ");
-        const primary = screen.getByRole<HTMLButtonElement>("button", {
-            name: /この局面に決める.*対局も研究もできません/,
-        });
-        expect(primary.disabled).toBe(true);
-    });
-
-    it("研究ノートが無い画面では、対局できない理由を添えて押せなくする", () => {
+    it("研究ノートが無い画面では、両方を押せなくする", () => {
         render(<Editor canOpenStudy={false} />);
         openBox();
         press("詰将棋");
-        const primary = screen.getByRole<HTMLButtonElement>("button", { name: /この局面に決める/ });
-        expect(primary.disabled).toBe(true);
+        expect(button("この局面に決める").disabled).toBe(true);
+        expect(button("研究ノートで調べる").disabled).toBe(true);
+    });
+});
+
+describe("盤の向き", () => {
+    it("詰将棋を並べたときだけ、攻め方の先手を手前にする", () => {
+        render(<Editor canOpenStudy />);
+        showSenteSide.mockClear();
+        openBox();
+        press("双玉");
+        press("全部の駒を駒箱へ");
+        expect(showSenteSide).not.toHaveBeenCalled();
+        press("詰将棋");
+        expect(showSenteSide).toHaveBeenCalledOnce();
+    });
+});
+
+it("選んだ駒から自分の別の駒を押すと、局面を変えずに選び直す", () => {
+    render(<Editor canOpenStudy />);
+    const start = latest;
+    press("5i");
+    press("7g");
+    expect(latest).toEqual(start);
+    press("5e");
+    expect(latest.board["5e"]).toMatchObject({ owner: "sente", type: "P" });
+    expect(latest.board["7g"]).toBeNull();
+    expect(latest.board["5i"]).toMatchObject({ type: "K" });
+});
+
+describe("研究ノートの局面を並べる編集", () => {
+    const studyPosition = { creating: false, onCancel: noop };
+
+    it("主ボタンは研究ノートを作るの 1 つで、対局の開始局面を決める操作と相手の名前を出さない", () => {
+        openStudy.mockClear();
+        render(<Editor canOpenStudy studyPosition={studyPosition} />);
+
+        expect(screen.getByRole("heading", { name: "研究ノートの局面を並べる" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /決める|研究ノートで調べる/ })).toBeNull();
+        expect(screen.queryByText(/あなた|簡易AI|対局/)).toBeNull();
+        const turn = screen.getByRole("group", { name: "手番" });
+        expect(within(turn).getByRole("button", { name: "先手" })).toBeTruthy();
+        expect(within(turn).getByRole("button", { name: "後手" })).toBeTruthy();
+
+        press("この局面で研究ノートを作る");
+        expect(openStudy).toHaveBeenCalledOnce();
+    });
+
+    it("対局できない片方だけの玉でも作れ、玉が 1 枚も無いときだけ理由を出して止める", () => {
+        render(<Editor canOpenStudy studyPosition={studyPosition} />);
+        const create = () => button("この局面で研究ノートを作る");
+        openBox();
+        press("詰将棋");
+        expect(create().disabled).toBe(false);
+        expect(create().getAttribute("aria-describedby")).toBeNull();
+
+        press("全部の駒を駒箱へ");
+        expect(create().disabled).toBe(true);
+        expect(reasonOf(create())).toBe("玉を置くと、研究ノートを作れます");
+    });
+
+    it("狭い欄でも名前で用途が分かり、作っている間は押せない", () => {
+        const { rerender } = render(
+            <Editor canOpenStudy layout="bar" studyPosition={studyPosition} />,
+        );
+        const create = button("この局面で研究ノートを作る");
+        expect(create.textContent).toBe("ノートを作る");
+        rerender(
+            <Editor
+                canOpenStudy
+                layout="bar"
+                studyPosition={{ ...studyPosition, creating: true }}
+            />,
+        );
+        expect(create.disabled).toBe(true);
+        expect(create.textContent).toContain("作成中…");
+        // 作り始めた後の編集は、ノートに入らない。
+        for (const name of ["駒箱", "先手", "後手"])
+            expect(button(name).matches(":disabled"), name).toBe(true);
     });
 });

@@ -81,11 +81,74 @@ export function isSameClock(a: ClockSettings[Player], b: ClockSettings[Player]):
     );
 }
 
+/** 時間が 1 つも入っていない AI に使う考慮時間。AI は時間か読む量が無いと指せない。 */
+const AI_FALLBACK_BYOYOMI_MS = 3_000;
+
+export const isZeroClock = (clock: ClockSettings[Player]): boolean =>
+    clock.mainMs === 0 && clock.byoyomiMs === 0 && clock.incrementMs === 0;
+
+/**
+ * 設定の時間を、対局で使う決まりとして読む。全部 0 秒なら、人は無制限、AI は短い考慮時間として扱う。
+ * 保存してある値は変えずに、使うとき・見せるときに通す。
+ */
+export function timeRuleInPlay(
+    clock: ClockSettings[Player],
+    { isAi }: { isAi: boolean },
+): ClockSettings[Player] {
+    if (!isZeroClock(clock)) return clock;
+    if (isAi) return { ...clock, byoyomiMs: AI_FALLBACK_BYOYOMI_MS };
+    return clock.enabled ? { ...clock, enabled: false } : clock;
+}
+
+/** 時間を決めていなかった人が、時間制限を付けたときの時間。 */
+const DEFAULT_TIME_LIMIT: ClockSettings[Player] = {
+    mainMs: 600_000,
+    byoyomiMs: 30_000,
+    incrementMs: 0,
+    enabled: true,
+};
+
+/** 人の時間制限を付け外しする。付けたのに全部 0 秒だと無制限のままなので、よく使う時間を入れる。 */
+export function withTimeLimit(
+    clock: ClockSettings[Player],
+    enabled: boolean,
+): ClockSettings[Player] {
+    return enabled && isZeroClock(clock) ? { ...DEFAULT_TIME_LIMIT } : { ...clock, enabled };
+}
+
+/**
+ * 対局の時計が刻み始める時間。加算は指した後に足すので、加算だけの決まりでは 1 手目に使う時間が無い。
+ * 加算 1 回分を最初の持ち時間にする。
+ */
+export function startingClock(
+    clock: ClockSettings[Player],
+    role: { isAi: boolean },
+): ClockSettings[Player] {
+    const rule = timeRuleInPlay(clock, role);
+    return isIncrementOnly(rule) ? { ...rule, mainMs: rule.incrementMs } : rule;
+}
+
+/** 持ち時間も秒読みも無く、加算だけの決まりか。 */
+export function isIncrementOnly(
+    clock: Pick<ClockSettings[Player], "mainMs" | "byoyomiMs" | "incrementMs">,
+): boolean {
+    return clock.mainMs === 0 && clock.byoyomiMs === 0 && clock.incrementMs > 0;
+}
+
+/**
+ * 時間を使い切ったら負けになるか。持ち時間の無い AI の時間（「1手◯秒」と「1手ごと +◯秒」）は考える長さの
+ * 目安で、切れても負けにしない（端末が重いと、AI が制限ぎりぎりまで考えて時計だけ先に 0 になることがある）。
+ */
+export const losesOnTime = (
+    clock: Pick<ClockSettings[Player], "mainMs">,
+    { isAi }: { isAi: boolean },
+): boolean => !isAi || clock.mainMs > 0;
+
 /**
  * 時間の決まりを言葉にする。「+」は加算（フィッシャー）だけに使い、秒読みは「秒読み」と書く
  * （「10分+30秒」は将棋では秒読み、チェスでは加算と読まれて紛らわしい）。
  * - 秒読み: 「10分 秒読み30秒」、持ち時間なしは「秒読み30秒」（`perMove` なら「1手30秒」。AI の考慮時間）
- * - 加算: 「5分 +10秒」
+ * - 加算: 「5分 +10秒」、持ち時間なしは「1手ごと +5秒」（「+5秒」だけでは何に足すのか伝わらない）
  * - どちらも無い: 「10分 切れ負け」
  * 時間を決めていない（無制限）ときの書き方は呼び出し側が決める。
  */
@@ -107,7 +170,10 @@ export function formatTimeRule(
             increment,
             byoyomi,
         });
-    if (increment > 0) return t("match.clockRule.increment", { minutes, rest, hasMain, increment });
+    if (increment > 0)
+        return hasMain === "yes"
+            ? t("match.clockRule.increment", { minutes, rest, increment })
+            : t("match.clockRule.incrementOnly", { increment });
     if (byoyomi > 0 && hasMain === "no" && options?.perMove)
         return t("match.clockRule.perMove", { byoyomi });
     if (byoyomi > 0) return t("match.clockRule.byoyomi", { minutes, rest, hasMain, byoyomi });

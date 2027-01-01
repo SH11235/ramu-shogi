@@ -274,6 +274,16 @@ describe("onlineStartSfenProblem", () => {
         ["数字でない手数", "4k4/9/9/9/9/9/9/9/4K4 b - 1.5", FORMAT],
         ["安全な整数を超える持ち駒の数", "4k4/9/9/9/9/9/9/9/4K4 b 99999999999999999999P 1", PIECES],
         ["区切りの空白が複数ある手数省略の局面", "4k4/9/9/9/9/9/9/9/4K4  b   -", null],
+        [
+            "後手が詰んでいる局面",
+            "4k4/4G4/4P4/9/9/9/9/9/4K4 w - 1",
+            "後手に指せる手がないので対局はできません",
+        ],
+        [
+            "先手の番で後手玉に王手",
+            "4k4/4G4/4P4/9/9/9/9/9/4K4 b - 1",
+            "後手の玉に王手。先に指す人を替えてください",
+        ],
         ["長すぎる文字列", `4k4/9/9/9/9/9/9/9/4K4 b - 1${" ".repeat(512)}`, FORMAT],
     ])("%s", (_label, value, expected) => {
         expect(onlineStartSfenProblem(value)).toBe(expected);
@@ -291,5 +301,34 @@ describe("PositionPresetSelector の無効化", () => {
         expect(
             (screen.getByRole("textbox", { name: "開始局面の SFEN" }) as HTMLInputElement).disabled,
         ).toBe(true);
+    });
+
+    it("一覧を開いている間に disabled になったら、一覧を閉じて選ばせない", () => {
+        const onChange = vi.fn();
+        const { rerender } = render(
+            <PositionPresetSelector value="startpos" onChange={onChange} />,
+        );
+        fireEvent.keyDown(screen.getByRole("combobox", { name: "開始局面を選択" }), {
+            key: "ArrowDown",
+        });
+        expect(screen.getByRole("option", { name: "角落ち" })).toBeTruthy();
+
+        rerender(<PositionPresetSelector value="startpos" onChange={onChange} disabled />);
+        expect(screen.queryByRole("option")).toBeNull();
+        rerender(<PositionPresetSelector value="startpos" onChange={onChange} />);
+        expect(screen.queryByRole("option")).toBeNull();
+        expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("打っている間に disabled になったら、外から届いた局面を入力欄に合わせる", () => {
+        const onChange = vi.fn();
+        const { rerender } = render(<PositionPresetSelector value={SFEN} onChange={onChange} />);
+        const input = screen.getByRole<HTMLInputElement>("textbox", { name: "開始局面の SFEN" });
+        fireEvent.focus(input);
+        fireEvent.change(input, { target: { value: "4k4/9" } });
+
+        const updated = "4k4/9/9/9/9/9/9/9/4K4 b - 1";
+        rerender(<PositionPresetSelector value={updated} onChange={onChange} disabled />);
+        expect(input.value).toBe(updated);
     });
 });

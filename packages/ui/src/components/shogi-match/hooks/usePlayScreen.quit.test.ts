@@ -42,7 +42,6 @@ function renderPausedMatch() {
         const [isMatchRunning, setIsMatchRunning] = useState(false);
         const playPhase = isMatchRunning ? "playing" : isPaused ? "paused" : "setup";
         const controls = useGameControls({
-            position,
             positionRef,
             navigation,
             isMatchRunning,
@@ -68,6 +67,7 @@ function renderPausedMatch() {
             setIsMatchRunning,
             setIsPaused,
             setIsEditMode: vi.fn(),
+            setMatchStartPly: vi.fn(),
             setPosition: vi.fn(),
             setBasePosition: vi.fn(),
             setInitialBoard: vi.fn(),
@@ -80,7 +80,6 @@ function renderPausedMatch() {
             setGameResult: vi.fn(),
             setShowResultDialog: vi.fn(),
             setEditFromSquare: vi.fn(),
-            setEditTool: vi.fn(),
             setEditPromoted: vi.fn(),
             setEditOwner: vi.fn(),
             setEditPieceType: vi.fn(),
@@ -105,8 +104,8 @@ function renderPausedMatch() {
             isEditMode: false,
             editAllowed: false,
             setPositionEditOpen: vi.fn(),
-            playStartPly: 0,
-            setPlayStartPly: vi.fn(),
+            matchStartPly: 0,
+            setMatchStartPly: vi.fn(),
             gameResult: null,
             setGameResult: vi.fn(),
             showResultDialog: false,
@@ -130,6 +129,7 @@ function renderPausedMatch() {
             handleStartReview: controls.handleStartReview,
             applyEditedPosition: vi.fn(),
             importSfen: vi.fn(async () => {}),
+            recorder: {},
         } as unknown as Parameters<typeof usePlayScreen>[0]);
         return { play, playPhase };
     });

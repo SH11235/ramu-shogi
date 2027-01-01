@@ -1,7 +1,8 @@
 import type { StudyVisibility } from "@shogi/api-contract";
 import { studyChildNodeId } from "@shogi/app-core";
 import type { StudyApiClient } from "@shogi/study-client";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudyShareDialog } from "./StudyShareDialog";
 import { createTestDoc } from "./studies-test-support";
@@ -349,5 +350,40 @@ describe("StudyShareDialog", () => {
         expect(await screen.findByText("クラウドに保存すると共有できます。")).toBeTruthy();
         expect(screen.queryByRole("button", { name: "リンクを知っている人が閲覧可" })).toBeNull();
         expect(api.setVisibility).not.toHaveBeenCalled();
+    });
+
+    it.each(["Esc", "閉じる"])("%s で閉じると、開いたボタンへフォーカスを戻す", async (how) => {
+        const api = {
+            get: vi.fn(async () => studyWithVisibility("private")),
+            setVisibility: vi.fn(),
+        };
+        function Page() {
+            const [open, setOpen] = useState(false);
+            return (
+                <>
+                    <button type="button" id="opener" onClick={() => setOpen(true)}>
+                        開く
+                    </button>
+                    {open && (
+                        <StudyShareDialog
+                            studyId={studyId}
+                            api={api}
+                            unavailableReason={null}
+                            returnFocusTo={() => document.getElementById("opener")}
+                            onClose={() => setOpen(false)}
+                        />
+                    )}
+                </>
+            );
+        }
+        render(<Page />);
+        fireEvent.click(screen.getByRole("button", { name: "開く" }));
+        const dialog = screen.getByRole("dialog", { name: "共有" });
+        expect(await screen.findByRole("group", { name: "公開設定" })).toBeTruthy();
+        if (how === "Esc") fireEvent.keyDown(dialog, { key: "Escape" });
+        else fireEvent.click(screen.getByRole("button", { name: "閉じる" }));
+        await waitFor(() =>
+            expect(document.activeElement).toBe(screen.getByRole("button", { name: "開く" })),
+        );
     });
 });

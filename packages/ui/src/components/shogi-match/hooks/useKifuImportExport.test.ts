@@ -52,6 +52,8 @@ const makeHarness = (
 ) => {
     const loadedMoves: LoadedMove[] = [];
     const mutate = vi.fn();
+    const setIsPaused = vi.fn();
+    const abortPendingStart = vi.fn();
     const loadTree = vi.fn((tree: KifuTree) => {
         for (const { usiMove, elapsedMs, eval: evaluation } of tree.nodes.values()) {
             if (usiMove !== null)
@@ -63,7 +65,7 @@ const makeHarness = (
         state: { currentPly: 0, totalPly: 0 },
     } as unknown as UseKifuNavigationResult;
 
-    const { handleCopyKif, importSfen, importKif } = useKifuImportExport({
+    const { handleCopyKif, importSfen, importKif, importTree } = useKifuImportExport({
         record,
         localResult,
         navigation,
@@ -84,9 +86,21 @@ const makeHarness = (
         setLastAddedBranchInfo: mutate,
         setIsEditMode: mutate,
         setIsMatchRunning: mutate,
+        setIsPaused,
+        abortPendingStart,
     });
 
-    return { handleCopyKif, importSfen, importKif, loadedMoves, mutate, loadTree };
+    return {
+        handleCopyKif,
+        importSfen,
+        importKif,
+        importTree,
+        loadedMoves,
+        mutate,
+        setIsPaused,
+        abortPendingStart,
+        loadTree,
+    };
 };
 
 describe("観戦のKIF出力", () => {
@@ -153,6 +167,16 @@ describe("importSfen: initialReview.moveData スレッディング", () => {
         const [[tree]] = loadTree.mock.calls;
         expect(tree.nodes.size).toBe(3);
         expect(tree.nodes.get(tree.currentNodeId)?.ply).toBe(expected);
+    });
+
+    it("開く手を関数で渡すと、取り込む棋譜の準備ができてから決める", async () => {
+        const { importSfen, loadTree } = makeHarness();
+        let ply = 2;
+        const importing = importSfen("startpos", ["7g7f", "3c3d"], { gotoPly: () => ply });
+        ply = 1;
+        await importing;
+        const [[tree]] = loadTree.mock.calls;
+        expect(tree.nodes.get(tree.currentNodeId)?.ply).toBe(1);
     });
 
     it("先手視点 eval を normalized:true で 棋譜に保存する (奇数/偶数 ply とも符号反転しない)", async () => {
@@ -366,4 +390,16 @@ describe("変化つき KIF の棋譜読込", () => {
         expect(harness.loadTree).not.toHaveBeenCalled();
         expect(harness.mutate).not.toHaveBeenCalled();
     });
+});
+
+it("棋譜を読み込むと、指しかけの対局も、準備中の対局の開始も終える", async () => {
+    const sfen = makeHarness();
+    await sfen.importSfen("startpos", ["7g7f"]);
+    expect(sfen.setIsPaused.mock.calls).toEqual([[false]]);
+    expect(sfen.abortPendingStart).toHaveBeenCalledOnce();
+
+    const tree = makeHarness();
+    tree.importTree(sfen.loadTree.mock.calls[0][0]);
+    expect(tree.setIsPaused.mock.calls).toEqual([[false]]);
+    expect(tree.abortPendingStart).toHaveBeenCalledOnce();
 });

@@ -81,7 +81,7 @@ async function openRoomWithDelayedReply(page: Page, roomId: string) {
 
 test("観戦の応答がなければ、フォームから参加し直せる", async ({ page }) => {
     const { getJoins } = await openRoomWithDelayedReply(page, "Test01");
-    const join = page.getByRole("button", { name: "観戦者として参加する" });
+    const join = page.getByRole("button", { name: "観戦する" });
     await join.click();
     await expect.poll(getJoins).toBe(1);
     await page.clock.fastForward(10_000);
@@ -98,11 +98,11 @@ test("観戦の応答がなければ、フォームから参加し直せる", as
 
 test("対局の席を確保した応答が遅れても元の接続で受け取れる", async ({ page }) => {
     const { getJoins, replyToPlayer } = await openRoomWithDelayedReply(page, "Test02");
-    await page.getByRole("button", { name: "後手として参加する" }).click();
+    await page.getByRole("button", { name: /^後手で参加/ }).click();
     await expect.poll(getJoins).toBe(1);
     await page.clock.fastForward(10_000);
     await expect(page.getByRole("status").filter({ hasText: "参加を確認中です" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "先手として参加する" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /^先手で参加/ })).toBeDisabled();
 
     replyToPlayer();
     await expect(page.getByText("接続しました", { exact: false })).toBeVisible();

@@ -80,6 +80,22 @@ describe("createStudyAnalysisCollector", () => {
         });
     });
 
+    it("最初の深さを読み終える前に止まった点数は、評価値として残さない", () => {
+        const unset = { depth: 0, scoreCp: -32_001, pv: ["7g7f"], nodes: 40 };
+        const empty = createStudyAnalysisCollector({ runId: "run", sideToMove: "gote" });
+        empty.push(unset);
+        expect(empty.finish("completed")).toBeNull();
+
+        const read = createStudyAnalysisCollector({ runId: "run", sideToMove: "gote" });
+        read.push({ depth: 5, scoreCp: 30, pv: ["3c3d"], nodes: 20 });
+        read.push(unset);
+        expect(read.finish("completed")).toMatchObject({
+            depth: 5,
+            nodes: 40,
+            candidates: [{ score: { kind: "cp", value: -30 }, depth: 5, pv: ["3c3d"] }],
+        });
+    });
+
     it("読み筋は上限で切り、上限を超える順位の候補は捨てる。読み筋の無い更新では前の読み筋を保つ", () => {
         const collector = createStudyAnalysisCollector({ runId: "run", sideToMove: "sente" });
         collector.push({ depth: 5, scoreCp: 1, pv: Array.from({ length: 50 }, () => "7g7f") });

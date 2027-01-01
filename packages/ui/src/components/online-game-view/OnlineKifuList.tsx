@@ -1,6 +1,8 @@
 import type { PositionState } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { useRef } from "react";
+import { useFollowCurrentMove } from "../shogi-match/hooks/useFollowCurrentMove";
 import type { MoveDisplayNotation } from "../shogi-match/moveDisplayNotation";
 import { formatRecordMove } from "../shogi-match/utils/kifFormat";
 
@@ -15,7 +17,7 @@ interface OnlineKifuListProps {
     onSelectPly: (navIndex: number | null) => void;
 }
 
-/** PC のサイドバーとスマホの BottomSheet で共通に出す棋譜の一覧 */
+/** 右の列とスマホの BottomSheet で共通に出す棋譜の一覧。親の高さいっぱいに広がり、この中だけが送れる */
 export function OnlineKifuList({
     moveNotation = "japanese",
     usiMoveLog,
@@ -24,8 +26,14 @@ export function OnlineKifuList({
     disabled,
     onSelectPly,
 }: OnlineKifuListProps): ReactElement {
+    const listRef = useRef<HTMLDivElement>(null);
+    useFollowCurrentMove(listRef, { currentPly, moveCount: usiMoveLog.length });
     return (
-        <div className="flex flex-col gap-1 overflow-y-auto max-h-[50dvh] md:max-h-[calc(100dvh-160px)]">
+        <div
+            ref={listRef}
+            // 高さが端数の箱では最後まで送っても 1px 未満が残るので、余白に受けて最新の手を欠かさない
+            className="flex h-full min-h-0 flex-col gap-1 pb-px overflow-y-auto overscroll-contain"
+        >
             {usiMoveLog.length === 0 ? (
                 <p className="text-sm text-wafuu-sumi-light text-center py-4">
                     {t("onlineGame.kifu.emptyMessage")}
@@ -36,17 +44,18 @@ export function OnlineKifuList({
                     const pos = positionHistory[i];
                     const moveText = pos
                         ? formatRecordMove(moveNotation, entry.usi, pos.turn, pos.board)
-                        : entry.usi;
+                        : "?";
                     const isCurrentPly = currentPly === ply;
                     return (
                         <button
                             key={ply}
                             type="button"
                             disabled={disabled}
+                            aria-current={isCurrentPly ? "true" : undefined}
                             onClick={() =>
                                 onSelectPly(ply >= positionHistory.length - 1 ? null : ply)
                             }
-                            className={`flex gap-2 text-xs px-2 py-1 rounded text-left transition-colors focus-visible:focus-ring-inset ${
+                            className={`flex shrink-0 gap-2 text-xs px-2 py-1 rounded text-left transition-colors focus-visible:focus-ring-inset ${
                                 isCurrentPly
                                     ? "bg-wafuu-kincha/20 text-wafuu-kincha font-medium"
                                     : "hover:bg-muted disabled:cursor-default"

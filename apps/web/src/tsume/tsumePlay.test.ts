@@ -8,6 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import {
     attack,
+    givesCheck,
     mirrorTsumeProblem,
     parseTsumeProblem,
     respond,
@@ -36,26 +37,44 @@ describe("解く流れ", () => {
         expect(state.phase).toBe("solved");
     });
 
-    it("詰まない王手には受け方が逃れ、戻すと指す前の局面になる", () => {
+    it("詰まない王手には受け方が逃れ、そのまま指し続けても、1 手ずつ戻せる", () => {
         const start = startTsume(problem);
-        const [wrong] = problem.escapes[0].keys();
+        const [wrong, evasion] = [...problem.escapes[0]][0];
         const checked = attack(problem, start, wrong);
-        expect(checked.phase).toBe("wrong");
+        expect(checked).toMatchObject({ phase: "defend", missed: true });
         const escaped = respond(problem, checked);
-        expect(escaped.phase).toBe("escaped");
-        expect(attack(problem, escaped, problem.line[0])).toBe(escaped);
-        expect(takeBack(escaped)).toEqual(start);
+        expect(escaped.phase).toBe("attack");
+        expect(escaped.lastMove?.to).toBe(evasion.slice(2, 4));
+
+        const [move] = listLegalMoves(escaped.position).filter((next) =>
+            givesCheck(escaped.position, next),
+        );
+        const continued = respond(problem, attack(problem, escaped, move));
+        expect(continued).toMatchObject({ phase: "attack", ply: 0 });
+        expect(continued.position.turn).toBe("sente");
+        expect(takeBack(continued)).toEqual(escaped);
+        expect(takeBack(takeBack(continued))).toEqual(start);
     });
 
-    it("王手でない手は受け方を動かさずに戻せる", () => {
+    it("王手になるのは、正解の手と、問題が応手を決めている手だけ", () => {
+        const { position } = startTsume(problem);
+        const checks = listLegalMoves(position).filter((move) => givesCheck(position, move));
+        expect(new Set(checks)).toEqual(new Set([problem.line[0], ...problem.escapes[0].keys()]));
+    });
+
+    it("外れた後は、正解手順と同じ手を指しても解いたことにしない", () => {
         const start = startTsume(problem);
-        const quiet = listLegalMoves(start.position).find(
-            (move) => move !== problem.line[0] && !problem.escapes[0].has(move),
-        );
-        const state = attack(problem, start, quiet ?? "");
-        expect(state.phase).toBe("noCheck");
-        expect(respond(problem, state)).toBe(state);
-        expect(takeBack(state)).toEqual(start);
+        const [wrong] = problem.escapes[0].keys();
+        let state = respond(problem, attack(problem, start, wrong));
+        for (let i = 0; i < 4 && state.phase === "attack"; i++) {
+            const { position } = state;
+            const moves = listLegalMoves(position).filter((next) => givesCheck(position, next));
+            if (moves.length === 0) break;
+            const move = problem.line.find((next) => moves.includes(next)) ?? moves[0];
+            state = respond(problem, attack(problem, state, move));
+            expect(state.phase).not.toBe("solved");
+            expect(state.missed).toBe(true);
+        }
     });
 });
 

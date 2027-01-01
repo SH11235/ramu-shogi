@@ -23,13 +23,12 @@ import { EngineLogsPanel } from "../components/EngineLogsPanel";
 import { ImportDialog } from "../components/ImportDialog";
 import { KifuImportPanel } from "../components/KifuImportPanel";
 import { LeftSidebar } from "../components/LeftSidebar";
-import { PassRightsSettingsDialog } from "../components/PassRightsSettingsDialog";
 import { PCBoardSection } from "../components/PCBoardSection";
 import { PCKifuSection } from "../components/PCKifuSection";
-import { useMatchSettings } from "../contexts/MatchSettingsContext";
+import { VIEWER_LAYOUT_CLASSES, VIEWER_SCOREBOARD_LAYOUT_CLASSES } from "../constants";
 import { useMatchState } from "../contexts/MatchStateContext";
-import type { PassRightsSettings } from "../types";
 import type { ImportKifHandler, ImportSfenHandler } from "../utils/kifuImport";
+import { ReviewColumns } from "./ReviewColumns";
 
 /**
  * PCLayout 固有の Props
@@ -70,16 +69,17 @@ interface PCLayoutProps {
     isDisplaySettingsOpen: boolean;
     onDisplaySettingsOpenChange: (open: boolean) => void;
 
-    /** パス権設定ダイアログ */
-    isPassRightsSettingsOpen: boolean;
-    onPassRightsSettingsOpenChange: (open: boolean) => void;
-    handlePassRightsSettingsChange: (settings: PassRightsSettings) => void;
     /** 棋譜検討モード: 対局設定サイドバーを非表示にする */
     reviewMode?: boolean;
     /** 棋譜検討モード時に左サイドバー位置に表示するコンテンツ */
     reviewLeftContent?: ReactNode;
+    /** 棋譜検討モードの主な操作（「研究ノートで開く」） */
+    reviewPrimaryAction?: ReactNode;
+    /** 棋譜検討モードのほかの操作（「この局面から対局」など）。主な操作の下、対局情報の上に置く */
+    reviewSecondaryActions?: ReactNode;
     /** 棋譜検討モード時に 3 カラムの上部へ全幅で表示するコンテンツ（観戦スコアボード等） */
     reviewTopContent?: ReactNode;
+    onOpenAbout: () => void;
 }
 
 /**
@@ -101,64 +101,34 @@ export function PCLayout({
     isRetrying,
     isDisplaySettingsOpen,
     onDisplaySettingsOpenChange,
-    isPassRightsSettingsOpen,
-    onPassRightsSettingsOpenChange,
-    handlePassRightsSettingsChange,
     reviewMode,
     reviewLeftContent,
+    reviewPrimaryAction,
+    reviewSecondaryActions,
     reviewTopContent,
+    onOpenAbout,
 }: PCLayoutProps): ReactElement {
-    // Context から状態を取得
-    const matchSettings = useMatchSettings();
-
-    // MatchSettingsContext から取得
-    const { passRightsSettings, settingsLocked } = matchSettings;
-
     const { displaySettings, onDisplaySettingsChange } = useMatchState();
 
     return (
-        <section className={matchLayoutClasses}>
+        <section
+            className={
+                reviewMode
+                    ? reviewTopContent
+                        ? VIEWER_SCOREBOARD_LAYOUT_CLASSES
+                        : VIEWER_LAYOUT_CLASSES
+                    : matchLayoutClasses
+            }
+        >
             {reviewMode ? (
-                // 観戦/検討モード: 中央 max-width の Grid 3 カラム。盤(~537px)+棋譜
-                // (var(--panel-width)=400px)+情報(最大240px)+gap が収まる 1280px 以上で
-                // 横並びにし、それ未満は盤→棋譜→情報の順に縦積みする。狭い幅で 3 列を
-                // 維持すると固定幅の棋譜パネルが列をはみ出し横スクロールが出るため。
-                // 盤列は auto で盤幅に密着させ(1fr だと盤が浮く)、棋譜列は panel 幅に
-                // 一致させてはみ出しを防ぐ。情報列の minmax は盤幅の変動を吸収する。
-                // 情報パネルが無いときは盤を狭い列へ押し込まないよう 2 列にし、
-                // justify-center で盤+棋譜の対を中央へ寄せる。
-                // 全体を白地のカードで囲まない（中の評価値グラフ・棋譜・対局情報がそれぞれ枠を持つ。
-                // 外側まで囲むと、ページの中で中央だけが浮いて見える）。
-                <div className="flex w-full max-w-[1240px] flex-col gap-4 p-4 text-wafuu-sumi">
-                    {reviewTopContent}
-                    <div
-                        className={`grid grid-cols-1 gap-4 min-[1280px]:items-start min-[1280px]:justify-center ${
-                            reviewLeftContent
-                                ? "min-[1280px]:grid-cols-[minmax(210px,240px)_auto_var(--panel-width)]"
-                                : "min-[1280px]:grid-cols-[auto_var(--panel-width)]"
-                        }`}
-                    >
-                        {reviewLeftContent && (
-                            <div className="order-3 min-w-0 min-[1280px]:order-none">
-                                {reviewLeftContent}
-                            </div>
-                        )}
-                        <div className="order-1 flex min-w-0 justify-center min-[1280px]:order-none">
-                            {/* 盤上の時計はスコアボード(reviewTopContent)が時計を表示する
-                                ときだけ隠す。スコアボードが無い静的 viewer 等では従来どおり
-                                盤上時計を残す。 */}
-                            <PCBoardSection
-                                candidateNote={candidateNote}
-                                hideClock={Boolean(reviewTopContent)}
-                            />
-                        </div>
-                        {/* 縦積み時は固定幅の棋譜パネルを中央へ。横並び時は列幅に一致する
-                            ので justify-self は既定へ戻す。 */}
-                        <div className="order-2 min-w-0 justify-self-center min-[1280px]:order-none min-[1280px]:justify-self-auto">
-                            <PCKifuSection />
-                        </div>
-                    </div>
-                </div>
+                <ReviewColumns
+                    leftContent={reviewLeftContent}
+                    primaryAction={reviewPrimaryAction}
+                    secondaryActions={reviewSecondaryActions}
+                    topContent={reviewTopContent}
+                    candidateNote={candidateNote}
+                    onOpenAbout={onOpenAbout}
+                />
             ) : (
                 <div className="@container w-full">
                     <div className="flex flex-wrap items-start justify-center gap-4 py-2 @max-[960px]:[--local-board-width:410px] @max-[960px]:[--panel-width:310px] @max-[960px]:[--shogi-cell-size:40px]">
@@ -206,17 +176,6 @@ export function PCLayout({
                     )}
                 </div>
             </ImportDialog>
-
-            {/* 変則ルールダイアログ */}
-            {passRightsSettings && (
-                <PassRightsSettingsDialog
-                    open={isPassRightsSettingsOpen}
-                    onOpenChange={onPassRightsSettingsOpenChange}
-                    passRightsSettings={passRightsSettings}
-                    onChange={handlePassRightsSettingsChange}
-                    settingsLocked={settingsLocked}
-                />
-            )}
         </section>
     );
 }

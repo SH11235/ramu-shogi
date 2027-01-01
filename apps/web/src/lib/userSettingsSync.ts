@@ -163,20 +163,36 @@ function hasUnconfirmedChange(document: DocumentState): boolean {
 }
 
 export function createUserSettingsSync(
-    onError: (message: string | null) => void,
+    onError: (message: string | null, isRechecking: boolean) => void,
     refreshAuth: () => void,
 ): {
     start: (userId: string) => void;
-    pause: () => void;
+    suspend: (willResume?: boolean) => void;
     reset: () => void;
     localChanged: (storageKey: string, source?: LocalStorageChangeSource) => void;
     storageChanged: (storageKey: string | null) => void;
 } {
     let user: UserState | null = null;
     let generation: Generation | null = null;
+    let shownError: string | null = null;
 
     const isCurrent = (candidate: Generation): boolean => generation === candidate;
 
+    function show(message: string | null, isRechecking = false): void {
+        shownError = message;
+        onError(message, isRechecking);
+    }
+
+    // 送る設定が残っている間は、次の結果で止まるか直るかがまだ決まらない。
+    function isSyncing(): boolean {
+        if (!generation || generation.user.initialError !== null) return false;
+        return (
+            !generation.ready ||
+            generation.user.documents.some((document) => document.dirty && !document.failure)
+        );
+    }
+
+    /** 出しているエラーは、同期が済むまで消さない（確かめ直してまた失敗すると、消えて戻るため）。 */
     function publishError(): void {
         const failed = user?.documents.find((document) => document.failure);
         const message =
@@ -185,13 +201,22 @@ export function createUserSettingsSync(
                 : failed
                   ? t("app.settingsSync.syncError")
                   : null;
-        onError(user?.initialError ?? message);
+        // 止まっている間は送れないので、編集で失敗の印が外れても直ったことにはならない。
+        if (user && !generation && !user.initialError && !message) return;
+        if (shownError !== null && isSyncing()) show(shownError, true);
+        else show(user?.initialError ?? message);
     }
 
     function pause(): void {
         const previous = generation;
         generation = null;
         previous?.abort.abort();
+    }
+
+    /** `willResume` は、セッションを確かめ終えたら続きを始めるとき。出しているエラーは次の結果まで残す。 */
+    function suspend(willResume = false): void {
+        pause();
+        if (shownError !== null) show(shownError, willResume);
     }
 
     function markSynced(candidate: Generation): void {
@@ -468,6 +493,7 @@ export function createUserSettingsSync(
                     unconfirmedWrites: [],
                 })),
             };
+            show(null);
         }
         user.initialError = null;
         generation = { user, abort: new AbortController(), ready: false, uploading: new Set() };
@@ -559,5 +585,5 @@ export function createUserSettingsSync(
         }
     }
 
-    return { start, pause, reset, localChanged, storageChanged };
+    return { start, suspend, reset, localChanged, storageChanged };
 }

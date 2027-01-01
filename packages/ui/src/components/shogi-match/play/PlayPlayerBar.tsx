@@ -10,17 +10,15 @@ import { cn } from "@shogi/design-system";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { ClockText, clockSeconds, describeRemaining, isClockUrgent } from "../components/ClockText";
 import { PlayerIcon } from "../components/PlayerIcon";
 import { useMatchSettings } from "../contexts/MatchSettingsContext";
 import { useMatchState } from "../contexts/MatchStateContext";
-import { COUNTDOWN_SECONDS } from "../hooks/useCountdownSound";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { remainingPassRights } from "../utils/passRightsSettings";
 import { formatSearchLimit } from "../utils/searchLimits";
-import { formatTime } from "../utils/timeFormat";
-import { formatTimeRule } from "../utils/timeSettings";
+import { formatTimeRule, startingClock, timeRuleInPlay } from "../utils/timeSettings";
 import { PlayBarReading } from "./PlayEngineReading";
-
-const seconds = (ms: number): number => Math.max(0, Math.ceil(ms / 1000));
 
 /** 対局者の時間の文言と、残りが少ない（人の手番で 10 秒以下）かどうか。 */
 function usePlayerTime(owner: Player): { text: string; urgent: boolean } {
@@ -28,7 +26,7 @@ function usePlayerTime(owner: Player): { text: string; urgent: boolean } {
     const { play } = useShogiMatchConfig();
     const { timeSettings } = useMatchSettings();
     const { sides, clocks, position } = useMatchState();
-    const rule = timeSettings[owner];
+    const rule = timeRuleInPlay(timeSettings[owner], { isAi: sides[owner].role === "engine" });
     const clock = clocks[owner];
     const urgent =
         play?.phase === "playing" &&
@@ -36,7 +34,7 @@ function usePlayerTime(owner: Player): { text: string; urgent: boolean } {
         sides[owner].role === "human" &&
         rule.enabled &&
         position.turn === owner &&
-        clock.mainMs + clock.byoyomiMs <= COUNTDOWN_SECONDS * 1000;
+        isClockUrgent(clock.mainMs, clock.byoyomiMs);
     return { text, urgent };
 }
 
@@ -47,7 +45,7 @@ function usePlayerTimeTextOnly(owner: Player): string {
     const { sides, clocks } = useMatchState();
     const phase = play?.phase ?? "setup";
     const isAI = sides[owner].role === "engine";
-    const rule = timeSettings[owner];
+    const rule = timeRuleInPlay(timeSettings[owner], { isAi: isAI });
     const clock = clocks[owner];
     const fixedSearch = isAI ? formatSearchLimit(engineSearchLimits[owner]) : null;
     if (fixedSearch) return fixedSearch;
@@ -57,20 +55,9 @@ function usePlayerTimeTextOnly(owner: Player): string {
         return describeTimeRule(rule, { perMove: isAI });
     }
     // AI の 1 手の考慮時間は、設定と同じ言い方で出す（刻々と減る秒は見せない）。
-    if (isAI && rule.mainMs === 0)
-        return t("match.playerBar.perMoveTime", { seconds: seconds(rule.byoyomiMs) });
+    if (isAI && startingClock(rule, { isAi: true }).mainMs === 0)
+        return t("match.playerBar.perMoveTime", { seconds: clockSeconds(rule.byoyomiMs) });
     return describeRemaining(clock.mainMs, clock.byoyomiMs);
-}
-
-/**
- * 残り時間を言葉にする（「残り 09:32」「残り 18秒」）。1 分を切ったら秒で出す
- * （秒読みに入ったときと書き方を揃える）。秒は切り上げに揃える（境目で表示が止まらないように）。
- */
-export function describeRemaining(mainMs: number, byoyomiMs: number): string {
-    const main = seconds(mainMs);
-    if (main >= 60) return t("match.playerBar.remainingTime", { time: formatTime(main * 1000) });
-    if (main > 0) return t("match.playerBar.remainingSeconds", { seconds: main });
-    return t("match.playerBar.remainingSeconds", { seconds: seconds(byoyomiMs) });
 }
 
 /**
@@ -81,8 +68,8 @@ export function describeTimeRule(
     clock: { mainMs: number; byoyomiMs: number; incrementMs: number },
     options?: { perMove?: boolean },
 ): string {
-    const ceilSeconds = (ms: number) => seconds(ms) * 1000;
-    const text = formatTimeRule(
+    const ceilSeconds = (ms: number) => clockSeconds(ms) * 1000;
+    return formatTimeRule(
         {
             mainMs: ceilSeconds(clock.mainMs),
             byoyomiMs: ceilSeconds(clock.byoyomiMs),
@@ -90,34 +77,18 @@ export function describeTimeRule(
         },
         options,
     );
-    return text || t("match.playerBar.perMoveTime", { seconds: 0 });
-}
-
-/** 時間の文言。残りが少なくなったら朱地に白で出す。地は文字の外へはみ出させ、右端と行の高さは変えない。 */
-function PlayTimeText({ text, urgent }: { text: string; urgent: boolean }): ReactElement {
-    return (
-        <span
-            className={cn(
-                urgent &&
-                    "relative isolate inline-block text-base font-bold leading-5 text-wafuu-shu-fg before:absolute before:-inset-x-1.5 before:-inset-y-0.5 before:-z-10 before:rounded-md before:bg-wafuu-shu before:content-['']",
-            )}
-        >
-            {text}
-        </span>
-    );
 }
 
 /** パス権（変則ルール）の残りの文言。対局が始まる前は、設定した初めの回数を出す。無効なら null。 */
-function usePassRightsText(owner: Player): string | null {
+function usePassRightsText(owner: Player): { full: string; short: string } | null {
     const { passRightsSettings } = useMatchSettings();
     const { position } = useMatchState();
     if (!passRightsSettings.enabled) return null;
-    const remaining =
-        position.passRights?.[owner] ??
-        (owner === "sente"
-            ? passRightsSettings.senteInitialCount
-            : passRightsSettings.goteInitialCount);
-    return t("match.playerBar.passRightsLabel", { remaining });
+    const remaining = remainingPassRights(position, passRightsSettings)[owner];
+    return {
+        full: t("match.playerBar.passRightsLabel", { remaining }),
+        short: t("match.playerBar.passRightsShortLabel", { remaining }),
+    };
 }
 
 /** 「もう一局」の準備中と知らせる側。相手（人と AI の対局なら、盤の向きによらず AI）。準備中でなければ null。 */
@@ -191,7 +162,7 @@ export function PlayPlayerBar({
     return (
         <div
             className={cn(
-                "@container/player-bar flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1 transition-colors",
+                "@container/player-bar flex min-h-9 w-full items-center gap-2 rounded-md px-2 py-1 transition-colors landscape-phone:max-[720px]:gap-1 landscape-phone:max-[720px]:px-1",
                 isTurn ? "bg-wafuu-kin/20 ring-1 ring-wafuu-kin/60" : "bg-transparent",
                 className,
             )}
@@ -222,77 +193,112 @@ export function PlayPlayerBar({
                 )
             )}
             {showReading && (
-                <span className="ml-auto flex min-w-0 justify-end has-[button]:min-w-9">
+                // パス権も書く対局では、幅が足りないときは読みを省いて名前を残す。
+                <span
+                    className={cn(
+                        "ml-auto flex shrink-0",
+                        passText &&
+                            "@max-[16rem]/player-bar:hidden @max-[20rem]/player-bar:[&:lang(en)]:hidden",
+                    )}
+                >
                     <PlayBarReading owner={owner} fitPlayerBar />
                 </span>
             )}
             <span
+                hidden={Boolean(play?.studyPosition)}
                 className={cn(
-                    "whitespace-nowrap text-sm tabular-nums",
-                    // パス権と時計が長いときは、まずパス権の文字を詰め、時計を残す。
-                    passText
-                        ? "grid min-w-min shrink-[3] grid-cols-[minmax(0,1fr)_auto]"
-                        : "shrink-0",
+                    "shrink-0 whitespace-nowrap text-sm tabular-nums",
+                    passText && "@max-[12rem]/player-bar:tracking-tight",
                     !showReading && "ml-auto",
+                    showReading &&
+                        passText &&
+                        "@max-[16rem]/player-bar:ml-auto @max-[20rem]/player-bar:[&:lang(en)]:ml-auto",
                     isTurn ? "font-semibold text-wafuu-sumi" : "text-wafuu-sumi-light",
                 )}
             >
                 {passText && (
-                    <span className="truncate" title={passText}>
-                        {passText} ・{" "}
-                    </span>
+                    <>
+                        <span className="sr-only">{passText.full} ・ </span>
+                        <span aria-hidden className="hidden @[24rem]/player-bar:inline">
+                            {passText.full} ・{" "}
+                        </span>
+                        <span aria-hidden className="@[24rem]/player-bar:hidden">
+                            {passText.short} ・{" "}
+                        </span>
+                    </>
                 )}
-                <PlayTimeText text={timeText} urgent={urgent} />
+                <ClockText text={timeText} urgent={urgent} />
             </span>
         </div>
     );
 }
 
-/** 盤の下の側について、時間・パス権・AI の読みのうち出すもの。 */
+/** 盤の下の側について、対局者・時間・パス権・AI の読みのうち出すもの。 */
 function useMyStatusParts() {
-    const { timeSettings } = useMatchSettings();
+    const { timeSettings, engineSearchLimits } = useMatchSettings();
     const { getHandInfo, sides, displaySettings } = useMatchState();
     const owner = getHandInfo("bottom").owner;
-    const passText = usePassRightsText(owner);
-    const showTime = timeSettings[owner].enabled;
-    // 盤を反転して AI が盤の下に来たときも、その AI の読みは出す。
-    const showReading = sides[owner].role === "engine" && displaySettings.showEngineReading;
-    const preparing = usePreparingOwner() === owner;
-    return { owner, passText, showTime, showReading, preparing };
+    const passRights = usePassRightsText(owner);
+    const isAI = sides[owner].role === "engine";
+    const isVsAi = (sides.sente.role === "human") !== (sides.gote.role === "human");
+    const clock = startingClock(timeSettings[owner], { isAi: isAI });
+    // 自分 対 AI で盤を反転し、AI が盤の下に来た。考慮時間の決まりは省き、減っていく時間だけを出す。
+    const flippedAi = isAI && isVsAi;
+    const hasMainTime =
+        clock.enabled && clock.mainMs > 0 && !formatSearchLimit(engineSearchLimits[owner]);
+    return {
+        owner,
+        flippedAi,
+        // 自分 対 AI で盤の下が自分のときは、時間だけで誰のものか分かる。
+        showPlayer: !isVsAi || isAI,
+        // 人の残りの回数は「パス」のボタンに出す。
+        passText: isAI ? (passRights?.short ?? null) : null,
+        showTime: flippedAi ? hasMainTime : clock.enabled,
+        // AI 同士では、どちらの番かの文が切れないよう、スマホの幅では時間と読みの片方だけにする。
+        watchedAiTime:
+            isAI && !isVsAi ? (hasMainTime ? ("main" as const) : ("perMove" as const)) : null,
+        showReading: isAI && displaySettings.showEngineReading && !(flippedAi && hasMainTime),
+        preparing: usePreparingOwner() === owner,
+    };
+}
+
+/** 盤の下の側について、`PlayMyStatus` が何かを出すか。 */
+export function useHasMyStatus(): boolean {
+    return hasMyStatus(useMyStatusParts());
+}
+
+function hasMyStatus({
+    showPlayer,
+    showTime,
+    passText,
+    showReading,
+    preparing,
+}: ReturnType<typeof useMyStatusParts>): boolean {
+    return showPlayer || showTime || Boolean(passText) || showReading || preparing;
 }
 
 /**
- * 盤の下の側について、`PlayMyStatus` が何かを出すか（時間・パス権・AI の読み、`withPlayer` なら対局者）。
- */
-export function useHasMyStatus(withPlayer: boolean): boolean {
-    return hasMyStatus(useMyStatusParts(), withPlayer);
-}
-
-function hasMyStatus(
-    { passText, showTime, showReading, preparing }: ReturnType<typeof useMyStatusParts>,
-    withPlayer: boolean,
-): boolean {
-    return withPlayer || showTime || Boolean(passText) || showReading || preparing;
-}
-
-/**
- * 自分（盤の下の側）のパス権の残りと時間を出す（スマホの操作の帯に置く。盤の下に自分の側の帯を出せない
- * 背の低い画面で使う）。盤の下が AI なら、その AI の読みも添える。どれも無ければ何も出さない。
+ * 自分（盤の下の側）の時間を出す（スマホの操作の帯に置く。盤の下に自分の側の帯を出せない背の低い画面で使う）。
+ * 盤の下が「あなた」とは限らない対局では、対局者のアイコンと名前も添える。盤の下が AI なら、その AI の
+ * パス権の残りと読みも添える。どれも無ければ何も出さない。
  */
 export function PlayMyStatus({
-    withPlayer = false,
+    iconOnly = false,
     className,
 }: {
-    /** 盤の下の対局者のアイコンと名前も添える（AI 同士・人同士。盤の下が「あなた」とは限らない） */
-    withPlayer?: boolean;
+    /** 反転して下に来た AI の名前と読みを省き、アイコンだけにする（行の左側のヒントの手に幅を譲る） */
+    iconOnly?: boolean;
     className?: string;
 }): ReactElement | null {
     const { play } = useShogiMatchConfig();
     const { sides } = useMatchState();
     const parts = useMyStatusParts();
-    const { owner, passText, showTime, showReading, preparing } = parts;
+    const { owner, showPlayer, flippedAi, showTime, watchedAiTime, preparing } = parts;
+    const reduced = iconOnly && flippedAi;
+    const passText = reduced ? null : parts.passText;
+    const showReading = parts.showReading && !reduced;
     const { text: timeText, urgent } = usePlayerTime(owner);
-    if (!hasMyStatus(parts, withPlayer)) return null;
+    if (!hasMyStatus(parts)) return null;
     const sideLabel = owner === "sente" ? t("common.senteLabel") : t("common.goteLabel");
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
     const name = bothHumans ? sideLabel : (play?.playerNames[owner] ?? sideLabel);
@@ -301,23 +307,62 @@ export function PlayMyStatus({
             className={cn(
                 "flex min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold tabular-nums",
                 "text-wafuu-sumi",
+                // 名前も出すので、隣の手番の文に幅を残す。
+                flippedAi && "max-[374px]:gap-1",
                 className,
             )}
         >
-            {withPlayer && (
+            {showPlayer && (
                 <>
-                    <PlayerIcon side={owner} isAI={sides[owner].role === "engine"} size="md" />
+                    <span className={cn("contents", watchedAiTime && "max-[359px]:hidden")}>
+                        <PlayerIcon side={owner} isAI={sides[owner].role === "engine"} size="md" />
+                    </span>
                     {/* 幅の狭い端末では名前を省き、手番の行（ヒントの指し手など）の幅を残す。 */}
-                    <span className="min-w-0 max-w-24 truncate max-[399px]:hidden">{name}</span>
-                    {(passText || showTime) && <span aria-hidden>・</span>}
+                    <span
+                        className={cn(
+                            "min-w-0 max-w-24 truncate",
+                            reduced ? "sr-only" : !flippedAi && "max-[399px]:hidden",
+                        )}
+                    >
+                        {name}
+                    </span>
+                    {(passText || showTime) && (
+                        <span
+                            aria-hidden
+                            className={cn(
+                                reduced
+                                    ? "hidden"
+                                    : !flippedAi &&
+                                          (watchedAiTime === "perMove"
+                                              ? "max-[479px]:hidden"
+                                              : "max-[399px]:hidden"),
+                            )}
+                        >
+                            ・
+                        </span>
+                    )}
                 </>
             )}
             {preparing && <PreparingStatus />}
             {passText}
             {passText && showTime ? " ・ " : ""}
-            {showTime && <PlayTimeText text={timeText} urgent={urgent} />}
+            {showTime && (
+                <span className={cn(watchedAiTime === "perMove" && "max-[479px]:hidden")}>
+                    <ClockText text={timeText} urgent={urgent} />
+                </span>
+            )}
             {/* 盤の下が AI（AI 同士・盤を反転したとき）なら、盤の上の帯と同じく、その AI の読みを添える。 */}
-            {showReading && <PlayBarReading owner={owner} />}
+            {showReading && (
+                <span
+                    className={cn(
+                        "contents",
+                        flippedAi && "max-[359px]:hidden",
+                        watchedAiTime === "main" && "max-[479px]:hidden",
+                    )}
+                >
+                    <PlayBarReading owner={owner} />
+                </span>
+            )}
         </span>
     );
 }

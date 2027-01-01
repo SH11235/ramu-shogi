@@ -6,6 +6,7 @@ import type {
 } from "@shogi/api-contract";
 import { formatDateTime, type SimpleMessageId, t } from "@shogi/i18n";
 import type { KifEnding } from "@shogi/ui";
+import { formatListDateTime } from "@shogi/ui/components/list-date-time";
 import { formatKifEnding, parseGameRecordDate } from "@shogi/ui/record/metadata";
 
 /** 公開設定の表示名（API の値をそのまま見せない）。 */
@@ -118,7 +119,7 @@ export function formatGameDateShort(
     missing = t("games.result.unknownDate"),
 ): string {
     const date = value ? parseGameRecordDate(value) : null;
-    return date ? formatDateTime(date, { dateStyle: "short", timeStyle: "short" }) : missing;
+    return (date && formatListDateTime(date)) ?? missing;
 }
 
 export function formatGameDate(

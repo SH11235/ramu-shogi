@@ -23,6 +23,5 @@ export function useClipboardCopy() {
             return false;
         }
     };
-    const dismiss = () => setResult("idle");
-    return { result, copy, dismiss };
+    return { result, copy };
 }

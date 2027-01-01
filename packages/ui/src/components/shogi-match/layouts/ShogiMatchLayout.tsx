@@ -19,6 +19,7 @@ import { GameResultDialog } from "../components/GameResultDialog";
 import { MoveDetailWindow } from "../components/MoveDetailWindow";
 import { PvPreviewDialog } from "../components/PvPreviewDialog";
 import { AnalysisProvider } from "../contexts/AnalysisContext";
+import { DetailPanelHostProvider } from "../contexts/DetailPanelHostContext";
 import { MatchSettingsProvider } from "../contexts/MatchSettingsContext";
 import { MatchStateProvider } from "../contexts/MatchStateContext";
 import { NavigationProvider } from "../contexts/NavigationContext";
@@ -88,7 +89,7 @@ export function ShogiMatchLayout({
     isMatchRunning,
     isPaused,
 }: ShogiMatchLayoutProps): ReactElement {
-    const { viewerMode, play } = useShogiMatchConfig();
+    const { viewerMode, play, aiIconUrl } = useShogiMatchConfig();
     const moveNotation = useMoveDisplayNotation();
     // 対局専用の画面（screen="play"）。レイアウトごと差し替える（終局の表示・読み筋のウィンドウも持たない）。
     const isPlayScreen = play !== null;
@@ -115,7 +116,6 @@ export function ShogiMatchLayout({
         onOpenEngineManager,
         onOpenEngineSettings,
         setIsDisplaySettingsOpen,
-        setIsPassRightsSettingsOpen,
     } = matchSettings;
 
     const analysisEngine =
@@ -134,6 +134,7 @@ export function ShogiMatchLayout({
         promotionSelection,
         lastMove,
         moves,
+        canUndo,
         editFromSquare,
         flipBoard,
         displaySettings,
@@ -232,7 +233,6 @@ export function ShogiMatchLayout({
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
         isDraggingPiece,
         boardSectionRef,
     } = boardHandlers;
@@ -253,10 +253,10 @@ export function ShogiMatchLayout({
         isRetrying,
         isDisplaySettingsOpen,
         onDisplaySettingsOpenChange,
-        isPassRightsSettingsOpen,
-        onPassRightsSettingsOpenChange,
         reviewMode,
         reviewLeftContent,
+        reviewPrimaryAction,
+        reviewSecondaryActions,
         reviewTopContent,
     } = pcSpecificProps;
 
@@ -274,7 +274,7 @@ export function ShogiMatchLayout({
     );
 
     return (
-        <>
+        <DetailPanelHostProvider>
             {/* DnD ゴースト */}
             <DragGhost
                 ref={dndController.ghostRef as React.RefObject<HTMLDivElement>}
@@ -328,6 +328,7 @@ export function ShogiMatchLayout({
                     }
                 }}
                 manifestUrl={manifestUrl}
+                fallbackIconUrl={aiIconUrl}
                 onRequestFilePath={onRequestNnueFilePath}
                 account={nnueAccount}
                 openReason={nnueManagerOpenReason ?? undefined}
@@ -382,6 +383,7 @@ export function ShogiMatchLayout({
                     passRightsSettings={passRightsSettings}
                     onPassRightsSettingsChange={handlePassRightsSettingsChange}
                     settingsLocked={settingsLocked}
+                    passRightsLocked={settingsLocked || isPaused}
                     isDevMode={matchSettings.isDevMode}
                     engineThreads={matchSettings.engineThreads}
                     onEngineThreadsChange={matchSettings.setEngineThreads}
@@ -400,7 +402,6 @@ export function ShogiMatchLayout({
                     onOpenEngineSettings={onOpenEngineSettings}
                     onOpenNnueManager={openNnueManager}
                     onOpenDisplaySettings={() => setIsDisplaySettingsOpen(true)}
-                    onOpenPassRightsSettings={() => setIsPassRightsSettingsOpen(true)}
                 >
                     <AnalysisProvider
                         analysisSettings={analysisSettings}
@@ -442,6 +443,7 @@ export function ShogiMatchLayout({
                             passRightsSettings={passRightsSettings}
                             sides={sides}
                             moves={moves}
+                            canUndo={canUndo}
                             editFromSquare={editFromSquare}
                             hideEmptyHandPieces={hideEmptyHandPieces}
                             getHandInfo={getHandInfo}
@@ -467,7 +469,6 @@ export function ShogiMatchLayout({
                             canMakePassMove={canMakePassMove}
                             passButtonDisabledReason={passButtonDisabledReason}
                             handlePassMove={handlePassMove}
-                            shouldShowPassConfirm={shouldShowPassConfirm}
                             isDraggingPiece={isDraggingPiece}
                             boardSectionRef={boardSectionRef}
                         >
@@ -496,7 +497,7 @@ export function ShogiMatchLayout({
                             >
                                 {isPlayScreen ? (
                                     <PlayMobileLayout
-                                        candidateNote={candidateNote}
+                                        onOpenAbout={() => setIsAboutOpen(true)}
                                         devTools={playDevTools}
                                     />
                                 ) : (
@@ -525,6 +526,7 @@ export function ShogiMatchLayout({
                     passRightsSettings={passRightsSettings}
                     onPassRightsSettingsChange={handlePassRightsSettingsChange}
                     settingsLocked={settingsLocked}
+                    passRightsLocked={settingsLocked || isPaused}
                     isDevMode={matchSettings.isDevMode}
                     engineThreads={matchSettings.engineThreads}
                     onEngineThreadsChange={matchSettings.setEngineThreads}
@@ -543,7 +545,6 @@ export function ShogiMatchLayout({
                     onOpenEngineSettings={onOpenEngineSettings}
                     onOpenNnueManager={openNnueManager}
                     onOpenDisplaySettings={() => setIsDisplaySettingsOpen(true)}
-                    onOpenPassRightsSettings={() => setIsPassRightsSettingsOpen(true)}
                 >
                     <AnalysisProvider
                         analysisSettings={analysisSettings}
@@ -585,6 +586,7 @@ export function ShogiMatchLayout({
                             passRightsSettings={passRightsSettings}
                             sides={sides}
                             moves={moves}
+                            canUndo={canUndo}
                             editFromSquare={editFromSquare}
                             hideEmptyHandPieces={hideEmptyHandPieces}
                             getHandInfo={getHandInfo}
@@ -610,7 +612,6 @@ export function ShogiMatchLayout({
                             canMakePassMove={canMakePassMove}
                             passButtonDisabledReason={passButtonDisabledReason}
                             handlePassMove={handlePassMove}
-                            shouldShowPassConfirm={shouldShowPassConfirm}
                             isDraggingPiece={isDraggingPiece}
                             boardSectionRef={boardSectionRef}
                         >
@@ -635,12 +636,13 @@ export function ShogiMatchLayout({
                                 handlePlySelect={handlePlySelect}
                                 handleCopyKif={handleCopyKif}
                                 handleMoveDetailSelect={handleMoveDetailSelect}
+                                openDetailPly={selectedMoveDetail?.move.ply ?? null}
                                 isMatchRunning={isMatchRunning}
                             >
                                 {isPlayScreen ? (
                                     <PlayPCLayout
                                         matchLayoutClasses={matchLayoutClasses}
-                                        candidateNote={candidateNote}
+                                        onOpenAbout={() => setIsAboutOpen(true)}
                                         devTools={playDevTools}
                                     />
                                 ) : (
@@ -660,16 +662,12 @@ export function ShogiMatchLayout({
                                         isRetrying={isRetrying}
                                         isDisplaySettingsOpen={isDisplaySettingsOpen}
                                         onDisplaySettingsOpenChange={onDisplaySettingsOpenChange}
-                                        isPassRightsSettingsOpen={isPassRightsSettingsOpen}
-                                        onPassRightsSettingsOpenChange={
-                                            onPassRightsSettingsOpenChange
-                                        }
-                                        handlePassRightsSettingsChange={
-                                            handlePassRightsSettingsChange
-                                        }
                                         reviewMode={reviewMode}
                                         reviewLeftContent={reviewLeftContent}
+                                        reviewPrimaryAction={reviewPrimaryAction}
+                                        reviewSecondaryActions={reviewSecondaryActions}
                                         reviewTopContent={reviewTopContent}
+                                        onOpenAbout={() => setIsAboutOpen(true)}
                                     />
                                 )}
                             </NavigationProvider>
@@ -678,8 +676,9 @@ export function ShogiMatchLayout({
                 </MatchSettingsProvider>
             )}
 
-            {/* 画面右下固定のAboutリンク（PC版のみ） */}
-            {!isMobile && (
+            {/* 画面右下固定のAboutリンク（PC版のみ）。/play では設定や操作に重なるので、詳細設定の中に、
+                棋譜を見る画面では対局情報の下に置く */}
+            {!isMobile && !isPlayScreen && !reviewMode && (
                 <button
                     type="button"
                     onClick={() => setIsAboutOpen(true)}
@@ -690,6 +689,6 @@ export function ShogiMatchLayout({
             )}
 
             <AboutDialog open={isAboutOpen} onOpenChange={setIsAboutOpen} />
-        </>
+        </DetailPanelHostProvider>
     );
 }

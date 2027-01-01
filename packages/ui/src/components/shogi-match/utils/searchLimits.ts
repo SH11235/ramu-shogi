@@ -2,6 +2,7 @@ import type { Player } from "@shogi/app-core";
 import { formatNumber, getLocale, t } from "@shogi/i18n";
 import type { ClockSettings } from "../hooks/useClockManager";
 import type { EngineSearchLimit, EngineSearchLimits, SideSetting } from "../types";
+import { startingClock } from "./timeSettings";
 
 export const SEARCH_NODES_MAX = 1_000_000_000;
 export const SEARCH_DEPTH_MAX = 60;
@@ -85,20 +86,21 @@ const usesFixedSearch = (
 ): boolean => sides[side].role === "engine" && limits[side].kind !== "clock";
 
 /**
- * 時計に渡す時間設定。ノード数・深さで読む AI の側は時計を止める（読み終えるまで待つので、時間切れにしない）。
+ * 対局の時計が刻む時間。時計の開始・再開・時間切れの判定・残り時間の表示は、設定の値でなくこれを使う。
+ * ノード数・深さで読む AI の側は時計を止める（読み終えるまで待つので、時間切れにしない）。
  * 保存してある時間はそのまま残し、時計どおりに戻したときに使う。
  */
-export function clockSettingsForLimits(
+export function matchClockSettings(
     settings: ClockSettings,
     sides: Record<Player, SideSetting>,
     limits: EngineSearchLimits,
 ): ClockSettings {
-    const off = (side: Player) =>
+    const clockOf = (side: Player) =>
         usesFixedSearch(sides, limits, side)
             ? { ...settings[side], enabled: false }
-            : settings[side];
-    const sente = off("sente");
-    const gote = off("gote");
+            : startingClock(settings[side], { isAi: sides[side].role === "engine" });
+    const sente = clockOf("sente");
+    const gote = clockOf("gote");
     return sente === settings.sente && gote === settings.gote ? settings : { sente, gote };
 }
 

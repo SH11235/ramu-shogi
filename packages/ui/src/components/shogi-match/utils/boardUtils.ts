@@ -1,6 +1,7 @@
 import {
     type Hands,
     isKingInCheck,
+    listLegalMoves,
     type PieceType,
     type Player,
     type PositionState,
@@ -156,7 +157,7 @@ export function pieceCapMessage(pieceType: PieceType): string {
 export function validateEditedPosition(position: PositionState): string | null {
     for (const owner of ["sente", "gote"] as Player[]) {
         if ((position.hands[owner].K ?? 0) > 0) {
-            return t("match.positionEditor.kingInHandError");
+            return t("match.pieceDrop.kingInHandError");
         }
     }
     if (Object.values(kingsOnBoard(position)).some((count) => count > PIECE_CAP.K)) {
@@ -225,7 +226,11 @@ export function matchStartProblem(position: PositionState): MatchStartProblem | 
     }
     const opponent = position.turn === "sente" ? "gote" : "sente";
     if (isKingInCheck({ ...position, turn: opponent })) {
-        return { text: t("match.positionEditor.inactiveKingInCheckError"), studyable: false };
+        // 手番の側も王手なら、先に指す人を替えても直らない。
+        const text = isKingInCheck(position)
+            ? t("match.positionEditor.bothKingsInCheckError")
+            : t("match.positionEditor.sideInCheckError", { side: t(OWNER_LABELS[opponent]) });
+        return { text, studyable: false };
     }
     const invalid = validateEditedPosition(position);
     if (invalid) return { text: invalid, studyable: false };
@@ -240,8 +245,25 @@ export function matchStartProblem(position: PositionState): MatchStartProblem | 
             return studyable(t("match.positionEditor.doublePawnError", { side }));
         }
         if (hasStuckPiece(position, owner)) {
-            return studyable(t("match.positionEditor.stuckPieceError", { side }));
+            return studyable(t("match.positionEditor.unmovablePieceError", { side }));
         }
     }
+    // 詰んでいる局面は、始めた瞬間に手番の側の負けで終わる。王手でなければ、パス権で指し継げることがある。
+    if (isKingInCheck(position) && listLegalMoves(position).length === 0) {
+        const side = t(OWNER_LABELS[position.turn]);
+        return studyable(t("match.positionEditor.noLegalMovesError", { side }));
+    }
     return null;
+}
+
+/** 研究ノートの開始局面にできない理由（無ければ null）。対局だけができない局面は、ノートにできる。 */
+export function studyPositionProblem(position: PositionState): string | null {
+    const problem = matchStartProblem(position);
+    if (!problem || problem.studyable) return null;
+    if (sidesWithoutKing(position).length === 2) return t("match.studyPosition.noKingsError");
+    const waiting = position.turn === "sente" ? "gote" : "sente";
+    if (isKingInCheck({ ...position, turn: waiting }) && !isKingInCheck(position)) {
+        return t("match.studyPosition.sideInCheckError", { side: t(OWNER_LABELS[waiting]) });
+    }
+    return problem.text;
 }

@@ -110,6 +110,10 @@ interface UseKifuImportExportProps {
     setIsEditMode: (value: boolean) => void;
     /** 対局中フラグを設定する */
     setIsMatchRunning: (value: boolean) => void;
+    /** 一時停止中フラグを設定する */
+    setIsPaused: (value: boolean) => void;
+    /** 準備中の対局の開始を打ち切る */
+    abortPendingStart: () => void;
 }
 
 /**
@@ -123,7 +127,8 @@ interface UseKifuImportExportReturn {
         sfen: string,
         movesToLoad: string[],
         options?: {
-            gotoPly?: number;
+            /** 開く手。取り込みの間に手送りされることがあるときは関数で渡し、入れ替える直前に決める。 */
+            gotoPly?: number | (() => number | undefined);
             isStale?: () => boolean;
             strictMoves?: boolean;
             /** `movesToLoad` と同じ index で対応する評価値・消費時間 (先手視点)。 */
@@ -164,6 +169,8 @@ export function useKifuImportExport({
     setLastAddedBranchInfo,
     setIsEditMode,
     setIsMatchRunning,
+    setIsPaused,
+    abortPendingStart,
 }: UseKifuImportExportProps): UseKifuImportExportReturn {
     const assertLegalMoves = async (start: PositionState, sfen: string, moves: string[]) => {
         if (moves.length === 0) return;
@@ -271,7 +278,8 @@ export function useKifuImportExport({
         sfen: string,
         movesToLoad: string[],
         options?: {
-            gotoPly?: number;
+            /** 開く手。取り込みの間に手送りされることがあるときは関数で渡し、入れ替える直前に決める。 */
+            gotoPly?: number | (() => number | undefined);
             isStale?: () => boolean;
             strictMoves?: boolean;
             moveData?: (ReviewMoveEval | undefined)[];
@@ -292,6 +300,7 @@ export function useKifuImportExport({
             if (options?.isStale?.()) {
                 return;
             }
+            abortPendingStart();
             setBasePosition(newPosition);
             setStartSfen(sfen);
             setInitialBoard(newPosition.board);
@@ -317,7 +326,9 @@ export function useKifuImportExport({
                 };
             });
             const tree = addMoves(createKifuTree(newPosition, sfen), line);
-            const ply = Math.max(0, Math.min(options?.gotoPly ?? line.length, line.length));
+            const gotoPly =
+                typeof options?.gotoPly === "function" ? options.gotoPly() : options?.gotoPly;
+            const ply = Math.max(0, Math.min(gotoPly ?? line.length, line.length));
             const selected = goToPly(tree, ply);
             navigation.loadTree(selected);
             setLastAddedBranchInfo(null);
@@ -331,6 +342,8 @@ export function useKifuImportExport({
             // インポート後は自動的に検討モードに入る
             setIsEditMode(false);
             setIsMatchRunning(false);
+            // 読み込んだ棋譜は、指しかけだった対局の続きではない。
+            setIsPaused(false);
         } catch (error) {
             throw new Error(t("match.kifuImport.applySfenError", { error: String(error) }));
         }
@@ -388,6 +401,7 @@ export function useKifuImportExport({
     const importTree = (tree: KifuTree) => {
         const root = tree.nodes.get(tree.rootId);
         if (!root) return;
+        abortPendingStart();
         setBasePosition(root.positionAfter);
         setStartSfen(tree.startSfen);
         setInitialBoard(cloneBoard(root.positionAfter.board));
@@ -403,6 +417,8 @@ export function useKifuImportExport({
         // KIFインポート後は自動的に検討モードに入る
         setIsEditMode(false);
         setIsMatchRunning(false);
+        // 読み込んだ棋譜は、指しかけだった対局の続きではない。
+        setIsPaused(false);
     };
 
     return {

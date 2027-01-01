@@ -1,21 +1,20 @@
 import {
     applyMoveWithState,
     getPositionService,
+    illegalMoveReason,
     type LastMove,
     type PieceType,
     type Player,
     type PositionState,
     type Square,
 } from "@shogi/app-core";
-import { t } from "@shogi/i18n";
-import type { MutableRefObject } from "react";
-import type { Message, PromotionSelection } from "../types";
+import { type SimpleMessageId, t } from "@shogi/i18n";
+import { type MutableRefObject, useLayoutEffect, useRef } from "react";
+import type { Message, PromotionSelection, Selection } from "../types";
 import { buildLegalCacheKey, type LegalMoveCache } from "../utils/legalMoveCache";
 import { determinePromotion } from "../utils/promotionLogic";
 import type { ClockTurnOptions } from "./useClockManager";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
-
-type Selection = { kind: "square"; square: string } | { kind: "hand"; piece: PieceType };
 
 /**
  * useMoveExecution の props
@@ -77,8 +76,6 @@ interface UseMoveExecutionProps {
     editFromSquare: Square | null;
     /** 編集モードの移動元マスを設定する */
     setEditFromSquare: (square: Square | null) => void;
-    /** 編集ツール */
-    editTool: "place" | "erase";
     /** 編集する駒種 */
     editPieceType: PieceType | null;
     /** 編集する駒種を設定する */
@@ -90,7 +87,7 @@ interface UseMoveExecutionProps {
     /** 駒を配置する関数 */
     placePieceAt: (
         square: Square,
-        piece: { owner: Player; type: PieceType; promoted?: boolean } | null,
+        piece: { owner: Player; type: PieceType; promoted?: boolean },
         options?: { fromSquare?: Square; fromBox?: boolean },
     ) => boolean;
     /** 手の処理中フラグのref */
@@ -99,19 +96,26 @@ interface UseMoveExecutionProps {
     onHumanMoveApplied?: (move: string, before: PositionState, after: PositionState) => void;
 }
 
+const ILLEGAL_MOVE_TEXT = {
+    doublePawn: "match.playControls.doublePawnReason",
+    ignoresCheck: "match.playControls.ignoresCheckReason",
+    unavailableDrop: "match.playControls.unavailableDropReason",
+    unavailableMove: "match.playControls.illegalDestination",
+} as const satisfies Record<ReturnType<typeof illegalMoveReason>, SimpleMessageId>;
+
 /**
  * useMoveExecution の返り値
  */
 export interface UseMoveExecutionReturn {
-    /** マス選択のメインハンドラ */
-    handleSquareSelect: (square: string, shiftKey?: boolean) => Promise<void>;
+    /** マス選択のメインハンドラ。`picked` は、いまの選択の代わりに使う駒（掴んで離したときの、掴んだ駒） */
+    handleSquareSelect: (square: string, shiftKey?: boolean, picked?: Selection) => Promise<void>;
     /** 成り選択ハンドラ */
     handlePromotionChoice: (promote: boolean) => void;
     /** 持ち駒選択ハンドラ */
     handleHandSelect: (piece: PieceType) => void;
     /** USI形式の指し手を現在局面に適用する */
     applyUsiMove: (usiMove: string) => Promise<boolean>;
-    /** 現局面の合法手（キャッシュ優先）。局面が未確定なら null */
+    /** 現局面の合法手（キャッシュ優先）。局面が未確定か、調べている間に局面が替わったら null */
     getLegalSet: () => Promise<Set<string> | null>;
 }
 
@@ -150,7 +154,6 @@ export function useMoveExecution({
     setLastAddedBranchInfo,
     editFromSquare,
     setEditFromSquare,
-    editTool,
     editPieceType,
     setEditPieceType,
     editOwner,
@@ -159,29 +162,41 @@ export function useMoveExecution({
     moveProcessingRef,
     onHumanMoveApplied,
 }: UseMoveExecutionProps): UseMoveExecutionReturn {
-    // 合法手セットを取得
-    const reportIllegalMove = () =>
+    const positionKey = buildLegalCacheKey(startSfen, moves, getPassRightsOption());
+    const latestPositionKeyRef = useRef(positionKey);
+    useLayoutEffect(() => {
+        latestPositionKeyRef.current = positionKey;
+    }, [positionKey]);
+    // 成り・不成を選び始めた局面。選んでいる間に局面が替わったら、その手は別の局面の手になる
+    const promotionPositionKeyRef = useRef(positionKey);
+
+    const reportIllegalMove = (usiMove: string) =>
         setMessage(
-            { text: t("match.playControls.illegalMoveError"), type: "error" },
+            { text: t(ILLEGAL_MOVE_TEXT[illegalMoveReason(position, usiMove)]), type: "error" },
             "illegalMove",
         );
 
+    // 合法手セットを取得
     const getLegalSet = async (): Promise<Set<string> | null> => {
         if (!positionReady) return null;
-        const ply = moves.length;
         const passRightsOption = getPassRightsOption();
-        const movesKey = buildLegalCacheKey(startSfen, moves, passRightsOption);
         const resolver = async () => {
             if (fetchLegalMoves) {
                 return fetchLegalMoves(startSfen, moves, passRightsOption);
             }
             return getPositionService().getLegalMoves(startSfen, moves, passRightsOption);
         };
-        const result = await legalCache.getOrResolve(movesKey, resolver);
-        if (moves.length === ply) {
-            setCanPassLegal(result.has("pass"));
-        }
+        const result = await legalCache.getOrResolve(positionKey, resolver);
+        if (latestPositionKeyRef.current !== positionKey) return null;
+        setCanPassLegal(result.has("pass"));
         return result;
+    };
+
+    const openPromotionSelection = (from: Square, to: Square) => {
+        promotionPositionKeyRef.current = positionKey;
+        // 選択の札は選んでいる駒の絵で出る。合法手を待つ間に別の駒を選んでいても、動かす駒に合わせる
+        setSelection({ kind: "square", square: from });
+        setPromotionSelection({ from, to });
     };
 
     // 対局モードで手を適用する
@@ -247,16 +262,16 @@ export function useMoveExecution({
                 setEditFromSquare(null);
                 return true;
             }
+            if (position.board[sq]?.owner === moving.owner) {
+                // 自分の駒があるマスへは動かせないので、その駒の選び直しとして扱う。
+                setMessage(null);
+                setEditFromSquare(sq);
+                return true;
+            }
             const ok = placePieceAt(sq, moving, { fromSquare: from });
             if (ok) {
                 setEditFromSquare(null);
             }
-            return true;
-        }
-
-        // 削除モード：駒を削除
-        if (editTool === "erase") {
-            placePieceAt(sq, null);
             return true;
         }
 
@@ -276,6 +291,7 @@ export function useMoveExecution({
 
         // 盤上の駒をクリックで移動元として選択
         if (current) {
+            setMessage(null);
             setEditPieceType(null);
             setEditFromSquare(sq);
             return true;
@@ -290,8 +306,7 @@ export function useMoveExecution({
      * 自分の駒があるマスへは指せない・打てないので、指し手とは取り違えない。
      * 選び直したら true。
      */
-    const reselectOwnPiece = (square: string): boolean => {
-        if (!selection) return false;
+    const reselectOwnPiece = (square: string, selection: Selection): boolean => {
         if (selection.kind === "square" && selection.square === square) return false;
         const piece = position.board[square as Square];
         if (!piece || piece.owner !== position.turn) return false;
@@ -302,7 +317,8 @@ export function useMoveExecution({
     // 検討モードでのマス選択処理
     const handleSquareSelectReviewMode = async (
         square: string,
-        shiftKey?: boolean,
+        shiftKey: boolean | undefined,
+        selection: Selection | null,
     ): Promise<boolean> => {
         if (!isReviewMode || !positionReady) {
             return false;
@@ -327,7 +343,7 @@ export function useMoveExecution({
             return true;
         }
 
-        if (reselectOwnPiece(square)) {
+        if (reselectOwnPiece(square, selection)) {
             return true;
         }
 
@@ -335,8 +351,9 @@ export function useMoveExecution({
         if (selection.kind === "hand") {
             const moveStr = `${selection.piece}*${square}`;
             const legal = await getLegalSet();
-            if (legal && !legal.has(moveStr)) {
-                reportIllegalMove();
+            if (!legal) return true;
+            if (!legal.has(moveStr)) {
+                reportIllegalMove(moveStr);
                 return true;
             }
             const result = applyMoveWithState(position, moveStr, { validateTurn: false });
@@ -370,7 +387,7 @@ export function useMoveExecution({
             if (promotion === "none") {
                 const moveStr = `${from}${to}`;
                 if (!legal.has(moveStr)) {
-                    reportIllegalMove();
+                    reportIllegalMove(moveStr);
                     return true;
                 }
                 const result = applyMoveWithState(position, moveStr, {
@@ -424,7 +441,7 @@ export function useMoveExecution({
                 setMessage({ text: t("match.playControls.pieceMissingError"), type: "error" });
                 return true;
             }
-            setPromotionSelection({ from: from as Square, to: to as Square });
+            openPromotionSelection(from as Square, to as Square);
             return true;
         }
         return true;
@@ -433,7 +450,8 @@ export function useMoveExecution({
     // 対局モードでのマス選択処理
     const handleSquareSelectGameMode = async (
         square: string,
-        shiftKey?: boolean,
+        shiftKey: boolean | undefined,
+        selection: Selection | null,
     ): Promise<boolean> => {
         // 待った・パス処理中は入力をブロック
         if (moveProcessingRef.current) {
@@ -467,7 +485,7 @@ export function useMoveExecution({
             return true;
         }
 
-        if (reselectOwnPiece(square)) {
+        if (reselectOwnPiece(square, selection)) {
             return true;
         }
 
@@ -478,7 +496,7 @@ export function useMoveExecution({
             }
 
             const legal = await getLegalSet();
-            if (!legal) return true;
+            if (!legal || moveProcessingRef.current) return true;
 
             const from = selection.square;
             const to = square;
@@ -491,7 +509,7 @@ export function useMoveExecution({
             if (promotion === "none") {
                 const moveStr = `${from}${to}`;
                 if (!legal.has(moveStr)) {
-                    reportIllegalMove();
+                    reportIllegalMove(moveStr);
                     return true;
                 }
                 const result = applyMoveWithState(position, moveStr, { validateTurn: true });
@@ -542,15 +560,16 @@ export function useMoveExecution({
                 setMessage({ text: t("match.playControls.pieceMissingError"), type: "error" });
                 return true;
             }
-            setPromotionSelection({ from: from as Square, to: to as Square });
+            openPromotionSelection(from as Square, to as Square);
             return true;
         }
 
         // 持ち駒を打つ
         const moveStr = `${selection.piece}*${square}`;
         const legal = await getLegalSet();
-        if (legal && !legal.has(moveStr)) {
-            reportIllegalMove();
+        if (!legal || moveProcessingRef.current) return true;
+        if (!legal.has(moveStr)) {
+            reportIllegalMove(moveStr);
             return true;
         }
         const result = applyMoveWithState(position, moveStr, { validateTurn: true });
@@ -566,7 +585,7 @@ export function useMoveExecution({
     };
 
     // マス選択のメインハンドラ
-    const handleSquareSelect = async (square: string, shiftKey?: boolean) => {
+    const handleSquareSelect = async (square: string, shiftKey?: boolean, picked?: Selection) => {
         setMessage(null);
 
         // 編集モード
@@ -577,17 +596,22 @@ export function useMoveExecution({
 
         // 検討モード
         if (isReviewMode) {
-            await handleSquareSelectReviewMode(square, shiftKey);
+            await handleSquareSelectReviewMode(square, shiftKey, picked ?? selection);
             return;
         }
 
         // 対局モード
-        await handleSquareSelectGameMode(square, shiftKey);
+        await handleSquareSelectGameMode(square, shiftKey, picked ?? selection);
     };
 
     // 成り選択ハンドラ
     const handlePromotionChoice = (promote: boolean) => {
         if (!promotionSelection) return;
+        if (moveProcessingRef.current || promotionPositionKeyRef.current !== positionKey) {
+            setPromotionSelection(null);
+            setSelection(null);
+            return;
+        }
         const { from, to } = promotionSelection;
         const moveStr = `${from}${to}${promote ? "+" : ""}`;
         // 検討モードでは手番チェックをスキップ

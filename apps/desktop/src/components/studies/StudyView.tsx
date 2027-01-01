@@ -46,6 +46,8 @@ interface Props {
     onBackToLocal: () => void;
     /** 作った研究ノートを開く（「新しいノート」）。 */
     onOpenStudy: (studyId: string) => void;
+    /** 「新しいノート」の「局面を並べて作る」。 */
+    onSetUpPosition: () => void;
     /** 「この局面から対局」。いま見ている局面を、ローカル対局へ引き継ぐ。 */
     onPlayFromPosition: (position: PlayFromPosition) => void;
     /** 同期エンジンの差し替え（テスト用）。省略時はアプリのもの。 */
@@ -84,6 +86,7 @@ function OpenStudyView({
     onBackToList,
     onBackToLocal,
     onOpenStudy,
+    onSetUpPosition,
     onPlayFromPosition,
     sync = getDesktopStudySync(),
 }: Props): ReactElement {
@@ -124,8 +127,7 @@ function OpenStudyView({
         let view: StudyWorkspaceViewState | null = null;
         if (mode === "open") {
             try {
-                const stored = await sync.getViewState(studyId);
-                view = normalizeStoredStudyOpenView(stored.currentNodeId);
+                view = normalizeStoredStudyOpenView(await sync.getViewState(studyId));
             } catch {
                 view = null;
             }
@@ -322,6 +324,7 @@ function OpenStudyView({
                                 );
                                 openCreated(startedFrom, created, shouldOpen);
                             },
+                            onSetUpPosition,
                             storageNote: t("desktop.studies.importStorageNote"),
                         }}
                         // 保存先はこの端末だけ（ログインの仕組みが無い）。
@@ -346,6 +349,7 @@ function OpenStudyView({
                 open={isNnueLibraryOpen}
                 onOpenChange={setIsNnueLibraryOpen}
                 manifestUrl={nnueManifestUrl}
+                fallbackIconUrl="/ramu.jpeg"
                 onRequestFilePath={requestNnueFilePath}
                 speed={desktopSpeedSupport}
             />

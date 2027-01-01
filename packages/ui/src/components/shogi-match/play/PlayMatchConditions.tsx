@@ -14,7 +14,7 @@ import { useNavigation } from "../contexts/NavigationContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { formatNodeCount, formatSearchLimit } from "../utils/searchLimits";
 import { resolveThreadCount, threadCapOf } from "../utils/threadOptions";
-import { formatTimeRule } from "../utils/timeSettings";
+import { formatTimeRule, timeRuleInPlay } from "../utils/timeSettings";
 import { averageReading } from "./PlayEngineReading";
 import { startPositionLabel } from "./startPositions";
 
@@ -40,9 +40,10 @@ function useConditionRows(): ConditionRow[] {
 
     // 設定の画面・対局者の帯と同じく、AI は「1手30秒」、人は「秒読み30秒」と書く。
     const timeText = (side: Player): string => {
-        const rule = timeSettings[side];
+        const isAi = sides[side].role === "engine";
+        const rule = timeRuleInPlay(timeSettings[side], { isAi });
         if (!rule.enabled) return t("match.matchConditions.unlimitedTimeLabel");
-        return formatTimeRule(rule, { perMove: sides[side].role === "engine" });
+        return formatTimeRule(rule, { perMove: isAi });
     };
     const engineSides = (["sente", "gote"] as const).filter(
         (side) => sides[side].role === "engine",
@@ -148,7 +149,12 @@ export function PlayMatchConditions(): ReactElement | null {
                     <dd className="m-0 text-sm text-wafuu-sumi">
                         {row.value}
                         {row.note && (
-                            <span className="block text-xs text-wafuu-sumi-light">{row.note}</span>
+                            <>
+                                {" "}
+                                <span className="block text-xs text-wafuu-sumi-light [@media(max-height:680px)]:inline-block">
+                                    {row.note}
+                                </span>
+                            </>
                         )}
                     </dd>
                 </Fragment>

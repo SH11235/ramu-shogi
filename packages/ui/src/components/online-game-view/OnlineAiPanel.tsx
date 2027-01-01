@@ -1,6 +1,5 @@
 import type { BoardState, NnueSelection } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import type { AiSupportSettings, Seat } from "@shogi/match-client";
 import type { ReactElement } from "react";
 import {
     type AiHintMove,
@@ -11,14 +10,16 @@ import { formatEval, formatMoveSimple, mateScoreSide } from "../shogi-match/util
 import type { AnalysisMoveResult } from "./onlineAnalysis";
 
 interface OnlineAiPanelProps {
-    aiSupport?: AiSupportSettings;
-    seat: Seat;
-    myAnalysisRemaining: number | null;
+    /** 「解析する」に添える残りの回数。回数の決まりが無ければ null */
+    remaining: number | null;
     isAnalyzing: boolean;
     topMoves: AnalysisMoveResult[];
     canAnalyze: boolean;
     analyzeHint: string;
-    onAnalyze: () => void;
+    /** 省くと「解析する」を出さない（シートでは、下端の固定の段に置く） */
+    onAnalyze?: () => void;
+    /** 候補が何手目の局面のものか。結果が無い間は null */
+    resultHeading: string | null;
     analysisBoard: BoardState | null;
     analysisTurn: "b" | "w";
     nnueSelection: NnueSelection;
@@ -29,14 +30,13 @@ interface OnlineAiPanelProps {
 }
 
 export function OnlineAiPanel({
-    aiSupport,
-    seat,
-    myAnalysisRemaining,
+    remaining,
     isAnalyzing,
     topMoves,
     canAnalyze,
     analyzeHint,
     onAnalyze,
+    resultHeading,
     analysisBoard,
     analysisTurn,
     nnueSelection,
@@ -45,20 +45,14 @@ export function OnlineAiPanel({
     onApplyMove,
     onPreviewPv,
 }: OnlineAiPanelProps): ReactElement {
-    const mySeatKey = seat === "b" ? "b" : seat === "w" ? "w" : null;
-    const myMode = mySeatKey && aiSupport ? aiSupport[mySeatKey].mode : null;
-    const isLimited = myMode === "limited";
-    const hasNoRemaining = isLimited && myAnalysisRemaining !== null && myAnalysisRemaining <= 0;
-
     const firstMove = topMoves[0];
-    const canClickAnalyze = canAnalyze && !isAnalyzing && !hasNoRemaining;
     const moves: AiHintMove[] = topMoves.slice(0, 3).map((mv) => {
         const cp = mv.cp ?? 0;
         return {
             usi: mv.usi,
             displayText: analysisBoard
                 ? formatMoveSimple(mv.usi, analysisTurn === "b" ? "sente" : "gote", analysisBoard)
-                : mv.usi,
+                : "?",
             scoreText: formatEval(mv.cp, mv.mate),
             scoreTone:
                 mv.mate != null
@@ -76,17 +70,17 @@ export function OnlineAiPanel({
 
     return (
         <AiHintPanel
-            title={t("onlineGame.analysis.panelTitle")}
-            remainingLabel={
-                isLimited
-                    ? t("onlineGame.analysis.remainingUsesLabel", {
-                          count: myAnalysisRemaining ?? 0,
-                      })
-                    : null
+            title={null}
+            // 行を分けて書くと、終局で残り回数が消えたときに下の「解析する」が動く
+            analyzeButtonLabel={
+                remaining === null
+                    ? undefined
+                    : `${t("match.aiHint.analyzeButton")} (${t("onlineGame.analysis.remainingUsesLabel", { count: remaining })})`
             }
+            resultHeading={resultHeading}
             isAnalyzing={isAnalyzing}
             moves={moves}
-            canAnalyze={canClickAnalyze}
+            canAnalyze={canAnalyze}
             analyzeHint={analyzeHint}
             summary={summarizeAiHintEval(firstMove?.cp, firstMove?.mate)}
             nnueSelection={nnueSelection}

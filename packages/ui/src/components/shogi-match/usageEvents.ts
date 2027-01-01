@@ -4,6 +4,7 @@ import type { UsageEvents } from "../../providers/UsageContext";
 import type { ClockSettings } from "./hooks/useClockManager";
 import { findStartPosition, isHirateStart } from "./play/startPositions";
 import type { SideSetting } from "./types";
+import { timeRuleInPlay } from "./utils/timeSettings";
 
 type Sides = { sente: SideSetting; gote: SideSetting };
 
@@ -53,6 +54,7 @@ export function matchStartEvent({
 }): UsageEvents["match_start"] {
     const players = playersOf(sides);
     const humanSide = humanSideOf(sides);
+    const timedSide = humanSide ?? "sente";
     const aiSide: Player | null =
         players === "human_human" ? null : humanSide === "sente" ? "gote" : "sente";
     return {
@@ -63,7 +65,9 @@ export function matchStartEvent({
                   level: String(sides[aiSide].skillLevel?.skillLevel ?? SKILL_LEVEL_MAX),
               }
             : {}),
-        time: timeKindOf(timeSettings[humanSide ?? "sente"]),
+        time: timeKindOf(
+            timeRuleInPlay(timeSettings[timedSide], { isAi: sides[timedSide].role === "engine" }),
+        ),
         start: startKindOf(startSfen, movesBeforeStart),
     };
 }

@@ -11,7 +11,7 @@ import {
     DialogTitle,
 } from "./dialog";
 
-export function KifuKeyboardIcon(): ReactElement {
+function KifuKeyboardIcon(): ReactElement {
     return (
         <svg
             aria-hidden="true"
@@ -28,7 +28,7 @@ export function KifuKeyboardIcon(): ReactElement {
     );
 }
 
-export function useKifuKeyboardHelp() {
+function useKifuKeyboardHelp() {
     const [open, setOpen] = useState(false);
     const opener = useRef<HTMLElement | null>(null);
 
@@ -51,7 +51,7 @@ export function useKifuKeyboardHelp() {
 type HelpState = ReturnType<typeof useKifuKeyboardHelp>;
 
 /** 手送りに割り当て済みのキーだけを案内する。 */
-export function KifuKeyboardHelpDialog({ help }: { help: HelpState }): ReactElement {
+function KifuKeyboardHelpDialog({ help }: { help: HelpState }): ReactElement {
     const operations = [
         { keys: ["←", "↑"], label: t("match.kifuNavigation.previousButton") },
         { keys: ["→", "↓"], label: t("match.kifuNavigation.nextButton") },

@@ -145,6 +145,9 @@ export function squareToDigits(sq: string): string {
  * - 先手後手: ▲△ → ☗☖（Unicode駒記号）
  * - 筋: 全角（７）→ 半角（7）
  *
+ * 盤と合わない手でも、内部の座標の書き方（USI）は見せない。移動元に駒が無い手は移動先と移動元だけを
+ * 示し（例: "☖9九(11)"）、読めない手は「？」にする。
+ *
  * @param usiMove USI形式の指し手（例: "7g7f", "P*5e", "7g7f+", "pass"）
  * @param turn 手番
  * @param board 現在の盤面状態（指し手適用前）
@@ -164,34 +167,31 @@ export function formatMoveSimple(
         return `${mark}パス`;
     }
 
-    if (!usiMove || usiMove.length < 4) {
-        return `${mark}${usiMove}`; // フォールバック
-    }
-
     // 駒打ち: "P*5e"
-    if (usiMove[1] === "*") {
-        const pieceChar = usiMove[0].toUpperCase() as PieceType;
-        const to = usiMove.slice(2, 4);
-        const toSimple = squareToSimple(to);
-        const pieceName = PIECE_NAMES[pieceChar] ?? pieceChar;
+    const drop = /^([PLNSGBR])\*([1-9][a-i])$/i.exec(usiMove ?? "");
+    if (drop) {
+        const pieceType = drop[1].toUpperCase() as PieceType;
+        const to = drop[2] as Square;
         // 連盟の表記に合わせ、盤上の同じ駒もそこへ動けるときだけ「打」を書く（KIF の書き出しは常に書く）。
-        const dropText = dropNeedsMarker(board, pieceChar, turn, to as Square) ? "打" : "";
-        return `${mark}${toSimple}${pieceName}${dropText}`;
+        const dropText = dropNeedsMarker(board, pieceType, turn, to) ? "打" : "";
+        return `${mark}${squareToSimple(to)}${PIECE_NAMES[pieceType]}${dropText}`;
     }
 
     // 通常移動: "7g7f" or "7g7f+"
-    const from = usiMove.slice(0, 2) as Square;
-    const to = usiMove.slice(2, 4) as Square;
-    const promotes = usiMove.endsWith("+");
+    const boardMove = /^([1-9][a-i])([1-9][a-i])(\+?)$/.exec(usiMove ?? "");
+    if (!boardMove) return `${mark}？`;
+    const from = boardMove[1] as Square;
+    const to = boardMove[2] as Square;
+    const promotes = boardMove[3] === "+";
     const piece: Piece | null = board[from];
-
-    if (!piece) {
-        // 盤面に駒がない場合（エラーケース）はUSI形式をそのまま返す
-        return `${mark}${usiMove}`;
-    }
 
     // 「同」表記判定：直前の移動先と今回の移動先が同じ場合
     const toSimple = prevTo === to ? SAME_SQUARE_TEXT : squareToSimple(to);
+
+    // 移動元座標
+    const fromDigits = squareToDigits(from);
+
+    if (!piece) return `${mark}${toSimple}${promotes ? "成" : ""}(${fromDigits})`;
 
     // 駒名を取得（移動前の状態で判定）
     const pieceName = getPieceName(piece.type, piece.promoted ?? false);
@@ -199,33 +199,10 @@ export function formatMoveSimple(
     // 成れる手で成らなかったときは「不成」と書く（日本将棋連盟の表記。KIF の書き出しでは書かない）。
     const promoteText = promotes ? "成" : canPromoteOnMove(board, from, to) ? "不成" : "";
 
-    // 移動元座標
-    const fromDigits = squareToDigits(from);
-
     // 移動元の (69) を省いて見せる場所があるので、どの駒が動いたかを相対表記（左・右・上など）でも示す。
     const relative = relativeMoveNotation(board, from, to);
 
     return `${mark}${toSimple}${pieceName}${relative}${promoteText}(${fromDigits})`;
-}
-
-/**
- * 指せなかった手を、利用者に見せる棋譜の表記にする（例: "☖9九香(11)"）。
- * 移動元に駒が無い手でも USI は出さず、移動先と移動元だけを示す（"☖9九(11)"）。
- * `position` はその手を指す直前の局面。
- */
-export function formatRejectedMove(
-    usiMove: string,
-    position: Pick<PositionState, "board" | "turn">,
-    prevTo?: Square,
-): string {
-    const boardMove = /^([1-9][a-i])([1-9][a-i])(\+?)$/.exec(usiMove);
-    if (!boardMove || position.board[boardMove[1] as Square]) {
-        return formatMoveSimple(usiMove, position.turn, position.board, prevTo);
-    }
-    const mark = position.turn === "sente" ? "☗" : "☖";
-    const toText = prevTo === boardMove[2] ? SAME_SQUARE_TEXT : squareToSimple(boardMove[2]);
-    const promoteText = boardMove[3] ? "成" : "";
-    return `${mark}${toText}${promoteText}(${squareToDigits(boardMove[1])})`;
 }
 
 /**
@@ -254,6 +231,8 @@ function squareToSimple(sq: string): string {
 
 /** PV変換結果 */
 export interface PvDisplayMove {
+    /** 読み筋の中の順番（0 始まり）。同じ指し手が 2 回出ることがあるので、並べるときの key に使う */
+    offset: number;
     /** USI形式の指し手 */
     usiMove: string;
     /** 簡易表示用文字列（例: "☗7六歩"） */
@@ -263,7 +242,7 @@ export interface PvDisplayMove {
 }
 
 /**
- * USI形式のPVを表示用に変換
+ * USI形式のPVを表示用に変換。盤に当てはめられない手があれば、その手前までを返す。
  *
  * @param pv USI形式の指し手配列（パス手 "pass" を含む可能性あり）
  * @param position 現在局面（PV開始時点の局面）
@@ -282,26 +261,18 @@ export function convertPvToDisplay(
     let prevTo = parseToSquare(previousMove);
 
     for (const usiMove of pv) {
-        const turn = currentPosition.turn;
-        const board = currentPosition.board;
-
-        // 簡易表示形式に変換（パス手も正しく処理される）
-        const displayText = formatRecordMove(notation, usiMove, turn, board, prevTo);
-
-        result.push({
-            usiMove,
-            displayText,
-            turn,
-        });
-
-        // 次の手のために局面を進める
         const moveResult = applyMoveAllowingStudyPass(currentPosition, usiMove, {
             validateTurn: false,
         });
-        if (!moveResult.ok) {
-            // 無効な手の場合は残りを処理せずに終了
-            break;
-        }
+        if (!moveResult.ok) break;
+
+        const { turn, board } = currentPosition;
+        result.push({
+            offset: result.length,
+            usiMove,
+            displayText: formatRecordMove(notation, usiMove, turn, board, prevTo),
+            turn,
+        });
         currentPosition = moveResult.next;
         // パス手の場合は prevTo をリセット（パス後の手では「同」表記を使わない）
         if (usiMove.toLowerCase() === "pass") {

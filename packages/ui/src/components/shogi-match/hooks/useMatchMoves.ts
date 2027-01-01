@@ -2,14 +2,19 @@ import type { LastMove, Player, PositionState } from "@shogi/app-core";
 import { applyMoveWithState, getPositionService } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import { isCpuLosing } from "../../../hooks/moveSoundScene";
+import { getDisabledReasonMessage, type PassDisabledReason } from "../components/PassButton";
 import type { Message, PassRightsSettings, SideSetting } from "../types";
 import { buildLegalCacheKey, type LegalMoveCache } from "../utils/legalMoveCache";
+import { undoMoveCount } from "../utils/undoMoveCount";
 import type { ClockTurnOptions } from "./useClockManager";
 import type { UseKifuNavigationResult } from "./useKifuNavigation";
 import type { useLiveSearchInfo } from "./useLiveSearchInfo";
 import type { LegalMovesFetcher } from "./useMatchEnd";
 import type { useMatchSounds } from "./useMatchSounds";
 import type { UsePassRightsResult } from "./usePassRights";
+
+/** 続けて押したパスを、二度押しとみなす間隔。 */
+const REPEATED_PASS_GUARD_MS = 500;
 
 type LiveSearch = ReturnType<typeof useLiveSearchInfo>;
 
@@ -22,11 +27,13 @@ export function useMatchMoves({
     matchEndedRef,
     positionRef,
     turnStartTimeRef,
+    lastPassAtRef,
     stopAllEnginesRef,
     prepareEnginesRef,
+    isPausedRef,
     handleMoveFromEngineRef,
     isPlayScreen,
-    playStartPly,
+    matchStartPly,
     sides,
     startSfen,
     moves,
@@ -43,6 +50,7 @@ export function useMatchMoves({
     setIsPaused,
     setLastMove,
     setSelection,
+    setPromotionSelection,
     setMessage,
     playMoveSound,
     getPendingSearchStats,
@@ -55,12 +63,17 @@ export function useMatchMoves({
     positionRef: { current: PositionState };
     /** いまの手番が始まった時刻（消費時間の計算に使う）。 */
     turnStartTimeRef: { current: number };
+    /** 最後にパスした時刻（二度押しの見分けに使う）。待ったをしたら 0 に戻す。 */
+    lastPassAtRef: { current: number };
     stopAllEnginesRef: { current: () => Promise<void> };
     prepareEnginesRef: { current: () => Promise<boolean> };
+    /** いま一時停止中か。準備を待つ間に押された一時停止を見分ける */
+    isPausedRef: { current: boolean };
     /** エンジンの制御から呼ぶための参照。毎回のレンダーで、いまの処理を入れる。 */
     handleMoveFromEngineRef: { current: (move: string) => void };
     isPlayScreen: boolean;
-    playStartPly: number;
+    /** この対局を始めたときの手数（読み込んだ・引き継いだ棋譜の途中から始めると 0 でない）。 */
+    matchStartPly: number;
     sides: { sente: SideSetting; gote: SideSetting };
     startSfen: string;
     moves: string[];
@@ -77,24 +90,30 @@ export function useMatchMoves({
     setIsPaused: (paused: boolean) => void;
     setLastMove: (lastMove: LastMove | undefined) => void;
     setSelection: (selection: null) => void;
+    setPromotionSelection: (selection: null) => void;
     setMessage: (message: Message | null) => void;
     playMoveSound: ReturnType<typeof useMatchSounds>["playMoveSound"];
     getPendingSearchStats: LiveSearch["getPendingSearchStats"];
     deletePendingSearchStats: LiveSearch["deletePendingSearchStats"];
     logEngineError: (message: string) => void;
 }) {
-    // 待った処理（2手戻す：相手の手と自分の前の手を戻す）
+    // 待った処理（自分の直前の手を取り消す。相手がもう指していれば、その手も戻す）
     const handleUndo = async () => {
         // 処理中なら無視（連打・競合防止）
         if (moveProcessingRef.current) return;
 
-        const moveCount = moves.length;
-        if (moveCount === 0) return;
-        // 対局画面では、この対局で指した手だけを戻す（引き継いだ棋譜の手は戻さない）。戻せる手が
+        // この対局で指した手だけを戻す（読み込んだ・引き継いだ棋譜の手は戻さない）。戻せる手が
         // 無ければ、時計やエンジンを止める前に何もせず戻る。
-        if (isPlayScreen && moveCount - playStartPly <= 0) return;
+        const undoCount = undoMoveCount(
+            sides,
+            positionRef.current.turn,
+            moves.length - matchStartPly,
+        );
+        if (undoCount === 0) return;
 
         moveProcessingRef.current = true;
+        setSelection(null);
+        setPromotionSelection(null);
 
         try {
             // まず時計を停止（待った処理中に時間が進むのを防ぐ）
@@ -107,16 +126,6 @@ export function useMatchMoves({
             // 戻した盤が見えた時点で次の着手を受け取れるよう、エンジンの準備を先に終える。
             const enginesReady = await prepareEnginesRef.current();
             if (matchEndedRef.current) return;
-
-            // 2手戻す（自分の前の手まで戻る）
-            // ただし、1手しかない場合は1手だけ戻す
-            // 対局画面の人 対 人では、直前の 1 手だけ戻す（交互に指しているので、2 手戻すと相手の手まで消える）。
-            const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
-            const wantedUndoCount = isPlayScreen && bothHumans ? 1 : moveCount >= 2 ? 2 : 1;
-            // 対局画面では、この対局で指した手だけを戻す（引き継いだ棋譜の手は戻さない）。
-            const undoCount = isPlayScreen
-                ? Math.min(wantedUndoCount, moveCount - playStartPly)
-                : wantedUndoCount;
 
             // 待った後の手番を明示的に計算
             // React のバッチ処理により navigation.goBack() 後の positionRef.current は
@@ -141,8 +150,10 @@ export function useMatchMoves({
             }
             // 対局画面では、取り消した手を棋譜から消す（終局後の棋譜や研究ノートに残さない）。
             if (isPlayScreen) navigation.truncate();
+            lastPassAtRef.current = 0;
 
-            if (!enginesReady) {
+            // 準備の途中で一時停止を押すとエンジンも止まるので、準備の失敗として扱わない。
+            if (!enginesReady && !isPausedRef.current) {
                 // 一時停止扱いにして再開操作からやり直せるようにする。
                 // 秒読みは undo 後の手番用にリセットするが、isMatchRunning=false の
                 // 間は時計の interval が動かないため実時間は消費されない
@@ -223,16 +234,28 @@ export function useMatchMoves({
     handleMoveFromEngineRef.current = handleMoveFromEngine;
 
     // パス手を処理するコールバック
-    // 人間・エンジン両方のパス手で使用される
     const handlePassMove = async () => {
         // 処理中なら無視（待ったとの競合防止）
         if (moveProcessingRef.current) return;
         if (matchEndedRef.current) return;
         if (!passRightsSettings?.enabled) return;
-        const rights = positionRef.current.passRights ?? passRights.ensurePassRightsInitialized();
-        const hasRightsNow = rights ? rights[positionRef.current.turn] > 0 : false;
-        if (!hasRightsNow) {
-            setMessage({ text: t("match.pass.noRightsMessage"), type: "error" });
+        // 人 対 人では、パスした直後に同じ場所が相手のパスになる。二度押しで両方がパスしないようにする。
+        if (
+            moves.at(-1) === "pass" &&
+            sides.sente.role === "human" &&
+            sides.gote.role === "human" &&
+            Date.now() - lastPassAtRef.current < REPEATED_PASS_GUARD_MS
+        ) {
+            return;
+        }
+        const refuse = (reason: PassDisabledReason) =>
+            setMessage({
+                text: getDisabledReasonMessage(reason),
+                type: "error",
+                code: "passRefused",
+            });
+        if (passRights.passButtonDisabledReason) {
+            refuse(passRights.passButtonDisabledReason);
             return;
         }
 
@@ -254,7 +277,7 @@ export function useMatchMoves({
                     clearLegalCache();
                     legal = await legalCache.getOrResolve(movesKey, resolver);
                     if (!legal?.has("pass")) {
-                        setMessage({ text: t("match.pass.inCheckMessage"), type: "error" });
+                        refuse("in-check");
                         return;
                     }
                 }
@@ -267,9 +290,7 @@ export function useMatchMoves({
             }
 
             // "pass" を applyMoveWithState で適用
-            // validateTurn: false の理由:
-            // - 人間のパスはUI側で手番チェック済み（sides[position.turn].role === "human"）
-            // - エンジンのパスも受け付けるため、ここでは手番検証をスキップ
+            // 手番は passButtonDisabledReason で確かめ済み
             const result = applyMoveWithState(positionRef.current, "pass", {
                 validateTurn: false,
             });
@@ -283,6 +304,7 @@ export function useMatchMoves({
             }
 
             applyMoveAndUpdateState("pass", result.next, result.lastMove);
+            lastPassAtRef.current = Date.now();
         } finally {
             moveProcessingRef.current = false;
         }

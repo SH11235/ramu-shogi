@@ -16,7 +16,12 @@ vi.mock("@shogi/match-client", () => ({
 }));
 
 interface CapturedShogiMatchProps {
-    initialReview?: { sfen: string; moves: string[]; moveData?: unknown[]; openAt?: "start" };
+    initialReview?: {
+        sfen: string;
+        moves: string[];
+        moveData?: unknown[];
+        openAt?: "start" | number;
+    };
     spectateMode?: boolean;
     viewerMode?: boolean;
     boardTopContent?: ReactNode;
@@ -29,14 +34,24 @@ interface CapturedShogiMatchProps {
 const capturedProps: CapturedShogiMatchProps[] = [];
 
 vi.mock("./shogi-match", () => ({
-    ShogiMatch: (props: CapturedShogiMatchProps & { reviewLeftContent?: ReactNode }) => {
+    ShogiMatch: (
+        props: CapturedShogiMatchProps & {
+            reviewLeftContent?: ReactNode;
+            reviewPrimaryAction?: ReactNode;
+            reviewSecondaryActions?: ReactNode;
+        },
+    ) => {
         capturedProps.push(props);
         return (
             <div data-testid="shogi-match">
                 <div data-testid="board-top">{props.boardTopContent}</div>
                 <div data-testid="mobile-header">{props.mobileHeaderContent}</div>
                 <div data-testid="mobile-review-actions">{props.mobileReviewActions}</div>
-                <div data-testid="left-panel">{props.reviewLeftContent}</div>
+                <div data-testid="left-panel">
+                    {props.reviewLeftContent}
+                    {props.reviewPrimaryAction}
+                    {props.reviewSecondaryActions}
+                </div>
             </div>
         );
     },
@@ -70,6 +85,28 @@ it("棋譜の読み込み後に対局を通知する", async () => {
         />,
     );
     await waitFor(() => expect(onGameLoaded).toHaveBeenCalledWith(GAME));
+});
+
+it("前に見ていた手数を渡すとそこから開き、いまの手数を知らせる", async () => {
+    vi.mocked(fetchRshogiGame).mockResolvedValue(GAME);
+    const onPlyChange = vi.fn();
+    render(
+        <RshogiCsaViewer
+            gameId={GAME_ID}
+            engineOptions={[]}
+            manifestUrl="/nnue-manifest.json"
+            initialPly={1}
+            onPlyChange={onPlyChange}
+        />,
+    );
+    await screen.findByTestId("shogi-match");
+    const props = capturedProps.at(-1);
+    expect(props?.initialReview?.openAt).toBe(1);
+    // 棋譜を取り込む前の、開始局面の違う通知は数えない。
+    props?.onPositionSnapshot?.({ sfen: "別の開始局面", moves: [] });
+    expect(onPlyChange).not.toHaveBeenCalled();
+    props?.onPositionSnapshot?.({ sfen: props.initialReview?.sfen ?? "", moves: ["7g7f"] });
+    expect(onPlyChange).toHaveBeenLastCalledWith(1);
 });
 
 it("取得に失敗した棋譜を同じ対局IDで再試行する", async () => {
@@ -967,9 +1004,7 @@ describe("RshogiCsaViewer: モバイル幅", () => {
                 .getByRole("link", { name: "元の棋譜を開く（Floodgate）" })
                 .getAttribute("href"),
         ).toBe(WDOOR_GAME.meta.originUrl);
-        expect(
-            within(sheet).getByRole("button", { name: "棋譜をダウンロード（CSA 形式）" }),
-        ).toBeTruthy();
+        expect(within(sheet).getByRole("button", { name: "CSA をダウンロード" })).toBeTruthy();
         expect(sheet.contains(document.activeElement)).toBe(true);
         fireEvent.click(within(sheet).getByRole("button", { name: "閉じる" }));
         await waitFor(() => expect(document.activeElement).toBe(infoButton));

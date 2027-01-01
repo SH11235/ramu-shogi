@@ -8,7 +8,7 @@ import {
     studyRootNodeId,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import { ShogiMatch } from "@shogi/ui";
+import { ShogiMatch, useViewerColumns } from "@shogi/ui";
 import { GameInfoKifCopy, MobileGameInfo } from "@shogi/ui/components/mobile-game-info";
 import {
     type PlayFromPosition,
@@ -22,12 +22,13 @@ import {
     gameRecordStudyDetails,
 } from "@shogi/ui/study/entry";
 import { isCsaPositionOnly } from "@shogi/ui/study/import";
-import { getRouteApi, useLocation } from "@tanstack/react-router";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { getRouteApi } from "@tanstack/react-router";
+import { type ComponentProps, type ReactElement, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { OpenStudyButton } from "../../components/OpenStudyButton";
 import { PageHeader } from "../../components/PageHeader";
 import { PAGE_TITLE_CLASS } from "../../components/PageHeading";
+import { useSavedPly, useSavedPlyKey } from "../../hooks/useSavedPly";
 import { createStudyFromKifuSource } from "../../lib/studyEntry";
 import { createWebEngineOptions } from "../../platform/wasm-engine-client";
 import {
@@ -64,12 +65,10 @@ function playerNames(game: GameRecordDetail): string {
 function GameInfoPanel({
     game,
     asPageTitle = false,
-    children,
 }: {
     game: GameRecordDetail;
     /** 左の欄ではページの h1 として出す。スマホの対局情報のシートでは、シートの題の下の行として出す。 */
     asPageTitle?: boolean;
-    children?: ReactNode;
 }): ReactElement {
     return (
         <div className="flex flex-col gap-3">
@@ -88,7 +87,6 @@ function GameInfoPanel({
                     {t("games.detail.finishedAt", { date: formatGameDate(game.finishedAt) })}
                 </span>
             </div>
-            {children}
         </div>
     );
 }
@@ -97,18 +95,17 @@ function OpenAsStudy({
     game,
     moves,
     getPosition,
-    compact = false,
+    size = "default",
 }: {
     game: GameRecordDetail;
     moves: string[];
     getPosition: () => PlayFromPosition;
-    /** スマホの盤の下の操作の行に、グラフ・対局情報と同じ形で置く。 */
-    compact?: boolean;
+    size?: ComponentProps<typeof OpenStudyButton>["size"];
 }): ReactElement | null {
-    const button = (
+    return (
         <OpenStudyButton
-            size={compact ? "compact" : "default"}
-            label={compact ? t("app.openStudy.compactLabel") : undefined}
+            size={size}
+            label={size === "compact" ? t("app.openStudy.compactLabel") : undefined}
             open={async () => {
                 const position = getPosition();
                 const rootId = studyRootNodeId(
@@ -127,7 +124,6 @@ function OpenAsStudy({
             }}
         />
     );
-    return compact ? button : <div className="flex flex-col gap-1">{button}</div>;
 }
 
 export function resolvePublicReview(game: GameRecordDetail) {
@@ -161,8 +157,7 @@ export function resolvePublicReview(game: GameRecordDetail) {
 
 export default function PublicGamePage(): ReactElement {
     const game = routeApi.useLoaderData() as GameRecordDetail;
-    const entryKey = useLocation({ select: (location) => location.state.__TSR_key });
-    const storageKey = `ramu-public-game-ply:${game.id}:${entryKey}`;
+    const storageKey = useSavedPlyKey("public-game", game.id);
     return <PublicGameReview key={storageKey} game={game} storageKey={storageKey} />;
 }
 
@@ -174,28 +169,27 @@ function PublicGameReview({
     storageKey: string;
 }): ReactElement {
     const [engineOptions] = useState(createWebEngineOptions);
-    const [openAt] = useState(() => {
-        try {
-            const saved = window.sessionStorage.getItem(storageKey);
-            return saved !== null && /^\d+$/.test(saved) ? Number(saved) : undefined;
-        } catch {
-            return undefined;
-        }
-    });
+    const { initialPly, savePly } = useSavedPly(storageKey);
     const shownPosition = useShownPosition();
     const review = resolvePublicReview(game);
     const { moves } = review;
+    const moveData: NonNullable<ComponentProps<typeof ShogiMatch>["initialReview"]>["moveData"] =
+        review.moveData;
+    const hasRecordedEval =
+        moveData?.some((data) => data?.evalCp !== undefined || data?.evalMate !== undefined) ??
+        false;
     const hasReviewRecord =
         moves.length > 0 ||
         (!("invalidCsa" in review) &&
             canOpenGameRecordAsStudy({ ...game, initialSfen: review.sfen, moves }));
-    const openStudy = (compact: boolean) =>
+    const columns = useViewerColumns();
+    const openStudy = (size: ComponentProps<typeof OpenStudyButton>["size"]) =>
         hasReviewRecord ? (
             <OpenAsStudy
                 game={game}
                 moves={moves}
                 getPosition={() => shownPosition.getShownPosition(review.sfen)}
-                compact={compact}
+                size={size}
             />
         ) : null;
 
@@ -204,7 +198,8 @@ function PublicGameReview({
             <PageHeader
                 items={[
                     { label: t("seo.siteName"), to: "/" },
-                    { label: t("seo.publicGames.label") },
+                    { label: t("seo.publicGames.label"), to: "/public/games" },
+                    { label: playerNames(game) || t("games.detail.breadcrumbLabel") },
                 ]}
                 right={<HeaderNav />}
             />
@@ -218,7 +213,7 @@ function PublicGameReview({
                     }}
                     initialReview={{
                         ...review,
-                        openAt,
+                        openAt: initialPly,
                         record: {
                             senteName: game.participants.find((player) => player.seat === "b")
                                 ?.displayNameSnapshot,
@@ -231,27 +226,29 @@ function PublicGameReview({
                     }}
                     onPositionSnapshot={(position) => {
                         shownPosition.handlePositionSnapshot(position);
-                        if (position.sfen !== review.sfen) return;
-                        try {
-                            window.sessionStorage.setItem(
-                                storageKey,
-                                String(position.moves.length),
-                            );
-                        } catch {
-                            // 履歴を保存できない環境でも、盤の操作と研究ノートへの引き継ぎは続ける。
-                        }
+                        if (position.sfen === review.sfen) savePly(position.moves.length);
                     }}
                     reviewMode={true}
                     // 棋譜を見るだけの画面。盤の操作と解析はさせない。
                     viewerMode={true}
+                    // 評価値の記録がある棋譜は、観戦・再生と同じく評価値の列を最初から出す。
+                    spectateMode={hasRecordedEval}
                     reviewLeftContent={
-                        <GameInfoPanel game={game} asPageTitle>
-                            {openStudy(false)}
-                            {hasReviewRecord && moves.length === 0 && <GameInfoKifCopy />}
-                        </GameInfoPanel>
+                        // 面を持たない欄なので、上の操作と題がくっついて見えないよう離す。
+                        <div
+                            className={columns === "three" && hasReviewRecord ? "pt-3" : undefined}
+                        >
+                            <GameInfoPanel game={game} asPageTitle={columns === "three"} />
+                        </div>
+                    }
+                    reviewPrimaryAction={openStudy(columns === "two" ? "inline" : "default")}
+                    reviewSecondaryActions={
+                        hasReviewRecord && moves.length === 0 ? (
+                            <GameInfoKifCopy placement={columns === "two" ? "footer" : "column"} />
+                        ) : undefined
                     }
                     mobileHeaderContent={
-                        <span className="block truncate text-xs font-semibold">
+                        <span className="line-clamp-1 break-all text-xs font-semibold landscape-phone:line-clamp-2">
                             {playerNames(game)}
                         </span>
                     }
@@ -259,10 +256,11 @@ function PublicGameReview({
                     // （観戦の単局と同じ並び。最初の画面に収まる）。
                     mobileReviewActions={
                         <>
-                            {openStudy(true)}
-                            <MobileGameInfo>
+                            {openStudy("compact")}
+                            <MobileGameInfo
+                                footer={hasReviewRecord && <GameInfoKifCopy placement="footer" />}
+                            >
                                 <GameInfoPanel game={game} />
-                                {hasReviewRecord && <GameInfoKifCopy />}
                             </MobileGameInfo>
                         </>
                     }

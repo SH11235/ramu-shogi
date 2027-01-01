@@ -58,6 +58,7 @@ interface MatchStateProviderProps {
     // 手番・プレイヤー情報
     sides: { sente: SideSetting; gote: SideSetting };
     moves: string[];
+    canUndo: boolean;
 
     // 編集モード
     editFromSquare: Square | null;
@@ -91,7 +92,7 @@ interface MatchStateProviderProps {
     handleEnterEditMode: () => void;
     enterEditModeFromPaused: () => void;
     handleResign: () => void;
-    handleUndo: () => void;
+    handleUndo: () => void | Promise<void>;
     onOpenImport: () => void;
 
     // パス関連
@@ -99,7 +100,6 @@ interface MatchStateProviderProps {
     canMakePassMove: boolean;
     passButtonDisabledReason?: PassDisabledReason;
     handlePassMove: () => void;
-    shouldShowPassConfirm: boolean;
 
     // DnD
     isDraggingPiece: boolean;
@@ -133,6 +133,7 @@ export function MatchStateProvider({
     passRightsSettings,
     sides,
     moves,
+    canUndo,
     editFromSquare,
     hideEmptyHandPieces,
     getHandInfo,
@@ -158,7 +159,6 @@ export function MatchStateProvider({
     canMakePassMove,
     passButtonDisabledReason,
     handlePassMove,
-    shouldShowPassConfirm,
     isDraggingPiece,
     boardSectionRef,
     children,
@@ -183,6 +183,7 @@ export function MatchStateProvider({
         passRightsSettings,
         sides,
         moves,
+        canUndo,
         editFromSquare,
         hideEmptyHandPieces,
         getHandInfo,
@@ -208,7 +209,6 @@ export function MatchStateProvider({
         canMakePassMove,
         passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm,
         isDraggingPiece,
         boardSectionRef,
     };

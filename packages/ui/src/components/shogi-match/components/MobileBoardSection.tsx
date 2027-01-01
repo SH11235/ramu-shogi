@@ -1,4 +1,5 @@
 import type { LastMove, PieceType, Player, PositionState, Square } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import type { ReactElement, ReactNode, RefObject } from "react";
 import type { ShogiBoardCell, ShogiBoardMoveShadow, ShogiBoardPiece } from "../../shogi-board";
 import { ShogiBoard } from "../../shogi-board";
@@ -6,6 +7,8 @@ import type { ShogiBoardMark } from "../../shogi-board-arrows";
 import { useMobileCellSize } from "../hooks/useMobileCellSize";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { DisplaySettings, PassRightsSettings, PromotionSelection } from "../types";
+import { remainingInBox } from "../utils/pieceBox";
+import { BoardNote } from "./BoardNote";
 import { type HandFrame, HandPiecesDisplay } from "./HandPiecesDisplay";
 import { PassRightsDisplay } from "./PassRightsDisplay";
 
@@ -54,14 +57,16 @@ interface MobileBoardSectionProps {
     onPromotionChoice: (promote: boolean) => void;
     onHandSelect: (piece: PieceType) => void;
 
-    // === 編集モード用ハンドラ ===
+    // === 駒を掴んで動かす操作（編集中と、盤で手を指せる間だけ渡す） ===
     onPiecePointerDown?: (square: string, piece: ShogiBoardPiece, e: React.PointerEvent) => void;
+    onHandPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
+
+    // === 編集モード用ハンドラ ===
     onPieceTogglePromote?: (
         square: string,
         piece: ShogiBoardPiece,
         event: React.MouseEvent<HTMLButtonElement>,
     ) => void;
-    onHandPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
     onIncrementHand?: (owner: Player, piece: PieceType) => void;
     onDecrementHand?: (owner: Player, piece: PieceType) => void;
 
@@ -81,11 +86,13 @@ interface MobileBoardSectionProps {
     /** 現在の手番 */
     turn?: Player;
     /** ヒントとして盤に示す手（対局画面） */
-    hintMove?: { from?: string | null; to: string; side?: Player } | null;
+    hintMove?: { from?: string | null; to: string } | null;
     /** マス目の上に重ねる矢印（研究ノートの候補手）。 */
     arrows?: readonly ShogiBoardMark[];
     /** 盤の上に重ねて出すもの（終局の判子など） */
     boardOverlay?: ReactNode;
+    /** 盤の中の矢印キーの使い方。棋譜の手送りが矢印を受ける画面では "keyboardOnly" */
+    arrowKeys?: "always" | "keyboardOnly";
     /** 親の幅から決めるときのマスの下限（px）。親の幅がこれより狭いと盤ははみ出す。 */
     minCellSize?: number;
     /** 持ち駒の駒台の空の段で取る高さの基準（対局画面・研究ノートは "outline"）。見た目は同じ */
@@ -95,6 +102,8 @@ interface MobileBoardSectionProps {
      * 盤の下の操作を上へ寄せたい画面 (棋譜を見るだけの画面) で使う。
      */
     compactVertical?: boolean;
+    /** 盤の下に、上の筋のラベルと同じ高さの余白を空ける（省略時は `compactVertical` でなければ空ける）。 */
+    balanceBottomLabelSpace?: boolean;
 }
 
 /**
@@ -104,6 +113,7 @@ interface MobileBoardSectionProps {
 export function MobileBoardSection({
     readOnly,
     grid,
+    position,
     flipBoard,
     lastMove,
     selection,
@@ -134,9 +144,11 @@ export function MobileBoardSection({
     hintMove,
     arrows,
     boardOverlay,
+    arrowKeys,
     minCellSize,
     handFrame = "muted",
     compactVertical = false,
+    balanceBottomLabelSpace = !compactVertical,
 }: MobileBoardSectionProps): ReactElement {
     const moveNotation = useMoveDisplayNotation();
     const cellSize = useMobileCellSize(boardSectionRef, minCellSize);
@@ -148,7 +160,11 @@ export function MobileBoardSection({
     return (
         <div
             ref={boardSectionRef}
-            className={`relative flex w-fit max-w-full flex-col gap-1 ${isDraggingPiece ? "touch-none" : ""}`}
+            className={cn(
+                "relative flex w-fit max-w-full flex-col",
+                !compactVertical && "gap-1",
+                isDraggingPiece && "touch-none",
+            )}
             style={
                 {
                     "--shogi-cell-size": `${cellSize}px`,
@@ -163,7 +179,9 @@ export function MobileBoardSection({
                     selectedPiece={selection?.kind === "hand" ? selection.piece : null}
                     isActive={topHand.isActive}
                     onHandSelect={onHandSelect}
-                    onPiecePointerDown={isEditModeActive ? onHandPiecePointerDown : undefined}
+                    onPiecePointerDown={
+                        isEditModeActive || topHand.isActive ? onHandPiecePointerDown : undefined
+                    }
                     isEditMode={isEditModeActive}
                     isMatchRunning={isMatchRunning}
                     hideEmptyPieces={hideEmptyHandPieces}
@@ -177,8 +195,9 @@ export function MobileBoardSection({
                             ? (piece) => onDecrementHand(topHand.owner, piece)
                             : undefined
                     }
+                    getBoxRemaining={(piece) => remainingInBox(position, topHand.owner, piece)}
                     flipBoard={flipBoard}
-                    size={isEditModeActive ? "edit" : "medium"}
+                    size="medium"
                     isAI={topHand.isAI}
                     frame={handFrame}
                     reserveHeight={reserveHandHeight}
@@ -206,7 +225,7 @@ export function MobileBoardSection({
             {/* 盤面 */}
             <ShogiBoard
                 readOnly={readOnly}
-                balanceBottomLabelSpace={!compactVertical}
+                balanceBottomLabelSpace={balanceBottomLabelSpace}
                 grid={grid}
                 selectedSquare={
                     isEditModeActive && editFromSquare
@@ -228,9 +247,10 @@ export function MobileBoardSection({
                 onSelect={onSquareSelect}
                 onPromotionChoice={onPromotionChoice}
                 flipBoard={flipBoard}
-                onPiecePointerDown={isEditModeActive ? onPiecePointerDown : undefined}
+                onPiecePointerDown={onPiecePointerDown}
                 onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
-                isDraggable={isEditModeActive}
+                isEditing={isEditModeActive}
+                arrowKeys={arrowKeys}
                 squareNotation={displaySettings.squareNotation}
                 moveNotation={moveNotation}
                 showBoardLabels={displaySettings.showBoardLabels}
@@ -238,12 +258,13 @@ export function MobileBoardSection({
                 showMoveTargets={displaySettings.showMoveTargets}
                 hintMove={hintMove}
                 arrows={arrows}
-                overlay={boardOverlay}
+                overlay={
+                    <>
+                        {boardOverlay}
+                        <BoardNote text={candidateNote} />
+                    </>
+                }
             />
-
-            {candidateNote ? (
-                <div className="text-xs text-wafuu-sumi-light text-center">{candidateNote}</div>
-            ) : null}
 
             {/* 下側の持ち駒 */}
             <div data-zone={`hand-${bottomHand.owner}`}>
@@ -253,7 +274,9 @@ export function MobileBoardSection({
                     selectedPiece={selection?.kind === "hand" ? selection.piece : null}
                     isActive={bottomHand.isActive}
                     onHandSelect={onHandSelect}
-                    onPiecePointerDown={isEditModeActive ? onHandPiecePointerDown : undefined}
+                    onPiecePointerDown={
+                        isEditModeActive || bottomHand.isActive ? onHandPiecePointerDown : undefined
+                    }
                     isEditMode={isEditModeActive}
                     isMatchRunning={isMatchRunning}
                     hideEmptyPieces={hideEmptyHandPieces}
@@ -267,8 +290,9 @@ export function MobileBoardSection({
                             ? (piece) => onDecrementHand(bottomHand.owner, piece)
                             : undefined
                     }
+                    getBoxRemaining={(piece) => remainingInBox(position, bottomHand.owner, piece)}
                     flipBoard={flipBoard}
-                    size={isEditModeActive ? "edit" : "medium"}
+                    size="medium"
                     isAI={bottomHand.isAI}
                     frame={handFrame}
                     reserveHeight={reserveHandHeight}

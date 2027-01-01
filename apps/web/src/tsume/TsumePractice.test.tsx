@@ -34,6 +34,7 @@ const practice = (
         markOf={() => null}
         onMark={() => {}}
         finished={() => null}
+        heading={null}
     />
 );
 
@@ -70,6 +71,7 @@ function Solver() {
             markOf={(n) => markOf(0, n)}
             onMark={(n, reached) => mark(0, n, reached)}
             finished={() => null}
+            heading={null}
         />
     );
 }
@@ -91,7 +93,7 @@ it("別の問題へ移って戻っても、1 問を 1 回だけ数え、答え�
     };
 
     fireEvent.click(await rook());
-    fireEvent.click(square("5e"));
+    fireEvent.click(square("1b"));
     await pause();
     fireEvent.click(button("1手戻す"));
     await pause();
@@ -111,3 +113,22 @@ it("別の問題へ移って戻っても、1 問を 1 回だけ数え、答え�
         ["tsume_solved", { ...problem, answer: "seen", misses: 1 }],
     ]);
 }, 15_000);
+
+it("手数を選んだ直後は答えを見られ、次へ進む操作の連打では答えを始めない", async () => {
+    localStorage.clear();
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    vi.stubGlobal("fetch", async () => Response.json([[LINE, LINE, LINE]]));
+    render(<Solver />);
+    const button = (name: string | RegExp) => screen.getByRole("button", { name });
+    const answerStarted = () => button("答え").getAttribute("aria-disabled") === "true";
+    await screen.findByRole("button", { name: /飛 1枚/ });
+
+    fireEvent.click(button(/^5手詰/));
+    fireEvent.click(button("答え"));
+    expect(answerStarted()).toBe(true);
+
+    fireEvent.click(await screen.findByRole("button", { name: /^次/ }, { timeout: 4000 }));
+    expect(button(/^3手詰/).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(button("答え"));
+    expect(answerStarted()).toBe(false);
+}, 10_000);

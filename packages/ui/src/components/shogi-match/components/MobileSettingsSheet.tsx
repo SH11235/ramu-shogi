@@ -4,7 +4,7 @@ import { cn } from "@shogi/design-system";
 import type { SkillLevelSettings } from "@shogi/engine-client";
 import { t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { BOARD_PATTERN_OPTIONS, type BoardPattern } from "../../board-appearance";
 import { ChevronIcon } from "../../chevron-icon";
 import { NativeSelect } from "../../native-select";
@@ -41,67 +41,14 @@ import {
 } from "../utils/kifuImport";
 import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
+import { timeRuleInPlay, withTimeLimit } from "../utils/timeSettings";
 import { ActiveEngineSettingsButtons } from "./ActiveEngineSettingsButtons";
 import { MoveNotationSelect } from "./MoveNotationSelect";
+import { PassRightsFields } from "./PassRightsFields";
+import { SideTimeFields } from "./SideTimeFields";
 import { SkillLevelSelector } from "./SkillLevelSelector";
 
 type SideKey = "sente" | "gote";
-
-// =============================================================================
-// NumericInput: 文字列ベースの数値入力コンポーネント
-// =============================================================================
-
-interface NumericInputProps {
-    id: string;
-    value: number;
-    onChange: (value: number) => void;
-    disabled?: boolean;
-    min?: number;
-    className?: string;
-}
-
-/**
- * 編集中は空欄を許容し、blur時に数値変換する入力コンポーネント
- * - type="text" + inputMode="numeric" でモバイルで数字キーボードを表示
- * - 「0を消して3を入力」のような自然な操作が可能
- */
-function NumericInput({
-    id,
-    value,
-    onChange,
-    disabled = false,
-    min = 0,
-    className,
-}: NumericInputProps): ReactElement {
-    const [inputValue, setInputValue] = useState(String(value));
-
-    // 外部からの値変更を反映（ただし編集中でない場合のみ）
-    useEffect(() => {
-        setInputValue(String(value));
-    }, [value]);
-
-    const handleBlur = () => {
-        // 空文字や無効な値は min に正規化
-        const parsed = parseInt(inputValue, 10);
-        const normalized = Number.isNaN(parsed) ? min : Math.max(min, parsed);
-        setInputValue(String(normalized));
-        onChange(normalized);
-    };
-
-    return (
-        <input
-            id={id}
-            type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            value={inputValue}
-            disabled={disabled}
-            className={`${className} h-10 rounded-md px-3 py-2`}
-            onChange={(e) => setInputValue(e.target.value)}
-            onBlur={handleBlur}
-        />
-    );
-}
 
 interface MobileSettingsSheetProps {
     // 対局設定
@@ -115,6 +62,7 @@ interface MobileSettingsSheetProps {
     // パス権設定（オプション）
     passRightsSettings?: PassRightsSettings;
     onPassRightsSettingsChange?: (settings: PassRightsSettings) => void;
+    passRightsLocked: boolean;
 
     // エンジン情報
     internalEngineId: string;
@@ -264,7 +212,6 @@ interface SidePlayerSettingsProps {
     selectorValue: string;
     onSelectorChange: (value: string) => void;
     onSkillLevelChange: (skillLevel: SkillLevelSettings | undefined) => void;
-    onTimeEnabledChange: (enabled: boolean) => void;
     onTimeSettingChange: (timeSetting: ClockSettings[SideKey]) => void;
     /** 開発モードのときだけ渡す。渡したときにスレッド数の欄を出す。 */
     threads?: {
@@ -284,7 +231,6 @@ function SidePlayerSettings({
     selectorValue,
     onSelectorChange,
     onSkillLevelChange,
-    onTimeEnabledChange,
     onTimeSettingChange,
     threads,
     settingsLocked,
@@ -320,8 +266,10 @@ function SidePlayerSettings({
                         </span>
                         <Switch
                             id={`${side}-time-enabled`}
-                            checked={timeSetting.enabled}
-                            onCheckedChange={onTimeEnabledChange}
+                            checked={timeRuleInPlay(timeSetting, { isAi: false }).enabled}
+                            onCheckedChange={(enabled) =>
+                                onTimeSettingChange(withTimeLimit(timeSetting, enabled))
+                            }
                             disabled={settingsLocked}
                         />
                     </div>
@@ -350,30 +298,15 @@ function SidePlayerSettings({
                     </span>
                 </label>
             )}
-            <label htmlFor={`mobile-${side}-main`} className={labelClassName}>
-                <span className="text-xs text-wafuu-sumi-light">
-                    {t("match.matchSettings.mainTimeSecondsLabel")}
-                </span>
-                <NumericInput
-                    id={`mobile-${side}-main`}
-                    value={Math.floor(timeSetting.mainMs / 1000)}
-                    disabled={settingsLocked || !timeSetting.enabled}
-                    className={inputClassName}
-                    onChange={(v) => onTimeSettingChange({ ...timeSetting, mainMs: v * 1000 })}
-                />
-            </label>
-            <label htmlFor={`mobile-${side}-byoyomi`} className={labelClassName}>
-                <span className="text-xs text-wafuu-sumi-light">
-                    {t("match.matchSettings.byoyomiSecondsLabel")}
-                </span>
-                <NumericInput
-                    id={`mobile-${side}-byoyomi`}
-                    value={Math.floor(timeSetting.byoyomiMs / 1000)}
-                    disabled={settingsLocked || !timeSetting.enabled}
-                    className={inputClassName}
-                    onChange={(v) => onTimeSettingChange({ ...timeSetting, byoyomiMs: v * 1000 })}
-                />
-            </label>
+            <SideTimeFields
+                idPrefix={`mobile-${side}`}
+                clock={timeSetting}
+                isAi={setting.role === "engine"}
+                locked={settingsLocked}
+                onChange={onTimeSettingChange}
+                labelClassName={labelClassName}
+                inputClassName={inputClassName}
+            />
         </div>
     );
 }
@@ -388,6 +321,33 @@ const DISPLAY_TOGGLES: DisplayToggleKey[] = [
     "showSearchInfo",
 ];
 
+/** 指せない・AI の読みを出さない画面でも働く項目 */
+const VIEWER_DISPLAY_TOGGLES: ReadonlySet<DisplayToggleKey> = new Set([
+    "showBoardLabels",
+    "highlightLastMove",
+]);
+
+/** 表示設定の選択欄。項目の数だけ縦に伸びないよう、名前と選択欄を 1 行に並べる。 */
+function DisplaySelectRow({
+    htmlFor,
+    label,
+    children,
+}: {
+    htmlFor: string;
+    label: string;
+    children: ReactNode;
+}): ReactElement {
+    return (
+        <label
+            htmlFor={htmlFor}
+            className="grid min-h-11 grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-center gap-3 text-sm"
+        >
+            <span className="text-wafuu-sumi-light">{label}</span>
+            {children}
+        </label>
+    );
+}
+
 export function MobileSettingsSheet({
     sides,
     onSidesChange,
@@ -397,6 +357,7 @@ export function MobileSettingsSheet({
     onTimeSettingsChange,
     passRightsSettings,
     onPassRightsSettingsChange,
+    passRightsLocked,
     internalEngineId,
     engineOptions,
     nnueList,
@@ -603,7 +564,11 @@ export function MobileSettingsSheet({
                             });
                             onSenteNnueSelectionChange(goteNnueSelection);
                             onGoteNnueSelectionChange(senteNnueSelection);
-                            if (passRightsSettings && onPassRightsSettingsChange) {
+                            if (
+                                passRightsSettings &&
+                                onPassRightsSettingsChange &&
+                                !passRightsLocked
+                            ) {
                                 onPassRightsSettingsChange({
                                     ...passRightsSettings,
                                     senteInitialCount: passRightsSettings.goteInitialCount,
@@ -636,9 +601,6 @@ export function MobileSettingsSheet({
                             selectorValue={getSelectorValue(side, sides[side])}
                             onSelectorChange={(value) => handleSelectorChange(side, value)}
                             onSkillLevelChange={(sl) => handleSkillLevelChange(side, sl)}
-                            onTimeEnabledChange={(enabled) =>
-                                handleTimeEnabledChange(side, enabled)
-                            }
                             onTimeSettingChange={(timeSetting) =>
                                 onTimeSettingsChange({ ...timeSettings, [side]: timeSetting })
                             }
@@ -730,161 +692,12 @@ export function MobileSettingsSheet({
 
             {/* パス権設定（オプション） */}
             {!viewerMode && passRightsSettings && onPassRightsSettingsChange && (
-                <div className="space-y-3 pt-3 border-t border-border">
-                    <div className="font-medium text-sm">
-                        {t("match.matchSettings.variantRulesHeading")}
-                    </div>
-                    <div className="flex items-center justify-between">
-                        <label htmlFor="mobile-pass-rights-toggle" className="text-sm">
-                            {t("match.matchSettings.enablePassRightsLabel")}
-                        </label>
-                        <Switch
-                            id="mobile-pass-rights-toggle"
-                            checked={passRightsSettings.enabled}
-                            onCheckedChange={(checked) =>
-                                onPassRightsSettingsChange({
-                                    ...passRightsSettings,
-                                    enabled: checked,
-                                })
-                            }
-                            disabled={settingsLocked}
-                        />
-                    </div>
-                    {passRightsSettings.enabled && (
-                        <div className="flex flex-col gap-2">
-                            <span className="text-sm text-wafuu-sumi-light">
-                                {t("match.matchSettings.initialPassRightsLabel")}
-                            </span>
-                            {/* 先手/後手ラベル */}
-                            <div className="grid grid-cols-2 gap-3">
-                                <div className="text-xs font-semibold text-wafuu-shu text-center">
-                                    {t("match.matchSettings.markedSenteHeading")}
-                                </div>
-                                <div className="text-xs font-semibold text-wafuu-ai text-center">
-                                    {t("match.matchSettings.markedGoteHeading")}
-                                </div>
-                            </div>
-                            {/* 先手/後手パス権数設定 */}
-                            <div className="grid grid-cols-2 gap-3">
-                                {/* 先手 */}
-                                <div className="flex items-center justify-center gap-1">
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            onPassRightsSettingsChange({
-                                                ...passRightsSettings,
-                                                senteInitialCount: Math.max(
-                                                    0,
-                                                    passRightsSettings.senteInitialCount - 1,
-                                                ),
-                                            })
-                                        }
-                                        disabled={
-                                            settingsLocked ||
-                                            passRightsSettings.senteInitialCount <= 0
-                                        }
-                                        className="flex h-8 w-8 items-center justify-center rounded border border-border bg-background text-base disabled:opacity-50"
-                                    >
-                                        -
-                                    </button>
-                                    <span className="w-8 text-center text-base font-semibold">
-                                        {passRightsSettings.senteInitialCount}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            onPassRightsSettingsChange({
-                                                ...passRightsSettings,
-                                                senteInitialCount: Math.min(
-                                                    10,
-                                                    passRightsSettings.senteInitialCount + 1,
-                                                ),
-                                            })
-                                        }
-                                        disabled={
-                                            settingsLocked ||
-                                            passRightsSettings.senteInitialCount >= 10
-                                        }
-                                        className="flex h-8 w-8 items-center justify-center rounded border border-border bg-background text-base disabled:opacity-50"
-                                    >
-                                        +
-                                    </button>
-                                </div>
-                                {/* 後手 */}
-                                <div className="flex items-center justify-center gap-1">
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            onPassRightsSettingsChange({
-                                                ...passRightsSettings,
-                                                goteInitialCount: Math.max(
-                                                    0,
-                                                    passRightsSettings.goteInitialCount - 1,
-                                                ),
-                                            })
-                                        }
-                                        disabled={
-                                            settingsLocked ||
-                                            passRightsSettings.goteInitialCount <= 0
-                                        }
-                                        className="flex h-8 w-8 items-center justify-center rounded border border-border bg-background text-base disabled:opacity-50"
-                                    >
-                                        -
-                                    </button>
-                                    <span className="w-8 text-center text-base font-semibold">
-                                        {passRightsSettings.goteInitialCount}
-                                    </span>
-                                    <button
-                                        type="button"
-                                        onClick={() =>
-                                            onPassRightsSettingsChange({
-                                                ...passRightsSettings,
-                                                goteInitialCount: Math.min(
-                                                    10,
-                                                    passRightsSettings.goteInitialCount + 1,
-                                                ),
-                                            })
-                                        }
-                                        disabled={
-                                            settingsLocked ||
-                                            passRightsSettings.goteInitialCount >= 10
-                                        }
-                                        className="flex h-8 w-8 items-center justify-center rounded border border-border bg-background text-base disabled:opacity-50"
-                                    >
-                                        +
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-                    {passRightsSettings.enabled && (
-                        <div className="flex items-center justify-between">
-                            <span className="text-sm text-wafuu-sumi-light">
-                                {t("match.matchSettings.passConfirmationThresholdLabel")}
-                            </span>
-                            <input
-                                type="number"
-                                min={0}
-                                step={500}
-                                value={passRightsSettings.confirmDialogThresholdMs}
-                                onChange={(e) =>
-                                    onPassRightsSettingsChange({
-                                        ...passRightsSettings,
-                                        confirmDialogThresholdMs: Math.max(
-                                            0,
-                                            Number(e.target.value) || 0,
-                                        ),
-                                    })
-                                }
-                                disabled={settingsLocked}
-                                className="w-28 rounded border border-border bg-background px-2 py-1 text-sm"
-                            />
-                        </div>
-                    )}
-                    <p className="text-xs text-wafuu-sumi-light">
-                        {t("match.matchSettings.passRightsDescription")}
-                    </p>
-                </div>
+                <PassRightsFields
+                    settings={passRightsSettings}
+                    onChange={onPassRightsSettingsChange}
+                    disabled={passRightsLocked}
+                    className="border-t border-border pt-3"
+                />
             )}
 
             {/* アクションボタン（頻繁に使うので上部に配置）。出すボタンが無いときは枠ごと出さない */}
@@ -934,98 +747,118 @@ export function MobileSettingsSheet({
                 />
             )}
 
-            {/* 表示設定 */}
-            <div className={sectionClassName("space-y-3")}>
+            {/* 表示設定。棋譜を見るだけの画面では、そこで働く項目だけを出す。 */}
+            <div className={sectionClassName("space-y-1")}>
                 <div className="font-medium text-sm">{t("match.displaySettings.heading")}</div>
 
-                <label htmlFor="mobile-move-notation" className={labelClassName}>
-                    <span className="text-xs text-wafuu-sumi-light">
-                        {t("match.displaySettings.moveNotationLabel")}
-                    </span>
-                    <MoveNotationSelect id="mobile-move-notation" />
-                </label>
+                <div className="landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-x-6">
+                    <div>
+                        <DisplaySelectRow
+                            htmlFor="mobile-move-notation"
+                            label={t("match.displaySettings.moveNotationLabel")}
+                        >
+                            <MoveNotationSelect id="mobile-move-notation" />
+                        </DisplaySelectRow>
 
-                {/* 座標表示 */}
-                <label htmlFor="mobile-notation" className={labelClassName}>
-                    <span className="text-xs text-wafuu-sumi-light">
-                        {t(SQUARE_NOTATION_LABEL)}
-                    </span>
-                    <NativeSelect
-                        id="mobile-notation"
-                        value={displaySettings.squareNotation}
-                        onChange={(e) =>
-                            onDisplaySettingsChange({
-                                ...displaySettings,
-                                squareNotation: e.target.value as SquareNotation,
-                            })
-                        }
-                        className="text-sm"
-                    >
-                        {SQUARE_NOTATION_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                                {t(opt.label)}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                </label>
-
-                <label htmlFor="mobile-board-pattern" className={labelClassName}>
-                    <span className="text-xs text-wafuu-sumi-light">{t(BOARD_PATTERN_LABEL)}</span>
-                    <NativeSelect
-                        id="mobile-board-pattern"
-                        value={boardPattern}
-                        onChange={(e) => setBoardPattern(e.target.value as BoardPattern)}
-                        className="text-sm"
-                    >
-                        {BOARD_PATTERN_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                                {opt.label}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                </label>
-
-                <label htmlFor="mobile-candidate-arrows" className={labelClassName}>
-                    <span className="text-xs text-wafuu-sumi-light">
-                        {t(CANDIDATE_ARROW_LABEL)}
-                    </span>
-                    <NativeSelect
-                        id="mobile-candidate-arrows"
-                        value={candidateArrowOption(displaySettings)}
-                        onChange={(e) =>
-                            onDisplaySettingsChange(
-                                withCandidateArrowOption(displaySettings, e.target.value),
-                            )
-                        }
-                        className="text-sm"
-                    >
-                        {CANDIDATE_ARROW_OPTIONS.map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                                {t(opt.label)}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                    <span className="text-xs text-wafuu-sumi-light">{t(CANDIDATE_ARROW_HINT)}</span>
-                </label>
-
-                {/* チェックボックス設定 */}
-                <div className="space-y-2">
-                    {DISPLAY_TOGGLES.map((key) => (
-                        <label key={key} className="flex items-center gap-2 text-sm">
-                            <input
-                                type="checkbox"
-                                checked={displaySettings[key]}
+                        <DisplaySelectRow
+                            htmlFor="mobile-notation"
+                            label={t(SQUARE_NOTATION_LABEL)}
+                        >
+                            <NativeSelect
+                                id="mobile-notation"
+                                value={displaySettings.squareNotation}
                                 onChange={(e) =>
                                     onDisplaySettingsChange({
                                         ...displaySettings,
-                                        [key]: e.target.checked,
+                                        squareNotation: e.target.value as SquareNotation,
                                     })
                                 }
-                                className={DISPLAY_TOGGLE_CHECKBOX_CLASS}
-                            />
-                            <span>{t(DISPLAY_TOGGLE_LABELS[key])}</span>
-                        </label>
-                    ))}
+                                className="text-sm"
+                            >
+                                {SQUARE_NOTATION_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {t(opt.label)}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </DisplaySelectRow>
+
+                        <DisplaySelectRow
+                            htmlFor="mobile-board-pattern"
+                            label={t(BOARD_PATTERN_LABEL)}
+                        >
+                            <NativeSelect
+                                id="mobile-board-pattern"
+                                value={boardPattern}
+                                onChange={(e) => setBoardPattern(e.target.value as BoardPattern)}
+                                className="text-sm"
+                            >
+                                {BOARD_PATTERN_OPTIONS.map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                    </option>
+                                ))}
+                            </NativeSelect>
+                        </DisplaySelectRow>
+
+                        {!viewerMode && (
+                            <>
+                                <DisplaySelectRow
+                                    htmlFor="mobile-candidate-arrows"
+                                    label={t(CANDIDATE_ARROW_LABEL)}
+                                >
+                                    <NativeSelect
+                                        id="mobile-candidate-arrows"
+                                        aria-describedby="mobile-candidate-arrows-hint"
+                                        value={candidateArrowOption(displaySettings)}
+                                        onChange={(e) =>
+                                            onDisplaySettingsChange(
+                                                withCandidateArrowOption(
+                                                    displaySettings,
+                                                    e.target.value,
+                                                ),
+                                            )
+                                        }
+                                        className="text-sm"
+                                    >
+                                        {CANDIDATE_ARROW_OPTIONS.map((opt) => (
+                                            <option key={opt.value} value={opt.value}>
+                                                {t(opt.label)}
+                                            </option>
+                                        ))}
+                                    </NativeSelect>
+                                </DisplaySelectRow>
+                                <p
+                                    id="mobile-candidate-arrows-hint"
+                                    className="text-xs text-wafuu-sumi-light"
+                                >
+                                    {t(CANDIDATE_ARROW_HINT)}
+                                </p>
+                            </>
+                        )}
+                    </div>
+
+                    {/* チェックボックス設定 */}
+                    <div>
+                        {DISPLAY_TOGGLES.filter(
+                            (key) => !viewerMode || VIEWER_DISPLAY_TOGGLES.has(key),
+                        ).map((key) => (
+                            <label key={key} className="flex min-h-9 items-center gap-2 text-sm">
+                                <input
+                                    type="checkbox"
+                                    checked={displaySettings[key]}
+                                    onChange={(e) =>
+                                        onDisplaySettingsChange({
+                                            ...displaySettings,
+                                            [key]: e.target.checked,
+                                        })
+                                    }
+                                    className={DISPLAY_TOGGLE_CHECKBOX_CLASS}
+                                />
+                                <span>{t(DISPLAY_TOGGLE_LABELS[key])}</span>
+                            </label>
+                        ))}
+                    </div>
                 </div>
             </div>
 

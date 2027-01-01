@@ -1,18 +1,20 @@
-import { t } from "@shogi/i18n";
 /**
- * rshogi viewer の一覧画面本体 (進行中の対局 + 検索フォーム + 終局済み一覧)。
+ * rshogi viewer の一覧画面本体 (終局済みの棋譜と進行中の対局の切り替え + 条件の欄 + 一覧)。
  *
+ * 高さを決めた縦並びの中に置くと、一覧の欄の中だけを送り、条件の欄と足はいつも見える (`ListFrame`)。
  * Web / Desktop 共通。絞り込み条件 (`search`) は呼び出し側が持つ:
  * Web は URL のクエリ、Desktop はコンポーネントの state に置く。
- * フォームの「検索」・イベントタグ・「クリア」は `onSearchChange` で条件を渡すだけで、
- * 実際の検索は `search` が変わったときに走る。
+ * 条件の欄とイベントタグは `onSearchChange` で条件を渡すだけで、実際の検索は `search` が変わったときに走る。
+ *
+ * 条件の欄は、広い画面では一覧の左にいつも出し、選ぶとすぐ効く。狭い画面では下から出す面に入れ、決定で効く。
  */
 
+import { cn } from "@shogi/design-system";
+import { t } from "@shogi/i18n";
 import type {
     FetchRshogiGameSearchOptions,
     RshogiGameEventSummary,
     RshogiGameListPage,
-    RshogiGameResultKind,
     RshogiGameSearchPage,
     RshogiGameSummary,
 } from "@shogi/match-client";
@@ -30,25 +32,42 @@ import {
     useRef,
     useState,
 } from "react";
+import {
+    type RshogiLiveGameListSnapshot,
+    useRshogiLiveGameList,
+} from "../hooks/useRshogiLiveGameList";
+import { useUsageTracker } from "../providers/UsageContext";
+import { Button } from "./button";
+import { ChoiceGroup } from "./choice-group";
 import { SECTION_TITLE_CLASS } from "./heading-styles";
-import { Input } from "./input";
-import { ListPageButton } from "./list-row";
-import { NativeSelect } from "./native-select";
-import { findRshogiEventMeta, RshogiEventMetaLine } from "./rshogi-csa-event-meta";
+import { ListFooterText, ListMoreButton, ListNotice, ListPageButtons } from "./list-footer";
+import { ListFrame } from "./list-frame";
+import { showListTop, useListTopOnChange } from "./list-scroll";
+import { findRshogiEventMeta } from "./rshogi-csa-event-meta";
+import {
+    FILTER_KEYS,
+    NO_DATE_INPUTS,
+    type RshogiDateInputs,
+    type RshogiEventOption,
+    RshogiGameFilterButton,
+    type RshogiGameFilterField,
+    RshogiGameFilterFields,
+    type RshogiGameFilterValues,
+    toFilterValues,
+} from "./rshogi-csa-game-filters";
 import { RshogiCsaGameList, type RshogiGameRowFocus } from "./rshogi-csa-game-list";
 import {
-    MAX_TEXT_LENGTH,
+    isReversedRange,
+    isSearchableEvent,
+    normalizeDate,
     normalizeRshogiGameBrowserSearch,
-    RESULT_OPTIONS,
     type RshogiGameBrowserSearch,
 } from "./rshogi-csa-game-search";
-import { RshogiCsaLiveGamesSection } from "./rshogi-csa-live-games-section";
+import { RshogiCsaLiveGamesSection, RshogiLiveGamesRefresh } from "./rshogi-csa-live-games-section";
 import { formatRshogiEventLabel } from "./rshogi-csa-time-control";
-import {
-    RSHOGI_VENUE_FILTERS,
-    type RshogiVenueFilterKind,
-    rshogiVenueLabel,
-} from "./rshogi-csa-venue";
+import { RSHOGI_VENUE_FILTERS } from "./rshogi-csa-venue";
+import { BottomSheet, focusSheet } from "./shogi-match/components/BottomSheet";
+import { SIDE_FILTERS_QUERY, useMediaQuery } from "./shogi-match/hooks/useMediaQuery";
 
 export {
     normalizeRshogiGameBrowserSearch,
@@ -56,27 +75,45 @@ export {
 } from "./rshogi-csa-game-search";
 
 const PAGE_LIMIT = 50;
-/** 検索の欄に並ぶボタン（詳細条件・検索・クリア）。同じ並びなので、形と地の色をそろえる。 */
-const SEARCH_BUTTON_CLASS =
-    "inline-flex h-9 items-center rounded-md border border-input bg-background px-3 text-sm text-wafuu-sumi transition-colors hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50";
 const SEARCH_PAGE_SIZE = 20;
-interface SearchFormValues {
-    name: string;
-    result: "" | RshogiGameResultKind;
-    from: string;
-    to: string;
-    venue: "" | RshogiVenueFilterKind;
-    event: string;
+/** 日付を直し終えた、または名前を空にし終えたとみなすまでの、手を止めた時間。 */
+const SETTLE_MS = 600;
+/** 選択欄をキーで続けて送ったとみなす間隔。その間の選び直しは「戻る」1 回分にまとめる。 */
+const RESELECT_MS = 1000;
+
+/** 条件の欄の入力。まだ検索していない値も含む。 */
+interface SearchDraft {
+    /** どの条件で一覧を見ている間の入力か。違う条件の一覧では使わない。 */
+    conditionsKey: string;
+    values: RshogiGameFilterValues;
 }
 
-const toFormValues = (search: RshogiGameBrowserSearch): SearchFormValues => ({
-    name: search.name ?? "",
-    result: search.result ?? "",
-    from: search.from ?? "",
-    to: search.to ?? "",
-    venue: search.venue ?? "",
-    event: search.event ?? "",
-});
+type DateProblem = "incomplete" | "reversed";
+
+/**
+ * 入力欄の日付のうち、検索に使えるもの。片側でも途中か、前後が逆なら、両側とも `effective`（一覧に効いている
+ * 条件）の日付のままにする。
+ */
+const readDates = (
+    values: RshogiGameFilterValues,
+    inputs: RshogiDateInputs,
+    effective: RshogiGameBrowserSearch,
+): { from?: string; to?: string; incomplete: ("from" | "to")[]; problem: DateProblem | null } => {
+    const incomplete = (["from", "to"] as const).filter(
+        (side) =>
+            inputs[side]?.validity.badInput ||
+            (values[side] !== "" && normalizeDate(values[side]) === undefined),
+    );
+    const problem =
+        incomplete.length > 0 ? "incomplete" : isReversedRange(values) ? "reversed" : null;
+    const { from, to } = problem ? effective : values;
+    return { from: from || undefined, to: to || undefined, incomplete, problem };
+};
+
+const dateErrorText = (problem: DateProblem | null): string | null => {
+    if (problem === "reversed") return t("viewer.search.invalidDateRangeError");
+    return problem === "incomplete" ? t("viewer.search.incompleteDateError") : null;
+};
 
 /** `key` は操作の行き先の正規化した条件。今の条件と違えば、その操作の結果は届かない。 */
 type StatusOperation = { id: number; kind: "search" | "recent"; key: string };
@@ -93,16 +130,14 @@ const settleStatusOperation = (
     id: number | null,
     text: string,
     setStatus: (text: string) => void,
-    setResultsMinHeight: (height: number | undefined) => void,
 ): void => {
     if (id === null || ref.current?.id !== id) return;
     ref.current = null;
     setStatus(text);
-    setResultsMinHeight(undefined);
 };
 
 const hasSearchCondition = (search: RshogiGameBrowserSearch): boolean =>
-    Object.keys(search).some((key) => key !== "page");
+    Object.keys(search).some((key) => key !== "page" && key !== "live");
 
 const dateStartMs = (value: string | undefined): number | undefined => {
     if (!value) return undefined;
@@ -134,14 +169,15 @@ const toSearchOptions = (search: RshogiGameBrowserSearch): FetchRshogiGameSearch
 const toEventOptions = (
     events: RshogiGameEventSummary[],
     displayedGames: RshogiGameSummary[],
-    selected: string,
-): { event: string; label: string }[] => {
+    selected: readonly (string | undefined)[],
+): RshogiEventOption[] => {
     const counts = new Map<string, number | undefined>();
     for (const entry of events) {
+        if (!isSearchableEvent(entry.event)) continue;
         counts.set(entry.event, (counts.get(entry.event) ?? 0) + entry.games);
     }
     for (const { event } of displayedGames) {
-        if (event && !counts.has(event)) counts.set(event, undefined);
+        if (event && isSearchableEvent(event) && !counts.has(event)) counts.set(event, undefined);
     }
     const named = [...counts.entries()].map(([event, games]) => ({
         event,
@@ -157,30 +193,56 @@ const toEventOptions = (
     );
     const options = named.map(({ event, games, name }) => ({
         event,
+        name,
         label:
             games === undefined
                 ? name
                 : t("viewer.search.playerOptionLabel", { name, count: games }),
     }));
     // イベント一覧に無い値 (一覧の取得失敗時や、リンクで直接指定された場合) も選択肢に出す。
-    if (selected && !counts.has(selected))
-        options.unshift({ event: selected, label: formatRshogiEventLabel(selected) });
+    for (const event of new Set(selected)) {
+        if (!event || counts.has(event)) continue;
+        const name = formatRshogiEventLabel(event);
+        options.unshift({ event, name, label: name });
+    }
     return options;
 };
 
-const describeError = (error: unknown, fallback: string): string =>
-    error instanceof Error ? error.message : `${fallback}: ${String(error)}`;
+/** 表示中の検索結果と、その条件 (ページを除く) のキー。 */
+interface ShownSearch {
+    page: RshogiGameSearchPage;
+    conditionsKey: string;
+}
+
+/** 失敗した検索。`list` は出せる行が無い失敗、`page` は出ている一覧を残した失敗で、取りに行ったページを持つ。 */
+type SearchFailure = { kind: "list" } | { kind: "page"; page: number };
 
 export interface RshogiGameBrowserChangeOptions {
     replace?: boolean;
-    /** 条件を外す操作。結果欄へフォーカスを移しているので、呼び出し側はページ先頭へスクロールしない。 */
+    /** 同じ画面の中の操作。呼び出し側はページ先頭へスクロールしない。 */
     keepScroll?: boolean;
+    /** 押した操作ではなく、検索の応答に合わせた変更。棋譜を開き始めた後にも届く。 */
+    isResponse?: boolean;
+}
+
+/** 一覧から棋譜や観戦へ移る前に読んであったもの。呼び出し側が持ち、一覧へ戻ったときに渡し直す。 */
+export interface RshogiReadGameLists {
+    /** 続きまで読んだ終局済みの棋譜。 */
+    recent?: RshogiGameListPage;
+    /** 進行中の対局。観戦している間に終局した行も残す。 */
+    live?: RshogiLiveGameListSnapshot;
 }
 
 interface RshogiCsaGameBrowserProps {
     returnFocus?: RshogiGameRowFocus & { live: boolean };
     initialRecentGames?: RshogiGameListPage;
+    /** 新着順の一覧を最初に読んだとき。 */
+    onLoadRecentGames?: (page: RshogiGameListPage) => void;
+    /** 新着順の一覧の続きを読み足したとき。 */
     onExpandRecentGames?: (page: RshogiGameListPage) => void;
+    initialLiveGames?: RshogiLiveGameListSnapshot;
+    /** 進行中の対局の一覧を読んだ・読み足したとき。 */
+    onLiveGamesChange?: (snapshot: RshogiLiveGameListSnapshot) => void;
     /** rshogi 配信 API のベース URL。空のときはモック fixture を使う。 */
     apiBaseUrl?: string;
     /** 現在の絞り込み条件。 */
@@ -190,120 +252,22 @@ interface RshogiCsaGameBrowserProps {
         search: RshogiGameBrowserSearch,
         options?: RshogiGameBrowserChangeOptions,
     ) => void;
-    /** 終局済みの対局を選んだとき。 */
-    onSelectGame: (gameId: string) => void;
+    /** 終局済みの対局を選んだとき。`element` は押した行。 */
+    onSelectGame: (gameId: string, element: HTMLElement) => void;
     /** 終局済みの対局の URL。渡すと一覧のカードをリンクにする。 */
     getGameHref?: (gameId: string) => string;
-    /** 進行中の対局を選んだとき。省くと、進行中の対局の欄を出さない（終局済みの棋譜だけを選ぶ画面）。 */
-    onSelectLiveGame?: (gameId: string) => void;
-}
-
-/** 「詳細条件」に入る欄 (イベント・結果・終了日) のうち、値が入っている数。 */
-function countDetailConditions(search: RshogiGameBrowserSearch): number {
-    return [search.event, search.result, search.from, search.to].filter(
-        (value) => value !== undefined && value !== "",
-    ).length;
-}
-
-type ConditionKey = Exclude<keyof RshogiGameBrowserSearch, "page">;
-
-function describeConditions(
-    conditions: RshogiGameBrowserSearch,
-    events: RshogiGameEventSummary[],
-): { key: ConditionKey; label: string }[] {
-    const items: { key: ConditionKey; label: string }[] = [];
-    if (conditions.venue) {
-        const venue = RSHOGI_VENUE_FILTERS.find((filter) => filter.kind === conditions.venue);
-        items.push({
-            key: "venue",
-            label: t("viewer.search.venueFilterLabel", {
-                venue: venue ? rshogiVenueLabel(venue.kind) : conditions.venue,
-            }),
-        });
-    }
-    if (conditions.name)
-        items.push({
-            key: "name",
-            label: t("viewer.search.playerFilterLabel", { name: conditions.name }),
-        });
-    if (conditions.event) {
-        const label = findRshogiEventMeta(events, conditions.event)?.title ?? conditions.event;
-        items.push({ key: "event", label: t("viewer.search.eventFilterLabel", { event: label }) });
-    }
-    if (conditions.result) {
-        const result = RESULT_OPTIONS.find((option) => option.value === conditions.result);
-        items.push({
-            key: "result",
-            label: t("viewer.search.resultFilterLabel", {
-                result: result ? t(result.label) : conditions.result,
-            }),
-        });
-    }
-    if (conditions.from)
-        items.push({
-            key: "from",
-            label: t("viewer.search.fromFilterLabel", { date: conditions.from }),
-        });
-    if (conditions.to)
-        items.push({ key: "to", label: t("viewer.search.toFilterLabel", { date: conditions.to }) });
-    return items;
-}
-
-function AppliedConditions({
-    conditions,
-    onRemove,
-    onClear,
-}: {
-    conditions: { key: ConditionKey; label: string }[];
-    onRemove: (key: ConditionKey) => void;
-    onClear: () => void;
-}): ReactElement {
-    return (
-        <div className="flex flex-col gap-2">
-            <p className="text-xs">{t("viewer.search.clearFiltersHint")}</p>
-            <ul
-                aria-label={t("viewer.search.activeFiltersLabel")}
-                className="flex flex-wrap items-center gap-2"
-            >
-                {conditions.map((condition) => (
-                    <li key={condition.key} className="min-w-0 max-w-full">
-                        <button
-                            type="button"
-                            onClick={() => onRemove(condition.key)}
-                            aria-label={t("viewer.search.removeFilterButton", {
-                                filter: condition.label,
-                            })}
-                            className="flex min-h-8 max-w-full items-center gap-1 rounded-full border border-border bg-background px-3 text-left text-xs text-wafuu-sumi hover:border-wafuu-shu hover:text-wafuu-shu"
-                        >
-                            {/* 長い値は 1 行のまま省略する (全文は読み上げ名にある)。 */}
-                            <span className="min-w-0 truncate">{condition.label}</span>
-                            <span aria-hidden="true" className="flex-none">
-                                ×
-                            </span>
-                        </button>
-                    </li>
-                ))}
-                {conditions.length > 1 && (
-                    <li>
-                        <button
-                            type="button"
-                            onClick={onClear}
-                            className="min-h-8 rounded-md px-2 text-xs text-wafuu-sumi underline underline-offset-2"
-                        >
-                            {t("viewer.search.clearButton")}
-                        </button>
-                    </li>
-                )}
-            </ul>
-        </div>
-    );
+    /** 進行中の対局を選んだとき。省くと、進行中の対局への切り替えを出さない（終局済みの棋譜だけを選ぶ画面）。 */
+    onSelectLiveGame?: (gameId: string, element: HTMLElement) => void;
 }
 
 export function RshogiCsaGameBrowser({
     returnFocus,
     apiBaseUrl,
     initialRecentGames,
+    onLoadRecentGames,
     onExpandRecentGames,
+    initialLiveGames,
+    onLiveGamesChange,
     search,
     onSearchChange,
     onSelectGame,
@@ -313,37 +277,55 @@ export function RshogiCsaGameBrowser({
     const [games, setGames] = useState<RshogiGameSummary[]>(initialRecentGames?.games ?? []);
     const [nextCursor, setNextCursor] = useState(initialRecentGames?.nextCursor);
     const [isLoading, setIsLoading] = useState(!initialRecentGames);
-    const [errorMessage, setErrorMessage] = useState<string | null>(null);
-    const [searchForm, setSearchForm] = useState<SearchFormValues>(() => toFormValues(search));
-    const [searchPage, setSearchPage] = useState<RshogiGameSearchPage | null>(null);
-    const [isSearchLoading, setIsSearchLoading] = useState(false);
-    const [events, setEvents] = useState<RshogiGameEventSummary[]>([]);
-    /** イベント・結果・終了日の欄を開いているか。条件が入っている間は開いて始める。 */
-    const [isDetailOpen, setIsDetailOpen] = useState<boolean>(
-        () => countDetailConditions(search) > 0,
+    const [recentFailure, setRecentFailure] = useState<"list" | "more" | null>(null);
+    /** 新着順の一覧を取り直す操作の回数。 */
+    const [recentAttempt, setRecentAttempt] = useState(0);
+    // 検索中も前の結果を残し、次の結果が届いてから入れ替える。
+    const [shownSearch, setShownSearch] = useState<ShownSearch | null>(null);
+    const [searchFailure, setSearchFailure] = useState<SearchFailure | null>(null);
+    const [isSearchLoading, setIsSearchLoading] = useState(() =>
+        hasSearchCondition(normalizeRshogiGameBrowserSearch({ ...search })),
     );
-    /** 終了日の範囲が逆のまま検索を押したか。押すまでは、入力の途中でメッセージを出さない。 */
-    const [showDateRangeError, setShowDateRangeError] = useState(false);
-    const resultsRef = useRef<HTMLFieldSetElement>(null);
-    /** チップで外した条件。外した欄だけを空にし、他の欄の未送信の入力と詳細条件の開閉は残す。 */
-    const removedConditionRef = useRef<keyof SearchFormValues | null>(null);
-    // 読み上げは利用者が条件を変えた操作 (チップ・クリア・検索) だけ。操作ごとに番号を振り、
-    // その操作に対する取得が成功したときだけ件数を出し、失敗したら空にする。ページ送りは読み上げない。
-    const [status, setStatus] = useState("");
-    const statusOperationRef = useRef<StatusOperation | null>(null);
-    // チップ・クリアで再検索するあいだ結果欄が「読み込み中」の 1 行に縮むと、下の並びが上下する。
-    // その操作の結果が出るまで、押した時点の高さを保つ。
-    const [resultsMinHeight, setResultsMinHeight] = useState<number | undefined>(undefined);
-    const statusOperationCountRef = useRef(0);
-    const [lastSearchFailed, setLastSearchFailed] = useState(false);
-    // ボタン操作に対応する取得結果だけでフォーカスする。
-    const pendingPageFocusRef = useRef<{ key: string; result: RshogiGameSearchPage | null } | null>(
+    /** 取りに行っているページ。押したページは、出せてから `onSearchChange` で渡す。 */
+    const [loadingPage, setLoadingPage] = useState<number | null>(null);
+    const [events, setEvents] = useState<RshogiGameEventSummary[]>([]);
+    /** 狭い画面の条件の面。値は決定するまで一覧に効かせず、閉じたら捨てる。 */
+    const [sheet, setSheet] = useState(() => ({
+        isOpen: false,
+        /** どの条件の一覧の上で開いたか。 */
+        conditionsKey: "",
+        values: toFilterValues({}),
+        dateProblem: null as DateProblem | null,
+    }));
+    /** 日付の欄を打った回数。打つたびに、手を止めた時間を測り直す。 */
+    const [dateEditCount, setDateEditCount] = useState(0);
+    /** 日付の欄を作り直した回数。値が空のまま残る入力の途中（年だけなど）は、作り直さないと消えない。 */
+    const [dateResetCount, setDateResetCount] = useState(0);
+    const isSideLayout = useMediaQuery(SIDE_FILTERS_QUERY);
+    const track = useUsageTracker();
+    const sheetFormId = useId();
+    const dateInputsRef = useRef<RshogiDateInputs>({ from: null, to: null });
+    /** 同じ欄を続けて直している間の検索。「戻る」1 回で、直す前の条件に戻す。 */
+    const editingRef = useRef<{ field: RshogiGameFilterField; key: string; at: number } | null>(
         null,
     );
+    const isSheetSubmittedRef = useRef(false);
+    const isMovingFocusRef = useRef(false);
+    const resultsRef = useRef<HTMLElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
+    // 読み上げは利用者が条件を変えた操作だけ。操作ごとに番号を振り、
+    // その操作に対する取得が成功したときだけ件数を出し、失敗したら空にする。ページ送りは足の範囲を読み上げる。
+    const [status, setStatus] = useState("");
+    const statusOperationRef = useRef<StatusOperation | null>(null);
+    const statusOperationCountRef = useRef(0);
+    // ボタン操作に対応する取得結果だけでフォーカスする。`from` は押したときにフォーカスがあった要素。
+    const pendingPageFocusRef = useRef<{
+        key: string;
+        result: RshogiGameSearchPage | null;
+        from: Element | null;
+    } | null>(null);
     // 取得済みの結果に合わせて URL を直すときは再取得しない。
     const skipSearchKeyRef = useRef<string | null>(null);
-    // ページ取得に失敗した際、表示中の結果と同じ条件にだけ戻す。
-    const displayedConditionsRef = useRef<string | null>(null);
     // 接続先が変わった場合は前の接続先の結果を破棄する。
     const searchBaseUrlRef = useRef(apiBaseUrl);
     const searchControllerRef = useRef<AbortController | null>(null);
@@ -356,20 +338,43 @@ export function RshogiCsaGameBrowser({
     });
 
     // 条件の中身が同じなら、呼び出し側がオブジェクトを作り直しても検索し直さない。
-    const appliedSearch = normalizeRshogiGameBrowserSearch({ ...search });
-    const searchKey = JSON.stringify(appliedSearch);
-    const { page: _page, ...appliedConditions } = appliedSearch;
+    const {
+        page: appliedPage = 1,
+        live,
+        ...appliedConditions
+    } = normalizeRshogiGameBrowserSearch({
+        ...search,
+    });
+    const isLive = live === 1 && onSelectLiveGame !== undefined;
+    /** 最後に選んだ側。検索の応答で条件を直すとき、待つ間に選んだ側を取り消さない。 */
+    const chosenLiveRef = useRef(live);
+    useEffect(() => {
+        chosenLiveRef.current = live;
+    }, [live]);
+    /** 終局済みの棋譜の、指定したページへの行き先。 */
+    const pageDestination = (page: number): RshogiGameBrowserSearch => ({
+        ...appliedConditions,
+        ...(page > 1 ? { page } : {}),
+    });
+    const searchKey = JSON.stringify(pageDestination(appliedPage));
     const conditionsKey = JSON.stringify(appliedConditions);
-    const isSearchMode = hasSearchCondition(appliedSearch);
+    const [draft, setDraft] = useState<SearchDraft>(() => ({
+        conditionsKey,
+        values: toFilterValues(appliedConditions),
+    }));
+    /** 一覧の横の欄の、日付の入力の誤り。逆の範囲は、直すまで出し続ける。 */
+    const [dateProblem, setDateProblem] = useState<DateProblem | null>(null);
+    /** 欄で最後に効かせた条件。`search` に届くまでの間も、欄を効いている見た目にする。 */
+    const committed = JSON.parse(draft.conditionsKey) as RshogiGameBrowserSearch;
+    const isSearchMode = hasSearchCondition(appliedConditions);
+    const liveGames = useRshogiLiveGameList(apiBaseUrl, {
+        enabled: onSelectLiveGame !== undefined,
+        isShown: isLive,
+        initial: initialLiveGames,
+        onChange: onLiveGamesChange,
+    });
 
     /** 行き先が今の条件と同じなら取得は走らないので、`rerun` (同じ条件で取り直す) 以外は始めない。 */
-    const holdResultsHeight = (): void => {
-        const results = resultsRef.current;
-        if (!results) return;
-        results.focus({ preventScroll: true });
-        setResultsMinHeight(results.getBoundingClientRect().height);
-    };
-
     const startStatusOperation = (destination: RshogiGameBrowserSearch, rerun = false): void => {
         // 呼び出し側は正規化した条件を渡し直すので、キーも種別も正規化した値から決める。
         const normalized = normalizeRshogiGameBrowserSearch({ ...destination });
@@ -390,7 +395,7 @@ export function RshogiCsaGameBrowser({
     useEffect(() => {
         const operation = statusOperationRef.current;
         if (!operation) {
-            // ページ送りや履歴の移動は読み上げない。前の結果の文は合わなくなるので消しておく。
+            // ページ送りや履歴の移動では件数を読み上げない。前の結果の文は合わなくなるので消しておく。
             // 取得済みの結果に URL だけを合わせたときは、文がその結果のものなので残す。
             if (skipSearchKeyRef.current !== searchKey) setStatus("");
             return;
@@ -398,33 +403,30 @@ export function RshogiCsaGameBrowser({
         if (operation.key === searchKey) return;
         statusOperationRef.current = null;
         setStatus("");
-        setResultsMinHeight(undefined);
     }, [searchKey]);
 
-    // 要求した行き先の取得結果かどうかは参照の一致で見る。runSearch は setSearchPage に渡す値と
+    // 要求した行き先の取得結果かどうかは参照の一致で見る。runSearch は setShownSearch に渡す値と
     // 同じオブジェクトを pendingPageFocusRef に入れる。
     useEffect(() => {
-        if (
-            !searchPage ||
-            searchKey !== pendingPageFocusRef.current?.key ||
-            searchPage !== pendingPageFocusRef.current.result ||
-            searchPage.page !== (appliedSearch.page ?? 1)
-        )
+        const pending = pendingPageFocusRef.current;
+        if (!shownSearch || pending?.key !== searchKey || pending.result !== shownSearch.page)
             return;
         pendingPageFocusRef.current = null;
+        // 待つ間に別の欄や条件の面へ移っていたら、そこでの入力を中断させない。
+        const active = document.activeElement;
+        if (active && active !== document.body && active !== pending.from) return;
         resultsRef.current?.focus({ preventScroll: true });
-        resultsRef.current?.scrollIntoView({
-            behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-                ? "instant"
-                : "smooth",
-            block: "start",
-        });
-    }, [searchPage, searchKey, appliedSearch.page]);
+    }, [shownSearch, searchKey]);
 
-    // 新着順の一覧。検索モードのあいだは使わないので取得しない (検索結果の画面に、裏で
-    // 走った新着一覧の取得失敗が出ることも無くなる)。検索をやめたときに未取得なら取得する。
+    const reportRecentGames = useEffectEvent((page: RshogiGameListPage) =>
+        onLoadRecentGames?.(page),
+    );
+
+    // 新着順の一覧。検索と進行中の対局のあいだは使わないので取得しない (検索結果の画面に、裏で
+    // 走った新着一覧の取得失敗が出ることも無くなる)。新着順に戻したときに未取得なら取得する。
+    // biome-ignore lint/correctness/useExhaustiveDependencies: recentAttempt は「再試行」の再取得トリガー。effect 本体では読まないが、依存に含めることで再実行させる。
     useEffect(() => {
-        if (isSearchMode) return;
+        if (isSearchMode || isLive) return;
         const abortLoadMore = (): void => {
             loadMoreControllerRef.current?.abort();
             loadMoreControllerRef.current = null;
@@ -433,12 +435,12 @@ export function RshogiCsaGameBrowser({
         const operation = statusOperationFor(statusOperationRef, "recent");
         if (loaded.done && loaded.baseUrl === apiBaseUrl) {
             setIsLoading(false);
+            setShownSearch(null);
             settleStatusOperation(
                 statusOperationRef,
                 operation,
                 t("viewer.search.latestCountMessage", { count: loaded.count }),
                 setStatus,
-                setResultsMinHeight,
             );
             return abortLoadMore;
         }
@@ -457,25 +459,22 @@ export function RshogiCsaGameBrowser({
                     done: true,
                     count: page.games.length,
                 };
+                setRecentFailure(null);
                 setGames(page.games);
                 setNextCursor(page.nextCursor);
+                reportRecentGames(page);
+                setShownSearch(null);
                 settleStatusOperation(
                     statusOperationRef,
                     operation,
                     t("viewer.search.latestCountMessage", { count: page.games.length }),
                     setStatus,
-                    setResultsMinHeight,
                 );
             } catch (error) {
                 if (controller.signal.aborted) return;
-                settleStatusOperation(
-                    statusOperationRef,
-                    operation,
-                    "",
-                    setStatus,
-                    setResultsMinHeight,
-                );
-                setErrorMessage(describeError(error, t("viewer.search.listError")));
+                settleStatusOperation(statusOperationRef, operation, "", setStatus);
+                console.error("棋譜一覧の取得に失敗", error);
+                setRecentFailure("list");
             } finally {
                 if (!controller.signal.aborted) setIsLoading(false);
             }
@@ -486,7 +485,7 @@ export function RshogiCsaGameBrowser({
             controller.abort();
             abortLoadMore();
         };
-    }, [apiBaseUrl, isSearchMode]);
+    }, [apiBaseUrl, isSearchMode, isLive, recentAttempt]);
 
     // イベントの選択肢。取得に失敗しても一覧と検索はそのまま使える。
     useEffect(() => {
@@ -507,14 +506,28 @@ export function RshogiCsaGameBrowser({
         };
     }, [apiBaseUrl]);
 
+    /** 検索の応答に合わせて、呼び出し側のページを変える。 */
+    const settlePage = (destination: RshogiGameBrowserSearch, replace: boolean): void =>
+        onSearchChange(
+            { ...destination, live: chosenLiveRef.current },
+            { ...(replace ? { replace } : {}), keepScroll: true, isResponse: true },
+        );
+
+    /**
+     * `page` が呼び出し側のページと違えば、出せてから呼び出し側へ渡す。取得を待つ間も失敗した後も、
+     * 呼び出し側のページは出しているページのままになり、失敗と再試行で履歴が増えない。
+     */
     const runSearch = async (conditions: RshogiGameBrowserSearch, page: number): Promise<void> => {
+        const requestKey = JSON.stringify(pageDestination(page));
+        const isApplied = page === appliedPage;
         searchControllerRef.current?.abort();
         const controller = new AbortController();
         searchControllerRef.current = controller;
         const operation = statusOperationFor(statusOperationRef, "search");
         setIsSearchLoading(true);
-        setErrorMessage(null);
-        setLastSearchFailed(false);
+        setLoadingPage(page);
+        // 行を出せていない失敗は、次の結果が届くまで残す (消すと、前の条件の行が一瞬戻る)。
+        setSearchFailure((failed) => (failed?.kind === "list" ? failed : null));
         // 範囲外のページを補正して取得し直すあいだは、読み込み中のままにする。
         let isRedirecting = false;
         try {
@@ -527,79 +540,77 @@ export function RshogiCsaGameBrowser({
             });
             if (controller.signal.aborted) return;
             const lastPage = Math.max(1, Math.ceil(result.totalCount / result.pageSize));
-            const resolvedPage = result.totalCount > 0 && page > lastPage ? lastPage : result.page;
-            const destination = {
-                ...appliedConditions,
-                ...(resolvedPage > 1 ? { page: resolvedPage } : {}),
-            };
+            const isPastEnd = result.totalCount > 0 && page > lastPage;
+            const resolvedPage = isPastEnd ? lastPage : result.page;
+            const destination = pageDestination(resolvedPage);
             const destinationKey = JSON.stringify(destination);
-            if (result.totalCount > 0 && page > lastPage && result.page !== lastPage) {
-                if (pendingPageFocusRef.current?.key === searchKey)
+            if (isPastEnd && result.page !== lastPage) {
+                if (pendingPageFocusRef.current?.key === requestKey)
                     pendingPageFocusRef.current.key = destinationKey;
                 isRedirecting = true;
-                onSearchChange(destination, { replace: true });
+                if (isApplied) settlePage(destination, true);
+                else void runSearch(conditions, lastPage);
                 return;
             }
-            displayedConditionsRef.current = conditionsKey;
-            if (pendingPageFocusRef.current?.key === searchKey) {
-                pendingPageFocusRef.current = { key: destinationKey, result };
+            const pendingFocus = pendingPageFocusRef.current;
+            if (pendingFocus?.key === requestKey) {
+                pendingPageFocusRef.current = { ...pendingFocus, key: destinationKey, result };
             }
-            setSearchPage(result);
+            setSearchFailure(null);
+            setShownSearch({ page: result, conditionsKey });
             settleStatusOperation(
                 statusOperationRef,
                 operation,
                 t("viewer.search.resultCountMessage", { count: result.totalCount }),
                 setStatus,
-                setResultsMinHeight,
             );
-            if (result.page !== page) {
+            if (destinationKey !== searchKey) {
                 skipSearchKeyRef.current = destinationKey;
-                onSearchChange(destination, { replace: true });
+                // 待つ間に進行中の対局へ替えていたら、見ていないページの分だけ「戻る」を増やさない。
+                settlePage(destination, isApplied || chosenLiveRef.current === 1);
             }
         } catch (error) {
             if (controller.signal.aborted) return;
             pendingPageFocusRef.current = null;
-            settleStatusOperation(
-                statusOperationRef,
-                operation,
-                "",
-                setStatus,
-                setResultsMinHeight,
-            );
-            setErrorMessage(describeError(error, t("viewer.search.searchError")));
-            setLastSearchFailed(true);
-            if (
-                searchPage &&
-                displayedConditionsRef.current === conditionsKey &&
-                searchPage.page !== page
-            ) {
-                const previous = {
-                    ...appliedConditions,
-                    ...(searchPage.page > 1 ? { page: searchPage.page } : {}),
-                };
-                skipSearchKeyRef.current = JSON.stringify(previous);
-                onSearchChange(previous, { replace: true });
+            settleStatusOperation(statusOperationRef, operation, "", setStatus);
+            console.error("棋譜の検索に失敗", error);
+            const shownPage =
+                shownSearch?.conditionsKey === conditionsKey ? shownSearch.page.page : page;
+            if (shownPage === page) {
+                setSearchFailure({ kind: "list" });
+                return;
             }
+            setSearchFailure({ kind: "page", page });
+            if (!isApplied) return;
+            const previous = pageDestination(shownPage);
+            skipSearchKeyRef.current = JSON.stringify(previous);
+            settlePage(previous, true);
         } finally {
             if (!controller.signal.aborted && !isRedirecting) setIsSearchLoading(false);
         }
     };
 
-    useEffect(() => {
-        const conditions = JSON.parse(conditionsKey) as RshogiGameBrowserSearch;
-        displayedConditionsRef.current = null;
-        setSearchPage(null);
-        const removed = removedConditionRef.current;
-        removedConditionRef.current = null;
-        if (removed) {
-            // 開閉も利用者が選んだままにする (開くと結果が下へ動く)。
-            setSearchForm((form) => ({ ...form, [removed]: "" }));
-            return;
-        }
-        setSearchForm(toFormValues(conditions));
-        // リンクやイベントタグから詳細条件が入ったとき、絞り込み内容を見えるようにする。
-        if (countDetailConditions(conditions) > 0) setIsDetailOpen(true);
-    }, [conditionsKey]);
+    // 履歴の移動やイベントタグなど、欄の外で条件が変わったら、欄をその条件に合わせる。
+    const syncDraft = useEffectEvent((key: string) => {
+        if (draft.conditionsKey === key) return;
+        setDraft({ conditionsKey: key, values: toFilterValues(appliedConditions) });
+        setDateProblem(null);
+        // 入力の途中の文字が無ければ作り直さない（作り直すと、日付の欄にあるフォーカスが消える）。
+        const { from, to } = dateInputsRef.current;
+        if (from?.validity.badInput || to?.validity.badInput)
+            setDateResetCount((count) => count + 1);
+        editingRef.current = null;
+    });
+    // 欄で選んだ条件が search に届くまでは食い違うので、条件が実際に変わったときだけ合わせる。
+    useEffect(() => syncDraft(conditionsKey), [conditionsKey]);
+
+    /** 出している一覧がどの条件の何ページ目か。最初の一覧が出るまでは null。 */
+    const shownListKey = shownSearch
+        ? `${shownSearch.conditionsKey}/${shownSearch.page.page}`
+        : !isSearchMode && games.length > 0
+          ? "recent"
+          : null;
+    useListTopOnChange(listRef, shownListKey);
 
     const runSearchFromUrl = useEffectEvent(runSearch);
     useEffect(() => {
@@ -612,8 +623,7 @@ export function RshogiCsaGameBrowser({
         );
         if (searchBaseUrlRef.current !== apiBaseUrl) {
             searchBaseUrlRef.current = apiBaseUrl;
-            displayedConditionsRef.current = null;
-            setSearchPage(null);
+            setShownSearch(null);
         }
         if (pendingPageFocusRef.current?.key !== searchKey) pendingPageFocusRef.current = null;
         if (skipSearchKeyRef.current === searchKey) {
@@ -626,8 +636,7 @@ export function RshogiCsaGameBrowser({
             void runSearchFromUrl(conditions, conditions.page ?? 1);
         } else {
             setIsSearchLoading(false);
-            // 検索をやめたら、検索のエラーを新着順の一覧に持ち越さない。
-            setErrorMessage(null);
+            setSearchFailure(null);
         }
         return cancelSearch;
     }, [searchKey, apiBaseUrl]);
@@ -639,7 +648,7 @@ export function RshogiCsaGameBrowser({
         const controller = new AbortController();
         loadMoreControllerRef.current = controller;
         setIsLoading(true);
-        setErrorMessage(null);
+        setRecentFailure(null);
         try {
             const page = await fetchRshogiGameList({
                 baseUrl: apiBaseUrl,
@@ -655,385 +664,593 @@ export function RshogiCsaGameBrowser({
             onExpandRecentGames?.({ games: expanded, nextCursor: page.nextCursor });
         } catch (error) {
             if (controller.signal.aborted) return;
-            setErrorMessage(describeError(error, t("viewer.search.listError")));
+            console.error("棋譜一覧の続きの取得に失敗", error);
+            setRecentFailure("more");
         } finally {
             if (!controller.signal.aborted) setIsLoading(false);
             if (loadMoreControllerRef.current === controller) loadMoreControllerRef.current = null;
         }
     };
 
-    const formSearch = normalizeRshogiGameBrowserSearch({ ...searchForm });
-    const formHasCondition = hasSearchCondition(formSearch);
-    const searchHintId = useId();
-    const needsSearchCondition = !formHasCondition && !isSearchLoading;
-
-    // 終了日の範囲が逆（開始 > 終了）。日付は YYYY-MM-DD なので文字列のまま比べられる。
-    const isDateRangeReversed =
-        searchForm.from !== "" && searchForm.to !== "" && searchForm.from > searchForm.to;
-
-    const handleSearch = (event: FormEvent<HTMLFormElement>): void => {
-        event.preventDefault();
-        if (isDateRangeReversed) {
-            // 詳細条件を畳んだままだと、どの欄が悪いのか分からない。開いて欄のそばに理由を出す。
-            setIsDetailOpen(true);
-            setShowDateRangeError(true);
+    /**
+     * 欄の値を条件にして渡す。途中の日付と逆の範囲は渡さず、今の日付を残す。`isForced` は、条件が同じでも
+     * 取り直す（失敗した後の検索など）。`inputs` は、途中の文字が残っていないかを見る日付の欄。
+     */
+    const commitDraft = (
+        values: RshogiGameFilterValues,
+        field: RshogiGameFilterField,
+        { isForced = false, inputs = dateInputsRef.current } = {},
+    ): void => {
+        const { from, to, problem } = readDates(values, inputs, committed);
+        if (problem === "reversed" || isForced) setDateProblem(problem);
+        const next = normalizeRshogiGameBrowserSearch({ ...values, from, to });
+        const key = JSON.stringify(next);
+        setDraft({ conditionsKey: key, values });
+        if (key === draft.conditionsKey) {
+            if (!isForced || problem || !hasSearchCondition(next)) return;
+            track("ui_action", { action: "viewer.search" });
+            // ページが変わるときは、出せてから先頭を見せる。
+            if (appliedPage === 1) showListTop(listRef.current);
+            startStatusOperation(next, true);
+            void runSearch(next, 1);
             return;
         }
-        if (!formHasCondition) return;
-        if (JSON.stringify(formSearch) === searchKey) {
-            // 条件が同じままの再検索 (エラー後のやり直しなど)。
-            startStatusOperation(formSearch, true);
-            void runSearch(formSearch, 1);
-            return;
-        }
-        startStatusOperation(formSearch);
-        onSearchChange(formSearch);
+        const editing = editingRef.current;
+        const isContinued =
+            editing?.field === field &&
+            editing.key === draft.conditionsKey &&
+            (field === "dates" || field === "name" || Date.now() - editing.at < RESELECT_MS);
+        editingRef.current = { field, key, at: Date.now() };
+        if (hasSearchCondition(next)) track("ui_action", { action: "viewer.search" });
+        startStatusOperation(next);
+        onSearchChange(next, { keepScroll: true, ...(isContinued ? { replace: true } : {}) });
     };
 
-    // 範囲を直したら、検索を押し直さなくてもメッセージは消える。
-    const dateRangeErrorVisible = showDateRangeError && isDateRangeReversed;
+    const handleDraftChange = (
+        field: RshogiGameFilterField,
+        values: RshogiGameFilterValues,
+    ): void => {
+        if (field === "dates") {
+            setDateEditCount((count) => count + 1);
+            setDateProblem((problem) =>
+                problem === "reversed" && isReversedRange(values) ? problem : null,
+            );
+        }
+        if (field === "name" || field === "dates") setDraft({ ...draft, values });
+        else commitDraft(values, field);
+    };
 
-    const handleClear = (options?: RshogiGameBrowserChangeOptions): void => {
-        setSearchForm(toFormValues({}));
-        setShowDateRangeError(false);
-        setErrorMessage(null);
-        if (isSearchMode) {
-            startStatusOperation({});
-            onSearchChange({}, options);
+    const commitDates = (
+        values: RshogiGameFilterValues,
+        inputs: RshogiDateInputs = dateInputsRef.current,
+    ): void => {
+        const { from, to, problem } = readDates(values, inputs, committed);
+        if (problem !== "incomplete") setDateProblem(problem);
+        if (from !== committed.from || to !== committed.to)
+            commitDraft(values, "dates", { inputs });
+    };
+
+    const isSideShown = isSideLayout && !isLive;
+    const settleDates = useEffectEvent(() => commitDates(draft.values));
+    useEffect(() => {
+        if (!isSideShown || dateEditCount === 0) return;
+        const timer = setTimeout(() => settleDates(), SETTLE_MS);
+        return () => clearTimeout(timer);
+    }, [isSideShown, dateEditCount]);
+
+    const commitName = (): void => {
+        const name = draft.values.name.trim();
+        if (name !== (committed.name ?? "")) commitDraft({ ...draft.values, name }, "name");
+    };
+
+    // 名前を消しただけでも条件は外れて見えるので、欄を離れるのを待たない。打っている途中の名前では検索しない。
+    const settleEmptyName = useEffectEvent(commitName);
+    const isNameEmpty = draft.values.name.trim() === "";
+    useEffect(() => {
+        if (!isSideShown || !isNameEmpty) return;
+        const timer = setTimeout(() => settleEmptyName(), SETTLE_MS);
+        return () => clearTimeout(timer);
+    }, [isSideShown, isNameEmpty]);
+
+    // 欄が消えると日付の途中の文字は失われる。効いていない入力を残すと、出し直した欄と一覧が食い違うので捨てる。
+    useEffect(() => {
+        if (isSideShown) return;
+        setDateEditCount(0);
+        setDateProblem(null);
+        // 履歴の移動では条件も同時に変わるので、syncDraft が合わせた後の条件から作り直す。
+        setDraft(({ conditionsKey }) => ({
+            conditionsKey,
+            values: toFilterValues(JSON.parse(conditionsKey) as RshogiGameBrowserSearch),
+        }));
+    }, [isSideShown]);
+
+    /** 条件の面を出せる一覧の条件。面を出さない画面では null。 */
+    const sheetConditionsKey = isSideLayout || isLive ? null : conditionsKey;
+    // 面を開いたまま画面の並びか条件が変わったら、入れかけの値ごと閉じる。残すと、後で古い値の面が出直す。
+    useEffect(() => {
+        setSheet((shown) =>
+            shown.isOpen && shown.conditionsKey !== sheetConditionsKey
+                ? { ...shown, isOpen: false }
+                : shown,
+        );
+    }, [sheetConditionsKey]);
+
+    /** 押した操作が消えるときに、残る結果の欄へフォーカスを移す。欄を離れた扱いにはしない。 */
+    const focusResults = (): void => {
+        isMovingFocusRef.current = true;
+        resultsRef.current?.focus({ preventScroll: true });
+        isMovingFocusRef.current = false;
+    };
+
+    const handleLeave = (field: "name" | "dates"): void => {
+        if (isMovingFocusRef.current) return;
+        if (field === "name") leaveName();
+        else leaveDates();
+        editingRef.current = null;
+    };
+
+    const leaveName = (): void => {
+        setDraft({ ...draft, values: { ...draft.values, name: draft.values.name.trim() } });
+        commitName();
+    };
+
+    const leaveDates = (): void => {
+        const { incomplete } = readDates(draft.values, dateInputsRef.current, committed);
+        const values = { ...draft.values };
+        for (const side of incomplete) values[side] = committed[side] ?? values[side];
+        setDraft({ ...draft, values });
+        if (incomplete.some((side) => committed[side] === undefined)) setDateProblem("incomplete");
+        // 効いている日付に戻した側は、直し終えた扱いにする。欄に残る途中の文字は、次の描画で消える。
+        else commitDates(values, NO_DATE_INPUTS);
+    };
+
+    const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
+        event.preventDefault();
+        const { submitter } = event.nativeEvent as SubmitEvent;
+        // 虫めがねのボタンは、名前が検索に効くと外すボタンに替わる。
+        if (draft.values.name.trim() && submitter && submitter === document.activeElement)
+            focusResults();
+        // 虫めがねを押したときも Enter でも送信されるので、どの欄からかはフォーカスで見分ける。空の欄からは、
+        // ほかの条件の一覧を取り直さない。
+        const { from, to } = dateInputsRef.current;
+        const isFromDates = [from, to].some((input) => input && input === document.activeElement);
+        const isEmpty = isFromDates
+            ? !draft.values.from &&
+              !draft.values.to &&
+              !from?.validity.badInput &&
+              !to?.validity.badInput
+            : isNameEmpty;
+        commitDraft(draft.values, isFromDates ? "dates" : "name", { isForced: !isEmpty });
+        editingRef.current = null;
+    };
+
+    /** 外した欄だけを空にし、ほかの欄の、検索に使えない日付は残す。 */
+    const handleClear = (fields: readonly RshogiGameFilterField[]): void => {
+        const emptied = Object.fromEntries(
+            fields.flatMap((field) => FILTER_KEYS[field]).map((key) => [key, ""]),
+        );
+        const next = normalizeRshogiGameBrowserSearch({ ...committed, ...emptied });
+        const key = JSON.stringify(next);
+        setDraft({ conditionsKey: key, values: { ...draft.values, ...emptied } });
+        if (fields.includes("dates")) {
+            setDateProblem(null);
+            setDateResetCount((count) => count + 1);
+        }
+        editingRef.current = null;
+        focusResults();
+        if (key === draft.conditionsKey) return;
+        startStatusOperation(next);
+        onSearchChange(next, { keepScroll: true });
+    };
+
+    const handleSheetSubmit = (event: FormEvent<HTMLFormElement>): void => {
+        event.preventDefault();
+        const { from, to, problem } = readDates(sheet.values, dateInputsRef.current, {});
+        if (problem) {
+            setSheet({ ...sheet, dateProblem: problem });
+            return;
+        }
+        const next = normalizeRshogiGameBrowserSearch({ ...sheet.values, from, to });
+        isSheetSubmittedRef.current = true;
+        setSheet({ ...sheet, isOpen: false, dateProblem: null });
+        setDateProblem(null);
+        setDraft({ conditionsKey: JSON.stringify(next), values: toFilterValues(next) });
+        if (JSON.stringify(next) !== conditionsKey) {
+            startStatusOperation(next);
+            onSearchChange(next);
+        } else if (hasSearchCondition(next)) {
+            if (appliedPage === 1) showListTop(listRef.current);
+            startStatusOperation(next, true);
+            void runSearch(next, 1);
         }
     };
 
     const handleSelectEvent = (event: string): void => {
         // タグは「そのイベントの一覧へ飛ぶ」操作。入力中・適用中の他の条件 (対局場所・名前・
         // 結果・日付) は引き継がず、イベントだけの絞り込みにする。条件を重ねたいときは
-        // フォームでイベントを選んで検索する。
+        // イベントの欄で選ぶ。
+        // 押したタグは、絞り込んだ一覧では出さない。
+        focusResults();
         startStatusOperation({ event });
         onSearchChange({ event });
     };
 
     const handleSearchPage = (page: number): void => {
         if (!isSearchMode || isSearchLoading) return;
-        const destination = { ...appliedConditions, ...(page > 1 ? { page } : {}) };
-        pendingPageFocusRef.current = { key: JSON.stringify(destination), result: null };
-        onSearchChange(destination);
+        const destination = pageDestination(page);
+        pendingPageFocusRef.current = {
+            key: JSON.stringify(destination),
+            result: null,
+            from: document.activeElement,
+        };
+        // 取得済みの結果に URL を合わせる変更では消えない。残すと、足の範囲と違うページの文になる。
+        setStatus("");
+        void runSearch(appliedConditions, page);
     };
 
-    // ページ送りの失敗では前のページを残す。0 件の表示は、今の条件の直近の検索が成功したときだけ。
-    const showSearchResult =
-        searchPage !== null && !(lastSearchFailed && searchPage.totalCount === 0);
-    const displayedGames = isSearchMode ? (searchPage?.games ?? []) : games;
-    const isSingleSearchPage = searchPage?.page === 1 && !searchPage.hasNext;
-    const rangeStart =
-        searchPage && searchPage.totalCount > 0
-            ? (searchPage.page - 1) * searchPage.pageSize + 1
-            : 0;
-    const rangeEnd = searchPage
-        ? Math.min(searchPage.page * searchPage.pageSize, searchPage.totalCount)
-        : 0;
-    const eventOptions = toEventOptions(events, displayedGames, searchForm.event);
-    const detailCount = countDetailConditions(formSearch);
-    // イベントで絞り込んでいるときに一覧の上へ出す、そのイベントの正式名称とリンク。
-    const appliedEventMeta = findRshogiEventMeta(events, appliedSearch.event);
+    const isFetching = isSearchMode ? isSearchLoading : isLoading;
+    const isListFailed = isSearchMode ? searchFailure?.kind === "list" : recentFailure === "list";
+    /** 今の条件の検索結果。前の条件の結果を残しているあいだは null。 */
+    const currentSearch =
+        isSearchMode && shownSearch?.conditionsKey === conditionsKey ? shownSearch.page : null;
+    const displayedGames = isListFailed ? [] : (shownSearch?.page.games ?? games);
+    const isStale = isSearchMode ? isSearchLoading : shownSearch !== null;
+    /** 開いた行へ戻すのは、その行を開いた一覧が出てから。先に出している別の一覧にも、同じ対局があり得る。 */
+    const isAppliedListShown = isSearchMode
+        ? currentSearch?.page === appliedPage
+        : shownSearch === null;
+    /** 出している一覧を絞り込んでいるイベント。 */
+    const shownEvent = shownSearch
+        ? (JSON.parse(shownSearch.conditionsKey) as RshogiGameBrowserSearch).event
+        : undefined;
+    const failedPage = searchFailure?.kind === "page" ? searchFailure.page : null;
+    // 欄で選んだイベントは、その名前を出していた行が後ろの一覧から消えても、選択肢に残す。
+    const eventOptions = toEventOptions(events, displayedGames, [
+        appliedConditions.event,
+        draft.values.event,
+        sheet.isOpen ? sheet.values.event : undefined,
+    ]);
+    const canClearAll =
+        isSearchMode ||
+        (isSideLayout && (dateProblem !== null || Object.values(draft.values).some(Boolean)));
+    const handleClearAll = (): void =>
+        handleClear(Object.keys(FILTER_KEYS) as RshogiGameFilterField[]);
+
+    const listNotice = isFetching ? (
+        <ListNotice>{t("common.loadingMessage")}</ListNotice>
+    ) : isListFailed ? (
+        <ListNotice
+            isError
+            onRetry={() => {
+                if (isSearchMode) void runSearch(appliedConditions, appliedPage);
+                else setRecentAttempt((attempt) => attempt + 1);
+            }}
+        >
+            {isSearchMode ? t("viewer.search.searchError") : t("viewer.search.listError")}
+        </ListNotice>
+    ) : isSearchMode ? (
+        <ListNotice>
+            <p>{t("viewer.search.emptyMessage")}</p>
+            <p className="text-xs">{t("viewer.search.clearFiltersHint")}</p>
+        </ListNotice>
+    ) : (
+        <ListNotice>{t("viewer.recordList.emptyMessage")}</ListNotice>
+    );
+
+    /** 出している検索結果。前の条件の結果も含み、次の結果が届くまで足のボタンを消さない。 */
+    const footerSearch = isListFailed ? null : (shownSearch?.page ?? null);
+    const isSinglePage = footerSearch?.page === 1 && !footerSearch.hasNext;
+    /** 出しているページのほかに、取りに行っているか失敗したページ。1 ページの結果の隣でも、押し直せるようにする。 */
+    const requestedPage = failedPage ?? (isSearchLoading && currentSearch ? loadingPage : null);
+    const hasPageButtons =
+        footerSearch !== null &&
+        ((footerSearch.totalCount > 0 && !isSinglePage) ||
+            (requestedPage !== null && requestedPage !== footerSearch.page));
+
+    const searchFooterText = (
+        <ListFooterText isError={failedPage !== null}>
+            {failedPage !== null
+                ? t("viewer.search.searchError")
+                : currentSearch &&
+                  !isListFailed &&
+                  currentSearch.totalCount > 0 && (
+                      // 条件を変えた結果は status が件数を読む。key で作り直し、範囲を読むのは同じ条件のページ送りだけにする。
+                      <span key={conditionsKey} aria-live="polite">
+                          {isSinglePage
+                              ? t("viewer.search.singlePageLabel", {
+                                    count: currentSearch.totalCount,
+                                })
+                              : t("viewer.search.pageRangeLabel", {
+                                    total: currentSearch.totalCount,
+                                    from: (currentSearch.page - 1) * currentSearch.pageSize + 1,
+                                    to: Math.min(
+                                        currentSearch.page * currentSearch.pageSize,
+                                        currentSearch.totalCount,
+                                    ),
+                                })}
+                      </span>
+                  )}
+        </ListFooterText>
+    );
+
+    const searchFooter = hasPageButtons ? (
+        <nav
+            aria-label={t("viewer.search.paginationLabel")}
+            className="flex min-w-0 flex-1 items-center justify-between gap-2"
+        >
+            {searchFooterText}
+            <ListPageButtons
+                previousLabel={t("viewer.search.previousPageButton")}
+                nextLabel={t("viewer.search.nextPageButton")}
+                page={currentSearch?.page ?? null}
+                hasNext={currentSearch?.hasNext ?? false}
+                isLoading={isSearchLoading}
+                loadingPage={loadingPage}
+                failedPage={failedPage}
+                onRequestPage={handleSearchPage}
+            />
+        </nav>
+    ) : (
+        searchFooterText
+    );
+
+    const recentFooter = (
+        <>
+            <ListFooterText isError={recentFailure === "more"}>
+                {recentFailure === "more"
+                    ? t("common.loadMoreError")
+                    : displayedGames.length > 0 &&
+                      !isStale &&
+                      t("games.list.visibleCount", { count: displayedGames.length })}
+            </ListFooterText>
+            <ListMoreButton
+                data-usage-action="viewer.load_more"
+                hasMore={!isListFailed && nextCursor !== undefined}
+                isLoading={isLoading}
+                failed={recentFailure === "more"}
+                onLoadMore={() => void handleLoadMore()}
+            />
+        </>
+    );
+
+    const sideFilters = (
+        <form
+            onSubmit={handleSubmit}
+            // 標準の検証の吹き出しは、年の途中などの誤りをブラウザごとに違う文で出す。検証は commitDraft で行う。
+            noValidate
+            aria-label={t("viewer.search.formLabel")}
+            className="flex w-76 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border pr-6 [@media(min-height:700px)]:gap-3"
+        >
+            <div>
+                <div className="flex h-8 items-center justify-between gap-2">
+                    <h2 className={SECTION_TITLE_CLASS}>{t("viewer.search.filtersHeading")}</h2>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={!canClearAll}
+                        onClick={handleClearAll}
+                        className="h-8 px-2 font-normal text-wafuu-sumi focus-visible:focus-ring-inset"
+                    >
+                        {t("viewer.search.clearAllButton")}
+                    </Button>
+                </div>
+                <p className="truncate text-xs text-wafuu-sumi-light">
+                    {t("viewer.search.immediateHint")}
+                </p>
+            </div>
+            <RshogiGameFilterFields
+                dateInputsKey={dateResetCount}
+                layout="side"
+                values={draft.values}
+                effective={toFilterValues(committed)}
+                eventOptions={eventOptions}
+                dateInputs={dateInputsRef}
+                dateError={dateErrorText(dateProblem)}
+                onChange={handleDraftChange}
+                onClear={(field) => handleClear([field])}
+                onLeave={handleLeave}
+                onDateKeyUp={() => setDateEditCount((count) => count + 1)}
+                eventMeta={findRshogiEventMeta(events, draft.values.event)}
+            />
+        </form>
+    );
+
+    const filterSheet = (
+        <div className="flex min-w-0 gap-2 landscape-phone:flex-1 landscape-phone:basis-72">
+            <BottomSheet
+                open={sheet.isOpen}
+                onOpenChange={(isOpen) => {
+                    setSheet({
+                        isOpen,
+                        conditionsKey,
+                        // 閉じる動きの間に値が戻って見えないよう、捨てるのは次に開くとき。
+                        values: isOpen ? toFilterValues(appliedConditions) : sheet.values,
+                        dateProblem: null,
+                    });
+                }}
+                title={t("viewer.search.openFiltersButton")}
+                closeLabel={t("common.dismissButton")}
+                trigger={
+                    <RshogiGameFilterButton
+                        conditions={appliedConditions}
+                        eventOptions={eventOptions}
+                        isOpen={sheet.isOpen}
+                    />
+                }
+                footer={
+                    <Button type="submit" form={sheetFormId} data-usage-action="viewer.search">
+                        {t("viewer.search.applyFiltersButton")}
+                    </Button>
+                }
+                onOpenAutoFocus={focusSheet}
+                onCloseAutoFocus={(event) => {
+                    if (!isSheetSubmittedRef.current) return;
+                    isSheetSubmittedRef.current = false;
+                    event.preventDefault();
+                    resultsRef.current?.focus({ preventScroll: true });
+                }}
+            >
+                <form
+                    id={sheetFormId}
+                    onSubmit={handleSheetSubmit}
+                    noValidate
+                    aria-label={t("viewer.search.formLabel")}
+                    className="mx-auto flex max-w-xl flex-col gap-2 landscape-phone:grid landscape-phone:max-w-none landscape-phone:grid-cols-2 landscape-phone:gap-x-4"
+                >
+                    <RshogiGameFilterFields
+                        dateInputsKey={dateResetCount}
+                        layout="sheet"
+                        values={sheet.values}
+                        effective={sheet.values}
+                        eventOptions={eventOptions}
+                        dateInputs={dateInputsRef}
+                        dateError={dateErrorText(sheet.dateProblem)}
+                        onChange={(field, values) =>
+                            setSheet({
+                                ...sheet,
+                                values,
+                                dateProblem: field === "dates" ? null : sheet.dateProblem,
+                            })
+                        }
+                        onClear={(field) => {
+                            const emptied = FILTER_KEYS[field].map((key) => [key, ""]);
+                            setSheet({
+                                ...sheet,
+                                values: { ...sheet.values, ...Object.fromEntries(emptied) },
+                                dateProblem: field === "dates" ? null : sheet.dateProblem,
+                            });
+                            if (field === "dates") setDateResetCount((count) => count + 1);
+                        }}
+                        eventMeta={findRshogiEventMeta(events, sheet.values.event)}
+                    />
+                </form>
+            </BottomSheet>
+            <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={!canClearAll}
+                onClick={handleClearAll}
+                className="h-auto w-14 shrink-0 whitespace-normal text-balance px-1 text-xs font-normal leading-4 text-wafuu-sumi"
+            >
+                {t("viewer.search.clearAllButton")}
+            </Button>
+        </div>
+    );
 
     return (
-        <div className="flex flex-col gap-4">
-            {onSelectLiveGame && (
-                <RshogiCsaLiveGamesSection
-                    returnFocus={returnFocus?.live ? returnFocus : undefined}
-                    apiBaseUrl={apiBaseUrl}
-                    onSelectGame={onSelectLiveGame}
-                />
+        <div className="flex flex-1 flex-col gap-3 page-fill:min-h-0">
+            {!onSelectLiveGame && <h2 className="sr-only">{t("viewer.search.heading")}</h2>}
+            {(onSelectLiveGame || !isSideLayout) && (
+                // 高さの無い画面では、条件の箱を切り替えと同じ行に置き、一覧を広く見せる。
+                <div className="flex flex-col gap-3 landscape-phone:flex-row landscape-phone:flex-wrap landscape-phone:items-center">
+                    {onSelectLiveGame && (
+                        <div
+                            className={cn(
+                                "flex flex-wrap items-center justify-between gap-2 md:min-h-9",
+                                isLive && "landscape-phone:flex-1",
+                            )}
+                        >
+                            <ChoiceGroup
+                                size="sm"
+                                steadyWidth
+                                value={isLive ? "live" : "finished"}
+                                onChange={(value) => {
+                                    if ((value === "live") === isLive) return;
+                                    chosenLiveRef.current = value === "live" ? 1 : undefined;
+                                    // 欄を離れて効かせた条件は、まだ search に届いていないことがある。
+                                    const isArriving = draft.conditionsKey !== conditionsKey;
+                                    onSearchChange(
+                                        {
+                                            ...(isArriving
+                                                ? committed
+                                                : pageDestination(appliedPage)),
+                                            ...(value === "live" ? { live: 1 } : {}),
+                                        },
+                                        { replace: true, keepScroll: true },
+                                    );
+                                }}
+                                optionClassName="max-md:min-h-10"
+                                options={[
+                                    { value: "finished", label: t("viewer.search.heading") },
+                                    {
+                                        value: "live",
+                                        label: (
+                                            <>
+                                                {t("viewer.liveSection.heading")}{" "}
+                                                <span className="inline-block w-[3ch] text-right tabular-nums">
+                                                    {liveGames.count !== null &&
+                                                        `${liveGames.count}${liveGames.hasMore ? "+" : ""}`}
+                                                </span>
+                                            </>
+                                        ),
+                                    },
+                                ]}
+                            />
+                            {isLive && <RshogiLiveGamesRefresh live={liveGames} />}
+                        </div>
+                    )}
+                    {!isLive && !isSideLayout && filterSheet}
+                </div>
             )}
 
-            <section
-                aria-labelledby="rshogi-finished-games-heading"
-                className="flex flex-col gap-3"
-            >
-                <h2 id="rshogi-finished-games-heading" className={SECTION_TITLE_CLASS}>
-                    {t("viewer.search.heading")}
-                </h2>
-
-                {/*
-                    ブラウザの標準の入力検証は使わない (noValidate)。詳細条件を畳んでいると、
-                    非表示の欄の検証に失敗しても何も表示されず、検索できない理由が分からない。
-                    検証は handleSearch で行う。
-                */}
-                <form
-                    onSubmit={handleSearch}
-                    noValidate
-                    className="flex flex-col gap-2"
-                    aria-label={t("viewer.search.formLabel")}
-                >
-                    <div className="flex flex-wrap items-center gap-2">
-                        <NativeSelect
-                            aria-label={t("viewer.search.venueSelectLabel")}
-                            value={searchForm.venue}
-                            onChange={(event) =>
-                                setSearchForm({
-                                    ...searchForm,
-                                    venue: event.target.value as SearchFormValues["venue"],
-                                })
-                            }
-                            className="h-9 w-full text-sm sm:w-auto"
-                            wrapperClassName="basis-full sm:basis-auto"
-                        >
-                            {/* 選んだ後も何の欄か分かるよう、どの選択肢にも「対局場所:」を付ける。 */}
-                            <option value="">{t("viewer.search.allVenuesOptionLabel")}</option>
-                            {RSHOGI_VENUE_FILTERS.map((filter) => (
-                                <option key={filter.kind} value={filter.kind}>
-                                    {t("viewer.search.venueFilterLabel", {
-                                        venue: rshogiVenueLabel(filter.kind),
-                                    })}
-                                </option>
-                            ))}
-                        </NativeSelect>
-                        <Input
-                            aria-label={t("viewer.search.playerInputLabel")}
-                            value={searchForm.name}
-                            maxLength={MAX_TEXT_LENGTH}
-                            onChange={(event) =>
-                                setSearchForm({ ...searchForm, name: event.target.value })
-                            }
-                            placeholder={t("viewer.search.playerInputPlaceholder")}
-                            className="h-9 basis-full text-sm sm:min-w-32 sm:flex-1 sm:max-w-64"
-                        />
-                        <button
-                            data-usage-action="viewer.search_detail"
-                            type="button"
-                            onClick={() => setIsDetailOpen(!isDetailOpen)}
-                            aria-expanded={isDetailOpen}
-                            aria-controls="rshogi-search-detail"
-                            className={SEARCH_BUTTON_CLASS}
-                        >
-                            {t("viewer.search.detailsButton")}
-                            {detailCount > 0 ? `（${detailCount}）` : ""}
-                            <span aria-hidden="true">{isDetailOpen ? " ▴" : " ▾"}</span>
-                        </button>
-                        <button
-                            data-usage-action="viewer.search"
-                            type="submit"
-                            disabled={!formHasCondition || isSearchLoading}
-                            aria-describedby={needsSearchCondition ? searchHintId : undefined}
-                            className={SEARCH_BUTTON_CLASS}
-                        >
-                            {isSearchLoading
-                                ? t("viewer.search.searchingButton")
-                                : t("viewer.search.submitButton")}
-                        </button>
-                        {(formHasCondition || isSearchMode) && (
-                            <button
-                                type="button"
-                                onClick={() => handleClear()}
-                                className={SEARCH_BUTTON_CLASS}
-                            >
-                                {t("viewer.search.clearButton")}
-                            </button>
-                        )}
-                        <p
-                            id={searchHintId}
-                            className={`basis-full text-xs text-wafuu-sumi-light ${needsSearchCondition ? "" : "invisible"}`}
-                        >
-                            {t("viewer.search.noFiltersHint")}
-                        </p>
-                    </div>
-                    <div
-                        id="rshogi-search-detail"
-                        hidden={!isDetailOpen}
-                        className={
-                            isDetailOpen
-                                ? "grid gap-2 rounded-md bg-wafuu-washi-warm p-3 sm:grid-cols-2 lg:grid-cols-4"
-                                : undefined
-                        }
-                    >
-                        <label
-                            htmlFor="rshogi-search-event"
-                            className="flex flex-col gap-1 text-xs text-wafuu-sumi"
-                        >
-                            {t("viewer.search.eventSelectLabel")}
-                            <NativeSelect
-                                id="rshogi-search-event"
-                                value={searchForm.event}
-                                onChange={(event) =>
-                                    setSearchForm({ ...searchForm, event: event.target.value })
-                                }
-                                className="h-9 text-sm"
-                            >
-                                <option value="">{t("viewer.search.allEventsOptionLabel")}</option>
-                                {eventOptions.map((option) => (
-                                    <option key={option.event} value={option.event}>
-                                        {option.label}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </label>
-                        <label
-                            htmlFor="rshogi-search-result"
-                            className="flex flex-col gap-1 text-xs text-wafuu-sumi"
-                        >
-                            {t("viewer.search.resultSelectLabel")}
-                            <NativeSelect
-                                id="rshogi-search-result"
-                                value={searchForm.result}
-                                onChange={(event) =>
-                                    setSearchForm({
-                                        ...searchForm,
-                                        result: event.target.value as SearchFormValues["result"],
-                                    })
-                                }
-                                className="h-9 text-sm"
-                            >
-                                <option value="">{t("viewer.search.allResultsOptionLabel")}</option>
-                                {RESULT_OPTIONS.map((option) => (
-                                    <option key={option.value} value={option.value}>
-                                        {t(option.label)}
-                                    </option>
-                                ))}
-                            </NativeSelect>
-                        </label>
-                        <label
-                            htmlFor="rshogi-search-from"
-                            className="flex flex-col gap-1 text-xs text-wafuu-sumi"
-                        >
-                            {t("viewer.search.fromDateLabel")}
-                            <Input
-                                id="rshogi-search-from"
-                                type="date"
-                                value={searchForm.from}
-                                onChange={(event) =>
-                                    setSearchForm({ ...searchForm, from: event.target.value })
-                                }
-                                className="h-9 text-sm"
-                            />
-                        </label>
-                        <label
-                            htmlFor="rshogi-search-to"
-                            className="flex flex-col gap-1 text-xs text-wafuu-sumi"
-                        >
-                            {t("viewer.search.toDateLabel")}
-                            <Input
-                                id="rshogi-search-to"
-                                type="date"
-                                value={searchForm.to}
-                                min={searchForm.from || undefined}
-                                aria-invalid={dateRangeErrorVisible || undefined}
-                                aria-describedby={
-                                    dateRangeErrorVisible ? "rshogi-search-date-error" : undefined
-                                }
-                                onChange={(event) =>
-                                    setSearchForm({ ...searchForm, to: event.target.value })
-                                }
-                                className="h-9 text-sm"
-                            />
-                        </label>
-                        {dateRangeErrorVisible && (
-                            <p
-                                id="rshogi-search-date-error"
-                                role="alert"
-                                className="col-span-full text-xs text-destructive"
-                            >
-                                {t("viewer.search.invalidDateRangeError")}
-                            </p>
-                        )}
-                    </div>
-                </form>
-
-                {errorMessage && (
-                    <p role="alert" className="text-sm text-destructive">
-                        {errorMessage}
-                    </p>
-                )}
-
-                {appliedEventMeta && <RshogiEventMetaLine meta={appliedEventMeta} />}
-
-                <fieldset
-                    ref={resultsRef}
-                    tabIndex={-1}
-                    aria-label={
-                        isSearchMode
-                            ? t("viewer.search.resultsLabel")
-                            : t("viewer.search.recordsLabel")
-                    }
-                    style={
-                        resultsMinHeight === undefined ? undefined : { minHeight: resultsMinHeight }
-                    }
-                    className="min-w-0 rounded-lg outline-hidden focus-visible:ring-2 focus-visible:ring-wafuu-shu focus-visible:ring-offset-2"
-                >
-                    {/* 条件を外したあとの再検索の結果も伝わるよう、常に置いておく。 */}
-                    <p role="status" className="sr-only">
-                        {status}
-                    </p>
-                    {/* 検索に失敗したときは上のエラーだけを出し、0 件と取り違える表示をしない。 */}
-                    {!(isSearchMode && !isSearchLoading && !showSearchResult) && (
-                        <RshogiCsaGameList
-                            returnFocus={returnFocus?.live ? undefined : returnFocus}
-                            games={displayedGames}
-                            onSelect={(gameId) => onSelectGame(gameId)}
-                            getGameHref={getGameHref}
-                            onSelectEvent={handleSelectEvent}
-                            onLoadMore={isSearchMode ? undefined : () => void handleLoadMore()}
-                            isLoading={isSearchMode ? isSearchLoading : isLoading}
-                            hasMore={!isSearchMode && nextCursor !== undefined}
-                            emptyMessage={
-                                isSearchMode ? t("viewer.search.emptyMessage") : undefined
-                            }
-                            emptyActions={
-                                isSearchMode && showSearchResult && searchPage?.totalCount === 0 ? (
-                                    <AppliedConditions
-                                        conditions={describeConditions(appliedConditions, events)}
-                                        onRemove={(key) => {
-                                            // 押したチップは再検索のあいだ消えるので、残る結果欄へフォーカスを移す。
-                                            holdResultsHeight();
-                                            removedConditionRef.current = key;
-                                            const { [key]: _removed, ...rest } = appliedConditions;
-                                            startStatusOperation(rest);
-                                            onSearchChange(rest, { keepScroll: true });
-                                        }}
-                                        onClear={() => {
-                                            holdResultsHeight();
-                                            handleClear({ keepScroll: true });
-                                        }}
-                                    />
-                                ) : undefined
-                            }
-                        />
+            {isLive ? (
+                <RshogiCsaLiveGamesSection
+                    live={liveGames}
+                    returnFocus={returnFocus?.live ? returnFocus : undefined}
+                    onSelectGame={onSelectLiveGame}
+                />
+            ) : (
+                <div
+                    className={cn(
+                        "flex min-w-0 flex-1 page-fill:min-h-0",
+                        isSideLayout ? "gap-6" : "flex-col",
                     )}
-                </fieldset>
-
-                {isSearchMode && searchPage && isSingleSearchPage && searchPage.totalCount > 0 && (
-                    <p className="text-sm text-wafuu-sumi-light">
-                        {t("viewer.search.singlePageLabel", { count: searchPage.totalCount })}
-                    </p>
-                )}
-
-                {isSearchMode && searchPage && !isSingleSearchPage && searchPage.totalCount > 0 && (
-                    <nav
-                        className="flex items-center justify-between gap-3"
-                        aria-label={t("viewer.search.paginationLabel")}
+                >
+                    {isSideLayout && sideFilters}
+                    <section
+                        ref={resultsRef}
+                        tabIndex={-1}
+                        aria-label={
+                            isSearchMode
+                                ? t("viewer.search.resultsLabel")
+                                : t("viewer.search.recordsLabel")
+                        }
+                        className="flex min-w-0 flex-1 flex-col outline-hidden focus-visible:focus-ring-inset page-fill:min-h-0"
                     >
-                        <span className="text-sm text-wafuu-sumi-light" aria-live="polite">
-                            {t("viewer.search.pageRangeLabel", {
-                                total: searchPage.totalCount,
-                                from: rangeStart,
-                                to: rangeEnd,
-                            })}
-                        </span>
-                        <div className="flex shrink-0 gap-2">
-                            <ListPageButton
-                                onClick={() => handleSearchPage(searchPage.page - 1)}
-                                disabled={searchPage.page <= 1 || isSearchLoading}
-                            >
-                                {t("viewer.search.previousPageButton")}
-                            </ListPageButton>
-                            <ListPageButton
-                                onClick={() => handleSearchPage(searchPage.page + 1)}
-                                disabled={!searchPage.hasNext || isSearchLoading}
-                            >
-                                {t("viewer.search.nextPageButton")}
-                            </ListPageButton>
-                        </div>
-                    </nav>
-                )}
-            </section>
+                        <p role="status" className="sr-only">
+                            {status}
+                        </p>
+                        <ListFrame
+                            scrollRef={listRef}
+                            footer={isSearchMode ? searchFooter : recentFooter}
+                        >
+                            {displayedGames.length > 0 ? (
+                                <div
+                                    aria-busy={isStale || undefined}
+                                    className={cn(isStale && "opacity-60")}
+                                >
+                                    <RshogiCsaGameList
+                                        returnFocus={
+                                            isAppliedListShown && !returnFocus?.live
+                                                ? returnFocus
+                                                : undefined
+                                        }
+                                        games={displayedGames}
+                                        onSelect={onSelectGame}
+                                        getGameHref={getGameHref}
+                                        onSelectEvent={handleSelectEvent}
+                                        filteredEvent={shownEvent}
+                                    />
+                                </div>
+                            ) : (
+                                listNotice
+                            )}
+                        </ListFrame>
+                    </section>
+                </div>
+            )}
         </div>
     );
 }

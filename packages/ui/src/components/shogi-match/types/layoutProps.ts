@@ -61,7 +61,6 @@ export interface MatchSettingsProps {
     onOpenEngineManager?: () => void;
     onOpenEngineSettings?: (side: "sente" | "gote" | "analysis") => boolean;
     setIsDisplaySettingsOpen: (open: boolean) => void;
-    setIsPassRightsSettingsOpen: (open: boolean) => void;
 }
 
 /**
@@ -86,6 +85,8 @@ export interface BoardStateProps {
     promotionSelection: PromotionSelection | null;
     lastMove?: LastMove;
     moves: string[];
+    /** 待ったで戻せる手があるか */
+    canUndo: boolean;
     editFromSquare: import("@shogi/app-core").Square | null;
     flipBoard: boolean;
     displaySettings: DisplaySettings;
@@ -255,7 +256,6 @@ export interface BoardHandlersProps {
     canMakePassMove: boolean;
     passButtonDisabledReason?: import("../components/PassButton").PassDisabledReason;
     handlePassMove: () => void;
-    shouldShowPassConfirm: boolean;
     isDraggingPiece: boolean;
     boardSectionRef: import("react").RefObject<HTMLDivElement | null>;
 }
@@ -285,12 +285,12 @@ export interface PCSpecificProps {
     isRetrying?: Record<import("@shogi/app-core").Player, boolean>;
     isDisplaySettingsOpen: boolean;
     onDisplaySettingsOpenChange: (open: boolean) => void;
-    isPassRightsSettingsOpen: boolean;
-    onPassRightsSettingsOpenChange: (open: boolean) => void;
     /** 棋譜検討モード: 対局設定サイドバーを非表示にする */
     reviewMode?: boolean;
     /** 棋譜検討モード時に左サイドバー位置に表示するコンテンツ */
     reviewLeftContent?: import("react").ReactNode;
+    reviewPrimaryAction?: import("react").ReactNode;
+    reviewSecondaryActions?: import("react").ReactNode;
     /** 棋譜検討モード時に 3 カラムの上部へ全幅で表示するコンテンツ（観戦スコアボード等） */
     reviewTopContent?: import("react").ReactNode;
 }

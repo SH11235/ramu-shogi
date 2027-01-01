@@ -27,6 +27,8 @@ interface MobileKifuBarProps {
     currentExtra?: ReactNode;
     /** いまの手をもう一度押したとき（詳しく開くなど）。無ければ押せない */
     onCurrentSelect?: MouseEventHandler<HTMLButtonElement>;
+    /** 指し手が無いときの文。省略時は「開始局面」 */
+    emptyLabel?: ReactNode;
     className?: string;
 }
 
@@ -42,6 +44,7 @@ export function MobileKifuBar({
     tone = "default",
     currentExtra,
     onCurrentSelect,
+    emptyLabel = t("match.kifuPanel.initialPositionLabel"),
     className,
 }: MobileKifuBarProps): ReactElement {
     const isWafuu = tone === "wafuu";
@@ -67,11 +70,9 @@ export function MobileKifuBar({
             container.scrollTo({ left: 0, behavior });
             return;
         }
-        // offsetLeft は位置の基準になる祖先からの距離で、この帯からの距離とは限らないので、見えている
-        // 位置の差から求める。
-        const offset = node.getBoundingClientRect().left - container.getBoundingClientRect().left;
-        const scrollLeft =
-            container.scrollLeft + offset - container.clientWidth / 2 + node.clientWidth / 2;
+        // 帯を位置の基準（relative）にして、縮尺の掛からない offsetLeft で測る。見えている位置の差だと、
+        // シートが開く間の縮んだ姿を測って、手数が多いほど外れる。
+        const scrollLeft = node.offsetLeft - container.clientWidth / 2 + node.clientWidth / 2;
         container.scrollTo({ left: scrollLeft, behavior });
     }, [arrowNavigation, currentPly]);
 
@@ -86,7 +87,7 @@ export function MobileKifuBar({
                     className,
                 )}
             >
-                {t("match.kifuPanel.initialPositionLabel")}
+                {emptyLabel}
             </div>
         );
     }
@@ -95,7 +96,7 @@ export function MobileKifuBar({
         <div
             ref={containerRef}
             className={cn(
-                "h-9 flex items-center gap-1 overflow-x-auto scrollbar-hide rounded px-2 [scrollbar-width:none] [-ms-overflow-style:none]",
+                "relative h-9 flex items-center gap-1 overflow-x-auto scrollbar-hide rounded px-2 [scrollbar-width:none] [-ms-overflow-style:none]",
                 isWafuu ? "bg-wafuu-washi-warm" : "bg-muted/30",
                 className,
             )}

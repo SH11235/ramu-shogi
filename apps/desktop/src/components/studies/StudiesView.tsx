@@ -1,4 +1,3 @@
-import { formatDateTime, t } from "@shogi/i18n";
 /**
  * 研究ノートの一覧（Desktop）。
  *
@@ -7,11 +6,19 @@ import { formatDateTime, t } from "@shogi/i18n";
  */
 
 import { cn } from "@shogi/design-system";
+import { formatDateTime, t } from "@shogi/i18n";
 import type { StudyLocalSummary, StudySync } from "@shogi/study-client";
 import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS, type StudyKifuSource } from "@shogi/ui";
 import { BoardThumbnail } from "@shogi/ui/components/board-thumbnail";
+import { ListFooterText, ListNotice } from "@shogi/ui/components/list-footer";
+import { ListFrame } from "@shogi/ui/components/list-frame";
+import { findTopListRow, returnToListRow } from "@shogi/ui/components/list-scroll";
+import { OverlayError } from "@shogi/ui/components/overlay-notice";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
+import { StudyImportDialog } from "@shogi/ui/components/study-workspace/StudyImportDialog";
 import {
     StudyImportForm,
+    type StudyImportOperation,
     StudyStartFromHirateButton,
 } from "@shogi/ui/components/study-workspace/StudyImportForm";
 import {
@@ -26,9 +33,16 @@ import {
 } from "@shogi/ui/primitives/alert-dialog";
 import { Button } from "@shogi/ui/primitives/button";
 import { cardVariants } from "@shogi/ui/primitives/card";
+import {
+    ListRow,
+    ListRows,
+    ListRowText,
+    listRowTargetClassName,
+} from "@shogi/ui/primitives/list-row";
 import { createStudyFromKifuSource } from "@shogi/ui/study/entry";
 import { studyErrorText } from "@shogi/ui/study/errors";
 import {
+    studyFirstMovesLabel,
     studyListOriginLabel,
     studyOpeningLabel,
     studyPlayersLabel,
@@ -39,9 +53,22 @@ import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { getDesktopStudySync } from "../../studies/desktopStudySync";
 
+/** 一覧を離れたときに見ていた行と、その上端の画面上の高さ。 */
+export interface StudiesReturnTarget {
+    studyId: string;
+    viewportTop: number;
+    /** 「局面を並べて作る」から離れたか。戻ったら、行ではなくそのボタンへフォーカスを移す */
+    fromSetUpPosition?: boolean;
+}
+
 interface Props {
     onBackToLocal: () => void;
-    onOpenStudy: (studyId: string) => void;
+    /** 「局面を並べて作る」。一覧に行があれば、いちばん上に見えている行を渡す。 */
+    onSetUpPosition: (returnTo?: StudiesReturnTarget) => void;
+    /** 一覧の行から開いたときだけ、戻る先の行を渡す。 */
+    onOpenStudy: (studyId: string, returnTo?: StudiesReturnTarget) => void;
+    /** 別の画面から戻ったときに、同じ高さに出す行。 */
+    returnTo?: StudiesReturnTarget;
     /** 同期エンジンの差し替え（テスト用）。省略時はアプリのもの。 */
     sync?: StudySync;
 }
@@ -57,12 +84,42 @@ function progressLabel(item: StudyLocalSummary): string {
 
 export function StudiesView({
     onBackToLocal,
+    onSetUpPosition,
     onOpenStudy,
+    returnTo,
     sync = getDesktopStudySync(),
 }: Props): ReactElement {
     const [items, setItems] = useState<StudyLocalSummary[] | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
+    const [actionError, setActionError] = useState<string | null>(null);
+    const [reloadCount, setReloadCount] = useState(0);
     const [deleteTarget, setDeleteTarget] = useState<StudyLocalSummary | null>(null);
+    const restoredRow = useRef(false);
+    const restoreRow = (element: HTMLElement | null): void => {
+        if (!element || !returnTo || restoredRow.current) return;
+        restoredRow.current = true;
+        // 一覧を読む間に、別の操作へ移ったフォーカスは奪わない。
+        if (element.ownerDocument.activeElement === element.ownerDocument.body) {
+            returnToListRow(element, returnTo.viewportTop);
+            if (returnTo.fromSetUpPosition) setUpButtonRef.current?.focus({ preventScroll: true });
+        }
+    };
+    const setUpButtonRef = useRef<HTMLButtonElement>(null);
+    const rowRefs = useRef(new Map<string, HTMLElement>());
+    const setUpPosition = (): void => {
+        const rows = (items ?? []).flatMap((item) => rowRefs.current.get(item.id) ?? []);
+        const row = findTopListRow(rows);
+        const studyId = items?.find((item) => rowRefs.current.get(item.id) === row)?.id;
+        onSetUpPosition(
+            row && studyId !== undefined
+                ? {
+                      studyId,
+                      viewportTop: row.getBoundingClientRect().top,
+                      fromSetUpPosition: true,
+                  }
+                : undefined,
+        );
+    };
 
     useEffect(() => {
         let cancelled = false;
@@ -86,7 +143,7 @@ export function StudiesView({
             cancelled = true;
             unsubscribe();
         };
-    }, [sync]);
+    }, [sync, reloadCount]);
 
     // 棋譜のファイルを読み始めてから保存し終えるまでは、ほかの作り方（平手から）を断る
     // （両方が保存され、終わった順に開くノートが切り替わらないように）。
@@ -99,9 +156,11 @@ export function StudiesView({
         };
     }, []);
     const [isCreating, setIsCreating] = useState(false);
-    const [importToggled, setImportToggled] = useState(false);
-    // ノートが無いときは、取り込みの欄を開いたままにする。
-    const importOpen = importToggled || items?.length === 0;
+    const [isImportOpen, setIsImportOpen] = useState(false);
+    const importButtonRef = useRef<HTMLButtonElement>(null);
+    // 取り込みは開け閉めでフォームごと作り直されるので、貼った文と理由はここで持つ。
+    const [importText, setImportText] = useState("");
+    const [importError, setImportError] = useState<string | null>(null);
     const handleImport = async (source: StudyKifuSource): Promise<void> => {
         if (busyRef.current) throw new Error(t("desktop.studies.importInProgressError"));
         busyRef.current = true;
@@ -117,7 +176,7 @@ export function StudiesView({
     };
     // フォームはファイルを読み始めた時点から取り込み中になる（保存はまだ始まっていない）。
     const formBusyRef = useRef(false);
-    const [formBusy, setFormBusy] = useState(false);
+    const [importOperation, setImportOperation] = useState<StudyImportOperation | null>(null);
     const startFromHirate = (source: StudyKifuSource): Promise<void> =>
         formBusyRef.current
             ? Promise.reject(new Error(t("desktop.studies.readingFileError")))
@@ -129,12 +188,33 @@ export function StudiesView({
         if (!target) return;
         sync.deleteStudy(target.id).catch((error: unknown) => {
             console.error("[study] ノートを削除できませんでした", error);
-            setLoadError(t("desktop.studies.deleteError"));
+            setActionError(t("desktop.studies.deleteError"));
         });
     };
 
+    const notation = useMoveDisplayNotation();
+    const isBusy = isCreating || importOperation !== null;
+    const importOptions = {
+        onImport: handleImport,
+        text: importText,
+        onTextChange: setImportText,
+        busy: isBusy,
+        activeOperation: importOperation,
+        onOperationChange: (operation: StudyImportOperation | null): void => {
+            formBusyRef.current = operation !== null;
+            setImportOperation(operation);
+        },
+        error: importError,
+        onErrorChange: setImportError,
+    };
+
     return (
-        <div className="flex flex-col gap-4">
+        <div
+            className={cn(
+                "flex flex-1 flex-col gap-3 page-fill:min-h-0",
+                items?.length === 0 && "pb-4 page-fill:overflow-y-auto page-fill:pb-0",
+            )}
+        >
             <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" size="sm" onClick={onBackToLocal}>
                     {t("desktop.studies.backToLocalButton")}
@@ -146,11 +226,6 @@ export function StudiesView({
                 </span>
             </div>
 
-            {loadError && (
-                <p role="alert" className="text-sm text-destructive">
-                    {loadError}
-                </p>
-            )}
             {items === null && !loadError && (
                 <p aria-live="polite" className="text-sm text-wafuu-sumi-light">
                     {t("common.loadingMessage")}
@@ -158,120 +233,183 @@ export function StudiesView({
             )}
             {/* 一覧を読めなくても、ノートを作る手段は残す。 */}
             {(items !== null || loadError !== null) && (
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                    {items !== null && items.length > 0 && (
-                        <p className="shrink-0 whitespace-nowrap text-xs text-wafuu-sumi-light">
-                            {t("desktop.studies.count", { count: items.length })}
-                        </p>
+                // 研究ノートの作り方 (平手から・局面から・棋譜から) を 1 か所にまとめる。
+                <div className="flex flex-wrap items-center gap-2">
+                    <StudyStartFromHirateButton
+                        onImport={startFromHirate}
+                        onErrorChange={setActionError}
+                        busy={isBusy}
+                    />
+                    <Button
+                        ref={setUpButtonRef}
+                        type="button"
+                        variant="outline"
+                        disabled={isBusy}
+                        onClick={setUpPosition}
+                    >
+                        {t("study.create.setUpPositionButton")}
+                    </Button>
+                    {/* 0 件のときは取り込みの欄を画面に置くので、開くボタンは出さない。 */}
+                    {items?.length !== 0 && (
+                        <Button
+                            ref={importButtonRef}
+                            type="button"
+                            variant="outline"
+                            aria-haspopup="dialog"
+                            aria-expanded={isImportOpen}
+                            onClick={() => setIsImportOpen(true)}
+                        >
+                            {t("studiesPage.list.importButton")}
+                        </Button>
                     )}
-                    {/* 研究ノートの作り方 (平手から・棋譜から) を 1 か所にまとめる。 */}
-                    <div className="flex flex-wrap items-start gap-2">
-                        <StudyStartFromHirateButton
-                            onImport={startFromHirate}
-                            busy={isCreating || formBusy}
-                        />
-                        {/* 0 件のときは取り込みの欄を開いたままにするので、開閉のボタンは出さない。 */}
-                        {items?.length !== 0 && (
-                            <Button
-                                type="button"
-                                variant="outline"
-                                aria-expanded={importOpen}
-                                // 取り込みの途中に欄を閉じると、失敗の知らせを出す場所が消える。
-                                disabled={isCreating || formBusy}
-                                onClick={() => setImportToggled(!importOpen)}
-                            >
-                                {t("studiesPage.list.importButton")}
-                            </Button>
-                        )}
-                    </div>
                 </div>
             )}
-            {(items !== null || loadError !== null) && importOpen && (
+            {items?.length === 0 && (
                 <section className={cn(cardVariants(), "flex flex-col gap-3 p-4")}>
                     <h2 className={SECTION_TITLE_CLASS}>{t("desktop.studies.importHeading")}</h2>
                     <StudyImportForm
-                        onImport={handleImport}
-                        busy={isCreating}
-                        onOperationChange={(operation) => {
-                            const busy = operation !== null;
-                            formBusyRef.current = busy;
-                            setFormBusy(busy);
-                        }}
+                        {...importOptions}
                         storageNote={t("desktop.studies.importStorageNote")}
                     />
                 </section>
             )}
-            {items !== null && items.length > 0 && (
-                <ul className="grid gap-3">
-                    {items.map((item) => {
-                        const players = studyPlayersLabel(item.meta);
-                        const originLabel = studyListOriginLabel(item.origin);
-                        const opening = item.preview
-                            ? studyOpeningLabel(item.preview.openings)
-                            : null;
-                        return (
-                            <li
-                                key={item.id}
-                                className={cn(
-                                    cardVariants({ elevation: "raised", interactive: true }),
-                                    "flex items-stretch gap-2 pr-2",
-                                )}
-                            >
-                                <button
-                                    type="button"
-                                    onClick={() => onOpenStudy(item.id)}
-                                    className="flex min-w-0 flex-1 items-center gap-3 rounded-xl p-4 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                    <BoardThumbnail
-                                        board={studyPreviewBoard(item.preview)}
-                                        size={56}
-                                    />
-                                    <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                                        <span className="truncate text-base font-semibold text-wafuu-sumi">
-                                            {item.title}
-                                        </span>
-                                        {players &&
-                                            !studyTitleRepeatsPlayers(item.title, item.meta) && (
-                                                <span className="truncate text-sm text-wafuu-sumi-light">
-                                                    {players}
-                                                </span>
-                                            )}
-                                        <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-wafuu-sumi-light">
-                                            {opening && (
-                                                <span className="text-wafuu-sumi">{opening}</span>
-                                            )}
-                                            {originLabel && <span>{originLabel}</span>}
-                                            <span>{progressLabel(item)}</span>
-                                            <span>
-                                                {t("desktop.studies.updatedAt", {
-                                                    date: formatDateTime(new Date(item.updatedAt), {
-                                                        year: "numeric",
-                                                        month: "numeric",
-                                                        day: "numeric",
-                                                        hour: "numeric",
-                                                        minute: "2-digit",
-                                                        second: "2-digit",
-                                                    }),
+            {(items === null ? loadError !== null : items.length > 0) && (
+                <ListFrame
+                    footer={
+                        <ListFooterText>
+                            {items !== null && t("desktop.studies.count", { count: items.length })}
+                        </ListFooterText>
+                    }
+                >
+                    {items === null ? (
+                        <ListNotice
+                            isError
+                            onRetry={() => {
+                                setLoadError(null);
+                                setReloadCount((count) => count + 1);
+                            }}
+                        >
+                            {loadError}
+                        </ListNotice>
+                    ) : (
+                        <ListRows aria-label={t("desktop.studies.heading")}>
+                            {items.map((item) => {
+                                const players = studyPlayersLabel(item.meta);
+                                const originLabel = studyListOriginLabel(item.origin);
+                                const updatedAt = formatDateTime(new Date(item.updatedAt), {
+                                    year: "numeric",
+                                    month: "numeric",
+                                    day: "numeric",
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                });
+                                const opening = item.preview
+                                    ? studyOpeningLabel(item.preview.openings)
+                                    : null;
+                                // 対局者名の無いノートは表題が日時だけなので、最初の手で見分けられるようにする。
+                                const firstMoves =
+                                    !players && item.preview
+                                        ? studyFirstMovesLabel(item.preview, notation)
+                                        : null;
+                                return (
+                                    <ListRow
+                                        key={item.id}
+                                        trailing={
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                onClick={() => setDeleteTarget(item)}
+                                                aria-label={t("desktop.studies.deleteLabel", {
+                                                    title: item.title,
+                                                    date: updatedAt,
                                                 })}
-                                            </span>
-                                        </span>
-                                    </span>
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setDeleteTarget(item)}
-                                    aria-label={t("desktop.studies.deleteLabel", {
-                                        title: item.title,
-                                    })}
-                                    className="min-h-10 shrink-0 self-center rounded-md px-3 text-xs text-wafuu-sumi-light transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                >
-                                    {t("common.deleteButton")}
-                                </button>
-                            </li>
-                        );
-                    })}
-                </ul>
+                                                className="px-3 text-wafuu-sumi hover:bg-destructive/10 hover:text-destructive"
+                                            >
+                                                {t("common.deleteButton")}
+                                            </Button>
+                                        }
+                                    >
+                                        <button
+                                            type="button"
+                                            ref={(element) => {
+                                                if (!element) return;
+                                                rowRefs.current.set(item.id, element);
+                                                if (returnTo?.studyId === item.id)
+                                                    restoreRow(element);
+                                                return () => {
+                                                    rowRefs.current.delete(item.id);
+                                                };
+                                            }}
+                                            onClick={(event) =>
+                                                onOpenStudy(item.id, {
+                                                    studyId: item.id,
+                                                    viewportTop:
+                                                        event.currentTarget.getBoundingClientRect()
+                                                            .top,
+                                                })
+                                            }
+                                            className={listRowTargetClassName}
+                                        >
+                                            <ListRowText
+                                                leading={
+                                                    <BoardThumbnail
+                                                        board={studyPreviewBoard(item.preview)}
+                                                        size={40}
+                                                    />
+                                                }
+                                                title={<span title={item.title}>{item.title}</span>}
+                                                meta={
+                                                    <>
+                                                        {/* 入りきらない項目は後ろから省かれるので、見分けるための手順と日時を先に出す。 */}
+                                                        {firstMoves && <span>{firstMoves}</span>}
+                                                        <span>
+                                                            {t("desktop.studies.updatedAt", {
+                                                                date: updatedAt,
+                                                            })}
+                                                        </span>
+                                                        {opening && (
+                                                            <span className="text-wafuu-sumi">
+                                                                {opening}
+                                                            </span>
+                                                        )}
+                                                        {players &&
+                                                            !studyTitleRepeatsPlayers(
+                                                                item.title,
+                                                                item.meta,
+                                                            ) && <span>{players}</span>}
+                                                        <span>{progressLabel(item)}</span>
+                                                        {originLabel && <span>{originLabel}</span>}
+                                                    </>
+                                                }
+                                            />
+                                        </button>
+                                    </ListRow>
+                                );
+                            })}
+                        </ListRows>
+                    )}
+                </ListFrame>
             )}
+
+            <OverlayError
+                message={actionError ?? (items !== null ? loadError : null)}
+                onDismiss={() => {
+                    setActionError(null);
+                    setLoadError(null);
+                }}
+            />
+            <StudyImportDialog
+                {...importOptions}
+                open={isImportOpen && items?.length !== 0}
+                onOpenChange={setIsImportOpen}
+                title={t("desktop.studies.importHeading")}
+                returnFocusRef={importButtonRef}
+            >
+                <p className="text-xs text-wafuu-sumi-light">
+                    {t("desktop.studies.importStorageNote")}
+                </p>
+            </StudyImportDialog>
 
             <AlertDialog
                 open={deleteTarget !== null}
@@ -289,7 +427,7 @@ export function StudiesView({
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                        <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                         <AlertDialogAction onClick={confirmDelete}>
                             {t("desktop.studies.confirmDeleteButton")}
                         </AlertDialogAction>

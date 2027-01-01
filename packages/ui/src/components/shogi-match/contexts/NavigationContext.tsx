@@ -59,6 +59,7 @@ interface NavigationProviderProps {
     handlePlySelect: (ply: number) => void;
     handleCopyKif: () => string;
     handleMoveDetailSelect: (move: KifMove | null, position: PositionState | null) => void;
+    openDetailPly?: number | null;
 
     // 対局状態（ナビゲーション無効化用）
     isMatchRunning: boolean;
@@ -90,6 +91,7 @@ export function NavigationProvider({
     handlePlySelect,
     handleCopyKif,
     handleMoveDetailSelect,
+    openDetailPly = null,
     isMatchRunning,
     children,
 }: NavigationProviderProps): ReactNode {
@@ -114,6 +116,7 @@ export function NavigationProvider({
         handlePlySelect,
         handleCopyKif,
         handleMoveDetailSelect,
+        openDetailPly,
         isMatchRunning,
     };
 

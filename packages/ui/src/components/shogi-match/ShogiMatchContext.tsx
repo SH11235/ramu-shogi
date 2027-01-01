@@ -16,9 +16,19 @@ import type { PlayHintSearchStatus } from "./hooks/usePlayHintSearch";
  */
 export type PlayPhase = "setup" | "editing" | "playing" | "paused" | "finished";
 
+/** 研究ノートの開始局面を並べるために開いた編集。対局の設定へは行かない。 */
+export interface StudyPositionEditing {
+    /** 並べた局面のノートを作って開いている最中か。この間の編集はノートに入らないので、受け付けない */
+    creating: boolean;
+    /** 並べるのをやめて、開いた元の画面へ戻る。`discards` は、利用者が並べた駒を捨てると決めたか */
+    onCancel: (discards: boolean) => void;
+}
+
 /** 対局画面（`screen="play"`）のレイアウトが使う状態と操作。 */
 export interface PlayScreenConfig {
     phase: PlayPhase;
+    /** 研究ノートの局面を並べる編集なら入る。対局の開始局面の編集では null */
+    studyPosition: StudyPositionEditing | null;
     /**
      * 「もう一局」を押してから、次の対局が動き出すまでの間か。この間の `phase` は "playing" で、盤を
      * 残したまま初形に戻す（設定の画面を挟まない）。
@@ -34,6 +44,8 @@ export interface PlayScreenConfig {
     busyReason: "starting" | "resetting" | "loading" | null;
     /** 対局を始める（設定・編集から）／再開する（一時停止から）。`notice` は始めに 1 度だけ出す知らせ */
     startMatch: (notice?: string) => Promise<void>;
+    /** 始める準備（`busyReason` が "starting" の間）をやめて、同じ局面の設定に戻る */
+    cancelStart: () => void;
     /** この対局が何手目の局面から始まったか（平手・編集した局面は 0。引き継いだ棋譜はその手数） */
     startPly: number;
     /** 対局の始めに出す知らせ（振り駒の結果など）。無ければ null */
@@ -41,6 +53,10 @@ export interface PlayScreenConfig {
     /** 開始局面の編集を開く・閉じる */
     openPositionEditor: () => void;
     closePositionEditor: () => void;
+    /** 編集を始める前の局面に戻して、編集を閉じる */
+    cancelPositionEditor: () => void;
+    /** 開始局面の編集で、始めたときから局面が変わっているか */
+    hasEdits: boolean;
     /** 平手の開始局面に戻す */
     resetToStartpos: () => void;
     /** 開始局面の編集で使う駒箱 */
@@ -120,6 +136,10 @@ interface ShogiMatchConfig {
     /** 観戦の棋譜を表示する設定。 */
     spectateMode?: boolean;
     reviewReady: boolean;
+    /** 棋譜を見るだけの画面で、最初の棋譜を盤へ取り込んでいる間 true（手が増えた後の取り込みでは false）。 */
+    reviewLoading: boolean;
+    /** 棋譜を見るだけの画面で、指し手が無いときに棋譜の欄へ出す内容。無ければ null（既定の文を出す） */
+    reviewEmptyNote: ReactNode;
     /**
      * PC の盤のすぐ上（対局時計の位置）に出す内容。指定すると対局時計の代わりに出る
      * （棋譜ビューアの対局者名など）。無ければ null
@@ -155,6 +175,8 @@ const defaultConfig: ShogiMatchConfig = {
     kifuImportExtra: null,
     viewerMode: false,
     reviewReady: false,
+    reviewLoading: false,
+    reviewEmptyNote: null,
     boardTopContent: null,
     mobileHeaderContent: null,
     mobileReviewActions: null,
@@ -184,6 +206,8 @@ export function ShogiMatchProvider({ config, children }: ShogiMatchProviderProps
         viewerMode: config.viewerMode ?? defaultConfig.viewerMode,
         spectateMode: config.spectateMode,
         reviewReady: config.reviewReady ?? defaultConfig.reviewReady,
+        reviewLoading: config.reviewLoading ?? defaultConfig.reviewLoading,
+        reviewEmptyNote: config.reviewEmptyNote ?? defaultConfig.reviewEmptyNote,
         boardTopContent: config.boardTopContent ?? defaultConfig.boardTopContent,
         mobileHeaderContent: config.mobileHeaderContent ?? defaultConfig.mobileHeaderContent,
         mobileReviewActions: config.mobileReviewActions ?? defaultConfig.mobileReviewActions,

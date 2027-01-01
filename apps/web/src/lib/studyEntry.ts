@@ -91,9 +91,10 @@ export function createStudyFromKifuTree(
     tree: KifuTree,
     info: { players?: { sente?: string; gote?: string } } = {},
     deps: Partial<StudyImportDeps> = {},
+    usageSource: StudyCreateSource = "play",
 ): Promise<OpenOrCreateStudyResult> {
     return createFromKifuTree(tree, info, withDefaults(deps)).then((result) =>
-        reportStudyCreated(result, "play"),
+        reportStudyCreated(result, usageSource),
     );
 }
 

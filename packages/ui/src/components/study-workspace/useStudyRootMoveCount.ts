@@ -1,6 +1,5 @@
-import { getPositionService, studyPassRightsForLine } from "@shogi/app-core";
 import { useEffect, useEffectEvent, useState } from "react";
-import type { StudyFetchLegalMoves } from "./useStudyMoveEditing";
+import { fetchStudyLegalMoves, type StudyFetchLegalMoves } from "./useStudyMoveEditing";
 
 /** 合法手が指定の候補手数より少ない局面でも、段を読み終えたか判断するために使う。 */
 export function useStudyRootMoveCount({
@@ -18,18 +17,7 @@ export function useStudyRootMoveCount({
     const [count, setCount] = useState<{ key: string; value: number } | null>(null);
     const known = count?.key === key;
     const fetchCount = useEffectEvent((requestKey: string, isCancelled: () => boolean): void => {
-        const passRights = studyPassRightsForLine(startSfen, moves);
-        const options = passRights ? { passRights } : undefined;
-        let legalMoves: Promise<string[]>;
-        try {
-            legalMoves = fetchLegalMoves
-                ? fetchLegalMoves(startSfen, moves, options)
-                : getPositionService().getLegalMoves(startSfen, moves, options);
-        } catch {
-            // 局面の部品を用意していない画面（テストなど）では数えない。
-            return;
-        }
-        legalMoves
+        fetchStudyLegalMoves(startSfen, moves, fetchLegalMoves)
             .then((legal) => {
                 if (!isCancelled()) setCount({ key: requestKey, value: legal.length });
             })

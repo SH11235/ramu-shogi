@@ -1,7 +1,7 @@
 import { formatFileSize } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactElement, useEffect, useRef, useState } from "react";
 import { Button } from "../../button";
 import {
     Dialog,
@@ -11,6 +11,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from "../../dialog";
+import { Progress } from "../../progress";
+import { StableText } from "../../stable-text";
 import { presetDownloadSize, type useMatchNnueDownload } from "../hooks/useMatchNnueDownload";
 
 /** ダウンロードの目的ごとの文言。既定は対局の開始。 */
@@ -31,37 +33,6 @@ const PURPOSE_TEXT = {
         readyAction: "match.nnueDownload.benchmarkButton",
     },
 } as const;
-
-/**
- * 候補の文言を同じ場所に重ね、`shown` の文言だけを見せる。いちばん大きい文言の大きさを確保するので、
- * 文言が入れ替わっても折り返しの段数や幅が変わらず、まわりのボタンが動かない。
- */
-function StableText<K extends string>({
-    options,
-    shown,
-    className,
-}: {
-    options: Record<K, ReactNode>;
-    shown: NoInfer<K>;
-    className?: string;
-}): ReactElement {
-    return (
-        <span className={cn("grid", className)}>
-            {(Object.keys(options) as K[])
-                // 見せる文言と同じ文言は、重ねても大きさが変わらないので出さない。
-                .filter((key) => key === shown || options[key] !== options[shown])
-                .map((key) => (
-                    <span
-                        key={key}
-                        aria-hidden={key !== shown}
-                        className={cn("col-start-1 row-start-1", key !== shown && "invisible")}
-                    >
-                        {options[key]}
-                    </span>
-                ))}
-        </span>
-    );
-}
 
 export function MatchNnueDownloadDialog({
     state,
@@ -84,8 +55,8 @@ export function MatchNnueDownloadDialog({
     /** 何のためのダウンロードか（文言だけが変わる）。 */
     purpose?: keyof typeof PURPOSE_TEXT;
     /**
-     * ダウンロードせずに進める別の道（研究ノートの「簡易 AI で解析する」）。
-     * 指定したときだけ、その選択肢を出す。
+     * ダウンロードせずに進める別の道（「簡易 AI にして始める」「簡易 AI で解析する」）。失敗した後も、ここから
+     * 進める。指定したときだけ、その選択肢を出す。
      */
     alternative?: { label: string; onSelect: () => void };
     /** 別の確認を開いている間は出さずに待たせる（後から開いてフォーカスを奪わない） */
@@ -164,7 +135,7 @@ export function MatchNnueDownloadDialog({
             }}
         >
             <DialogContent
-                className="flex w-[min(440px,calc(100%-24px))] flex-col"
+                className="flex w-[min(440px,calc(100%-24px))] flex-col landscape-phone:max-h-[calc(100dvh-16px)] landscape-phone:p-4"
                 hasDescription
                 onEscapeKeyDown={(event) => {
                     if (busy) event.preventDefault();
@@ -182,7 +153,7 @@ export function MatchNnueDownloadDialog({
                         <DialogHeader>
                             {/* 見出しと説明は、求めた AI すべての名前・大きさの文言の高さも確保する
                             （一部を保存して残りが減っても、ボタンが動かない）。 */}
-                            <DialogTitle>
+                            <DialogTitle className="[word-break:auto-phrase]">
                                 <StableText
                                     shown={stage === "error" ? "confirm" : stage}
                                     options={{
@@ -200,7 +171,7 @@ export function MatchNnueDownloadDialog({
                             <div className="grid min-h-12 pt-2">
                                 <DialogDescription
                                     className={cn(
-                                        "col-start-1 row-start-1",
+                                        "col-start-1 row-start-1 [word-break:auto-phrase]",
                                         (busy || error) && "invisible",
                                     )}
                                 >
@@ -220,11 +191,10 @@ export function MatchNnueDownloadDialog({
                                 >
                                     {busy ? (
                                         <div className="flex flex-col gap-2 pt-1 text-left text-wafuu-sumi-light">
-                                            <progress
+                                            <Progress
                                                 aria-label={t("match.nnueDownload.progressLabel")}
-                                                value={loaded}
-                                                max={total || 1}
-                                                className="h-2 w-full accent-wafuu-shu"
+                                                value={total > 0 ? percent : undefined}
+                                                indicatorClassName="bg-wafuu-shu"
                                             />
                                             <p className="tabular-nums">
                                                 {progress?.phase === "validating"
@@ -322,13 +292,14 @@ export function MatchNnueDownloadDialog({
                             />
                         </Button>
                     </DialogFooter>
-                    {/* ダウンロード中も枠を残す（消すとダイアログの高さが変わり、やめるボタンが動く）。 */}
+                    {/* ダウンロード中も枠を残す（消すとダイアログの高さが変わり、やめるボタンが動く）。
+                        押せる範囲だけを指の大きさまで上下へ広げる。 */}
                     {alternative && (
                         <button
                             type="button"
                             onClick={alternative.onSelect}
                             disabled={busy}
-                            className="self-center rounded-sm disabled:invisible text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            className="relative self-center rounded-sm before:absolute before:inset-x-0 before:-inset-y-2.5 disabled:invisible text-sm text-wafuu-ai underline underline-offset-2 hover:text-wafuu-ai-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                             {alternative.label}
                         </button>

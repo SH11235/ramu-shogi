@@ -57,6 +57,15 @@ export function CheckIcon({ className }: { className?: string }): ReactElement {
     );
 }
 
+export function SearchIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="m16 16 4.5 4.5" />
+        </LineIcon>
+    );
+}
+
 export function EvalChartIcon({ className }: { className?: string }): ReactElement {
     return (
         <LineIcon className={className}>
@@ -114,6 +123,16 @@ export function ModelFolderIcon({ className }: { className?: string }): ReactEle
     return (
         <LineIcon className={className}>
             <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        </LineIcon>
+    );
+}
+
+export function WarningIcon({ className }: { className?: string }): ReactElement {
+    return (
+        <LineIcon className={className}>
+            <path d="M12 4 2.8 19.5h18.4z" />
+            <path d="M12 10v4.5" />
+            <path d="M12 17h.01" />
         </LineIcon>
     );
 }

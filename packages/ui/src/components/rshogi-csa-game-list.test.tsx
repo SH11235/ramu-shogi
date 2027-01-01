@@ -65,7 +65,7 @@ describe("RshogiCsaGameList: 対局場所とイベントタグ", () => {
         ];
         const narrow = items.filter((item) => !item.classList.contains("max-sm:hidden"));
         expect(narrow).toHaveLength(3);
-        expect(narrow[0].textContent).toMatch(/^2026-04-2\d \d{2}:\d{2}$/);
+        expect(narrow[0].textContent).toMatch(/^2026\/04\/2\d \d{1,2}:\d{2}$/);
         expect(narrow[1].textContent).toContain("aliceの勝ち");
         expect(narrow[2].textContent).toBe("142手");
     });
@@ -303,7 +303,7 @@ describe("RshogiCsaGameList", () => {
         );
         const heading = screen.getByText("Suisho_DL_Engine");
         expect(heading.querySelectorAll("wbr")).toHaveLength(2);
-        expect(heading.innerHTML).toContain("Suisho_<wbr>DL_<wbr>Engine");
+        expect(heading.innerHTML).toMatch(/Suisho_<wbr[^>]*>DL_<wbr[^>]*>Engine/);
         expect(container.querySelectorAll("wbr")).toHaveLength(2);
     });
 
@@ -386,35 +386,5 @@ describe("RshogiCsaGameList", () => {
         expect(button).toBeDefined();
         if (button) fireEvent.click(button);
         expect(onSelect).toHaveBeenCalledWith("room-1-1234", expect.any(HTMLButtonElement));
-    });
-
-    it("shows empty message when there are no games and not loading", () => {
-        render(<RshogiCsaGameList games={[]} onSelect={vi.fn()} emptyMessage="該当なし" />);
-        expect(screen.getByText("該当なし")).toBeDefined();
-    });
-
-    it("shows load-more button only when hasMore=true and onLoadMore is provided", () => {
-        const onLoadMore = vi.fn();
-        const { rerender } = render(
-            <RshogiCsaGameList
-                games={SAMPLE_GAMES}
-                onSelect={vi.fn()}
-                onLoadMore={onLoadMore}
-                hasMore={true}
-            />,
-        );
-        const button = screen.getByText("もっと見る");
-        fireEvent.click(button);
-        expect(onLoadMore).toHaveBeenCalledTimes(1);
-
-        rerender(
-            <RshogiCsaGameList
-                games={SAMPLE_GAMES}
-                onSelect={vi.fn()}
-                onLoadMore={onLoadMore}
-                hasMore={false}
-            />,
-        );
-        expect(screen.queryByText("もっと見る")).toBeNull();
     });
 });

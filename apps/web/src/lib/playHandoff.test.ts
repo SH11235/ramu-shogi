@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { clearPlayHandoff, readPlayHandoff, savePlayHandoff } from "./playHandoff";
+import {
+    clearPlayHandoff,
+    readPlayHandoff,
+    readResumeRequest,
+    requestResume,
+    savePlayHandoff,
+} from "./playHandoff";
 
 const KEY = "ramu_review_kifu";
 const MIDGAME_SFEN = "ln1gk1snl/1r4g2/p1ppppspp/6p2/1p5P1/2P6/PPSPPPP1P/2G4R1/LN2KGSNL w Bb 1";
@@ -26,6 +32,15 @@ describe("playHandoff", () => {
 
         clearPlayHandoff();
         expect(readPlayHandoff()).toBeUndefined();
+    });
+
+    it("局面と対局の指定は、後に置いた方だけが残る", () => {
+        savePlayHandoff({ sfen: "startpos", moves: [] });
+        requestResume("game");
+        expect(readPlayHandoff()).toBeUndefined();
+        expect(readResumeRequest()).toBe("game");
+        savePlayHandoff({ sfen: "startpos", moves: [] });
+        expect(readResumeRequest()).toBeNull();
     });
 
     it("何も置かれていなければ undefined", () => {

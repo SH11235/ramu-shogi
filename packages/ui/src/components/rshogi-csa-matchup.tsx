@@ -31,7 +31,6 @@ function useTightSenteName(senteName: string) {
 
         const fit = () => {
             element.style.removeProperty("width");
-            element.style.removeProperty("flex");
             if (element.scrollWidth <= element.clientWidth) return;
             const context = document.createElement("canvas").getContext("2d");
             if (!context) return;
@@ -43,7 +42,6 @@ function useTightSenteName(senteName: string) {
                 (text) => context.measureText(text).width,
             );
             element.style.width = `${width}px`;
-            element.style.flex = "none";
         };
         fit();
         if (typeof ResizeObserver === "undefined") return;
@@ -67,7 +65,8 @@ function BreakableName({ name }: { name: string }): ReactElement {
                 <Fragment key={offsets[index]}>
                     {index > 0 && (
                         <>
-                            _<wbr />
+                            _{/* nowrap の中でも wbr では折れるので、1 行に収める幅では外す。 */}
+                            <wbr className="max-sm:hidden" />
                         </>
                     )}
                     {part}
@@ -85,19 +84,19 @@ export function RshogiMatchup({
     goteName: string;
 }): ReactElement {
     const { rowRef, nameRef } = useTightSenteName(senteName);
-    // <wbr> は white-space: nowrap でも折り返すので、1 行で省略する幅では消す。
-    const nameClassName = "max-sm:max-w-2/3 max-sm:min-w-0 max-sm:truncate max-sm:[&_wbr]:hidden";
+    const nameClassName = "max-sm:min-w-0 max-sm:truncate";
     return (
+        // 狭い幅では、足りない分を長い名前だけが省略記号で引き受ける。名前の列は、文字の幅まで均等に広がる。
         <span
             ref={rowRef}
-            className="max-sm:flex max-sm:gap-1 max-sm:whitespace-nowrap sm:whitespace-normal sm:wrap-anywhere"
+            className="max-sm:grid max-sm:grid-cols-[auto_minmax(0,max-content)_auto_minmax(0,max-content)] max-sm:justify-start max-sm:gap-x-1 max-sm:whitespace-nowrap sm:whitespace-normal sm:wrap-anywhere"
         >
-            ☗{" "}
-            <span ref={nameRef} className={nameClassName}>
+            <span>☗</span>{" "}
+            <span ref={nameRef} className={nameClassName} title={senteName}>
                 <BreakableName name={senteName} />
             </span>{" "}
-            vs ☖{" "}
-            <span className={nameClassName}>
+            <span>vs ☖</span>{" "}
+            <span className={nameClassName} title={goteName}>
                 <BreakableName name={goteName} />
             </span>
         </span>

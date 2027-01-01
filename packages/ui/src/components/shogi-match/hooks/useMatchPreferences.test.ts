@@ -325,3 +325,11 @@ describe("useMatchPreferences の対局時計の保存", () => {
         );
     });
 });
+
+it("先後を選ばない画面を先に開いても、ほかの画面の先後の既定値を決めない", () => {
+    localStorage.clear();
+    renderHook(() => useMatchPreferences({ ...options(false), keepSides: true }));
+    expect(localStorage.getItem("shogi-match-sides")).toBeNull();
+    expect(localStorage.getItem("shogi-play-sides")).toBeNull();
+    expect(localStorage.getItem("shogi-match-time-settings")).toBeNull();
+});

@@ -3,13 +3,14 @@ import {
     cloneBoard,
     getPositionService,
     type NnueSelection,
+    type PassRightsState,
     type PieceType,
     type Player,
     type PositionState,
     type Square,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import type { MutableRefObject } from "react";
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useEffect, useRef } from "react";
 import type { Message, PassRightsSettings } from "../types";
 import { cloneHandsState, matchStartProblem } from "../utils/boardUtils";
@@ -26,6 +27,12 @@ const clonePositionState = (pos: PositionState): PositionState => ({
         ? { sente: pos.passRights.sente, gote: pos.passRights.gote }
         : undefined,
 });
+
+const rootPassRights = ({ tree }: UseKifuNavigationResult) =>
+    tree.nodes.get(tree.rootId)?.positionAfter.passRights;
+
+const isSamePassRights = (a: PassRightsState | undefined, b: PassRightsState): boolean =>
+    a?.sente === b.sente && a.gote === b.gote;
 
 /** 内蔵AIの評価関数を使う側。外部エンジンは使わない。未指定IDは既定エンジンに合わせる。 */
 function getBuiltinEngineSides(
@@ -53,8 +60,6 @@ export function getMatchNnueSelections(
  * useGameControls の props
  */
 interface UseGameControlsProps {
-    /** 局面状態 */
-    position: PositionState;
     /** 局面状態の ref */
     positionRef: MutableRefObject<PositionState>;
     /** 棋譜ナビゲーション */
@@ -109,6 +114,8 @@ interface UseGameControlsProps {
     setIsPaused: (value: boolean) => void;
     /** 編集モードを設定する */
     setIsEditMode: (value: boolean) => void;
+    /** この対局を始めたときの手数を控える */
+    setMatchStartPly: Dispatch<SetStateAction<number>>;
     /** 局面を設定する */
     setPosition: (position: PositionState) => void;
     /** 基準局面を設定する */
@@ -133,8 +140,6 @@ interface UseGameControlsProps {
     setShowResultDialog: (show: boolean) => void;
     /** 編集モードの移動元マスを設定する */
     setEditFromSquare: (square: Square | null) => void;
-    /** 編集ツールを設定する */
-    setEditTool: (tool: "place" | "erase") => void;
     /** 編集駒の成り状態を設定する */
     setEditPromoted: (promoted: boolean) => void;
     /** 編集駒の所有者を設定する */
@@ -153,6 +158,8 @@ interface UseGameControlsReturn {
     enterEditModeFromPaused: () => void;
     /** 対局を開始/再開する */
     resumeAutoPlay: (waitForQuitConfirmation?: QuitConfirmationWait) => Promise<void>;
+    /** 進行中の開始を打ち切る。局面や棋譜を差し替えるときに呼ぶ */
+    abortPendingStart: () => void;
     /** 進行中の開始を打ち切り、それが局面や時計を書き換えなくなるまで待つ */
     cancelPendingStart: () => Promise<void>;
     /** 検討モードを開始する */
@@ -173,7 +180,6 @@ type QuitConfirmationWait = (signal: AbortSignal) => Promise<void> | undefined;
  * 対局状態遷移（editing → playing → paused → reviewing）を制御する
  */
 export function useGameControls({
-    position,
     positionRef,
     navigation,
     isMatchRunning,
@@ -200,6 +206,7 @@ export function useGameControls({
     setIsMatchRunning,
     setIsPaused,
     setIsEditMode,
+    setMatchStartPly,
     setPosition,
     setBasePosition,
     setInitialBoard,
@@ -212,7 +219,6 @@ export function useGameControls({
     setGameResult,
     setShowResultDialog,
     setEditFromSquare,
-    setEditTool,
     setEditPromoted,
     setEditOwner,
     setEditPieceType,
@@ -225,11 +231,20 @@ export function useGameControls({
         null,
     );
     useEffect(() => () => startAttemptRef.current?.controller.abort(), []);
+    /** 進行中の開始の試みを打ち切る（局面や棋譜を差し替える側が、待たずに呼ぶ）。 */
+    const abortPendingStart = () => startAttemptRef.current?.controller.abort();
+    // 準備を待つ間にも手送りやパス権の設定の変更ができるので、対局を動かす時点の値を見る。
+    const { currentPly } = navigation.state;
+    const rootRights = rootPassRights(navigation);
+    const latestRef = useRef({ currentPly, rootRights, startSfen, passRightsSettings });
+    useEffect(() => {
+        latestRef.current = { currentPly, rootRights, startSfen, passRightsSettings };
+    }, [currentPly, rootRights, startSfen, passRightsSettings]);
 
     /**
      * 編集済み局面を確定する
      */
-    const finalizeEditedPosition = async () => {
+    const finalizeEditedPosition = async (signal?: AbortSignal) => {
         if (isMatchRunning) return false;
         const current = positionRef.current;
         setBasePosition(clonePositionState(current));
@@ -237,7 +252,15 @@ export function useGameControls({
         // SFENを取得して棋譜ツリーをリセット（編集した持ち駒情報を反映）
         try {
             const newSfen = await refreshStartSfen(current);
+            if (signal?.aborted) return false;
             navigation.reset(current, newSfen);
+            // 続けて対局を始めるとき、画面への反映を待たずに新しい棋譜を見せる。
+            latestRef.current = {
+                ...latestRef.current,
+                currentPly: 0,
+                rootRights: current.passRights,
+                startSfen: newSfen,
+            };
             clearLegalCache();
             setIsEditMode(false);
             return true;
@@ -251,7 +274,7 @@ export function useGameControls({
      * 対局を一時停止する
      */
     const pauseAutoPlay = async () => {
-        startAttemptRef.current?.controller.abort();
+        abortPendingStart();
         setIsMatchRunning(false);
         setIsPaused(true);
         stopTicking();
@@ -262,6 +285,7 @@ export function useGameControls({
      * 一時停止中から編集モードに移行する
      */
     const enterEditModeFromPaused = () => {
+        abortPendingStart();
         setIsPaused(false);
         setIsEditMode(true);
     };
@@ -297,9 +321,10 @@ export function useGameControls({
             // 玉の無い側がある・二歩など、対局として成り立たない局面は編集や SFEN の読み込みで作れる
             // （準備を待つ間にも局面を読み込めるので、対局を動かす直前にもう一度確かめる）
             const refuseUnplayable = (): boolean => {
-                const problem = matchStartProblem(positionRef.current);
-                if (problem) setMessage({ text: problem.text, type: "warning" });
-                return problem !== null;
+                const reason = matchStartProblem(positionRef.current)?.text;
+                if (!reason) return false;
+                setMessage({ text: reason, type: "warning" });
+                return true;
             };
             if (refuseUnplayable()) return;
 
@@ -325,80 +350,66 @@ export function useGameControls({
             if (!(await ensureMatchNnue(selections, signal)) || signal.aborted) return;
             matchEndedRef.current = false;
 
-            // 一時停止からの再開：棋譜を保持したまま再開
-            if (isPaused) {
-                // 一時停止時にエンジンは破棄されているため、時計を動かす前に再初期化する
-                // （初期化時間が秒読みから差し引かれるのを防ぐ）
-                const prepared = await prepareEngines();
-                if (signal.aborted) return;
-                if (!prepared) {
-                    setMessage({ text: t("match.matchControls.engineInitError"), type: "error" });
-                    return;
-                }
-                // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
-                while (await whenDocumentVisible(signal)) {
-                    if (signal.aborted) return;
-                    const confirmation = waitForQuitConfirmation?.(signal);
-                    if (confirmation) {
-                        await confirmation;
-                        continue;
-                    }
-                    if (refuseUnplayable()) return;
-                    setIsPaused(false);
-                    setIsMatchRunning(true);
-                    turnStartTimeRef.current = Date.now();
-                    startTicking(position.turn);
-                    return;
-                }
-                return;
-            }
-
             // 編集モードからの再開：棋譜をリセットして新しい対局を開始
-            if (isEditMode) {
-                await finalizeEditedPosition();
-                if (signal.aborted) return;
-                setIsEditMode(false);
-            }
+            if (isEditMode && !isPaused && !(await finalizeEditedPosition(signal))) return;
+            if (signal.aborted) return;
 
-            // パス権が有効な場合、対局開始時に初期化
-            // ナビゲーションのルートノードにもパス権を反映するため、navigation.resetを呼び直す
-            if (passRightsSettings?.enabled && !positionRef.current.passRights) {
-                const updatedPosition = {
-                    ...positionRef.current,
-                    passRights: {
-                        sente: passRightsSettings.senteInitialCount,
-                        gote: passRightsSettings.goteInitialCount,
-                    },
-                };
-                setPosition(updatedPosition);
-                positionRef.current = updatedPosition;
-                // ナビゲーションのルートノードをパス権付きの局面で更新する。
-                // 棋譜の途中の局面から始めるとき（読み込んだ・引き継いだ棋譜）は、いまの局面を
-                // 新しい開始局面にする。開始局面を元のままにすると、棋譜の手順を捨てたあとの
-                // ルート（いまの局面）と食い違い、合法手の判定が元の開始局面から行われてしまう。
-                const rootSfen =
-                    navigation.state.currentPly > 0
-                        ? await refreshStartSfen(updatedPosition)
-                        : startSfen;
-                if (signal.aborted) return;
-                navigation.reset(updatedPosition, rootSfen);
-            }
-
-            // 時計を動かす前にエンジンを初期化しておく
-            // （WASM init / NNUE ロードの時間が初手番の秒読みから差し引かれるのを防ぐ）
+            // 時計を動かす前にエンジンを初期化しておく（一時停止したときにエンジンは破棄されている）。
+            // WASM init / NNUE ロードの時間を、手番の側の秒読みから差し引かせない。
             const prepared = await prepareEngines();
             if (signal.aborted) return;
             if (!prepared) {
-                setMessage({ text: t("match.matchControls.engineInitError"), type: "error" });
+                setMessage({
+                    text: t("match.matchControls.engineInitError"),
+                    type: "error",
+                    aiUnavailable: true,
+                });
                 return;
             }
             // 隠れたタブでは利用者が盤を見ていないので、表に戻るまで持ち時間を減らし始めない。
-            if (!(await whenDocumentVisible(signal))) return;
-            if (signal.aborted || refuseUnplayable()) return;
+            let confirmation: ReturnType<QuitConfirmationWait>;
+            do {
+                if (!(await whenDocumentVisible(signal)) || signal.aborted) return;
+                confirmation = waitForQuitConfirmation?.(signal);
+                if (confirmation) await confirmation;
+            } while (confirmation);
+            if (refuseUnplayable()) return;
+
+            const latest = latestRef.current;
+            if (isPaused) {
+                setIsPaused(false);
+                // 対局を始めた局面より前へ戻って再開したら、そこからの対局になる。
+                setMatchStartPly((startPly) => Math.min(startPly, latest.currentPly));
+            } else {
+                let startPly = latest.currentPly;
+                // パス権は、この対局の設定の回数で始める。局面に残った前の対局や前の設定の回数は使わない。
+                // 始められなかったときに残さないよう、対局を動かす直前に入れる。
+                const passRights = {
+                    sente: latest.passRightsSettings.senteInitialCount,
+                    gote: latest.passRightsSettings.goteInitialCount,
+                };
+                // 棋譜の途中から指し継ぐとき、その棋譜が同じ回数で始まっていれば、残りの回数ごと引き継ぐ。
+                const continuesRecord = isSamePassRights(latest.rootRights, passRights);
+                if (latest.passRightsSettings.enabled && !continuesRecord) {
+                    const updatedPosition = { ...positionRef.current, passRights };
+                    // ナビゲーションのルートノードをパス権付きの局面で更新する。
+                    // 棋譜の途中の局面から始めるとき（読み込んだ・引き継いだ棋譜）は、いまの局面を
+                    // 新しい開始局面にする。開始局面を元のままにすると、棋譜の手順を捨てたあとの
+                    // ルート（いまの局面）と食い違い、合法手の判定が元の開始局面から行われてしまう。
+                    const rootSfen =
+                        startPly > 0 ? await refreshStartSfen(updatedPosition) : latest.startSfen;
+                    if (signal.aborted) return;
+                    setPosition(updatedPosition);
+                    positionRef.current = updatedPosition;
+                    navigation.reset(updatedPosition, rootSfen);
+                    startPly = 0;
+                }
+                setMatchStartPly(startPly);
+            }
 
             setIsMatchRunning(true);
             turnStartTimeRef.current = Date.now();
-            startTicking(position.turn);
+            startTicking(positionRef.current.turn);
         } finally {
             if (startAttemptRef.current === attempt) startAttemptRef.current = null;
             isTransitioningRef.current = false;
@@ -411,6 +422,7 @@ export function useGameControls({
      */
     const handleStartReview = async () => {
         if (!positionReady) return false;
+        abortPendingStart();
         return !isEditMode || (await finalizeEditedPosition());
     };
 
@@ -486,7 +498,6 @@ export function useGameControls({
                 setIsMatchRunning(false);
                 setIsEditMode(true);
                 setEditFromSquare(null);
-                setEditTool("place");
                 setEditPromoted(false);
                 setEditOwner("sente");
                 setEditPieceType(null);
@@ -507,6 +518,7 @@ export function useGameControls({
         pauseAutoPlay,
         enterEditModeFromPaused,
         resumeAutoPlay,
+        abortPendingStart,
         cancelPendingStart,
         handleStartReview,
         finalizeEditedPosition,

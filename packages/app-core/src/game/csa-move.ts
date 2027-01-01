@@ -26,6 +26,7 @@ import {
     type PieceType,
     type Player,
     type PositionState,
+    parseMove,
     type Square,
 } from "./board";
 import { type CsaMoveIssue, CsaParseError } from "./csa-error";
@@ -129,7 +130,11 @@ export const isDeadEnd = (type: PieceType, to: Square, owner: Player): boolean =
     return false;
 };
 
-const hasUnpromotedPawnOnFile = (board: BoardState, file: number, owner: Player): boolean => {
+export const hasUnpromotedPawnOnFile = (
+    board: BoardState,
+    file: number,
+    owner: Player,
+): boolean => {
     for (let rank = 1; rank <= 9; rank++) {
         const piece = board[toSquare(file, rank)];
         if (piece && piece.owner === owner && piece.type === "P" && !piece.promoted) return true;
@@ -205,6 +210,30 @@ const hasBoardEvasion = (position: PositionState): boolean => {
 /** 手番側の玉に王手がかかっているか（玉の無い局面では false）。 */
 export function isKingInCheck(position: PositionState): boolean {
     return isKingAttacked(position.board, position.turn);
+}
+
+/** 指せない手の理由。`unavailableMove` は、駒の動き・自玉への利きなど残りの理由をまとめたもの。 */
+export type IllegalMoveReason =
+    | "doublePawn"
+    | "ignoresCheck"
+    | "unavailableDrop"
+    | "unavailableMove";
+
+/**
+ * 合法手でなかった手について、利用者に伝える理由を選ぶ。合法かどうかは判定しない（合法手の一覧に
+ * 無い手だけを渡す）。`move` は USI。二歩は王手がかかっていても二歩と答える（王手を受けても打てないので）。
+ */
+export function illegalMoveReason(position: PositionState, move: string): IllegalMoveReason {
+    const parsed = parseMove(move);
+    if (
+        parsed?.kind === "drop" &&
+        parsed.piece === "P" &&
+        hasUnpromotedPawnOnFile(position.board, fileOf(parsed.to), position.turn)
+    ) {
+        return "doublePawn";
+    }
+    if (isKingInCheck(position)) return "ignoresCheck";
+    return parsed?.kind === "drop" ? "unavailableDrop" : "unavailableMove";
 }
 
 /** 打った歩そのものが相手玉に王手をかけるか。 */

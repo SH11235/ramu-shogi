@@ -7,6 +7,7 @@ import {
     type PositionState,
     type Square,
 } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type {
     AiSupportSettings,
@@ -20,48 +21,52 @@ import type { ReactElement } from "react";
 import { useEffect, useEffectEvent, useReducer, useRef, useState } from "react";
 import { useScreenWakeLock } from "../hooks/useScreenWakeLock";
 import { useShogiSound } from "../hooks/useShogiSound";
+import { Button } from "./button";
 import { NnueLibraryDialog } from "./nnue-library/NnueLibraryDialog";
 import type { NnueAccountStore } from "./nnue-library/types";
-import { exportGameKif, isUnlimitedTimeControl, matchingMoveElapsedMs } from "./online-game-state";
+import {
+    clockStop,
+    exportGameKif,
+    isUnlimitedTimeControl,
+    matchingMoveElapsedMs,
+} from "./online-game-state";
 import { AnalysisSummaryBar } from "./online-game-view/AnalysisSummaryBar";
-import { ConnectionNotices } from "./online-game-view/ConnectionNotices";
 import { GameEndDialog } from "./online-game-view/GameEndDialog";
-import { GameResultStrip } from "./online-game-view/GameResultStrip";
-import { formatGameEndReason, formatGameResultTitle } from "./online-game-view/gameResultText";
 import { OnlineAiPanel } from "./online-game-view/OnlineAiPanel";
+import { OnlineBoardNavigation } from "./online-game-view/OnlineBoardNavigation";
+import { OnlineGameActions } from "./online-game-view/OnlineGameActions";
 import { OnlineKifuList } from "./online-game-view/OnlineKifuList";
+import { OnlineNoticeSlot } from "./online-game-view/OnlineNoticeSlot";
 import type { OnlineAnalysis } from "./online-game-view/onlineAnalysis";
 import { INITIAL_UI_STATE, uiReducer } from "./online-game-view/onlineGameUiState";
-import { PlayerHeader } from "./online-game-view/PlayerHeader";
-import { ResignButton } from "./online-game-view/ResignButton";
-import { TakebackApprovalDialog, TakebackPendingBanner } from "./online-game-view/TakebackPrompts";
+import { PlayerHeader, SpectatorCount } from "./online-game-view/PlayerHeader";
+import { TakebackApprovalDialog } from "./online-game-view/TakebackPrompts";
 import { useOnlineAiAnalysis } from "./online-game-view/useOnlineAiAnalysis";
 import { useOnlineClock } from "./online-game-view/useOnlineClock";
 import { useOnlineGameRoom } from "./online-game-view/useOnlineGameRoom";
-import { RamRunningIcon } from "./ram-running-icon";
-import { BottomSheet } from "./shogi-match/components/BottomSheet";
-import {
-    KIFU_NAV_STEP_TEN,
-    KifuNavigationToolbar,
-} from "./shogi-match/components/KifuNavigationToolbar";
+import { BottomSheet, focusSheet } from "./shogi-match/components/BottomSheet";
+import { KIFU_NAV_STEP_TEN } from "./shogi-match/components/KifuNavigationToolbar";
 import { type HandInfo, MobileBoardSection } from "./shogi-match/components/MobileBoardSection";
-import { MobileNavigation } from "./shogi-match/components/MobileNavigation";
 import { PCBoardContent } from "./shogi-match/components/PCBoardContent";
 import { PvPreviewDialog } from "./shogi-match/components/PvPreviewDialog";
 import { TabHeader } from "./shogi-match/components/TabHeader";
 import { readStoredShowMoveTargets } from "./shogi-match/displaySettingsFields";
 import { DISPLAY_SETTINGS_STORAGE_KEY } from "./shogi-match/hooks/useBoardPattern";
 import { useStoredString } from "./shogi-match/hooks/useLocalStorage";
-import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
+import {
+    ONLINE_TALL_QUERY,
+    ONLINE_THREE_COLUMNS_QUERY,
+    ONLINE_TWO_COLUMNS_QUERY,
+    useMediaQuery,
+} from "./shogi-match/hooks/useMediaQuery";
+import { useMoveDrag } from "./shogi-match/hooks/useMoveDrag";
 import { useMoveDisplayNotation } from "./shogi-match/hooks/useMoveNotation";
-import type { PromotionSelection } from "./shogi-match/types";
-import { normalizeEngineMateScore } from "./shogi-match/utils/kifFormat";
+import { useStableBoardMaxWidth } from "./shogi-match/play/useStableBoardMaxWidth";
+import type { PromotionSelection, Selection } from "./shogi-match/types";
+import { formatRecordMove, normalizeEngineMateScore } from "./shogi-match/utils/kifFormat";
 import { computeMoveShadow } from "./shogi-match/utils/moveShadow";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
 import { determinePromotion } from "./shogi-match/utils/promotionLogic";
-
-// 横 22 ドットの絵を、まわりの文字 1 字と少しの幅（1.25em）に収める
-const AI_ICON_DOT_SIZE = 1.25 / 22;
 
 const BOARD_DISPLAY_SETTINGS = {
     highlightLastMove: true,
@@ -69,17 +74,70 @@ const BOARD_DISPLAY_SETTINGS = {
     showBoardLabels: true,
 };
 
+/** 盤・持ち駒の列と、盤の左右の段・筋のラベルと枠の高さ */
+const BOARD_HEIGHT_CLASS = "h-[calc(var(--shogi-cell-size)*9+43px)]";
+const MIN_BOARD_HEIGHT_CLASS = "min-h-[calc(var(--shogi-cell-size)*9+43px)]";
+const BOARD_WIDTH_CLASS = "w-[calc(var(--shogi-cell-size)*10.6+89px)]";
+/** マスが端数の大きさだと、盤の線の太さがそろわない */
+const CELL_SIZE_CLASS =
+    "[--shogi-cell-size:var(--online-cell-fit)] supports-[width:round(down,1px,1px)]:[--shogi-cell-size:round(down,var(--online-cell-fit),1px)]";
+/**
+ * 盤の横に列を置く並び。盤が画面の高さと、残りの列を除いた幅に収まる大きさにする。100vw は縦の
+ * スクロールバーを含むので、バーが場所を取らない横向きのスマホのほかは、その幅も引く
+ */
+const COLUMN_LAYOUTS = {
+    three: {
+        cell: "[--online-cell-fit:clamp(28px,min(calc((100svh-78px)/9),calc((100vw-665px)/10.6)),72px)]",
+        actionGap: 8,
+        header: "stacked",
+    },
+    two: {
+        cell: "[--online-cell-fit:clamp(28px,min(calc((100svh-78px)/9),calc((100vw-328px)/10.6)),72px)] [@media(max-height:480px)]:[--online-cell-fit:clamp(28px,min(calc((100svh-78px)/9),calc((100vw-313px)/10.6)),72px)]",
+        actionGap: 4,
+        header: "stacked",
+    },
+} as const;
+const ACTION_HEIGHT = 40;
+/**
+ * 縦向きのタブレット。盤と駒台を幅いっぱいに出し、対局者・知らせの枠・操作を上下に積む。
+ * 263px は、その高さに余白と盤の座標の行を足したもの
+ */
+const TALL_CELL_CLASS =
+    "[--online-cell-fit:clamp(28px,min(calc((100svh-263px)/9),calc((100vw-121px)/10.6)),72px)]";
+
+/** 縦向きのスマホで、盤と持ち駒のほかに要る高さ（名前の行 2 つ・知らせの枠・操作の行・間と上の余白） */
+const STACKED_FIXED_HEIGHT = 184;
+const STACKED_MIN_CELL = 26;
+
+/** 縦向きのスマホで、盤の幅から画面全体に要る高さを出す。持ち駒の段は駒の大きさに合わせて伸びる */
+function stackedHeight(boardWidth: number): number {
+    const cell = Math.floor((boardWidth - 33) / 9);
+    return STACKED_FIXED_HEIGHT + 2 * Math.max(34, 0.8 * cell + 10) + 9 * cell + 30;
+}
+
+/** 待ったが期限で消えた知らせを出すまでの間。相手の着手で消えたときは、すぐ後に着手が届く */
+const NO_RESPONSE_DELAY_MS = 300;
+const NOTICE_DURATION_MS = 5000;
+
 // サーバーに拒否された操作のうち、利用者がやり直せるものだけ案内する
 function rejectedCommandNotice(code: ErrorCode, seat: Seat): string | null {
     if (code === "DESYNC") {
         return t("onlineGame.match.positionChangedError");
     }
+    if (code === "ANALYSIS_LIMIT_EXCEEDED") {
+        return t("onlineGame.room.analysisLimitError");
+    }
     // 対局者の席でこのエラーになるのは、同じ席を後から開いた別の接続が操作している場合か、
     // この接続が席に結び付いていない場合。画面からはどちらか区別できないので断定しない
     if (code === "SPECTATOR_FORBIDDEN" && seat !== "s") {
-        return t("onlineGame.match.inactiveWindowError");
+        return t("onlineGame.notice.otherWindowMessage");
     }
     return null;
+}
+
+function focusOpener(event: Event, opener: HTMLButtonElement | null): void {
+    event.preventDefault();
+    opener?.focus({ preventScroll: true });
 }
 
 // ─── メインコンポーネント ──────────────────────────────────────────────────────
@@ -92,6 +150,8 @@ interface OnlineGameViewProps {
     analysis?: OnlineAnalysis;
     manifestUrl?: string;
     nnueAccount?: NnueAccountStore;
+    /** 配布 AI のアイコンが無いときに使う画像 */
+    aiIconUrl?: string;
     onStartReview?: (data: {
         sfen: string;
         moves: string[];
@@ -114,6 +174,7 @@ export function OnlineGameView({
     analysis,
     manifestUrl,
     nnueAccount,
+    aiIconUrl,
     onStartReview,
     onExit,
     requestFullSnapshot,
@@ -141,11 +202,6 @@ export function OnlineGameView({
 
     // 同じ案内が続いたときも表示時間を数え直せるよう、文言を毎回新しいオブジェクトで持つ
     const [commandNotice, setCommandNotice] = useState<{ text: string } | null>(null);
-    useEffect(() => {
-        if (!commandNotice) return;
-        const timerId = setTimeout(() => setCommandNotice(null), 5000);
-        return () => clearTimeout(timerId);
-    }, [commandNotice]);
 
     // 詰みの申告を拒まれた局面の指し手。指せる手も無いまま止まらないよう、局面が変わるか
     // 終局するまで案内を出し続ける
@@ -153,6 +209,8 @@ export function OnlineGameView({
     // 詰みの申告を拒まれた局面の指し手。サーバーと食い違ったまま申告と拒否を繰り返さないよう、
     // その局面では申告し直さない。届かなかった申告は再接続後に送り直せるよう、送っただけでは記録しない
     const checkmateRejectedMovesRef = useRef<string | null>(null);
+    // 「何回でも」の席の解析の届け出の番号
+    const recordMsgIdRef = useRef<number | null>(null);
     const { playSound } = useShogiSound();
 
     // ─── ルームの購読と対局の状態 ────────────────────────────────────────────
@@ -166,6 +224,7 @@ export function OnlineGameView({
         appliedEventIdRef,
         connectionEpochRef,
         positionVersionRef,
+        withdrawTakeback,
     } = useOnlineGameRoom({
         client,
         snapshot,
@@ -186,7 +245,9 @@ export function OnlineGameView({
                 playSound("move_self");
             }
         },
-        onCommandRejected: (code, appliedMovesKey) => {
+        onCommandRejected: (code, appliedMovesKey, clientMsgId) => {
+            // 手元の解析は届け出の答えを待たずに進むので、記録できなくても利用者にできることは無い
+            if (clientMsgId !== undefined && clientMsgId === recordMsgIdRef.current) return;
             const text = rejectedCommandNotice(code, seat);
             if (text) {
                 setCommandNotice({ text });
@@ -206,18 +267,36 @@ export function OnlineGameView({
         clockState,
         gameResult,
         offlineSeats,
+        spectators,
         passRights,
         myAnalysisRemaining,
         analysisLog,
         usiMoveLog,
         pendingTakeback,
+        takebackOutcome,
     } = gameState;
 
-    // 右パネルのアクティブタブ
-    const [rightTab, setRightTab] = useState<"kifu" | "ai">(aiSupport || analysis ? "ai" : "kifu");
+    // 相手の知らないところで解析を使えないよう、「AI サポート」なしの部屋の対局者には終局まで出さない
+    const canUseAnalysis =
+        Boolean(aiSupport || analysis) && (seat === "s" || gameResult !== null || !!aiSupport);
+    const [rightTab, setRightTab] = useState<"kifu" | "ai">(
+        aiSupport || (analysis && seat === "s") ? "ai" : "kifu",
+    );
 
-    // analysis prop から分解（undefined 時のデフォルト値）
-    const isAnalyzing = analysis?.isAnalyzing ?? false;
+    // 待ったが成立しなかったことは、少しの間だけ知らせる
+    const [shownOutcome, setShownOutcome] = useState<typeof takebackOutcome>(null);
+    useEffect(() => {
+        if (!takebackOutcome) return;
+        const showTimerId = setTimeout(
+            () => setShownOutcome(takebackOutcome),
+            takebackOutcome.kind === "noResponse" ? NO_RESPONSE_DELAY_MS : 0,
+        );
+        const hideTimerId = setTimeout(() => setShownOutcome(null), NOTICE_DURATION_MS);
+        return () => {
+            clearTimeout(showTimerId);
+            clearTimeout(hideTimerId);
+        };
+    }, [takebackOutcome]);
 
     // 自分の手番か
     const myPlayer: Player | null = seat === "b" ? "sente" : seat === "w" ? "gote" : null;
@@ -228,6 +307,14 @@ export function OnlineGameView({
     // つながっていない間に送った操作は RoomClient が捨てる。再接続した直後も、サーバーの
     // 局面を反映し終えるまでは古い局面を見て選んだ操作になるので受け付けない
     const canSend = connection.state === "connected";
+    // 接続の知らせに譲っている間は数えない。見せる前に消えると、指し手が届いていないと分からない
+    const commandNoticeCovered = !canSend && gameResult === null;
+    useEffect(() => {
+        if (!commandNotice || commandNoticeCovered) return;
+        const timerId = setTimeout(() => setCommandNotice(null), NOTICE_DURATION_MS);
+        return () => clearTimeout(timerId);
+    }, [commandNotice, commandNoticeCovered]);
+
     // 対局中（観戦中も）は、相手の手を待つ間に画面が消えてロックされないようにする。つながり直せない
     // （再読み込みやトップへ戻る案内を出している）間は、消灯を止めない。
     useScreenWakeLock(
@@ -297,6 +384,12 @@ export function OnlineGameView({
         };
     }, [canPlay, gameResult, isRewound, passRights, position, snapshot.settings.passRights]);
 
+    // 選びかけた手は、終局した後に選び終えても指せない
+    const isGameOver = gameResult !== null;
+    useEffect(() => {
+        if (isGameOver) dispatchUI({ type: "game_ended" });
+    }, [isGameOver]);
+
     // ─── 棋譜ナビゲーションハンドラ ───────────────────────────────────────────
 
     const handleNavBack = () => {
@@ -334,8 +427,9 @@ export function OnlineGameView({
 
     // ─── 指し手送信 ──────────────────────────────────────────────────────────
 
-    const sendMove = async (usi: string, _toSquare?: string): Promise<void> => {
-        if (!position || !canSend) return;
+    const sendMove = async (usi: string): Promise<void> => {
+        dispatchUI({ type: "clear_selection" });
+        if (!position || !canSend || gameResult) return;
         const positionVersion = positionVersionRef.current;
         const epoch = connectionEpochRef.current;
         // パス手は局面変化なし（手番のみ交代）。PositionState に passRights がないため
@@ -363,29 +457,42 @@ export function OnlineGameView({
 
     // ─── 盤面クリック処理 ────────────────────────────────────────────────────
 
-    function handleBoardSelect(squareId: string, shiftKey = false): void {
+    const selection: Selection | null = selectedSquare
+        ? { kind: "square", square: selectedSquare }
+        : selectedHand
+          ? { kind: "hand", piece: selectedHand }
+          : null;
+
+    function handleBoardSelect(squareId: string, shiftKey = false, picked = selection): void {
         if (!canPlay || gameResult || !position) return;
 
-        // 持ち駒を選択中の場合 → ドロップ
-        if (selectedHand !== null) {
-            // 合法手は小文字 USI 形式（例: "P*7f"）。squareId は小文字
-            const usi = `${selectedHand}*${squareId}`;
-            if (legalMoves.includes(usi)) {
-                void sendMove(usi, squareId);
-            }
+        // 成り・不成の札の外を押したら、選びかけた手をやめるだけにする
+        if (promoteDialog) {
             dispatchUI({ type: "clear_selection" });
             return;
         }
 
+        // 持ち駒を選択中の場合 → ドロップ
+        if (picked?.kind === "hand") {
+            // 合法手は小文字 USI 形式（例: "P*7f"）。squareId は小文字
+            const usi = `${picked.piece}*${squareId}`;
+            if (legalMoves.includes(usi)) {
+                void sendMove(usi);
+            } else {
+                dispatchUI({ type: "clear_selection" });
+            }
+            return;
+        }
+
         // 盤上の駒を選択中の場合 → 移動
-        if (selectedSquare) {
-            if (selectedSquare === squareId) {
+        if (picked) {
+            const from = picked.square;
+            if (from === squareId) {
                 dispatchUI({ type: "select_square", squareId: null });
                 return;
             }
             // 合法手は小文字 USI 形式（例: "7g7f", "7g7f+"）
-            // selectedSquare / squareId はマス ID（小文字）なのでそのまま使用
-            const from = selectedSquare;
+            // from / squareId はマス ID（小文字）なのでそのまま使用
             const to = squareId;
             const usiBase = `${from}${to}`;
             const usiPromote = `${usiBase}+`;
@@ -409,16 +516,15 @@ export function OnlineGameView({
             const promotion = determinePromotion(new Set(legalMoves), from, to);
 
             if (promotion === "forced" || (promotion === "optional" && shiftKey)) {
-                void sendMove(usiPromote, squareId);
+                void sendMove(usiPromote);
             } else if (promotion === "optional") {
                 dispatchUI({
-                    type: "set_promote_dialog",
-                    dialog: { from: selectedSquare, to: squareId, usi: usiBase },
+                    type: "open_promote_dialog",
+                    dialog: { from, to: squareId, usi: usiBase },
                 });
             } else {
-                void sendMove(usiBase, squareId);
+                void sendMove(usiBase);
             }
-            dispatchUI({ type: "select_square", squareId: null });
             return;
         }
 
@@ -459,16 +565,14 @@ export function OnlineGameView({
         client.takebackResponse({ eventId: appliedEventIdRef.current, accept });
     }
 
-    function handleTakebackCancel(): void {
-        client.takebackCancel({ eventId: appliedEventIdRef.current });
-    }
-
     // ─── AI 解析 ─────────────────────────────────────────────────────────────
 
     const {
         analysisNeedsServer,
+        awaitingUse,
         requestAnalysis,
         analyzedPosition,
+        isAnalysisCurrent,
         pvPreviewMove,
         setPvPreviewMove,
         nnueSelection,
@@ -478,13 +582,33 @@ export function OnlineGameView({
         client,
         seat,
         myAiSettings,
+        remaining: myAnalysisRemaining,
+        isGameOver: gameResult !== null,
         canSend,
-        position,
-        turn,
+        viewed: {
+            position: displayPosition,
+            turn: isRewound ? (displayPosition?.turn === "gote" ? "w" : "b") : turn,
+            rewoundPly: effectiveNavIndex,
+            movesKey: isRewound
+                ? usiMoveLog
+                      .slice(0, effectiveNavIndex)
+                      .map((entry) => entry.usi)
+                      .join(" ")
+                : usiMovesKey,
+        },
         startSfenRef,
         movesRef,
         appliedEventIdRef,
+        onUseRefused: (reason) => {
+            if (reason === "lost") {
+                setCommandNotice({ text: t("onlineGame.match.analysisNotStartedError") });
+            }
+            // わけは盤の下の知らせの枠に出るので、上に重なるシートを閉じて見せる
+            dispatchUI({ type: "set_ai_sheet_open", open: false });
+        },
     });
+    // 答えを待つ間も押したことが分かるよう、解析中と同じ見せ方にする。前の候補は残す
+    const isAnalyzing = awaitingUse || (analysis?.isAnalyzing ?? false);
     const analysisSign = analyzedPosition?.turn === "w" ? -1 : 1;
     const topMoves = (analysis?.topMoves ?? []).map((move) => ({
         ...move,
@@ -492,7 +616,11 @@ export function OnlineGameView({
         mate: normalizeEngineMateScore(move.mate, analysisSign),
     }));
     const [nnueManagerOpen, setNnueManagerOpen] = useState(false);
-    const isMobile = useIsMobile();
+    const threeColumns = useMediaQuery(ONLINE_THREE_COLUMNS_QUERY);
+    const twoColumns = useMediaQuery(ONLINE_TWO_COLUMNS_QUERY);
+    const tall = useMediaQuery(ONLINE_TALL_QUERY);
+    const columns = threeColumns ? COLUMN_LAYOUTS.three : twoColumns ? COLUMN_LAYOUTS.two : null;
+    const { maxWidth: stackedBoardMaxWidth } = useStableBoardMaxWidth(stackedHeight);
     // 行き先の印は、AI 対局・研究ノートの表示設定で切ったものをこの盤にも効かせる
     const storedDisplaySettings = useStoredString(DISPLAY_SETTINGS_STORAGE_KEY);
     const boardDisplaySettings = {
@@ -507,24 +635,12 @@ export function OnlineGameView({
         void sendMove(usiMove);
     }
 
-    // ─── 制限モード: 自分の手番になったらAIシートを自動で開く ────────────────────
-
-    const prevIsMyTurnRef = useRef(false);
+    // 右の列に棋譜と解析を出せる幅になったら、同じ中身のシートは閉じる
     useEffect(() => {
-        if (!isMobile) return;
-        if (!aiSupport || isSpectator || !myAiSettings || gameResult) return;
-        if (myAiSettings.mode !== "limited") return;
-        if (isMyTurn && !prevIsMyTurnRef.current && (myAnalysisRemaining ?? 1) > 0) {
-            dispatchUI({ type: "set_ai_sheet_open", open: true });
-        }
-        prevIsMyTurnRef.current = isMyTurn;
-    }, [isMyTurn, aiSupport, isMobile, isSpectator, myAiSettings, myAnalysisRemaining, gameResult]);
-
-    useEffect(() => {
-        if (isMobile) return;
-        if (!aiSheetOpen) return;
+        if (!threeColumns) return;
         dispatchUI({ type: "set_ai_sheet_open", open: false });
-    }, [aiSheetOpen, isMobile]);
+        dispatchUI({ type: "set_kifu_sheet_open", open: false });
+    }, [threeColumns]);
 
     // ─── KIF ダウンロード ─────────────────────────────────────────────────────
 
@@ -548,7 +664,12 @@ export function OnlineGameView({
         const g = boardToGrid(displayPosition.board);
         return flipBoard ? [...g].reverse().map((row) => [...row].reverse()) : g;
     })();
-    const clockDisplay = useOnlineClock(clockState);
+    const { timeControl } = snapshot.settings;
+    const timeLimit = {
+        mainMs: timeControl.initialMs,
+        byoyomiMs: timeControl.type === "byoyomi" ? (timeControl.byoyomiMs ?? 0) : 0,
+    };
+    const clocks = useOnlineClock(clockState, timeLimit.byoyomiMs, clockStop(gameState));
 
     // 最後の指し手（ハイライト用）
     const lastMoveUsi = isRewound
@@ -561,7 +682,7 @@ export function OnlineGameView({
 
     // 成り選択状態（MobileBoardSection へ渡す用）
     const promotionSelection: PromotionSelection | null = (() => {
-        if (!promoteDialog || !displayPosition || !canSend) return null;
+        if (!promoteDialog || !displayPosition || !canSend || gameResult) return null;
         if (!displayPosition.board[promoteDialog.from as Square]) return null;
         return { from: promoteDialog.from as Square, to: promoteDialog.to as Square };
     })();
@@ -588,22 +709,16 @@ export function OnlineGameView({
             : undefined;
     const onPromotionChoiceForMobile = (promote: boolean) => {
         if (!promoteDialog) return;
-        void sendMove(promote ? `${promoteDialog.usi}+` : promoteDialog.usi, promoteDialog.to);
-        dispatchUI({ type: "set_promote_dialog", dialog: null });
+        void sendMove(promote ? `${promoteDialog.usi}+` : promoteDialog.usi);
     };
 
-    // 選んでいる駒の影（マウスを乗せた行き先に出す）。合法手は自分の手番のあいだ既に持っている
-    const selection = selectedSquare
-        ? ({ kind: "square", square: selectedSquare } as const)
-        : selectedHand
-          ? ({ kind: "hand", piece: selectedHand } as const)
-          : null;
     // 成り・不成を選ぶ間も、動かす駒を選んだままに見せる（選択の札は、この駒の絵を使う）。
     const boardSelection =
         selection ??
         (promotionSelection
             ? ({ kind: "square", square: promotionSelection.from } as const)
             : null);
+    // 選んでいる駒の影（マウスを乗せた行き先に出す）。合法手は自分の手番のあいだ既に持っている
     const moveShadow =
         displayPosition && !isRewound && canPlay && !isSpectator
             ? computeMoveShadow({
@@ -626,47 +741,90 @@ export function OnlineGameView({
     };
     const generatedKif = exportGameKif(gameState, snapshot.settings.startSfen, recordPlayerNames);
 
-    // 画面全体を覆うので、つながっていない間に出すと再読み込みの案内を押せなくなる
+    // 答えるまで盤も案内も押せなくなるので、つながっていない間は出さない（再読み込みを押せるように）
     const showTakebackApproval =
         pendingTakeback !== null &&
         pendingTakeback.seat !== seat &&
         !isSpectator &&
         !gameResult &&
         canSend;
+    const moveDrag = useMoveDrag({
+        enabled:
+            canPlay &&
+            !gameResult &&
+            !isRewound &&
+            promotionSelection === null &&
+            !showTakebackApproval,
+        position,
+        positionKey: usiMovesKey,
+        setSelection: (picked) => {
+            dispatchUI({
+                type: "select_hand",
+                pieceType: picked?.kind === "hand" ? picked.piece : null,
+            });
+            dispatchUI({
+                type: "select_square",
+                squareId: picked?.kind === "square" ? picked.square : null,
+            });
+        },
+        onSquareSelect: handleBoardSelect,
+        flipBoard,
+    });
+    const lastMoveEntry = usiMoveLog.at(-1);
+    const positionBeforeLastMove = positionHistory.at(-2);
+    const takebackMove =
+        lastMoveEntry && positionBeforeLastMove
+            ? formatRecordMove(
+                  moveNotation,
+                  lastMoveEntry.usi,
+                  positionBeforeLastMove.turn,
+                  positionBeforeLastMove.board,
+              )
+            : "";
 
-    // PC サイドバーとモバイル BottomSheet で共通利用するコンテンツ
+    // ─── AI 解析の欄（右の列と BottomSheet で共通） ──────────────────────────
+    const analysisRemaining =
+        !gameResult && myAiSettings?.mode === "limited" ? (myAnalysisRemaining ?? 0) : null;
     const canAnalyzeNow =
-        !gameResult && (isMyTurn || isSpectator) && (canSend || !analysisNeedsServer);
+        !isAnalyzing &&
+        analysisRemaining !== 0 &&
+        (gameResult !== null || ((isMyTurn || isSpectator) && (canSend || !analysisNeedsServer)));
+    const handleAnalyze = (): void => {
+        recordMsgIdRef.current = requestAnalysis();
+    };
     const analyzeHintText =
         !gameResult && !isMyTurn && !isSpectator
             ? t("onlineGame.match.analysisWrongTurnHint")
             : !gameResult && !canSend && analysisNeedsServer
               ? t("onlineGame.match.analysisOfflineHint")
               : t("onlineGame.match.analysisHint");
-    const aiPanelContent =
-        aiSupport || analysis ? (
-            <OnlineAiPanel
-                aiSupport={aiSupport ?? undefined}
-                seat={seat}
-                myAnalysisRemaining={myAnalysisRemaining}
-                isAnalyzing={isAnalyzing}
-                topMoves={topMoves}
-                canAnalyze={canAnalyzeNow}
-                analyzeHint={analyzeHintText}
-                onAnalyze={requestAnalysis}
-                analysisBoard={analyzedPosition?.position.board ?? null}
-                analysisTurn={analyzedPosition?.turn ?? "b"}
-                nnueSelection={nnueSelection}
-                onNnueSelectionChange={setNnueSelection}
-                onOpenNnueManager={() => setNnueManagerOpen(true)}
-                onApplyMove={
-                    canPlay && !gameResult && !isSpectator
-                        ? (usiMove) => Promise.resolve(handleApplyAiMove(usiMove))
-                        : undefined
-                }
-                onPreviewPv={analyzedPosition ? setPvPreviewMove : undefined}
-            />
-        ) : null;
+    const analysisHeading = !analyzedPosition
+        ? null
+        : isAnalysisCurrent
+          ? t("onlineGame.analysis.currentPositionHeading")
+          : t("onlineGame.analysis.moveHeading", { ply: analyzedPosition.ply });
+    const aiPanelContent = canUseAnalysis ? (
+        <OnlineAiPanel
+            remaining={analysisRemaining}
+            isAnalyzing={isAnalyzing}
+            topMoves={topMoves}
+            canAnalyze={canAnalyzeNow}
+            analyzeHint={analyzeHintText}
+            onAnalyze={threeColumns ? handleAnalyze : undefined}
+            resultHeading={analysisHeading}
+            analysisBoard={analyzedPosition?.position.board ?? null}
+            analysisTurn={analyzedPosition?.turn ?? "b"}
+            nnueSelection={nnueSelection}
+            onNnueSelectionChange={setNnueSelection}
+            onOpenNnueManager={() => setNnueManagerOpen(true)}
+            onApplyMove={
+                canPlay && !gameResult && isAnalysisCurrent
+                    ? (usiMove) => Promise.resolve(handleApplyAiMove(usiMove))
+                    : undefined
+            }
+            onPreviewPv={analyzedPosition ? setPvPreviewMove : undefined}
+        />
+    ) : null;
 
     const kifuPanelContent = (
         <OnlineKifuList
@@ -679,280 +837,359 @@ export function OnlineGameView({
         />
     );
 
-    return (
-        <div className="flex flex-col md:flex-row gap-4 p-4 max-w-[1100px] mx-auto">
-            {/* 左サイドバー: 対局後検討・NNUE設定など（PC のみ表示） */}
-            <div className="hidden md:flex w-64 flex-col gap-3" />
+    // ─── 盤のまわりの部品（どの並びでも同じもの） ────────────────────────────
+    const controlsRef = useRef<HTMLDivElement | null>(null);
+    const kifuButtonRef = useRef<HTMLButtonElement | null>(null);
+    const analysisButtonRef = useRef<HTMLButtonElement | null>(null);
+    // 待ったに答える箱が上に重なるあいだ、箱の縁から文やボタンの端だけが見えないようにする
+    const coveredControlsClass = showTakebackApproval && "invisible";
+    const partLayout = columns ? "grid" : "row";
 
-            <ConnectionNotices
-                offlineSeats={offlineSeats}
-                connection={connection}
-                isGameOver={gameResult !== null}
-                onExit={onExit}
+    const bottomSeat = flipBoard ? "w" : "b";
+    const playerHeader = (side: "b" | "w"): ReactElement => (
+        <PlayerHeader
+            layout={columns ? "stacked" : "row"}
+            name={playerNames[side]}
+            seat={side}
+            isActive={!gameResult && turn === side}
+            // 時間切れで負けた側は、秒読みも使い切っている
+            clock={
+                gameResult?.reason === "timeout" && gameResult.winner !== side
+                    ? { mainMs: 0, byoyomiMs: 0 }
+                    : clocks[side]
+            }
+            timeLimit={timeLimit}
+            unlimited={unlimitedClock}
+            isOffline={offlineSeats.has(side)}
+            passRightsCount={gameResult ? undefined : passRights?.[side]}
+            outcome={
+                gameResult
+                    ? gameResult.winner === side
+                        ? "won"
+                        : gameResult.winner === null
+                          ? "draw"
+                          : undefined
+                    : undefined
+            }
+            spectators={!threeColumns && side === bottomSeat ? spectators : undefined}
+        />
+    );
+    const topHeader = playerHeader(flipBoard ? "b" : "w");
+    const bottomHeader = playerHeader(bottomSeat);
+
+    const boardProps = {
+        grid,
+        flipBoard,
+        lastMove,
+        selection: boardSelection,
+        moveShadow,
+        promotionSelection,
+        displaySettings: boardDisplaySettings,
+        isEditModeActive: false,
+        isMatchRunning: !gameResult,
+        hideEmptyHandPieces: true,
+        editFromSquare: null,
+        candidateNote: null,
+        onCancelSelection,
+        onSquareSelect,
+        onPromotionChoice: onPromotionChoiceForMobile,
+        onHandSelect: handleHandSelect,
+        ...moveDrag.handlers,
+        topHand,
+        bottomHand,
+        handFrame: "outline",
+    } as const;
+    const positionLoading = (
+        <p className="text-wafuu-sumi-light">{t("onlineGame.match.positionLoadingMessage")}</p>
+    );
+
+    // 対局中の対局者は手を戻せないので、手送りは観戦中と終局後だけ出す
+    const showsNavigation = (isSpectator || gameResult !== null) && positionHistory.length > 0;
+    const showsAnalysisBar =
+        !threeColumns && !showsNavigation && canUseAnalysis && isAnalysisCurrent;
+    const noticeSlot = (
+        <OnlineNoticeSlot
+            layout={partLayout}
+            className={columns ? "h-[clamp(40px,calc(100svh-264px),88px)]" : "h-10"}
+            connection={connection}
+            isGameOver={gameResult !== null}
+            loadFailed={loadFailed}
+            commandNotice={commandNotice?.text ?? null}
+            checkmateRejected={showsCheckmateRejected}
+            takebackPending={!gameResult && !isSpectator && pendingTakeback?.seat === seat}
+            takebackOutcome={
+                shownOutcome && shownOutcome === takebackOutcome && shownOutcome.seat === seat
+                    ? shownOutcome.kind
+                    : null
+            }
+            onCancelTakeback={withdrawTakeback}
+            onExit={onExit}
+        >
+            {showsNavigation ? (
+                <OnlineBoardNavigation
+                    layout={partLayout}
+                    currentPly={currentPly}
+                    totalPly={totalPly}
+                    isRewound={isRewound}
+                    onBack={handleNavBack}
+                    onForward={handleNavForward}
+                    onToStart={handleNavStart}
+                    onToEnd={handleNavEnd}
+                    onBackTen={handleNavBackTen}
+                    onForwardTen={handleNavForwardTen}
+                />
+            ) : (
+                showsAnalysisBar &&
+                topMoves.length > 0 && (
+                    <div className="flex h-full items-end">
+                        <AnalysisSummaryBar
+                            evalCp={topMoves[0]?.cp}
+                            evalMate={topMoves[0]?.mate}
+                            onOpen={() => dispatchUI({ type: "set_ai_sheet_open", open: true })}
+                        />
+                    </div>
+                )
+            )}
+        </OnlineNoticeSlot>
+    );
+
+    const { takeback: takebackAllowed } = snapshot.settings;
+    const sheetButtonCount = threeColumns ? 0 : aiSupport ? 2 : 1;
+    const inPlayCount = 1 + (takebackAllowed ? 1 : 0) + (passRights ? 1 : 0) + sheetButtonCount;
+    // 観戦中と終局後は、1 段目を 1 つのボタンで使う
+    const leadRows = threeColumns ? 1 : 2;
+    const actionRows = isSpectator ? leadRows : Math.max(Math.ceil(inPlayCount / 2), leadRows);
+    const actions = (
+        <div
+            // 終局でボタンの段が減っても、上の知らせの枠を動かさない
+            style={
+                columns
+                    ? {
+                          minHeight:
+                              actionRows * ACTION_HEIGHT + (actionRows - 1) * columns.actionGap,
+                      }
+                    : undefined
+            }
+        >
+            <OnlineGameActions
+                layout={partLayout}
+                className={threeColumns ? "gap-2" : "gap-1"}
+                play={
+                    isSpectator || gameResult
+                        ? undefined
+                        : {
+                              resign: {
+                                  disabled: !canSend,
+                                  isMyTurn,
+                                  canResign: canPlay && position !== null,
+                                  onResign: handleResign,
+                              },
+                              takeback: takebackAllowed
+                                  ? {
+                                        disabled:
+                                            !canSend ||
+                                            isMyTurn ||
+                                            usiMoveLog.length === 0 ||
+                                            pendingTakeback !== null,
+                                        onRequest: handleTakebackRequest,
+                                    }
+                                  : undefined,
+                              pass: passRights
+                                  ? {
+                                        disabled: !canSend || !legalMoves.includes("pass"),
+                                        onPass: () => void sendMove("pass"),
+                                    }
+                                  : undefined,
+                          }
+                }
+                onStopWatching={isSpectator && !gameResult ? onExit : undefined}
+                result={
+                    gameResult
+                        ? {
+                              dialogClosed: endDialogClosed,
+                              onReopen: () =>
+                                  dispatchUI({ type: "set_end_dialog_closed", closed: false }),
+                          }
+                        : undefined
+                }
+                onOpenKifu={
+                    threeColumns
+                        ? undefined
+                        : () => dispatchUI({ type: "set_kifu_sheet_open", open: true })
+                }
+                kifuButtonRef={kifuButtonRef}
+                analysis={
+                    !threeColumns && canUseAnalysis
+                        ? {
+                              remaining: analysisRemaining,
+                              buttonRef: analysisButtonRef,
+                              onOpen: () => dispatchUI({ type: "set_ai_sheet_open", open: true }),
+                          }
+                        : undefined
+                }
             />
+        </div>
+    );
 
-            {/* メインコンテンツ */}
-            <div className={`flex flex-col gap-3 ${isMobile ? "items-center" : "flex-1"}`}>
-                {/* 奥側プレイヤー情報（上）: 後手視点では先手が奥 */}
-                <PlayerHeader
-                    name={flipBoard ? playerNames.b : playerNames.w}
-                    seat={flipBoard ? "b" : "w"}
-                    isMyTurn={flipBoard ? turn === "b" : turn === "w"}
-                    remainMs={flipBoard ? clockDisplay.b : clockDisplay.w}
-                    unlimited={unlimitedClock}
-                    isOffline={flipBoard ? offlineSeats.has("b") : offlineSeats.has("w")}
-                    passRightsCount={
-                        passRights != null ? (flipBoard ? passRights.b : passRights.w) : undefined
-                    }
-                />
+    // ─── 並び ────────────────────────────────────────────────────────────────
 
-                {isMobile ? (
-                    // === モバイル: MobileBoardSection が持ち駒を含めて表示 ===
-                    displayPosition ? (
-                        <MobileBoardSection
-                            grid={grid}
-                            position={displayPosition}
-                            flipBoard={flipBoard}
-                            lastMove={lastMove}
-                            selection={boardSelection}
-                            moveShadow={moveShadow}
-                            promotionSelection={promotionSelection}
-                            displaySettings={boardDisplaySettings}
-                            isEditModeActive={false}
-                            isMatchRunning={!gameResult}
-                            hideEmptyHandPieces={true}
-                            editFromSquare={null}
-                            candidateNote={null}
-                            onCancelSelection={onCancelSelection}
-                            onSquareSelect={onSquareSelect}
-                            onPromotionChoice={onPromotionChoiceForMobile}
-                            onHandSelect={handleHandSelect}
-                            topHand={topHand}
-                            bottomHand={bottomHand}
-                            boardSectionRef={boardSectionRef}
-                            isDraggingPiece={false}
-                        />
-                    ) : (
-                        <div className="flex h-64 items-center justify-center">
-                            <p className="text-wafuu-sumi-light">
-                                {t("onlineGame.match.positionLoadingMessage")}
-                            </p>
-                        </div>
-                    )
-                ) : // === PC: PCBoardContent（オフラインと共通） ===
-                displayPosition ? (
-                    // w-fit + items-center でオフライン PCBoardSection と同じ構造にする
-                    // （持ち駒の w-full が盤面幅に揃い、gap-2 でオフラインと間隔を統一）
-                    <div className="w-fit flex flex-col gap-2 items-center self-center">
-                        <PCBoardContent
-                            grid={grid}
-                            flipBoard={flipBoard}
-                            lastMove={lastMove}
-                            selection={boardSelection}
-                            moveShadow={moveShadow}
-                            promotionSelection={promotionSelection}
-                            displaySettings={boardDisplaySettings}
-                            isEditModeActive={false}
-                            isMatchRunning={!gameResult}
-                            hideEmptyHandPieces={true}
-                            editFromSquare={null}
-                            candidateNote={null}
-                            onCancelSelection={onCancelSelection}
-                            onSquareSelect={onSquareSelect}
-                            onPromotionChoice={onPromotionChoiceForMobile}
-                            onHandSelect={handleHandSelect}
-                            topHand={topHand}
-                            bottomHand={bottomHand}
-                            passRights={
-                                passRights ? { sente: passRights.b, gote: passRights.w } : undefined
-                            }
-                        />
-                    </div>
+    const board =
+        columns || tall ? (
+            <div
+                className={cn(
+                    "flex shrink-0 items-center justify-center",
+                    BOARD_HEIGHT_CLASS,
+                    BOARD_WIDTH_CLASS,
+                )}
+            >
+                {displayPosition ? (
+                    <PCBoardContent {...boardProps} handPlacement="sides" handSize="medium" />
                 ) : (
-                    <div className="flex h-64 items-center justify-center rounded-lg border border-border bg-card">
-                        <p className="text-wafuu-sumi-light">
-                            {t("onlineGame.match.positionLoadingMessage")}
-                        </p>
+                    positionLoading
+                )}
+            </div>
+        ) : (
+            <div
+                className="flex w-full justify-center self-center"
+                style={{ maxWidth: stackedBoardMaxWidth }}
+            >
+                {displayPosition ? (
+                    <MobileBoardSection
+                        {...boardProps}
+                        position={displayPosition}
+                        boardSectionRef={boardSectionRef}
+                        isDraggingPiece={false}
+                        minCellSize={STACKED_MIN_CELL}
+                        compactVertical
+                    />
+                ) : (
+                    <div className="flex aspect-square w-full items-center justify-center">
+                        {positionLoading}
                     </div>
                 )}
+            </div>
+        );
+    const controls = (
+        <div
+            className={cn(
+                "flex min-w-0 flex-col gap-2",
+                MIN_BOARD_HEIGHT_CLASS,
+                threeColumns
+                    ? "w-60 shrink-0"
+                    : "min-w-44 max-w-64 flex-1 [@media(max-height:480px)]:h-[calc(100svh-16px)]",
+            )}
+        >
+            {topHeader}
+            <div className="mt-auto flex flex-col gap-2">
+                <div ref={controlsRef} className={cn("flex flex-col gap-2", coveredControlsClass)}>
+                    {noticeSlot}
+                    {actions}
+                </div>
+                {bottomHeader}
+            </div>
+        </div>
+    );
 
-                {/* 手前側プレイヤー情報（下）: 後手視点では後手が手前 */}
-                <PlayerHeader
-                    name={flipBoard ? playerNames.w : playerNames.b}
-                    seat={flipBoard ? "w" : "b"}
-                    isMyTurn={flipBoard ? turn === "w" : turn === "b"}
-                    remainMs={flipBoard ? clockDisplay.w : clockDisplay.b}
-                    unlimited={unlimitedClock}
-                    isOffline={flipBoard ? offlineSeats.has("w") : offlineSeats.has("b")}
-                    passRightsCount={
-                        passRights != null ? (flipBoard ? passRights.w : passRights.b) : undefined
-                    }
-                />
-
-                {gameResult && (
-                    <GameResultStrip
-                        shown={endDialogClosed}
-                        text={t("onlineGame.result.summaryLabel", {
-                            result: formatGameResultTitle(gameResult, playerNames),
-                            reason: formatGameEndReason(gameResult),
-                        })}
-                        onReopen={() =>
-                            dispatchUI({ type: "set_end_dialog_closed", closed: false })
-                        }
-                    />
-                )}
-
-                {/* 棋譜ナビゲーション */}
-                {positionHistory.length > 0 &&
-                    (isMobile ? (
-                        // スマートフォンでは、ほかの画面と同じ手送りの行にする。
-                        <MobileNavigation
-                            currentPly={currentPly}
-                            totalPly={totalPly}
-                            onBack={handleNavBack}
-                            onForward={handleNavForward}
-                            onToStart={handleNavStart}
-                            onToEnd={handleNavEnd}
-                            onBackTen={handleNavBackTen}
-                            onForwardTen={handleNavForwardTen}
-                            isRewound={isRewound}
-                            disabled={!gameResult && !isSpectator}
-                            className="mb-2"
-                        />
-                    ) : (
-                        <KifuNavigationToolbar
-                            currentPly={currentPly}
-                            totalPly={totalPly}
-                            onBack={handleNavBack}
-                            onForward={handleNavForward}
-                            onToStart={handleNavStart}
-                            onToEnd={handleNavEnd}
-                            onBackTen={handleNavBackTen}
-                            onForwardTen={handleNavForwardTen}
-                            isRewound={isRewound}
-                            disabled={!gameResult && !isSpectator}
-                            className="mb-2"
-                        />
-                    ))}
-
-                {pendingTakeback && pendingTakeback.seat === seat && !isSpectator && (
-                    <TakebackPendingBanner canCancel={canSend} onCancel={handleTakebackCancel} />
-                )}
-
-                {(loadFailed || commandNotice) && (
-                    <p role="alert" className="text-sm text-destructive">
-                        {loadFailed ? t("onlineGame.match.positionLoadError") : commandNotice?.text}
-                    </p>
-                )}
-
-                {/* 操作ボタン */}
-                <div className="flex gap-2">
-                    {passRights !== null && !isSpectator && !gameResult && (
-                        <button
-                            type="button"
-                            onClick={() => void sendMove("pass")}
-                            disabled={!canSend || !legalMoves.includes("pass")}
-                            className="rounded-md bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground hover:bg-secondary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
-                        >
-                            {t("onlineGame.match.passButton")}
-                        </button>
+    return (
+        <>
+            {moveDrag.layer}
+            {columns ? (
+                <div
+                    className={cn(
+                        "flex min-h-[100svh] items-center justify-center gap-4 p-4",
+                        columns.cell,
+                        CELL_SIZE_CLASS,
+                        // 横に倒したスマートフォン。左右のノッチを避け、列は画面の高さいっぱいまで使う
+                        twoColumns &&
+                            "[@media(max-height:480px)]:py-2 [@media(max-height:480px)]:pl-[max(env(safe-area-inset-left),16px)] [@media(max-height:480px)]:pr-[max(env(safe-area-inset-right),16px)]",
                     )}
-                    {!isSpectator &&
-                        !gameResult &&
-                        snapshot.settings.takeback &&
-                        !isMyTurn &&
-                        usiMoveLog.length > 0 &&
-                        !pendingTakeback && (
-                            <button
-                                type="button"
-                                onClick={handleTakebackRequest}
-                                disabled={!canSend}
-                                className="rounded-md border border-wafuu-kincha/40 bg-wafuu-kincha/10 px-4 py-2 text-sm font-medium text-wafuu-kincha hover:bg-wafuu-kincha/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                    {threeColumns ? (
+                        <>
+                            {controls}
+                            {board}
+                            <div
+                                className={cn(
+                                    "flex w-64 shrink-0 flex-col gap-2",
+                                    BOARD_HEIGHT_CLASS,
+                                )}
                             >
-                                {t("onlineGame.match.takebackButton")}
-                            </button>
-                        )}
-                    {!isSpectator && !gameResult && (
-                        <ResignButton
-                            disabled={!canSend}
-                            isMyTurn={isMyTurn}
-                            canResign={canPlay && position !== null}
-                            onResign={handleResign}
-                        />
-                    )}
-                    <button
-                        type="button"
-                        onClick={() => dispatchUI({ type: "set_kifu_sheet_open", open: true })}
-                        className="md:hidden rounded-md border border-border bg-card px-3 py-2 text-sm font-medium text-wafuu-sumi hover:bg-muted"
-                        aria-label={t("onlineGame.match.kifuTab")}
-                    >
-                        {t("onlineGame.match.kifuTab")}
-                    </button>
-                    {(aiSupport || analysis) && (
-                        <button
-                            type="button"
-                            onClick={() => dispatchUI({ type: "set_ai_sheet_open", open: true })}
-                            className="md:hidden rounded-md border border-wafuu-ai/40 bg-wafuu-ai/10 px-3 py-2 text-sm font-medium text-wafuu-ai hover:bg-wafuu-ai/20"
-                            aria-label={t("onlineGame.match.analysisTab")}
-                        >
-                            {/* 絵文字と同じく文中に置き、狭い幅では絵の行と文字の行に分かれて折り返す */}
-                            <RamRunningIcon
-                                dotSize={AI_ICON_DOT_SIZE}
-                                dotUnit="em"
-                                running={false}
-                                className="mr-1 align-middle"
-                            />
-                            {t("onlineGame.match.analysisTab")}
-                        </button>
+                                <div className="flex items-center gap-2 border-b border-border">
+                                    <TabHeader
+                                        className="flex-1 border-b-0"
+                                        tabs={[
+                                            {
+                                                id: "kifu" as const,
+                                                label: t("onlineGame.match.kifuTab"),
+                                            },
+                                            ...(canUseAnalysis
+                                                ? [
+                                                      {
+                                                          id: "ai" as const,
+                                                          label: t("onlineGame.match.analysisTab"),
+                                                      },
+                                                  ]
+                                                : []),
+                                        ]}
+                                        activeTab={rightTab}
+                                        onChange={setRightTab}
+                                    />
+                                    <SpectatorCount count={spectators} />
+                                </div>
+                                <div
+                                    className={cn(
+                                        "min-h-0 flex-1",
+                                        rightTab === "ai" && "overflow-y-auto",
+                                    )}
+                                >
+                                    {rightTab === "ai" ? aiPanelContent : kifuPanelContent}
+                                </div>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            {board}
+                            {controls}
+                        </>
                     )}
                 </div>
-
-                {/* 投了を案内するので、出し入れで投了ボタンの位置がずれないよう操作ボタンの下に置く */}
-                {showsCheckmateRejected && (
-                    <p role="alert" className="text-sm text-destructive">
-                        {t("onlineGame.match.checkmateRejectedError")}
-                    </p>
-                )}
-
-                {(aiSupport || analysis) && topMoves.length > 0 && (
-                    <AnalysisSummaryBar
-                        evalCp={topMoves[0]?.cp}
-                        evalMate={topMoves[0]?.mate}
-                        onOpen={() => dispatchUI({ type: "set_ai_sheet_open", open: true })}
-                    />
-                )}
-
-                {/* 観戦者数 */}
-                {snapshot.spectators > 0 && (
-                    <p className="text-xs text-wafuu-sumi-light">
-                        {t("onlineGame.match.spectatorsLabel", { count: snapshot.spectators })}
-                    </p>
-                )}
-            </div>
-
-            {/* サイドバー: 棋譜 / AI 解析 タブ（PC のみ表示） */}
-            <div className="hidden md:flex w-64 flex-col">
-                <TabHeader
-                    className="mb-2"
-                    tabs={[
-                        { id: "kifu" as const, label: t("onlineGame.match.kifuTab") },
-                        ...(aiSupport || analysis
-                            ? [{ id: "ai" as const, label: t("onlineGame.match.analysisTab") }]
-                            : []),
-                    ]}
-                    activeTab={rightTab}
-                    onChange={setRightTab}
-                />
-
-                {/* 棋譜タブ */}
-                {rightTab === "kifu" && kifuPanelContent}
-
-                {/* AI解析タブ */}
-                {rightTab === "ai" && aiPanelContent}
-            </div>
+            ) : (
+                <div
+                    className={cn(
+                        "mx-auto flex min-h-[100svh] w-full flex-col",
+                        tall
+                            ? cn(
+                                  "items-center justify-center gap-2 p-4 [&>*]:max-w-[calc(var(--shogi-cell-size)*10.6+89px)]",
+                                  TALL_CELL_CLASS,
+                                  CELL_SIZE_CLASS,
+                              )
+                            : "max-w-xl gap-1 px-2 pt-2",
+                    )}
+                >
+                    {topHeader}
+                    {board}
+                    {bottomHeader}
+                    <div
+                        ref={controlsRef}
+                        className={cn(
+                            "flex flex-col gap-1",
+                            coveredControlsClass,
+                            tall
+                                ? "w-full"
+                                : "sticky bottom-0 z-10 mt-auto bg-background pb-[max(env(safe-area-inset-bottom),8px)]",
+                        )}
+                    >
+                        {noticeSlot}
+                        {actions}
+                    </div>
+                </div>
+            )}
 
             <TakebackApprovalDialog
                 open={showTakebackApproval}
+                move={takebackMove}
+                areaRef={controlsRef}
+                compact={columns === null}
                 onRespond={handleTakebackResponse}
             />
 
@@ -991,28 +1228,54 @@ export function OnlineGameView({
                 />
             )}
 
-            {/* 棋譜（モバイル） */}
-            {isMobile && (
-                <BottomSheet
-                    open={kifuSheetOpen}
-                    onOpenChange={(open) => dispatchUI({ type: "set_kifu_sheet_open", open })}
-                    title={t("onlineGame.match.kifuPanelTitle")}
-                    height="half"
-                >
-                    {kifuPanelContent}
-                </BottomSheet>
-            )}
-
-            {/* AI 解析（モバイル） */}
-            {isMobile && (aiSupport || analysis) && (
-                <BottomSheet
-                    open={aiSheetOpen}
-                    onOpenChange={(open) => dispatchUI({ type: "set_ai_sheet_open", open })}
-                    title={t("onlineGame.analysis.panelTitle")}
-                    height="auto"
-                >
-                    {aiPanelContent}
-                </BottomSheet>
+            {/* 棋譜と解析。右の列が無い並びでは、盤を縮めずにシートで出す */}
+            {!threeColumns && (
+                <>
+                    <BottomSheet
+                        open={kifuSheetOpen}
+                        onOpenChange={(open) => dispatchUI({ type: "set_kifu_sheet_open", open })}
+                        title={t("onlineGame.match.kifuPanelTitle")}
+                        height="half"
+                        // 低い画面では、半分の高さだと一覧に数手しか入らない
+                        className="[@media(max-height:700px)]:min-h-[85dvh]"
+                        onOpenAutoFocus={focusSheet}
+                        onCloseAutoFocus={(event) => focusOpener(event, kifuButtonRef.current)}
+                    >
+                        {kifuPanelContent}
+                    </BottomSheet>
+                    {canUseAnalysis && (
+                        <BottomSheet
+                            open={aiSheetOpen}
+                            onOpenChange={(open) => dispatchUI({ type: "set_ai_sheet_open", open })}
+                            title={
+                                analysisRemaining === null
+                                    ? t("onlineGame.analysis.panelTitle")
+                                    : `${t("onlineGame.analysis.panelTitle")} (${t("onlineGame.analysis.remainingUsesLabel", { count: analysisRemaining })})`
+                            }
+                            height="auto"
+                            onOpenAutoFocus={focusSheet}
+                            // 評価値の帯から開いても、帯は手が進むと消えるので、いつもある解析のボタンへ戻す
+                            onCloseAutoFocus={(event) =>
+                                focusOpener(event, analysisButtonRef.current)
+                            }
+                            footer={
+                                <Button
+                                    type="button"
+                                    onClick={handleAnalyze}
+                                    disabled={!canAnalyzeNow}
+                                >
+                                    {t(
+                                        isAnalyzing
+                                            ? "match.aiHint.analyzingMessage"
+                                            : "match.aiHint.analyzeButton",
+                                    )}
+                                </Button>
+                            }
+                        >
+                            {aiPanelContent}
+                        </BottomSheet>
+                    )}
+                </>
             )}
 
             {/* PVプレビューダイアログ */}
@@ -1036,10 +1299,11 @@ export function OnlineGameView({
                     open={nnueManagerOpen}
                     onOpenChange={setNnueManagerOpen}
                     manifestUrl={manifestUrl}
+                    fallbackIconUrl={aiIconUrl}
                     account={nnueAccount}
                     isMatchActive={!gameResult}
                 />
             )}
-        </div>
+        </>
     );
 }

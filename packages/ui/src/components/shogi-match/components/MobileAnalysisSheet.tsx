@@ -6,14 +6,16 @@
  */
 
 import type { PositionState } from "@shogi/app-core";
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
+import { Button } from "../../button";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { EvalHistory, KifMove, PvDisplayMove, PvEvalInfo } from "../utils/kifFormat";
 import { convertPvToDisplay, formatEval, getEvalTooltipInfo } from "../utils/kifFormat";
 import { formatElapsedTime } from "../utils/timeFormat";
-import { BottomSheet } from "./BottomSheet";
 import { EvalGraph } from "./EvalGraph";
+import { EvalGraphSheet } from "./EvalGraphSheet";
 import { MobileNavigation } from "./MobileNavigation";
 
 interface MobileAnalysisSheetProps {
@@ -47,6 +49,13 @@ interface MobileAnalysisSheetProps {
     /** 現在位置がメインライン上にあるか */
     isOnMainLine?: boolean;
 }
+
+/** 評価値の色。手の行と読み筋の候補で同じ数字が同じ色になるよう、どちらも有利な側で決める。 */
+const ADVANTAGE_CLASS = {
+    sente: "text-wafuu-shu",
+    gote: "text-wafuu-ai",
+    even: "",
+} as const;
 
 /**
  * スマホ向けPV候補アイテム
@@ -87,86 +96,67 @@ function MobilePvCandidateItem({
     const hasPv = pvDisplay && pvDisplay.length > 0;
 
     return (
-        <div className="border border-border rounded-xl p-3 bg-muted/30">
-            {/* ヘッダー: 候補番号 + 評価値 */}
-            <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium bg-muted px-2 py-1 rounded-md">
-                        {t("match.mobileAnalysis.candidatesValue", { value: pv.multipv })}
-                    </span>
-                    <span
-                        className={`font-semibold font-mono tabular-nums text-base ${
-                            evalInfo.advantage === "sente"
-                                ? "text-wafuu-shu"
-                                : evalInfo.advantage === "gote"
-                                  ? "text-wafuu-ai"
-                                  : ""
-                        }`}
-                    >
-                        {formatEval(pv.evalCp, pv.evalMate, ply)}
-                    </span>
-                </div>
+        <div className="rounded-xl border border-border bg-muted/30 p-3">
+            {/* 操作は、長さの変わる読み筋の下ではなく、この行に置く（送らずに押せる）。 */}
+            <div className="flex min-h-9 flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="rounded-md bg-muted px-2 py-1 text-xs font-medium">
+                    {t("match.mobileAnalysis.candidatesValue", { value: pv.multipv })}
+                </span>
+                <span
+                    className={cn(
+                        "font-mono text-base font-semibold tabular-nums",
+                        ADVANTAGE_CLASS[evalInfo.advantage ?? "even"],
+                    )}
+                >
+                    {formatEval(pv.evalCp, pv.evalMate, ply)}
+                </span>
                 {pv.depth && (
                     <span className="text-xs text-wafuu-sumi-light">
                         {t("match.mobileAnalysis.depthValue", { value: pv.depth })}
                     </span>
                 )}
+                {hasPv && (onPreview || onAddBranch) && (
+                    <div className="ml-auto flex gap-2">
+                        {onAddBranch && isOnMainLine && (
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="h-9 px-3"
+                                onClick={() => {
+                                    onAddBranch(ply, pv.pv ?? []);
+                                    onClose();
+                                }}
+                            >
+                                {t("match.mobileAnalysis.saveBranchButton")}
+                            </Button>
+                        )}
+                        {onPreview && (
+                            <Button
+                                type="button"
+                                className="h-9 px-3"
+                                onClick={() => onPreview(ply, pv.pv ?? [], pv.evalCp, pv.evalMate)}
+                            >
+                                {t("match.mobileAnalysis.previewButton")}
+                            </Button>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* 読み筋 */}
             {hasPv && (
-                <div className="flex flex-wrap gap-1 text-sm font-mono tabular-nums mb-3">
+                <div className="mt-2 flex flex-wrap gap-1 font-mono text-sm tabular-nums">
                     {pvDisplay.map((m, index) => (
                         <span
-                            key={m.usiMove}
+                            key={m.offset}
                             className={m.turn === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"}
                         >
                             {m.displayText}
                             {index < pvDisplay.length - 1 && (
-                                <span className="text-wafuu-sumi-light mx-0.5">→</span>
+                                <span className="mx-0.5 text-wafuu-sumi-light">→</span>
                             )}
                         </span>
                     ))}
-                </div>
-            )}
-
-            {/* アクションボタン（タッチ操作に最適化） */}
-            {/* hasPv が true なら pv.pv は必ず存在する（pvDisplay の生成条件より） */}
-            {hasPv && (onPreview || onAddBranch) && (
-                <div className="flex gap-2">
-                    {onPreview && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                onPreview(ply, pv.pv ?? [], pv.evalCp, pv.evalMate);
-                            }}
-                            className="
-                                flex-1 px-4 py-3 text-sm font-medium
-                                bg-primary text-primary-foreground
-                                rounded-lg
-                                active:scale-95 transition-transform
-                            "
-                        >
-                            {t("match.mobileAnalysis.previewButton")}
-                        </button>
-                    )}
-                    {onAddBranch && isOnMainLine && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                onAddBranch(ply, pv.pv ?? []);
-                                onClose();
-                            }}
-                            className="
-                                flex-1 px-4 py-3 text-sm font-medium
-                                bg-muted hover:bg-muted/80
-                                rounded-lg border border-border
-                                active:scale-95 transition-transform
-                            "
-                        >
-                            {t("match.mobileAnalysis.saveBranchButton")}
-                        </button>
-                    )}
                 </div>
             )}
         </div>
@@ -218,21 +208,19 @@ export function MobileAnalysisSheet({
     const handleClose = () => onOpenChange(false);
     const pvList = collectPvList(move);
     const evalText = move ? formatEval(move.evalCp, move.evalMate, move.ply) : "";
-    // 評価値の色は符号ではなく指した側（先手 = 朱、後手 = 藍。グラフと一致）。
-    const mover = move ? (move.mover ?? (move.ply % 2 === 1 ? "sente" : "gote")) : null;
+    const advantage = move
+        ? getEvalTooltipInfo(move.evalCp, move.evalMate, move.ply, move.depth).advantage
+        : null;
 
     return (
-        <BottomSheet
+        <EvalGraphSheet
             open={open}
             onOpenChange={onOpenChange}
             onCloseAutoFocus={onCloseAutoFocus}
             title={t("match.mobileAnalysis.title")}
-            height="auto"
-            // 盤を見ながらグラフをなぞれるよう、背後を暗くしない。
-            overlay="transparent"
-        >
-            <div className="flex flex-col gap-3">
-                {/* グラフ。押す・なぞると、その辺りの局面へ移る（シートは閉じない）。 */}
+            readingKey={currentPly}
+            // グラフ。押す・なぞると、その辺りの局面へ移る（シートは閉じない）。
+            graph={
                 <EvalGraph
                     evalHistory={evalHistory}
                     currentPly={currentPly}
@@ -241,17 +229,19 @@ export function MobileAnalysisSheet({
                     onPlySelect={onPlySelect}
                     scrubbable
                 />
-
-                {/* いま見ている手。グラフでは 1 手単位に合わせにくいので、ここで前後に送る。 */}
-                <div className="flex items-baseline justify-center gap-2 text-sm">
+            }
+            // いま見ている手。グラフでは 1 手単位に合わせにくいので、この下で前後に送る。
+            summary={
+                <div className="flex h-6 items-baseline justify-center gap-2 whitespace-nowrap text-sm">
                     {move ? (
                         <>
                             <span className="font-semibold">{move.displayText}</span>
                             {evalText !== "" && (
                                 <span
-                                    className={`font-mono font-semibold tabular-nums ${
-                                        mover === "sente" ? "text-wafuu-shu" : "text-wafuu-ai"
-                                    }`}
+                                    className={cn(
+                                        "font-mono font-semibold tabular-nums",
+                                        ADVANTAGE_CLASS[advantage ?? "even"],
+                                    )}
                                 >
                                     {evalText}
                                 </span>
@@ -270,6 +260,8 @@ export function MobileAnalysisSheet({
                         </span>
                     )}
                 </div>
+            }
+            navigation={
                 <MobileNavigation
                     currentPly={currentPly}
                     totalPly={totalPly}
@@ -280,30 +272,27 @@ export function MobileAnalysisSheet({
                     onBackTen={onBackTen}
                     onForwardTen={onForwardTen}
                 />
-
-                {/* 読み筋 */}
-                {move && position && pvList.length > 0 ? (
-                    <div className="flex flex-col gap-3">
-                        {pvList.map((pv) => (
-                            <MobilePvCandidateItem
-                                key={pv.multipv}
-                                pv={pv}
-                                position={position}
-                                previousMove={move.usiMove}
-                                ply={move.ply}
-                                onAddBranch={onAddBranch}
-                                onPreview={onPreview}
-                                onClose={handleClose}
-                                isOnMainLine={isOnMainLine}
-                            />
-                        ))}
-                    </div>
-                ) : (
-                    <div className="py-3 text-center text-sm text-wafuu-sumi-light">
-                        {t("match.mobileAnalysis.noVariationMessage")}
-                    </div>
-                )}
-            </div>
-        </BottomSheet>
+            }
+        >
+            {move && position && pvList.length > 0 ? (
+                pvList.map((pv) => (
+                    <MobilePvCandidateItem
+                        key={pv.multipv}
+                        pv={pv}
+                        position={position}
+                        previousMove={move.usiMove}
+                        ply={move.ply}
+                        onAddBranch={onAddBranch}
+                        onPreview={onPreview}
+                        onClose={handleClose}
+                        isOnMainLine={isOnMainLine}
+                    />
+                ))
+            ) : (
+                <div className="py-3 text-center text-sm text-wafuu-sumi-light">
+                    {t("match.mobileAnalysis.noVariationMessage")}
+                </div>
+            )}
+        </EvalGraphSheet>
     );
 }

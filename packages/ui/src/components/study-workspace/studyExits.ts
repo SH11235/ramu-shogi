@@ -6,7 +6,7 @@ import { moveLabel } from "../book-tree-viewer/bookLabels";
 export const exitColumns = {
     ply: "study.exitTable.moveColumn",
     analysis: "study.exitTable.analysisColumn",
-    source: "study.exitTable.importedColumn",
+    source: "study.moveList.recordedValueLabel",
 } as const satisfies Record<string, SimpleMessageId>;
 export type ExitColumn = keyof typeof exitColumns;
 export interface ExitRow {

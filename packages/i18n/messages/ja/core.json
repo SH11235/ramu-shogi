@@ -19,6 +19,7 @@
     "nnue.layerStacksRequiredError": "LayerStacks の振り分け方式が未設定です。「AI（評価関数）」で設定してください。",
     "live.roomFullError": "観戦者数が上限に達しているため、この対局を観戦できません",
     "live.reconnectLimitError": "再接続の上限に達したため観戦を終了しました",
+    "live.gameNotFoundError": "この対局が見つかりません",
     "layerStacks.coefficientSizeError": "進行度係数ファイルは {bytes, number, ::group-off} バイトの f64 LE 形式である必要があります",
     "layerStacks.nonFiniteCoefficientError": "進行度係数に非有限値が含まれています",
     "layerStacks.bucketModeRequiredError": "LayerStacks の振り分け方式を選択してください",

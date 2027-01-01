@@ -41,10 +41,11 @@ export default function RshogiViewerLivePage(): ReactElement {
                         {t("viewerPage.live.openSavedRecord")}
                     </Link>
                 }
+                listLink={<Link to="/rshogi-viewer">{t("viewerPage.record.viewerListLink")}</Link>}
                 engineOptions={engineOptions}
                 manifestUrl={import.meta.env.VITE_NNUE_MANIFEST_URL as string}
                 apiBaseUrl={apiBaseUrl}
-                // いま表示している局面を `/play` へ引き継ぐ（PC の観戦情報の下に出る）。
+                // いま表示している局面を `/play` へ引き継ぐ。
                 onPlayFromPosition={playFromPosition}
             />
         </>

@@ -1,58 +1,27 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { Switch } from "../../switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../tooltip";
 
-/**
- * 棋譜パネルの評価値表示トグル（凡例のツールチップ付き）。
- * 評価値が隠れているのにデータがあるときは、金色の印で目立たせる。
- */
+/** 棋譜パネルの評価値表示トグル（凡例のツールチップ付き）。 */
 export function KifuEvalToggle({
     showEval,
-    evalDataExists,
     onShowEvalChange,
 }: {
     showEval: boolean;
-    evalDataExists: boolean;
     onShowEvalChange: (show: boolean) => void;
 }): ReactElement {
     return (
         <label
             htmlFor="kifu-eval-toggle"
-            className={`
-                relative flex items-center gap-1.5 cursor-pointer
-                px-2 py-1 rounded-md transition-all duration-200
-                ${
-                    evalDataExists && !showEval
-                        ? "bg-wafuu-kin/10 hover:bg-wafuu-kin/20"
-                        : "hover:bg-muted/50"
-                }
-            `}
+            className="flex cursor-pointer items-center gap-1.5 rounded-md px-1 py-1 transition-colors hover:bg-muted/50"
         >
-            {/* 評価値データ存在インジケーター */}
-            {evalDataExists && !showEval && (
-                <span
-                    className="
-                        absolute -top-1 -right-1
-                        w-2.5 h-2.5 rounded-full
-                        bg-wafuu-kin
-                        animate-[pulse_2s_ease-in-out_infinite]
-                        shadow-indicator
-                    "
-                    aria-hidden="true"
-                />
-            )}
             <span
-                className={`
-                    text-xs font-medium transition-colors
-                    ${
-                        evalDataExists && !showEval
-                            ? "text-wafuu-kin"
-                            : showEval
-                              ? "text-wafuu-sumi"
-                              : "text-wafuu-sumi-light"
-                    }
-                `}
+                className={cn(
+                    "text-xs font-medium transition-colors",
+                    showEval ? "text-wafuu-sumi" : "text-wafuu-sumi-light",
+                )}
             >
                 {t("match.kifuEval.heading")}
             </span>

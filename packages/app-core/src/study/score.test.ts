@@ -1,11 +1,47 @@
 import { describe, expect, it } from "vitest";
 import {
+    isStudyResultUnset,
+    isStudyScoreUnset,
     kifuEvalToStudyScore,
     legacyEvalToStudyScore,
     STUDY_LEGACY_MATE_WITHOUT_PLY,
     studyScoreToKifuEval,
     studyScoreToLegacyEval,
 } from "./score";
+import type { StudyCandidate, StudyScore } from "./types";
+
+describe("読み終えた深さの無い初期値", () => {
+    it("±32001 以上だけを初期値とみなす", () => {
+        for (const scoreCp of [32_001, -32_001, 40_000]) {
+            expect(isStudyScoreUnset({ scoreCp })).toBe(true);
+        }
+        for (const scoreCp of [32_000, -32_000, 0, undefined, null]) {
+            expect(isStudyScoreUnset({ scoreCp })).toBe(false);
+        }
+    });
+
+    it("保存した結果は、並び順によらず 1 位の候補で決める", () => {
+        const candidate = (rank: number, score: StudyScore | null): StudyCandidate => ({
+            rank,
+            score,
+            depth: 0,
+            seldepth: null,
+            pv: ["7g7f"],
+        });
+        const unset = { kind: "cp", value: -32_001 } as const;
+        const read = { kind: "cp", value: 120 } as const;
+        expect(isStudyResultUnset({ candidates: [candidate(1, unset)] })).toBe(true);
+        expect(isStudyResultUnset({ candidates: [candidate(2, unset), candidate(1, read)] })).toBe(
+            false,
+        );
+        expect(
+            isStudyResultUnset({
+                candidates: [candidate(1, { kind: "mate", winner: "gote", plies: null })],
+            }),
+        ).toBe(false);
+        expect(isStudyResultUnset({ candidates: [candidate(1, null)] })).toBe(false);
+    });
+});
 
 describe("kifuEvalToStudyScore", () => {
     it("エンジン出力（手番側視点）は、解析した局面の手番で先手視点に直す", () => {

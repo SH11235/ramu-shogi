@@ -1,6 +1,6 @@
 import { fireEvent, render } from "@testing-library/react";
 import { Profiler, type ReactElement } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BoardPatternProvider } from "./board-appearance";
 import { ShogiBoard, type ShogiBoardCell, type ShogiBoardMoveShadow } from "./shogi-board";
 
@@ -70,6 +70,127 @@ it("矢印で盤の表示順に移動し、次のTabでは盤を出られる", (
     expect(document.activeElement).toBe(square(container, "2h"));
     expect(container.querySelectorAll("[data-square][tabindex='0']")).toHaveLength(1);
     expect(onSelect).not.toHaveBeenCalled();
+});
+
+it("局面を並べている間は、駒の名前に成り操作を案内しない", () => {
+    const label = (isEditing: boolean) => {
+        const { container, unmount } = render(
+            <ShogiBoard
+                grid={grid}
+                onSelect={vi.fn()}
+                onPiecePointerDown={vi.fn()}
+                isEditing={isEditing}
+            />,
+        );
+        const text = square(container, "5c").getAttribute("aria-label");
+        unmount();
+        return text;
+    };
+    expect(label(true)).not.toContain("Shift");
+    // 駒を引いて動かせるだけの盤（対局中）では、案内を残す。
+    expect(label(false)).toContain("Shift");
+});
+
+describe("arrowKeys が keyboardOnly の盤", () => {
+    const press = (element: HTMLElement) => {
+        fireEvent.pointerDown(element, { pointerType: "mouse" });
+        element.focus();
+    };
+    // 棋譜の手送りは document で矢印を受ける。
+    const onArrow = vi.fn();
+    const countArrows = ({ key }: KeyboardEvent) => {
+        if (key.startsWith("Arrow")) onArrow(key);
+    };
+    beforeEach(() => {
+        onArrow.mockClear();
+        document.addEventListener("keydown", countArrows);
+    });
+    afterEach(() => {
+        document.removeEventListener("keydown", countArrows);
+    });
+    const props = { grid, onSelect: vi.fn(), arrowKeys: "keyboardOnly" } as const;
+    const promotion = {
+        selectedSquare: "5c",
+        promotionSquare: "5d",
+        onPromotionChoice: vi.fn(),
+    };
+
+    it("マスを押した後の矢印は、盤の中を移らずに外へ渡す", () => {
+        const { container } = render(<ShogiBoard {...props} />);
+        press(square(container, "7g"));
+        expect(fireEvent.keyDown(square(container, "7g"), { key: "ArrowLeft" })).toBe(true);
+        expect(document.activeElement).toBe(square(container, "7g"));
+        expect(onArrow).toHaveBeenCalledWith("ArrowLeft");
+    });
+
+    it.each(["Enter", " "])("押した後でも %j を打てば、矢印で隣のマスへ移る", (key) => {
+        const { container } = render(<ShogiBoard {...props} />);
+        press(square(container, "7g"));
+        fireEvent.keyDown(square(container, "7g"), { key });
+        fireEvent.keyDown(square(container, "7g"), { key: "ArrowLeft" });
+        expect(document.activeElement).toBe(square(container, "8g"));
+        expect(onArrow).not.toHaveBeenCalled();
+    });
+
+    it("盤の外へ出てからキーで戻ると、矢印で隣のマスへ移る", () => {
+        const { container, getByRole } = render(
+            <>
+                <ShogiBoard {...props} />
+                <button type="button">次へ</button>
+            </>,
+        );
+        press(square(container, "7g"));
+        getByRole("button", { name: "次へ" }).focus();
+        square(container, "7g").focus();
+        fireEvent.keyDown(square(container, "7g"), { key: "ArrowLeft" });
+        expect(document.activeElement).toBe(square(container, "8g"));
+        expect(onArrow).not.toHaveBeenCalled();
+    });
+
+    it("成・不成を選んでいる間の矢印は、外へ渡さない", () => {
+        const { container } = render(<ShogiBoard {...props} {...promotion} />);
+        press(square(container, "7g"));
+        fireEvent.keyDown(square(container, "7g"), { key: "ArrowLeft" });
+        expect(onArrow).not.toHaveBeenCalled();
+    });
+
+    it("成・不成を押して決めた後の矢印は、外へ渡す", () => {
+        const { container, rerender } = render(<ShogiBoard {...props} />);
+        press(square(container, "5d"));
+        rerender(<ShogiBoard {...props} {...promotion} />);
+        const promote = container.querySelector<HTMLElement>('[role="dialog"] button');
+        if (!promote) throw new Error("成る のボタンがありません");
+        press(promote);
+        fireEvent.click(promote);
+        rerender(<ShogiBoard {...props} />);
+        expect(document.activeElement).toBe(square(container, "5d"));
+        fireEvent.keyDown(square(container, "5d"), { key: "ArrowLeft" });
+        expect(onArrow).toHaveBeenCalledWith("ArrowLeft");
+    });
+
+    it.each(["Enter", " "])("成・不成を %j で決めた後の矢印は、隣のマスへ移る", (key) => {
+        const { container, getByRole, rerender } = render(<ShogiBoard {...props} />);
+        press(square(container, "5d"));
+        rerender(<ShogiBoard {...props} {...promotion} />);
+        fireEvent.keyDown(getByRole("button", { name: "成らない" }), { key });
+        rerender(<ShogiBoard {...props} />);
+        expect(document.activeElement).toBe(square(container, "5d"));
+        fireEvent.keyDown(square(container, "5d"), { key: "ArrowLeft" });
+        expect(document.activeElement).toBe(square(container, "6d"));
+        expect(onArrow).not.toHaveBeenCalled();
+    });
+
+    it("行き先をキーで決めても、成・不成を押して決めた後の矢印は外へ渡す", () => {
+        const { container, getByRole, rerender } = render(<ShogiBoard {...props} />);
+        fireEvent.keyDown(square(container, "5d"), { key: "Enter" });
+        rerender(<ShogiBoard {...props} {...promotion} />);
+        const promote = getByRole("button", { name: "成る" });
+        press(promote);
+        fireEvent.click(promote);
+        rerender(<ShogiBoard {...props} />);
+        fireEvent.keyDown(square(container, "5d"), { key: "ArrowLeft" });
+        expect(onArrow).toHaveBeenCalledWith("ArrowLeft");
+    });
 });
 
 it("西洋式の読み上げ座標にしても内部のマスとキーボード操作を維持する", () => {

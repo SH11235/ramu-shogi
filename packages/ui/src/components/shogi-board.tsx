@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { type BoardPattern, useBoardPatternContext } from "./board-appearance";
 import { PromotionButtons } from "./promotion-choice";
 import { ShogiBoardArrows, type ShogiBoardMark } from "./shogi-board-arrows";
+import { readyForTouchDrag } from "./shogi-match/dnd/readyForTouchDrag";
 import type { MoveDisplayNotation } from "./shogi-match/moveDisplayNotation";
 import type { SquareNotation } from "./shogi-match/types";
 import { getPieceImagePath, isPromotable, PIECE_LABELS } from "./shogi-match/utils/constants";
@@ -78,7 +79,7 @@ interface ShogiBoardProps {
     onPromotionChoice?: (promote: boolean) => void;
     /** 盤面を反転表示するか（後手視点）。駒の向きと筋・段の表示だけを変え、grid の並びは呼び出し側が反転して渡す */
     flipBoard?: boolean;
-    /** 駒の PointerDown イベント（DnD 用） */
+    /** 駒を掴んで動かせる間だけ渡す。指では長押しで掴み、それまでの指の動きは画面の送りに残す */
     onPiecePointerDown?: (
         square: string,
         piece: ShogiBoardPiece,
@@ -90,8 +91,13 @@ interface ShogiBoardProps {
         piece: ShogiBoardPiece,
         event: React.MouseEvent<HTMLButtonElement>,
     ) => void;
-    /** ドラッグ操作を有効にするか（trueの場合、タッチスクロールを防止） */
-    isDraggable?: boolean;
+    /** 局面を並べている間か。指す手ではないので、駒の名前に「Shift で成る」の案内を付けない */
+    isEditing?: boolean;
+    /**
+     * 矢印キーで隣のマスへ移るとき。"keyboardOnly" は、マスを押した後の矢印を盤の外（棋譜の手送りなど）に
+     * 渡し、Tab で入ったときと Enter・Space を押した後だけ盤の中を移る。
+     */
+    arrowKeys?: "always" | "keyboardOnly";
     /** マス内座標表示形式 */
     squareNotation?: SquareNotation;
     moveNotation?: MoveDisplayNotation;
@@ -112,7 +118,7 @@ interface ShogiBoardProps {
     /** 行き先の印（点・四隅の鉤）を出すか。切っても、マウスを乗せたときの駒の影は出す */
     showMoveTargets?: boolean;
     /** ヒントとして示す手（動かす駒のマスと行き先。打つ手は行き先だけ）。枠で示す。 */
-    hintMove?: { from?: string | null; to: string; side?: ShogiBoardOwner } | null;
+    hintMove?: { from?: string | null; to: string } | null;
     /** マス目の上に重ねる矢印と印（候補手・指した手の判定など）。 */
     arrows?: readonly ShogiBoardMark[];
     /** 盤の上に重ねて出すもの（終局の判子など）。盤の枠いっぱいの位置の基準で置く */
@@ -136,7 +142,8 @@ export function ShogiBoard({
     flipBoard = false,
     onPiecePointerDown,
     onPieceTogglePromote,
-    isDraggable = false,
+    isEditing = false,
+    arrowKeys = "always",
     squareNotation = "none",
     moveNotation = "japanese",
     showBoardLabels = false,
@@ -180,6 +187,8 @@ export function ShogiBoard({
 
     function moveFocus(event: KeyboardEvent<HTMLButtonElement>, row: number, column: number) {
         if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        // 成・不成を選んでいる間に手が送られると、選択が消える。
+        if (arrowKeys === "keyboardOnly" && lastPointerTypeRef.current && !promotionSquare) return;
         switch (event.key) {
             case "ArrowUp":
                 row--;
@@ -270,8 +279,12 @@ export function ShogiBoard({
                 </div>
                 {/* 角は直角にする。丸めると、隅のマスの駒が角で欠ける。外周は outline を足して内側の線より太く見せる。
                     列の幅は --shogi-cell-size を上限にし、置き場が狭ければ 9 列そろって縮める。マスは列の幅に合わせる
-                    （マスの幅を固定すると、縮んだ列より広いマスが隣の列に重なり、隣のマスの地が縦の線を隠す）。 */}
-                <div className="relative grid min-w-0 grid-cols-[repeat(9,minmax(0,var(--shogi-cell-size,48px)))] border-l border-t border-shogi-border outline outline-1 outline-shogi-border">
+                    （マスの幅を固定すると、縮んだ列より広いマスが隣の列に重なり、隣のマスの地が縦の線を隠す）。
+                    マスの幅が端数だと行の間に細いすき間ができるので、地も罫線と同じ色にする。 */}
+                <div
+                    ref={onPiecePointerDown ? readyForTouchDrag : undefined}
+                    className="relative grid min-w-0 grid-cols-[repeat(9,minmax(0,var(--shogi-cell-size,48px)))] border-l border-t border-shogi-border bg-shogi-border outline outline-1 outline-shogi-border"
+                >
                     {grid.map((row, rowIndex) =>
                         row.map((cell, columnIndex) => {
                             const isSelected = selectedSquare === cell.id;
@@ -301,14 +314,9 @@ export function ShogiBoard({
                                             data-hint={isHintTo ? "to" : "from"}
                                             className={cn(
                                                 "pointer-events-none absolute inset-0 z-10 rounded-sm",
-                                                // 色は指す側の色（先手 = 朱、後手 = 藍）。
-                                                hintMove?.side === "sente"
-                                                    ? isHintTo
-                                                        ? "bg-wafuu-shu/20 ring-[3px] ring-inset ring-wafuu-shu"
-                                                        : "border-2 border-dashed border-wafuu-shu"
-                                                    : isHintTo
-                                                      ? "bg-wafuu-ai/25 ring-[3px] ring-inset ring-wafuu-ai"
-                                                      : "border-2 border-dashed border-wafuu-ai",
+                                                isHintTo
+                                                    ? "bg-study-best/20 ring-[3px] ring-inset ring-study-best"
+                                                    : "border-2 border-dashed border-study-best",
                                             )}
                                         />
                                     )}
@@ -326,11 +334,12 @@ export function ShogiBoard({
                                         isLastMoveFrom={isLastMoveFrom}
                                         isShadowTarget={isShadowTarget}
                                         readOnly={readOnly}
-                                        isDraggable={isDraggable}
+                                        isEditing={isEditing}
                                         flipBoard={flipBoard}
                                         moveNotation={moveNotation}
                                         squareNotation={squareNotation}
                                         handlersRef={handlersRef}
+                                        boardRef={boardRef}
                                         lastPointerTypeRef={lastPointerTypeRef}
                                         setFocusedSquare={setFocusedSquare}
                                     />
@@ -378,6 +387,15 @@ export function ShogiBoard({
                                                       : "left-1/2 -translate-x-1/2",
                                                 rowIndex <= 4 ? "top-full" : "bottom-full",
                                             )}
+                                            // 選んだ後にフォーカスの戻るマスでは、最後に使ったのがキーか指かで矢印の行き先が決まる。
+                                            onKeyDownCapture={({ key }) => {
+                                                if (key === "Enter" || key === " ") {
+                                                    lastPointerTypeRef.current = null;
+                                                }
+                                            }}
+                                            onPointerDownCapture={({ pointerType }) => {
+                                                lastPointerTypeRef.current = pointerType;
+                                            }}
                                             role="dialog"
                                             aria-label={t("match.board.promotionDialogLabel")}
                                             aria-live="assertive"
@@ -403,7 +421,13 @@ export function ShogiBoard({
                         }),
                     )}
                     {arrows && arrows.length > 0 && (
-                        <ShogiBoardArrows arrows={arrows} flipBoard={flipBoard} />
+                        <ShogiBoardArrows
+                            arrows={arrows}
+                            flipBoard={flipBoard}
+                            pieceSquares={
+                                new Set(grid.flat().flatMap(({ id, piece }) => (piece ? id : [])))
+                            }
+                        />
                     )}
                 </div>
                 {/* 盤外ラベル: 段（右） */}
@@ -460,11 +484,12 @@ function BoardButton({
     isLastMoveFrom,
     isShadowTarget,
     readOnly,
-    isDraggable,
+    isEditing,
     flipBoard,
     moveNotation,
     squareNotation,
     handlersRef,
+    boardRef,
     lastPointerTypeRef,
     setFocusedSquare,
 }: {
@@ -481,18 +506,20 @@ function BoardButton({
     isLastMoveFrom: boolean;
     isShadowTarget: boolean;
     readOnly: boolean;
-    isDraggable: boolean;
+    isEditing: boolean;
     flipBoard: boolean;
     moveNotation: MoveDisplayNotation;
     squareNotation: SquareNotation;
     handlersRef: React.RefObject<BoardHandlers>;
+    boardRef: React.RefObject<HTMLDivElement | null>;
     lastPointerTypeRef: React.RefObject<"mouse" | "touch" | "pen" | null>;
     setFocusedSquare: (square: string) => void;
 }): ReactElement {
     "use memo";
     const piece = pieceType && owner ? { type: pieceType, owner, promoted } : null;
     const isHighlighted = isLastMoveTo || isLastMoveFrom || isSelected;
-    const canPromoteHere = !readOnly && piece && !piece.promoted && isPromotable(piece.type);
+    const canPromoteHere =
+        !readOnly && !isEditing && piece && !piece.promoted && isPromotable(piece.type);
     return (
         <button
             type="button"
@@ -500,12 +527,22 @@ function BoardButton({
             data-square={id}
             tabIndex={isTabStop ? 0 : -1}
             onFocus={() => setFocusedSquare(id)}
+            onBlur={({ currentTarget, relatedTarget }) => {
+                // 盤を離れたら、次に Tab で戻ったときは矢印で盤の中を移る。窓を切り替えただけのときは
+                // フォーカスがマスに残るので、離れたとみなさない。
+                if (
+                    document.activeElement !== currentTarget &&
+                    !boardRef.current?.contains(relatedTarget)
+                ) {
+                    lastPointerTypeRef.current = null;
+                }
+            }}
             data-move-shadow={isShadowTarget ? "" : undefined}
             onPointerDown={(e) => {
                 lastPointerTypeRef.current = e.pointerType;
                 if (piece && handlersRef.current.onPiecePointerDown) {
-                    // タッチ操作時のみpreventDefault（マウスクリックのフォーカス処理は維持）
-                    if (e.pointerType === "touch") {
+                    // 局面編集では、タッチの後に出るマウスの操作を止める（指す盤では、入力欄からフォーカスを外すために残す）
+                    if (isEditing && e.pointerType === "touch") {
                         e.preventDefault();
                     }
                     handlersRef.current.onPiecePointerDown(id, piece, e);
@@ -527,6 +564,7 @@ function BoardButton({
             }}
             onClick={(e) => handlersRef.current.onSelect?.(id, e.shiftKey)}
             onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") lastPointerTypeRef.current = null;
                 if (e.key === "Enter" && e.shiftKey) {
                     // Shift+Enter で即座に成る
                     e.preventDefault();
@@ -557,8 +595,8 @@ function BoardButton({
                 !isSelected && "hover:ring-2 hover:ring-inset hover:ring-shogi-border",
                 // タッチ選択・長押しメニュー防止
                 "select-none [-webkit-touch-callout:none]",
-                // ドラッグ可能時はスクロールも防止
-                isDraggable ? "touch-none" : "touch-manipulation",
+                // 局面編集では、駒を続けて動かすので画面を送らせない
+                isEditing ? "touch-none" : "touch-manipulation",
                 // 背景色: ハイライト時は専用色、通常時はチェッカーパターン
                 !isHighlighted && baseTone,
                 isLastMoveTo && !isSelected && "bg-shogi-last-move-to",

@@ -8,6 +8,7 @@ type LoaderResponseStatus = "ok" | "needs_auth";
 
 interface HandleLoaderResponseOptions {
     errorMessage: string;
+    /** 見つからないときに「見つかりません」の画面を出す。ID の形の誤り（400）も同じに扱う。 */
     notFound?: boolean;
     onUnauthorized?: "return_needs_auth" | "throw" | "redirect_to_auth";
     unauthorizedMessage?: string;
@@ -42,7 +43,7 @@ export function handleLoaderResponse(
         throw new Error(rateLimitedMessage());
     }
 
-    if (response.status === 404 && options.notFound) {
+    if ((response.status === 404 || response.status === 400) && options.notFound) {
         throw notFound();
     }
 

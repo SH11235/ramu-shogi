@@ -31,12 +31,13 @@ const subtreeHasSource = (doc: StudyDocument, rootId: string): boolean => {
     return false;
 };
 
-/** 変化を消す前の確認。消える手数・局面の数と、取り込んだ棋譜の手が含まれるかを知らせる。 */
+/** 変化、または本譜の見ている手から先を消す前の確認。消える手数・局面の数と、取り込んだ棋譜の手が含まれるかを知らせる。 */
 export function StudyDeleteVariationDialog({
     doc,
     tree,
     open,
     targetId,
+    onMainLine,
     onCancel,
     onConfirm,
     returnFocusTo,
@@ -44,8 +45,10 @@ export function StudyDeleteVariationDialog({
     doc: StudyDocument;
     tree: KifuTree;
     open: boolean;
-    /** 消す変化の最初の手。 */
+    /** 消す手順の最初の手。 */
     targetId: string | null;
+    /** 消す手が本譜の手か。 */
+    onMainLine: boolean;
     onCancel: () => void;
     onConfirm: () => void;
     returnFocusTo: () => HTMLElement | null;
@@ -53,6 +56,9 @@ export function StudyDeleteVariationDialog({
     const target = targetId ? tree.nodes.get(targetId) : undefined;
     const notation = useMoveDisplayNotation();
     const hasSource = targetId ? subtreeHasSource(doc, targetId) : false;
+    const stored = targetId ? doc.tree.nodes[targetId] : undefined;
+    const siblings = stored?.parentId ? doc.tree.nodes[stored.parentId]?.children.length : 0;
+    const leavesVariation = onMainLine && siblings > 1;
     return (
         <AlertDialog
             open={open}
@@ -69,7 +75,11 @@ export function StudyDeleteVariationDialog({
                 }}
             >
                 <AlertDialogHeader>
-                    <AlertDialogTitle>{t("study.deleteVariation.title")}</AlertDialogTitle>
+                    <AlertDialogTitle>
+                        {onMainLine
+                            ? t("study.moveList.deleteFromMoveTitle")
+                            : t("study.deleteVariation.title")}
+                    </AlertDialogTitle>
                     <AlertDialogDescription>
                         {target && targetId
                             ? t("study.deleteVariation.details", {
@@ -80,10 +90,15 @@ export function StudyDeleteVariationDialog({
                                   source: hasSource ? "included" : "none",
                               })
                             : t("study.deleteVariation.description")}
+                        {leavesVariation && (
+                            <span className="mt-1.5 block">
+                                {t("study.moveList.deleteMainLineDescription")}
+                            </span>
+                        )}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>{t("common.cancelButton")}</AlertDialogCancel>
+                    <AlertDialogCancel>{t("common.dismissButton")}</AlertDialogCancel>
                     <AlertDialogAction onClick={onConfirm}>
                         {t("study.deleteVariation.confirmButton")}
                     </AlertDialogAction>

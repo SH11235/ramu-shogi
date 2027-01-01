@@ -196,6 +196,14 @@ export class RshogiLiveReconnectLimitError extends Error {
     }
 }
 
+/** サーバーに、この ID の対局が進行中にも終局済みにも無い。 */
+export class RshogiLiveGameNotFoundError extends Error {
+    constructor(gameId: string) {
+        super(`spectate target not found: ${gameId}`);
+        this.name = "RshogiLiveGameNotFoundError";
+    }
+}
+
 export interface RshogiLiveCallbacks {
     /** 初回 + 再接続時に毎回呼ばれる (state を全置換)。 */
     onSnapshot(snapshot: RshogiLiveSnapshot): void;
@@ -1315,7 +1323,7 @@ export function subscribeRshogiLiveGame(
             // server 側で active/finished のいずれにも一致しなかった。
             // reconnect しても結果は変わらないので close する。
             requestStaticFallback("not-found");
-            emitError(new Error(`spectate target not found: ${trimmed}`));
+            emitError(new RshogiLiveGameNotFoundError(gameId));
             disposed = true;
             cancelReconnect();
             try {

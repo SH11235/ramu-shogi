@@ -5,6 +5,10 @@ import {
 } from "@shogi/ui/components/shogi-match/hooks/useLocalStorage";
 import { useNormalizedSettings } from "@shogi/ui/components/shogi-match/hooks/useNormalizedSettings";
 import {
+    isSamePassRightsSettings,
+    normalizePassRightsSettings,
+} from "@shogi/ui/components/shogi-match/utils/passRightsSettings";
+import {
     isSameTimeSettings,
     normalizeTimeSettings,
 } from "@shogi/ui/components/shogi-match/utils/timeSettings";
@@ -674,6 +678,45 @@ describe("useUserSettingsSync", () => {
         },
     );
 
+    it("パス権の設定は、知らない項目を持つ端末と行き来しても、書き戻しも食い違いの知らせも起こさない", async () => {
+        const KEY = "shogi-pass-rights-settings";
+        const documentKey = "match.pass-rights-settings";
+        const defaults = { enabled: false, senteInitialCount: 2, goteInitialCount: 2 };
+        const withUnknown = { ...defaults, confirmDialogThresholdMs: 10_000 };
+        localStorage.setItem(KEY, JSON.stringify(defaults));
+        const sync = renderHook(() => useUserSettingsSync());
+        const settings = renderHook(() =>
+            useNormalizedSettings(
+                KEY,
+                defaults,
+                normalizePassRightsSettings,
+                isSamePassRightsSettings,
+            ),
+        );
+        await reply(0, { documents: [remote(withUnknown, 7, documentKey)] });
+        expect(requests).toHaveLength(1);
+        expect(settings.result.current[0]).toMatchObject(defaults);
+
+        act(() => settings.result.current[1]((current) => ({ ...current, enabled: true })));
+        const edited = { ...withUnknown, enabled: true };
+        expectPut(1, edited, 7);
+        await reply(1, { document: remote(edited, 8, documentKey) });
+        expect(sync.result.current.syncError).toBeNull();
+
+        auth = { ...auth, session: { authenticated: true, user: { id: "user-1" } } };
+        sync.rerender();
+        await reply(2, { documents: [remote({ ...defaults, enabled: true }, 9, documentKey)] });
+        expect(requests).toHaveLength(3);
+        expect(sync.result.current.syncError).toBeNull();
+        act(() => settings.result.current[1]((current) => ({ ...current, goteInitialCount: 3 })));
+        expectPut(3, { ...defaults, enabled: true, goteInitialCount: 3 }, 9);
+        await reply(3, {
+            document: remote({ ...defaults, enabled: true, goteInitialCount: 3 }, 10, documentKey),
+        });
+        expect(requests).toHaveLength(4);
+        expect(sync.result.current.syncError).toBeNull();
+    });
+
     it("別利用者へ切り替えた後の古い GET は設定も保存先も変えない", async () => {
         const { rerender } = renderHook(() => useUserSettingsSync());
         auth = { ...auth, session: { authenticated: true, user: { id: "user-2" } } };
@@ -1229,6 +1272,94 @@ describe("useUserSettingsSync", () => {
         rerender();
         await reply(1, { documents: [remote({ theme: "light" }, 8)] });
         expectPut(2, { theme: "dark" }, 8);
+    });
+
+    it("再確認の結果が出るまでエラーを残し、同期が済んだときだけ消す", async () => {
+        const rendered: boolean[] = [];
+        const { result, rerender } = renderHook(() => {
+            const sync = useUserSettingsSync();
+            rendered.push(sync.isRechecking);
+            return sync;
+        });
+        const recheck = () => {
+            auth = { ...auth, isLoadingSession: true };
+            rerender();
+            rendered.length = 0;
+            expect(result.current).toMatchObject({ isRechecking: true, syncError: message });
+            auth = {
+                ...auth,
+                isLoadingSession: false,
+                session: { authenticated: true, user: { id: "user-1" } },
+            };
+            rerender();
+            expect(result.current).toMatchObject({ isRechecking: true, syncError: message });
+            expect(rendered).not.toContain(false);
+        };
+        await reply(0, { error: "INTERNAL_ERROR" }, 500);
+        const message = result.current.syncError;
+        expect(message).toContain("同期できません");
+        expect(result.current.isRechecking).toBe(false);
+
+        recheck();
+        await reply(1, { error: "INTERNAL_ERROR" }, 500);
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: message });
+
+        changeLocal({ theme: "dark" });
+        recheck();
+        await reply(2, { documents: [] });
+        expect(result.current).toMatchObject({ isRechecking: true, syncError: message });
+        await reply(3, { error: "UNAVAILABLE" }, 503);
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: message });
+
+        recheck();
+        await reply(4, { documents: [] });
+        await reply(5, { document: remote({ theme: "dark" }) });
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: null });
+    });
+
+    it("再確認でセッションを読めなければ、エラーを残して押し直せるようにする", async () => {
+        const { result, rerender } = renderHook(() => useUserSettingsSync());
+        await reply(0, { error: "INTERNAL_ERROR" }, 500);
+        const message = result.current.syncError;
+        auth = { ...auth, isLoadingSession: true };
+        rerender();
+        auth = { ...auth, isLoadingSession: false, sessionError: "offline" };
+        rerender();
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: message });
+    });
+
+    it("再確認でセッションを読めずに止まっている間の編集では、エラーを消さず、直ってから送る", async () => {
+        const { result, rerender } = renderHook(() => useUserSettingsSync());
+        await reply(0, { documents: [] });
+        changeLocal({ theme: "dark" });
+        await reply(1, { error: "INTERNAL_ERROR" }, 500);
+        const message = result.current.syncError;
+        expect(message).toContain("同期できません");
+
+        auth = { ...auth, isLoadingSession: true };
+        rerender();
+        changeLocal({ theme: "light" });
+        expect(result.current).toMatchObject({ isRechecking: true, syncError: message });
+        auth = { ...auth, isLoadingSession: false, sessionError: "offline" };
+        rerender();
+        changeLocal({ theme: "system" });
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: message });
+        expect(requests).toHaveLength(2);
+
+        auth = { ...auth, sessionError: null };
+        rerender();
+        await reply(2, { documents: [] });
+        expectPut(3, { theme: "system" }, null);
+        await reply(3, { document: remote({ theme: "system" }) });
+        expect(result.current).toMatchObject({ isRechecking: false, syncError: null });
+    });
+
+    it("別の利用者に替わったら、前の利用者のエラーを消す", async () => {
+        const { result, rerender } = renderHook(() => useUserSettingsSync());
+        await reply(0, { error: "INTERNAL_ERROR" }, 500);
+        auth = { ...auth, session: { authenticated: true, user: { id: "user-2" } } };
+        rerender();
+        expect(result.current.syncError).toBeNull();
     });
 
     it("PUT の通信失敗後に他端末の更新が見つかったら自動再送しない", async () => {

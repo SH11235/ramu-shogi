@@ -43,7 +43,7 @@ import {
 } from "./rshogi-play-from-position";
 import { ShogiMatch } from "./shogi-match";
 import type { ReviewMoveEval } from "./shogi-match/hooks/useKifuImportExport";
-import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
+import { useViewerColumns } from "./shogi-match/hooks/useMediaQuery";
 import type { EngineOption } from "./shogi-match/types";
 import { csaParseErrorText } from "./shogi-match/utils/csaParseErrorText";
 import { csaAnnotationsToMoveData } from "./shogi-match/utils/kifuImport";
@@ -65,12 +65,18 @@ interface RshogiCsaViewerProps {
     isDevMode?: boolean;
     /**
      * この画面の主な操作（「研究ノートで開く」など）。読み込んだ棋譜を受け取って描く。
-     * PC では左の対局情報の下に出す。スマホでは盤の下の評価値の行に `compact: true` で出す
-     * （最初の画面で見えるように）。対局情報のシートの中にも出す。
+     * PC では左の対局情報の上に出し、狭い窓では盤の上の行に `inline: true` で出す（行の高さに合わせる）。
+     * スマホでは盤の下の評価値の行に `compact: true` で出す（最初の画面で見えるように）。
+     * 対局情報のシートでは、下端の操作の段に `footer: true` で出す（失敗の文は段の上に重ねる）。
      */
     renderGameAction?: (
         game: RshogiGame,
-        options: { compact: boolean; getPosition: () => PlayFromPosition },
+        options: {
+            compact: boolean;
+            inline: boolean;
+            footer: boolean;
+            getPosition: () => PlayFromPosition;
+        },
     ) => ReactNode;
     /** 棋譜の読み込みに成功したときに 1 回呼ぶ（ページの題名を対局者名にするのに使う）。 */
     onGameLoaded?: (game: RshogiGame) => void;
@@ -81,6 +87,10 @@ interface RshogiCsaViewerProps {
      */
     onPlayFromPosition?: (position: PlayFromPosition) => void;
     unavailableAction?: ReactNode;
+    /** 最初に開く手数（前に見ていた手へ戻るとき）。省略時は開始局面から開く。 */
+    initialPly?: number;
+    /** いま見ている手数が変わるたびに呼ぶ。 */
+    onPlyChange?: (ply: number) => void;
 }
 
 interface LoadState {
@@ -174,17 +184,20 @@ function RshogiPlayersBar({
                         !isSente && "justify-end",
                     )}
                 >
-                    <span
-                        className={cn(
-                            "flex-none text-base leading-none",
-                            isSente ? "text-wafuu-shu" : "text-wafuu-ai",
-                        )}
-                        aria-hidden="true"
-                    >
-                        {isSente ? "☗" : "☖"}
-                    </span>
-                    <span className="min-w-0 max-w-full text-sm font-semibold [overflow-wrap:anywhere]">
-                        {name}
+                    {/* 印と名前を分けない。名前だけが次の行へ落ちると、行が 1 つ余分に増える。 */}
+                    <span className="flex min-w-0 max-w-full items-baseline gap-x-1.5">
+                        <span
+                            className={cn(
+                                "flex-none text-base leading-none",
+                                isSente ? "text-wafuu-shu" : "text-wafuu-ai",
+                            )}
+                            aria-hidden="true"
+                        >
+                            {isSente ? "☗" : "☖"}
+                        </span>
+                        <span className="min-w-0 text-sm font-semibold [overflow-wrap:anywhere]">
+                            {name}
+                        </span>
                     </span>
                     {rate !== undefined && (
                         <span className="flex-none text-xs tabular-nums text-wafuu-sumi-light">
@@ -212,13 +225,14 @@ function RshogiPlayersBar({
 /**
  * 対局者を 1 行に詰めた表示（スマホ）。盤の上の「手数・反転・サウンド」の行に小さく出す。
  * 縦を取らないよう、長い名前は省略する（全文とレートは「対局情報」のシートで見られる）。
+ * 横向きは列が狭く、並べるとどちらの名前も読めないので、2 行に分ける。
  */
 function RshogiPlayersInline({ meta }: { meta: RshogiGame["meta"] }): ReactElement {
     const winner = meta.result?.winner;
     const renderSide = (side: "sente" | "gote") => {
         const isSente = side === "sente";
         return (
-            <span data-side={side} className="flex min-w-0 items-center gap-0.5">
+            <span data-side={side} className="flex min-w-0 max-w-full items-center gap-0.5">
                 <span
                     className={cn("flex-none", isSente ? "text-wafuu-shu" : "text-wafuu-ai")}
                     aria-hidden="true"
@@ -238,7 +252,7 @@ function RshogiPlayersInline({ meta }: { meta: RshogiGame["meta"] }): ReactEleme
     return (
         <section
             aria-label={t("viewer.record.playersLabel")}
-            className="flex min-w-0 items-center gap-2 text-xs text-wafuu-sumi"
+            className="flex min-w-0 items-center gap-2 text-xs text-wafuu-sumi landscape-phone:flex-col landscape-phone:items-start landscape-phone:gap-0"
         >
             {renderSide("sente")}
             {renderSide("gote")}
@@ -344,11 +358,13 @@ export function RshogiCsaViewer({
     onGameLoaded,
     onPlayFromPosition,
     unavailableAction,
+    initialPly,
+    onPlyChange,
 }: RshogiCsaViewerProps): ReactElement {
     const [state, setState] = useState<LoadState>({ status: "loading" });
     const [request, setRequest] = useState({ gameId });
     if (request.gameId !== gameId) setRequest({ gameId });
-    const isMobile = useIsMobile();
+    const columns = useViewerColumns();
     const [events, setEvents] = useState<RshogiGameEventSummary[]>([]);
     const shownPosition = useShownPosition();
     const resetShownPosition = useEffectEvent(shownPosition.reset);
@@ -507,18 +523,23 @@ export function RshogiCsaViewer({
     // 対局者は横に長いので、左の対局情報ではなく盤の上に出す（スマホは対局情報のシートの中）。
     const playersBar = <RshogiPlayersBar meta={game.meta} rates={rates} />;
 
-    const metaContent = (
-        <div className="flex flex-col gap-2">
-            <RshogiGameMetaPanel
-                checkmatedSide={state.checkmatedSide}
-                game={game}
-                eventMeta={findRshogiEventMeta(events, game.meta.event, game.meta.source)}
-            />
-            {/* 主は「研究ノートで開く」、従は「この局面から対局」。続けて並べる。 */}
-            {renderGameAction?.(game, {
-                compact: false,
-                getPosition: () => shownPosition.getShownPosition(startSfen),
-            })}
+    const gameInfo = (
+        <RshogiGameMetaPanel
+            checkmatedSide={state.checkmatedSide}
+            game={game}
+            eventMeta={findRshogiEventMeta(events, game.meta.event, game.meta.source)}
+        />
+    );
+    // 主は「研究ノートで開く」、従は「この局面から対局」。続けて並べる。
+    const renderPrimaryAction = (place: "column" | "compact" | "inline" | "footer") =>
+        renderGameAction?.(game, {
+            compact: place === "compact",
+            inline: place === "inline",
+            footer: place === "footer",
+            getPosition: () => shownPosition.getShownPosition(startSfen),
+        });
+    const renderSecondaryActions = (downloadLabel: string) => (
+        <>
             {onPlayFromPosition && (
                 <PlayFromPositionButton
                     onClick={() => onPlayFromPosition(shownPosition.getShownPosition(startSfen))}
@@ -531,9 +552,9 @@ export function RshogiCsaViewer({
                 size="sm"
                 onClick={handleDownloadCsa}
             >
-                {t("viewer.record.downloadCsaButton")}
+                {downloadLabel}
             </Button>
-        </div>
+        </>
     );
 
     return (
@@ -555,7 +576,7 @@ export function RshogiCsaViewer({
                     sfen: startSfen,
                     moves,
                     moveData,
-                    openAt: "start",
+                    openAt: initialPly ?? "start",
                     record: rshogiReviewRecord(game.meta, startSfen, moves.length),
                 }}
                 reviewMode={true}
@@ -567,23 +588,36 @@ export function RshogiCsaViewer({
                 mobileHeaderContent={<RshogiPlayersInline meta={game.meta} />}
                 // 対局中ではないので、評価値グラフは隠さず常に出す（折りたたみの操作も出さない）。
                 evalGraphPinned={true}
-                onPositionSnapshot={shownPosition.handlePositionSnapshot}
+                onPositionSnapshot={(position) => {
+                    shownPosition.handlePositionSnapshot(position);
+                    if (position.sfen === startSfen) onPlyChange?.(position.moves.length);
+                }}
                 // 棋譜に評価値が入っているときは、観戦と同じく評価値の列とグラフを最初から出す。
                 spectateMode={hasRecordedEval}
-                reviewLeftContent={metaContent}
+                reviewLeftContent={gameInfo}
+                reviewPrimaryAction={renderPrimaryAction(columns === "two" ? "inline" : "column")}
+                reviewSecondaryActions={renderSecondaryActions(
+                    t("viewer.record.downloadCsaButton"),
+                )}
                 // スマホには左カラムが無いので、主な操作と対局情報（シートで開く）は、最初の画面に
                 // 収まる評価値の行に置く。
                 mobileReviewActions={
-                    isMobile ? (
+                    columns === "stacked" ? (
                         <>
-                            {renderGameAction?.(game, {
-                                compact: true,
-                                getPosition: () => shownPosition.getShownPosition(startSfen),
-                            })}
-                            <MobileGameInfo>
-                                <div className="flex flex-col gap-3">
+                            {renderPrimaryAction("compact")}
+                            <MobileGameInfo
+                                footer={
+                                    <>
+                                        {renderPrimaryAction("footer")}
+                                        {renderSecondaryActions(
+                                            t("viewer.record.downloadCsaShortButton"),
+                                        )}
+                                    </>
+                                }
+                            >
+                                <div className="flex flex-col gap-3 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:items-start">
                                     {playersBar}
-                                    {metaContent}
+                                    {gameInfo}
                                 </div>
                             </MobileGameInfo>
                         </>

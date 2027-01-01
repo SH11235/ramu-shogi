@@ -1,4 +1,5 @@
-import { formatDateTime, type SimpleMessageId, t } from "@shogi/i18n";
+import { type SimpleMessageId, t } from "@shogi/i18n";
+import { formatListDateTime } from "@shogi/ui/components/list-date-time";
 import { type PlayRecord, playRecordNames } from "@shogi/ui/record/play";
 import type { LocalGame } from "../../lib/localGames";
 
@@ -26,8 +27,11 @@ export function localGameResult({ result, moves, sides, players, nnue }: PlayRec
         names.sente === names.gote
             ? t(result.winner === "sente" ? "common.senteLabel" : "common.goteLabel")
             : names[result.winner];
+    if (winner === t("match.matchConditions.youLabel")) {
+        return t("games.result.youWinWithReason", { reason });
+    }
     return t("games.result.winWithReason", { winner, reason });
 }
 
 export const localGameDate = (game: LocalGame): string =>
-    formatDateTime(new Date(game.updatedAt), { dateStyle: "short", timeStyle: "short" });
+    formatListDateTime(game.updatedAt) ?? t("games.result.unknownDate");

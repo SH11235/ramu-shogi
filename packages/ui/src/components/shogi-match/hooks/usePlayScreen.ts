@@ -6,8 +6,8 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useScreenWakeLock } from "../../../hooks/useScreenWakeLock";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import type { PlayRecord } from "../../../record/playRecord";
-import { isHirateStart } from "../play/startPositions";
-import type { PlayPhase, PlayScreenConfig } from "../ShogiMatchContext";
+import { findStartPosition, isHirateStart } from "../play/startPositions";
+import type { PlayPhase, PlayScreenConfig, StudyPositionEditing } from "../ShogiMatchContext";
 import type { EngineOption, SideSetting } from "../types";
 import { matchStartEvent } from "../usageEvents";
 import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
@@ -38,9 +38,17 @@ interface UsePlayScreenOptions
         | "setShowResultDialog"
     > {
     isPlayScreen: boolean;
+    /** 研究ノートの局面を並べるために開いた編集。設定・対局には進まず、いつも編集の画面を出す */
+    studyPosition?: StudyPositionEditing;
     playPhase: PlayPhase;
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     onPlayReady?: () => void;
+    /** 盤の準備ができたら、開始局面の編集を開くか */
+    openEditorOnReady?: OpenEditorOnReady;
+    /** 設定中・編集中の開始局面を知らせる。平手は null。対局の設定では、選択肢にある駒落ちも null */
+    onPlayStartEdited?: (start: EditedStart | null) => void;
+    /** 利用者がこの画面で開始局面を選び直すか編集するまで、onPlayStartEdited で知らせない */
+    reportStartAfterChoice?: boolean;
     playSetupFooter?: ReactNode;
     liveSearch: PlayScreenConfig["liveSearch"];
     positionRef: { current: PositionState };
@@ -52,8 +60,8 @@ interface UsePlayScreenOptions
     isEditMode: boolean;
     editAllowed: boolean;
     setPositionEditOpen: (open: boolean) => void;
-    playStartPly: number;
-    setPlayStartPly: (ply: number) => void;
+    matchStartPly: number;
+    setMatchStartPly: (ply: number) => void;
     matchEndedRef: { current: boolean };
     sides: { sente: SideSetting; gote: SideSetting };
     timeSettings: ClockSettings;
@@ -72,11 +80,36 @@ interface UsePlayScreenOptions
     handleResetToStartpos: () => Promise<void>;
     handleEnterEditMode: () => Promise<void>;
     handleStartReview: ReturnType<typeof useGameControls>["handleStartReview"];
-    applyEditedPosition: (next: PositionState) => void;
+    applyEditedPosition: (next: PositionState) => Promise<void>;
+    /** 編集を始めたときの局面（変わっていなければ null） */
+    editOriginal: PositionState | null;
     importSfen: (sfen: string, moves: string[]) => Promise<void>;
     /** 対局の記録を残す・続きから始めるのに使うもの */
     recorder: PlayRecorder;
     onOpenAsStudy?: (tree: KifuTree, info: { players?: { sente?: string; gote?: string } }) => void;
+    /** 手番に「振り駒」を選んでいれば、先後を引いて設定に書き、自分の手番を返す。選んでいなければ null */
+    drawRandomSide?: () => Player | null;
+}
+
+/** 振り駒で決まった自分の手番を伝える文。 */
+export const randomSideNotice = (side: Player): string =>
+    t("match.setup.randomSideResult", {
+        side: t(side === "sente" ? "common.senteLabel" : "common.goteLabel"),
+    });
+
+const fitsStudy = (tree: KifuTree): boolean =>
+    [...tree.nodes.values()].every((node) => node.usiMove === null || isStudyUsiMove(node.usiMove));
+
+/** 開始局面の編集を開いて始める理由。控えた編集の続きか、利用者が編集を選んだか。 */
+export type OpenEditorOnReady = "restored" | "requested";
+
+/** 利用者がこの画面で選んだ（編集している途中の）対局の始まり。 */
+export interface EditedStart {
+    sfen: string;
+    /** `sfen` から、対局を始める局面までの手順 */
+    moves: string[];
+    /** 編集の欄を開いているか */
+    editing: boolean;
 }
 
 /**
@@ -85,9 +118,13 @@ interface UsePlayScreenOptions
  */
 export function usePlayScreen({
     isPlayScreen,
+    studyPosition,
     playPhase,
     onPlayPhaseChange,
     onPlayReady,
+    openEditorOnReady,
+    onPlayStartEdited,
+    reportStartAfterChoice = false,
     playSetupFooter,
     liveSearch,
     message,
@@ -106,8 +143,8 @@ export function usePlayScreen({
     isEditMode,
     editAllowed,
     setPositionEditOpen,
-    playStartPly,
-    setPlayStartPly,
+    matchStartPly,
+    setMatchStartPly,
     gameResult,
     setGameResult,
     showResultDialog,
@@ -131,9 +168,11 @@ export function usePlayScreen({
     handleEnterEditMode,
     handleStartReview,
     applyEditedPosition,
+    editOriginal,
     importSfen,
     recorder,
     onOpenAsStudy,
+    drawRandomSide,
 }: UsePlayScreenOptions): Omit<PlayScreenConfig, "pieceBox" | "undoEdit"> | null {
     const [hintCount, setHintCount] = useState(0);
     // 閉じたあとに開き直した結果（判子は終局の知らせなので、開き直しでは押し直さない）。
@@ -164,9 +203,15 @@ export function usePlayScreen({
         });
     };
     const [pendingOpenStudy, setPendingOpenStudy] = useState(false);
-    // 「もう一局」の進み具合: 盤を戻している → 戻し終えた → 対局を始めている。
-    const [rematch, setRematch] = useState<"resetting" | "ready" | "starting" | null>(null);
-    const pendingRematch = rematch === "resetting" || rematch === "ready";
+    const [isFinalizingStudy, setIsFinalizingStudy] = useState(false);
+    const isCreatingStudy =
+        studyPosition !== undefined &&
+        (studyPosition.creating || isFinalizingStudy || pendingOpenStudy);
+    // 「もう一局」の進み具合: 盤を戻している → 戻し終えた → 先後を決めた → 対局を始めている。
+    const [rematch, setRematch] = useState<"resetting" | "ready" | "drawn" | "starting" | null>(
+        null,
+    );
+    const pendingRematch = rematch !== null && rematch !== "starting";
     // 終局後・一時停止から設定の画面へ戻している最中か（戻し終えるまで、対局を始めさせない）。
     const [isPlayResetting, setIsPlayResetting] = useState(false);
     // 戻している最中のうち、利用者が開始局面を選び直したもの（開始ボタンに「読み込んでいます」と出す）。
@@ -187,8 +232,8 @@ export function usePlayScreen({
     const clearPreviousPlaySelection = useEffectEvent(() => {
         setSelection(null);
         setPromotionSelection(null);
-        // 消すのは「指せない手」の知らせだけ（進み具合の変化と同じ更新で出たエラーは残す）。
-        if (message?.code === "illegalMove") setMessage(null);
+        // 消すのは「指せない」の知らせだけ（進み具合の変化と同じ更新で出たエラーは残す）。
+        if (message?.code) setMessage(null);
     });
     // 進み具合が変わったら、前の段階の選択とメッセージを持ち越さない
     // （「合法手ではありません」や駒の選択の枠が、一時停止中・終局後まで残らないようにする）。
@@ -197,12 +242,12 @@ export function usePlayScreen({
         if (!isPlayScreen) return;
         clearPreviousPlaySelection();
     }, [isPlayScreen, playPhase]);
-    // 指せない手を選んだ知らせは、しばらくしたら消す（次の手を考える邪魔にしない）。
+    // 指せない手を選んだ・パスできない知らせは、しばらくしたら消す（次の手を考える邪魔にしない）。
     // 選んでいた駒の枠は、すぐ外す（知らせだけが先に消えて、枠が残るのを避ける）。
     // 依存は知らせそのもの（続けてもう一度指せない手を選んだときも、枠を外して数え直す）。
     useEffect(() => {
-        if (!isPlayScreen || message?.code !== "illegalMove") return;
-        setSelection(null);
+        if (!isPlayScreen || !message?.code) return;
+        if (message.code === "illegalMove") setSelection(null);
         const timer = setTimeout(() => setMessage(null), 2500);
         return () => clearTimeout(timer);
     }, [isPlayScreen, message, setMessage, setSelection]);
@@ -245,7 +290,7 @@ export function usePlayScreen({
         phase: playPhase,
         tree: navigation.tree,
         moves,
-        startPly: playStartPly,
+        startPly: matchStartPly,
         startSfen,
         gameResult,
         sides,
@@ -254,12 +299,11 @@ export function usePlayScreen({
         timeSettings,
         hintCount,
     });
-    const openStudyNow = () => {
-        // 対局者の名前を付けるのは、指した対局だけ（局面だけのノートは「取り込んだ局面」として作る）。
-        onOpenAsStudy?.(
-            navigation.tree,
-            navigation.tree.nodes.size > 1 ? { players: recordPlayerNames() } : {},
-        );
+    const openStudyNow = (tree = navigation.tree) => {
+        onOpenAsStudy?.(tree, {
+            // 対局者の名前を付けるのは、指した対局だけ（局面だけのノートは「取り込んだ局面」として作る）。
+            ...(tree.nodes.size > 1 && { players: recordPlayerNames() }),
+        });
     };
     const openStudyAfterEdit = useEffectEvent(() => {
         openStudyNow();
@@ -272,9 +316,7 @@ export function usePlayScreen({
         setPendingOpenStudy(false);
         openStudyAfterEdit();
     }, [pendingOpenStudy, isEditMode]);
-    const treeFitsStudy = [...navigation.tree.nodes.values()].every(
-        (node) => node.usiMove === null || isStudyUsiMove(node.usiMove),
-    );
+    const [startChosen, setStartChosen] = useState(false);
     // 終局後・一時停止から、同じ開始局面の設定の画面に戻す。
     const resetForNewGame = async () => {
         if (isPlayResetting) return;
@@ -322,8 +364,23 @@ export function usePlayScreen({
             setIsPlayStarting(false);
         }
     };
+    // 始める準備をやめる。取得やエンジンの初期化が応答しなくても、選んだ局面と設定のまま設定の画面に戻す。
+    const cancelStart = async () => {
+        const cancelled = cancelPendingStart();
+        await stopAllEngines();
+        await cancelled;
+        setMessage({
+            text: t("match.setup.startCancelledMessage"),
+            type: "warning",
+            aiUnavailable: true,
+        });
+    };
     const startRematch = useEffectEvent(() => {
         void startPlayMatch();
+    });
+    const drawRematchSide = useEffectEvent(() => {
+        const side = drawRandomSide?.() ?? null;
+        if (side !== null) setPlayStartNotice(randomSideNotice(side));
     });
     useEffect(() => {
         if (rematch !== "ready" || isPlayResetting) return;
@@ -332,15 +389,32 @@ export function usePlayScreen({
             setRematch(null);
             return;
         }
+        // 引いた先後が設定に行き渡ってから始める。
+        setRematch("drawn");
+        drawRematchSide();
+    }, [rematch, isPlayResetting, playPhase, moves.length]);
+    useEffect(() => {
+        if (rematch !== "drawn") return;
         setRematch("starting");
         // 「もう一局」も新しい対局の始まりとして控える（startMatch を通らないため）
         setPendingPlayStartCapture(true);
         startRematch();
-    }, [rematch, isPlayResetting, playPhase, moves.length]);
+    }, [rematch]);
     // 始まったら対局の画面を続け、始められなかった・取り消したら設定の画面へ戻す。
     useEffect(() => {
         if (rematch === "starting" && (isMatchRunning || !isPlayStarting)) setRematch(null);
     }, [rematch, isMatchRunning, isPlayStarting]);
+    // 開いたときに結果の画面へ戻す、終えた対局。戻し終えるまで、設定の画面を挟まない。
+    const [restoringFinished, setRestoringFinished] = useState(() =>
+        isPlayScreen && recorder.saves?.finished?.result ? recorder.saves.finished : null,
+    );
+    const keepRecordedStart = (record: PlayRecord) => {
+        playStartRef.current = {
+            sfen: record.startSfen,
+            moves: record.moves.slice(0, record.startPly).map((move) => move.usi),
+        };
+        setMatchStartPly(record.startPly);
+    };
     // 指しかけの対局を読み込む。設定と棋譜が行き渡ってから、残り時間を戻して一時停止からの再開と同じ道を通す。
     const [pendingResume, setPendingResume] = useState<PlayRecord | null>(null);
     const resumeSaved = async () => {
@@ -358,11 +432,7 @@ export function usePlayScreen({
             setPlayStartNotice(null);
             playHint.reset();
             setHintCount(record.hintCount);
-            playStartRef.current = {
-                sfen: record.startSfen,
-                moves: record.moves.slice(0, record.startPly).map((move) => move.usi),
-            };
-            setPlayStartPly(record.startPly);
+            keepRecordedStart(record);
             setIsPaused(true);
             setPendingResume(record);
         } finally {
@@ -384,6 +454,113 @@ export function usePlayScreen({
     useEffect(() => {
         if (isPlayReady) notifyPlayReady();
     }, [isPlayReady]);
+    // 編集に入ると棋譜はいまの局面から始まるものに作り直されるので、何も変えずに終えたときに戻す元の棋譜。
+    const [beforeEdit, setBeforeEdit] = useState<{
+        tree: KifuTree;
+        startSfen: string;
+        moves: string[];
+        entered: Promise<void>;
+    } | null>(null);
+    const openPositionEditor = () => {
+        setPositionEditOpen(true);
+        setBeforeEdit(
+            isEditMode
+                ? null
+                : { tree: navigation.tree, startSfen, moves, entered: handleEnterEditMode() },
+        );
+    };
+    const closeEditor = (restore: boolean) => {
+        setBeforeEdit(null);
+        if (restore && beforeEdit) void restoreBeforeEdit(beforeEdit);
+        else if (restore && editOriginal) void applyEditedPosition(editOriginal);
+        setMessage(null);
+        setPositionEditOpen(false);
+    };
+    const restoreBeforeEdit = async ({
+        tree,
+        entered,
+    }: {
+        tree: KifuTree;
+        entered: Promise<void>;
+    }) => {
+        const original = editOriginal ?? positionRef.current;
+        setIsPlayResetting(true);
+        try {
+            await entered;
+            // 変換の途中の編集が、戻した棋譜をあとから置き換えないよう、先に打ち切る。
+            await applyEditedPosition(original);
+            recorder.importTree(tree);
+        } finally {
+            setIsPlayResetting(false);
+        }
+    };
+    const openEditorNow = useEffectEvent(() => {
+        // 控えた局面を読めずに平手で始まったときは、設定から始める。
+        const unreadable = isHirateStartPosition && moves.length === 0;
+        if (openEditorOnReady === "requested" || (openEditorOnReady && !unreadable)) {
+            openPositionEditor();
+        }
+    });
+    useEffect(() => {
+        if (isPlayReady) openEditorNow();
+    }, [isPlayReady]);
+    const isEditingStart = playPhase === "editing";
+    if (isEditingStart && editOriginal !== null && !startChosen) setStartChosen(true);
+    // 編集の欄で何も変えていないうちは、作り直される前の棋譜が対局の始まりになる。
+    const untouchedStart = isEditingStart && editOriginal === null ? beforeEdit : null;
+    const shownStart = untouchedStart ?? { startSfen, moves };
+    // 平手と駒落ちは設定で選び直せるので、控えなくてよい。
+    const isPresetStart =
+        shownStart.moves.length === 0 &&
+        (isHirateStart(shownStart.startSfen) ||
+            (!isEditingStart &&
+                !studyPosition &&
+                findStartPosition(shownStart.startSfen) !== undefined));
+    const editedStart: EditedStart | null = isPresetStart
+        ? null
+        : { sfen: shownStart.startSfen, moves: shownStart.moves, editing: isEditingStart };
+    const editedStartKey = JSON.stringify(editedStart);
+    const reportEditedStart = useEffectEvent((start: EditedStart | null) =>
+        onPlayStartEdited?.(start),
+    );
+    const canReportStart =
+        isPlayReady &&
+        (startChosen || !reportStartAfterChoice) &&
+        !isPlayResetting &&
+        !restoringFinished &&
+        rematch === null &&
+        (isEditingStart || playPhase === "setup");
+    useEffect(() => {
+        if (canReportStart) reportEditedStart(JSON.parse(editedStartKey) as EditedStart | null);
+    }, [canReportStart, editedStartKey]);
+    const restoreFinished = useEffectEvent(async (record: PlayRecord) => {
+        const result = record.result && {
+            ...record.result,
+            startSfen: record.startSfen,
+            moves: record.moves.map((move) => move.usi),
+        };
+        setIsPlayResetting(true);
+        setIsPlayLoadingStart(true);
+        try {
+            await recording.loadRecord(record);
+            matchEndedRef.current = true;
+            setHintCount(record.hintCount);
+            keepRecordedStart(record);
+            setGameResult(result);
+            // 結果は一度見ているので、判子とダイアログは出し直さない。
+            setReopenedResult(result);
+            setShowResultDialog(false);
+        } catch (error) {
+            console.error("終えた対局を読み込めませんでした", error);
+        } finally {
+            setRestoringFinished(null);
+            setIsPlayResetting(false);
+            setIsPlayLoadingStart(false);
+        }
+    });
+    useEffect(() => {
+        if (isPlayReady && restoringFinished) void restoreFinished(restoringFinished);
+    }, [isPlayReady, restoringFinished]);
     const autoResume = useEffectEvent(() => void resumeSaved());
     const shouldAutoResume = isPlayReady && recording.autoResume;
     useEffect(() => {
@@ -410,9 +587,8 @@ export function usePlayScreen({
         if (!pendingPlayStartCapture || !isMatchRunning) return;
         setPendingPlayStartCapture(false);
         playStartRef.current = { sfen: startSfen, moves: [...moves] };
-        setPlayStartPly(moves.length);
         reportMatchStart();
-    }, [pendingPlayStartCapture, isMatchRunning, startSfen, moves, setPlayStartPly]);
+    }, [pendingPlayStartCapture, isMatchRunning, startSfen, moves]);
     // 始められなかった・取り消した開始を残すと、次に動き出した対局（続きから指す対局）を
     // 新しい対局として記録してしまう。
     useEffect(() => {
@@ -422,7 +598,14 @@ export function usePlayScreen({
     }, [pendingPlayStartCapture, isPlayStarting, isMatchRunning]);
     return isPlayScreen
         ? {
-              phase: rematch ? "playing" : playPhase,
+              phase: studyPosition
+                  ? "editing"
+                  : rematch
+                    ? "playing"
+                    : restoringFinished
+                      ? "finished"
+                      : playPhase,
+              studyPosition: studyPosition ? { ...studyPosition, creating: isCreatingStudy } : null,
               preparingRematch: rematch !== null && !isMatchRunning,
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),
@@ -436,8 +619,11 @@ export function usePlayScreen({
                       : !positionReady
                         ? "loading"
                         : null,
-              startNotice: playPhase === "playing" && moves.length < 2 ? playStartNotice : null,
-              startPly: playStartPly,
+              startNotice:
+                  playPhase === "playing" && moves.length - matchStartPly < 2
+                      ? playStartNotice
+                      : null,
+              startPly: matchStartPly,
               // 開始の試みが決着したら（始まった・始められなかった）解決する。
               startMatch: async (notice?: string) => {
                   if (!positionReady || isPlayResetting || isPlayStarting) return;
@@ -453,13 +639,21 @@ export function usePlayScreen({
                   }
                   await startPlayMatch();
               },
-              openPositionEditor: () => {
-                  setPositionEditOpen(true);
-                  if (!isEditMode) void handleEnterEditMode();
+              cancelStart: () => void cancelStart(),
+              openPositionEditor,
+              closePositionEditor: () => {
+                  setStartChosen(true);
+                  closeEditor(editOriginal === null);
               },
-              closePositionEditor: () => setPositionEditOpen(false),
+              cancelPositionEditor: () => {
+                  if (studyPosition) studyPosition.onCancel(editedStart !== null);
+                  else closeEditor(true);
+              },
+              // 研究ノートの局面は、読み直した後の編集でも、平手から並べた分が失われる。
+              hasEdits: studyPosition ? editedStart !== null : editOriginal !== null,
               resetToStartpos: () => {
                   if (!positionReady || isPlayResetting || isPlayStarting) return;
+                  setStartChosen(true);
                   void (async () => {
                       setIsPlayResetting(true);
                       setIsPlayLoadingStart(true);
@@ -474,6 +668,7 @@ export function usePlayScreen({
               startSfen,
               loadStartPosition: (sfen: string) => {
                   if (!positionReady || isPlayResetting || isPlayStarting) return;
+                  setStartChosen(true);
                   void (async () => {
                       // 読み込みが済むまで、対局を始めさせない（読み込みがあとから完了すると、
                       // 始まった対局の局面を置き換えて止めてしまう）。
@@ -492,8 +687,8 @@ export function usePlayScreen({
               recordPlayerNames: recordPlayerNames(),
               editTurn: position.turn,
               setEditTurn: (turn: Player) => {
-                  if (!editAllowed || turn === positionRef.current.turn) return;
-                  applyEditedPosition({ ...positionRef.current, turn });
+                  if (!editAllowed || isCreatingStudy || turn === positionRef.current.turn) return;
+                  void applyEditedPosition({ ...positionRef.current, turn });
               },
               inCheck: isMatchRunning && isKingInCheck(position),
               newGame: () => {
@@ -521,15 +716,26 @@ export function usePlayScreen({
                   void resetForNewGame();
               },
               openStudy:
-                  onOpenAsStudy === undefined || isMatchRunning || !treeFitsStudy
+                  onOpenAsStudy === undefined || isMatchRunning || !fitsStudy(navigation.tree)
                       ? null
                       : () => {
-                            if (isEditMode) {
+                            // 研究ノートから戻ったときに、いま出している対局の始まりへ戻せるようにする。
+                            if (untouchedStart) {
+                                onPlayStartEdited?.(
+                                    editedStart && { ...editedStart, editing: false },
+                                );
+                            }
+                            if (untouchedStart && fitsStudy(untouchedStart.tree)) {
+                                openStudyNow(untouchedStart.tree);
+                            } else if (isEditMode) {
                                 // 局面の準備が済んでいなければ、確定できない（待ちだけが残るのを避ける）。
                                 if (!positionReady) return;
-                                void handleStartReview().then((finalized) => {
-                                    if (finalized) setPendingOpenStudy(true);
-                                });
+                                setIsFinalizingStudy(true);
+                                void handleStartReview()
+                                    .then((finalized) => {
+                                        if (finalized) setPendingOpenStudy(true);
+                                    })
+                                    .finally(() => setIsFinalizingStudy(false));
                             } else {
                                 openStudyNow();
                             }

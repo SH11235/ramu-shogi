@@ -1,5 +1,5 @@
 import { createMemoryHistory, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // lazyRouteComponent が重いページまで先読みすると、エラー画面の検証がタイムアウトする。
@@ -16,18 +16,34 @@ const { router } = await import("./router");
 afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
     document.title = "ラム将棋";
 });
 
-async function show(path: string) {
+async function show(path: string, history = createMemoryHistory({ initialEntries: [path] })) {
     const testRouter = createRouter({
         ...router.options,
-        history: createMemoryHistory({ initialEntries: [path] }),
+        history,
         defaultPendingMinMs: 0,
     });
     await testRouter.load();
     return render(<RouterProvider router={testRouter} />);
 }
+
+describe("観戦の一覧の URL", () => {
+    it.each([
+        ["?from=2026-10-05&to=2026-10-01", ""],
+        ["?name=RAMU&from=2026-02-31&to=2026-03-05", "?name=RAMU&to=2026-03-05"],
+        [`?event=${"E".repeat(201)}&venue=unknown&result=draw&page=1`, "?result=draw"],
+        ["?live=1&from=2026-10-01&page=2", "?live=1&from=2026-10-01&page=2"],
+    ])("%s のうち、一覧に効かない条件を URL からも消す", async (search, shown) => {
+        const path = `/rshogi-viewer${search}`;
+        const history = createMemoryHistory({ initialEntries: [path] });
+        await show(path, history);
+        await waitFor(() => expect(history.location.search).toBe(shown));
+        expect(history.length).toBe(1);
+    });
+});
 
 describe("見つからないページ", () => {
     it("存在しない URL に案内と noindex を出し、離れると外す", async () => {
@@ -44,6 +60,7 @@ describe("見つからないページ", () => {
         ]) {
             expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(href);
         }
+        expect(screen.getByText("ヘッダーのナビ")).toBeTruthy();
         view.unmount();
         expect(document.querySelector('meta[name="robots"]')).toBeNull();
     });
@@ -139,6 +156,25 @@ describe("見つからないページ", () => {
         await waitFor(() => expect(screen.getByText(/ネットワークを確認/)).toBeTruthy());
         expect(screen.getByRole("banner")).toBeTruthy();
         expect(screen.getByRole("button", { name: "再読み込み" })).toBeTruthy();
+        expect(screen.getByText("ヘッダーのナビ")).toBeTruthy();
         expect(document.querySelector('meta[name="robots"]')).toBeNull();
+    });
+
+    it("圏外では再読み込みを押せず、通信が戻ると押せる", async () => {
+        const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async () => {
+                throw new Error("network failure detail");
+            }),
+        );
+        await show("/public/games/missing");
+        const reload = await screen.findByRole<HTMLButtonElement>("button", { name: "再読み込み" });
+        expect(reload.disabled).toBe(true);
+        expect(screen.queryByText(/network failure detail/)).toBeNull();
+
+        onLine.mockReturnValue(true);
+        fireEvent(window, new Event("online"));
+        expect(reload.disabled).toBe(false);
     });
 });

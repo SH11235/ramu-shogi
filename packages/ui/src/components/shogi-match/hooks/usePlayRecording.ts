@@ -14,6 +14,8 @@ export interface PlaySaves {
     resumable: PlayRecord | null;
     /** 開いたら、すぐ `resumable` の続きを始めるか */
     autoResume?: boolean;
+    /** 開いたら、結果の画面へ戻す終えた対局。記録は付け直さない */
+    finished?: PlayRecord | null;
     /** 1 手ごと・一時停止・終局・画面を離れるときに、いまの記録を渡す */
     onChange: (record: PlayRecord) => void;
     /** 待ったで 1 手も指していない局面に戻った。残した記録があれば消す */
@@ -153,6 +155,12 @@ export function usePlayRecording({
     });
     useEffect(() => () => reportOnLeave(), []);
 
+    const loadRecord = async (record: PlayRecord) => {
+        const loaded = await playRecordTree(record);
+        applySettings(record);
+        importTree(loaded);
+    };
+
     return {
         saved: recording && saves?.saved === true && moves.length > startPly,
         resumable: enabled ? (saves?.resumable ?? null) : null,
@@ -169,9 +177,7 @@ export function usePlayRecording({
             const record = await saves?.onResume();
             if (!saves || !record) return null;
             try {
-                const loaded = await playRecordTree(record);
-                applySettings(record);
-                importTree(loaded);
+                await loadRecord(record);
             } catch (error) {
                 console.error("指しかけの対局を読み込めませんでした", error);
                 saves.onResumeFailed();
@@ -179,5 +185,6 @@ export function usePlayRecording({
             }
             return record;
         },
+        loadRecord,
     };
 }

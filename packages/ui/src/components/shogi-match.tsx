@@ -54,20 +54,30 @@ import { useMatchMoves } from "./shogi-match/hooks/useMatchMoves";
 import { useMatchNnueDownload } from "./shogi-match/hooks/useMatchNnueDownload";
 import { useMatchPreferences } from "./shogi-match/hooks/useMatchPreferences";
 import { useMatchSounds } from "./shogi-match/hooks/useMatchSounds";
-import { useIsMobile } from "./shogi-match/hooks/useMediaQuery";
+import { useIsMobile, useViewerColumns } from "./shogi-match/hooks/useMediaQuery";
 import { useMoveExecution } from "./shogi-match/hooks/useMoveExecution";
 import { useMoveShadow } from "./shogi-match/hooks/useMoveShadow";
 import { useNnueManager } from "./shogi-match/hooks/useNnueManager";
 import { usePassRights } from "./shogi-match/hooks/usePassRights";
 import { usePieceBox } from "./shogi-match/hooks/usePieceBox";
 import { usePlayHintNnueSelection } from "./shogi-match/hooks/usePlayHintNnueSelection";
+import { canDragPlayMove, usePlayMoveDnd } from "./shogi-match/hooks/usePlayMoveDnd";
 import type { PlaySaves } from "./shogi-match/hooks/usePlayRecording";
-import { usePlayScreen } from "./shogi-match/hooks/usePlayScreen";
+import {
+    type EditedStart,
+    type OpenEditorOnReady,
+    usePlayScreen,
+} from "./shogi-match/hooks/usePlayScreen";
 import { usePositionEditDnd } from "./shogi-match/hooks/usePositionEditDnd";
 import { usePositionEditHistory } from "./shogi-match/hooks/usePositionEditHistory";
 import { useUIState } from "./shogi-match/hooks/useUIState";
 import { ShogiMatchLayout } from "./shogi-match/layouts/ShogiMatchLayout";
-import { type PlayPhase, ShogiMatchProvider } from "./shogi-match/ShogiMatchContext";
+import { usePlaySetupFrom } from "./shogi-match/play/usePlaySetup";
+import {
+    type PlayPhase,
+    ShogiMatchProvider,
+    type StudyPositionEditing,
+} from "./shogi-match/ShogiMatchContext";
 import type {
     AnalysisSnapshotDraft,
     AnalysisSnapshotEntryDraft,
@@ -95,9 +105,15 @@ import {
 } from "./shogi-match/utils/matchView";
 import { isSameNnueSelection } from "./shogi-match/utils/nnueSelectionUtils";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
+import { undoMoveCount } from "./shogi-match/utils/undoMoveCount";
 import { TooltipProvider } from "./tooltip";
 
 const EMPTY_ANALYSIS_MARKERS: Array<{ seat: "b" | "w"; ply: number }> = [];
+
+const STUDY_POSITION_SIDES: { sente: SideSetting; gote: SideSetting } = {
+    sente: { role: "human" },
+    gote: { role: "human" },
+};
 
 interface ShogiMatchProps {
     engineOptions: EngineOption[];
@@ -134,7 +150,7 @@ interface ShogiMatchProps {
      * (先手視点)。ライブ観戦の評価値グラフ / 棋譜評価値カラム用。省略可 (後方互換)。
      */
     initialReview?: InitialReviewInput;
-    /** 現在局面のスナップショットを通知 */
+    /** 現在局面のスナップショットを通知。棋譜を見るだけの画面では、`initialReview` を取り込んでから知らせる。 */
     onPositionSnapshot?: (snapshot: { sfen: string; moves: string[]; label?: string }) => void;
     /** 現在の解析結果スナップショットを通知 */
     onAnalysisSnapshotChange?: (snapshot: AnalysisSnapshotDraft | null) => void;
@@ -163,10 +179,32 @@ interface ShogiMatchProps {
      * いまの局面のヒントだけにする。省略時は、対局と検討を兼ねた画面。
      */
     screen?: "play";
+    /**
+     * `screen="play"` の盤と駒箱で、研究ノートの開始局面を並べる。編集の画面だけを出し、保存してある対局の
+     * 設定（先後・相手）は使わず、書き換えもしない。並べた局面は `onOpenAsStudy` で受け取る。
+     */
+    studyPosition?: StudyPositionEditing;
     /** 対局の進み具合（設定・対局中・終局後など）が変わったときに呼ぶ。 */
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     /** 対局画面の盤の準備ができ、`initialReview` があればその取り込みも終えたときに呼ぶ。 */
     onPlayReady?: () => void;
+    /**
+     * 対局画面で、盤の準備ができたら開始局面の編集を開いて始める。`"restored"` は控えた局面の編集の続きで、
+     * 局面を読めずに平手で始まったときは開かない。`"requested"` は利用者が編集を選んだときで、いつも開く。
+     */
+    openEditorOnReady?: OpenEditorOnReady;
+    /**
+     * 対局画面の設定中・編集中に、対局の始まり（開始局面とそこまでの手順）が変わったときに呼ぶ。平手と、
+     * 選択肢にある駒落ちを選んだときは null。控えて、画面を開き直したときに `initialReview` で戻すのに使う。
+     * 研究ノートへ移るときにも、戻ったときの分として呼ぶ。
+     */
+    onPlayStartEdited?: (start: EditedStart | null) => void;
+    /**
+     * 利用者がこの画面で開始局面を選び直す・編集する・研究ノートへ移るのどれかをするまで、
+     * `onPlayStartEdited` で知らせない。別の画面から引き継いだ局面を出しただけで、控えてある局面を失わない
+     * ようにする。
+     */
+    reportStartAfterChoice?: boolean;
     /** 対局画面の対局を残し、続きから指せるようにする口。省略時は残さない。 */
     playSaves?: PlaySaves;
     /** 対局画面（`screen="play"`）の設定の欄の下に出す、ほかのページへの案内（研究ノートなど）。 */
@@ -186,6 +224,8 @@ interface ShogiMatchProps {
      * 「研究ノートで開く」など）。最初の画面に収まる位置なので、その画面の主な操作を置く。
      */
     mobileReviewActions?: React.ReactNode;
+    /** 棋譜を見るだけの画面で、指し手が無いときに棋譜の欄へ出す内容（高さ 36px に収める） */
+    reviewEmptyNote?: React.ReactNode;
     /**
      * 評価値グラフを常に出す（PC。折りたたみの操作を出さない）。棋譜ビューアのように、
      * 対局中ではなくグラフを隠す理由の無い画面で指定する。指定しない画面は、対局中だけ
@@ -194,6 +234,10 @@ interface ShogiMatchProps {
     evalGraphPinned?: boolean;
     /** 棋譜検討モード時に左サイドバー位置に表示するコンテンツ */
     reviewLeftContent?: React.ReactNode;
+    /** 棋譜検討モードの主な操作（「研究ノートで開く」）。PC では対局情報の上か、狭い窓では盤の上の行に出す */
+    reviewPrimaryAction?: React.ReactNode;
+    /** 棋譜検討モードのほかの操作（「この局面から対局」など）。PC の対局情報の上に出す */
+    reviewSecondaryActions?: React.ReactNode;
     /** 棋譜検討モード時に 3 カラムの上部へ全幅で表示するコンテンツ（観戦スコアボード等） */
     reviewTopContent?: React.ReactNode;
     /** 外部エンジン管理パネルを開くコールバック（Desktop用） */
@@ -244,15 +288,22 @@ export function ShogiMatch({
     spectateMode,
     viewerMode = false,
     screen,
+    studyPosition,
     playSetupFooter,
     onPlayPhaseChange,
     onPlayReady,
+    openEditorOnReady,
+    onPlayStartEdited,
+    reportStartAfterChoice,
     playSaves,
     boardTopContent,
     mobileHeaderContent,
     mobileReviewActions,
+    reviewEmptyNote,
     evalGraphPinned = false,
     reviewLeftContent,
+    reviewPrimaryAction,
+    reviewSecondaryActions,
     reviewTopContent,
     onOpenEngineManager,
     onOpenEngineSettings,
@@ -266,7 +317,7 @@ export function ShogiMatch({
         getAllSquares().map((sq) => [sq, null]),
     ) as BoardState;
     const {
-        sides,
+        sides: savedSides,
         setSides,
         timeSettings,
         setTimeSettings,
@@ -285,13 +336,16 @@ export function ShogiMatch({
         engineSearchLimits,
         setEngineSearchLimits,
     } = useMatchPreferences({
-        screen,
+        // 対局画面の設定は、初めて開いたときに既定値を書き込む。局面を並べるだけのときは触らせない。
+        screen: studyPosition ? undefined : screen,
+        keepSides: studyPosition !== undefined,
         spectateMode,
         defaultSides,
         initialMainTimeMs,
         initialByoyomiMs,
         engineOptions,
     });
+    const sides = studyPosition ? STUDY_POSITION_SIDES : savedSides;
 
     // 盤面状態管理（統合フック）
     const {
@@ -321,8 +375,6 @@ export function ShogiMatch({
         setEditPromoted,
         editFromSquare,
         setEditFromSquare,
-        editTool,
-        setEditTool,
         startSfen,
         setStartSfen,
         initializeBoard,
@@ -336,7 +388,7 @@ export function ShogiMatch({
     });
     const initializeBoardEvent = useEffectEvent(initializeBoard);
     const [isMatchRunning, setIsMatchRunning] = useState(false);
-    const [isEditMode, setIsEditMode] = useState(true);
+    const [isEditMode, setIsEditMode] = useState(!viewerMode);
     const isPlayScreen = screen === "play";
     // 対局画面では、利用者が「局面を変えて指す」を開いている間だけ盤を編集できる。
     const [positionEditOpen, setPositionEditOpen] = useState(false);
@@ -354,8 +406,8 @@ export function ShogiMatch({
             : positionEditOpen
               ? "editing"
               : "setup";
-    // この対局で指し始めた手数（引き継いだ棋譜の途中から始めた対局では 0 でない）。待ったで戻せる範囲に使う。
-    const [playStartPly, setPlayStartPly] = useState(0);
+    // この対局で指し始めた手数（読み込んだ・引き継いだ棋譜の途中から始めた対局では 0 でない）。待ったで戻せる範囲に使う。
+    const [matchStartPly, setMatchStartPly] = useState(0);
     const {
         liveSearchInfo,
         clearLiveSearchDisplay,
@@ -365,7 +417,9 @@ export function ShogiMatch({
         pushLiveInfo,
     } = useLiveSearchInfo({ isMatchRunning });
     // モバイル判定
-    const isMobile = useIsMobile();
+    const isMobileScreen = useIsMobile();
+    const viewerColumns = useViewerColumns();
+    const isMobile = viewerMode ? viewerColumns === "stacked" : isMobileScreen;
     // 検討モード: 編集モードでも対局中でも一時停止中でもない状態
     // 自由に棋譜を閲覧し、分岐を作成できる
     const isReviewMode = !isEditMode && !isMatchRunning && !isPaused;
@@ -406,8 +460,6 @@ export function ShogiMatch({
         setIsDisplaySettingsOpen,
         isAboutOpen,
         setIsAboutOpen,
-        isPassRightsSettingsOpen,
-        setIsPassRightsSettingsOpen,
     } = useDialogs();
 
     // エンジン再起動用のref（useNnueManagerで使用）
@@ -475,6 +527,9 @@ export function ShogiMatch({
     ) => {
         setPosition(newPosition);
         positionRef.current = newPosition;
+        // 選びかけの駒と成り・不成は、替わる前の局面のもの
+        setSelection(null);
+        setPromotionSelection(null);
         // ナビゲーションからのlastMove情報を反映
         if (lastMoveInfo) {
             setLastMove({
@@ -522,15 +577,9 @@ export function ShogiMatch({
     // "main" モード時は本譜の評価値を表示
     // "branches" や "selectedBranch" モード時は現在の経路（分岐含む）の評価値を表示
     const displayEvalHistory = kifuViewMode === "main" ? mainLineEvalHistory : evalHistory;
-    useMatchSnapshotReports({
-        startSfen,
-        moves,
-        kifMoves,
-        analysisSettings,
-        onPositionSnapshot,
-        onAnalysisSnapshotChange,
-    });
 
+    // 読み筋のウィンドウは PC の並びの列に置く。スマホの並びでは置き場所が無く、盤に重なり、指では動かせない。
+    if (isMobile && selectedMoveDetailPly !== null) setSelectedMoveDetailPly(null);
     // 読み筋のウィンドウ（PC）に出す手。開いている間は、見ている手に追従する。
     const selectedMoveDetail = resolveMoveDetail({
         isOpen: selectedMoveDetailPly !== null,
@@ -578,15 +627,19 @@ export function ShogiMatch({
     const settingsLocked = isMatchRunning;
     // 現在のターン開始時刻（消費時間計算用）
     const turnStartTimeRef = useRef<number>(Date.now());
+    const lastPassAtRef = useRef(0);
 
     // endMatch のための ref（循環依存を回避）
     const endMatchRef = useRef<((result: GameResult) => Promise<void>) | null>(null);
 
     const stopAllEnginesRef = useRef<() => Promise<void>>(async () => {});
     const prepareEnginesRef = useRef<() => Promise<boolean>>(async () => true);
+    const isPausedRef = useRef(isPaused);
+    isPausedRef.current = isPaused;
 
     const {
         clocks,
+        clockTimeSettings,
         clocksRef,
         resetClocks,
         restoreClocks,
@@ -594,7 +647,6 @@ export function ShogiMatch({
         stopTicking,
         startTicking,
         endIfFlaggedBeforeMove,
-        getRemainingTimeMs,
     } = useMatchClock({
         isPlayScreen,
         sides,
@@ -612,7 +664,7 @@ export function ShogiMatch({
         isMatchRunning &&
         clocks.ticking !== null &&
         sides[clocks.ticking].role === "human" &&
-        timeSettings[clocks.ticking].enabled
+        clockTimeSettings[clocks.ticking].enabled
             ? clocks.ticking
             : null;
     useCountdownSound({
@@ -627,13 +679,11 @@ export function ShogiMatch({
     const passRights = usePassRights({
         passRightsSettings,
         positionRef,
-        setPosition,
         isMatchRunning,
         moves,
         startSfen,
         legalCache,
         currentTurnRole: sides[position.turn]?.role ?? "human",
-        getRemainingTimeMs,
     });
 
     const clearLegalCache = () => {
@@ -800,11 +850,13 @@ export function ShogiMatch({
         matchEndedRef,
         positionRef,
         turnStartTimeRef,
+        lastPassAtRef,
         stopAllEnginesRef,
         prepareEnginesRef,
+        isPausedRef,
         handleMoveFromEngineRef,
         isPlayScreen,
-        playStartPly,
+        matchStartPly,
         sides,
         startSfen,
         moves,
@@ -821,6 +873,7 @@ export function ShogiMatch({
         setIsPaused,
         setLastMove,
         setSelection,
+        setPromotionSelection,
         setMessage,
         playMoveSound,
         getPendingSearchStats,
@@ -919,12 +972,12 @@ export function ShogiMatch({
         pauseAutoPlay,
         enterEditModeFromPaused,
         resumeAutoPlay,
+        abortPendingStart,
         cancelPendingStart,
         handleStartReview,
         handleEnterEditMode,
         handleResetToStartpos,
     } = useGameControls({
-        position,
         positionRef,
         navigation,
         isMatchRunning,
@@ -951,6 +1004,7 @@ export function ShogiMatch({
         setIsMatchRunning,
         setIsPaused,
         setIsEditMode,
+        setMatchStartPly,
         setPosition,
         setBasePosition,
         setInitialBoard,
@@ -963,7 +1017,6 @@ export function ShogiMatch({
         setGameResult,
         setShowResultDialog,
         setEditFromSquare,
-        setEditTool,
         setEditPromoted,
         setEditOwner,
         setEditPieceType,
@@ -1002,7 +1055,6 @@ export function ShogiMatch({
         handleIncrementHand,
         handleDecrementHand,
     } = useEditModeActions({
-        position,
         positionRef,
         editVersionRef,
         navigation,
@@ -1022,12 +1074,7 @@ export function ShogiMatch({
         setIsMatchRunning,
     });
 
-    const {
-        dndController,
-        handlePiecePointerDown,
-        handleHandPiecePointerDown,
-        handlePieceTogglePromote,
-    } = usePositionEditDnd({
+    const positionEditDnd = usePositionEditDnd({
         editAllowed,
         position,
         positionRef,
@@ -1048,13 +1095,14 @@ export function ShogiMatch({
         setFromSquare: setEditFromSquare,
         applyEditedPosition,
         setPiecePromotion,
+        showSenteSide: () => setFlipBoard(false),
     });
-    const undoEdit = usePositionEditHistory({
+    const editHistory = usePositionEditHistory({
         editing: playPhase === "editing",
         position,
         applyEditedPosition: (next) => {
             // ドラッグ中 (動かし始める前も含む) の駒は戻した局面には無いことがあり、落とすと駒が増える。
-            dndController.cleanup();
+            positionEditDnd.dndController.cleanup();
             return applyEditedPosition(next);
         },
     });
@@ -1093,7 +1141,6 @@ export function ShogiMatch({
         setLastAddedBranchInfo,
         editFromSquare,
         setEditFromSquare,
-        editTool,
         editPieceType: pieceBox.picked,
         setEditPieceType,
         editOwner,
@@ -1104,16 +1151,29 @@ export function ShogiMatch({
         onHumanMoveApplied: (move, before, after) => playMoveSound(move, before, after, "self"),
     });
 
+    const draggingMoves =
+        isPlayScreen &&
+        canDragPlayMove({ isMatchRunning, sides, turn: position.turn, promotionSelection });
+    const positionKey = buildLegalCacheKey(startSfen, moves, passRights.getPassRightsOption());
+    const playMoveDnd = usePlayMoveDnd({
+        enabled: draggingMoves,
+        position,
+        positionKey,
+        setSelection,
+        onSquareSelect: (square, shiftKey, picked) =>
+            void handleSquareSelect(square, shiftKey, picked),
+    });
+    const activeDnd = draggingMoves ? playMoveDnd : positionEditDnd;
+
     // 選んでいる駒の影（マウスを乗せた行き先に出す）。局面編集中は選択の意味が違うので出さない
     // 手番の開始時に取得済みなら、駒の選択と同じ描画で合法手を示せる。
-    const shadowKey = buildLegalCacheKey(startSfen, moves, passRights.getPassRightsOption());
     const moveShadow = useMoveShadow({
         enabled: !isEditMode,
         selection,
         grid,
         turn: position.turn,
-        positionKey: shadowKey,
-        cachedLegal: selection && legalCache.isCached(shadowKey) ? legalCache.getCached() : null,
+        positionKey,
+        cachedLegal: selection && legalCache.isCached(positionKey) ? legalCache.getCached() : null,
         getLegalSet,
     });
 
@@ -1139,6 +1199,8 @@ export function ShogiMatch({
         setLastAddedBranchInfo,
         setIsEditMode,
         setIsMatchRunning,
+        setIsPaused,
+        abortPendingStart,
     });
 
     // 棋譜読込で読んだ棋譜の対局者名を覚えておく（研究ノートにするときの表題に使う）。
@@ -1150,7 +1212,11 @@ export function ShogiMatch({
 
     // initialReview を取り込む。live 観戦では moves が逐次伸びた場合だけ importSfen で
     // 末尾まで再構築し、コメントだけが遅れて届いた場合は既存ノードへ差分適用する。
-    const playPositionReady = useInitialReviewSync({
+    const {
+        ready: playPositionReady,
+        loading: reviewLoading,
+        imported: reviewImported,
+    } = useInitialReviewSync({
         positionReady,
         initialReview,
         navigation,
@@ -1162,6 +1228,16 @@ export function ShogiMatch({
                       type: "error",
                   })
             : undefined,
+    });
+
+    useMatchSnapshotReports({
+        startSfen,
+        moves,
+        kifMoves,
+        analysisSettings,
+        positionLoaded: !viewerMode || !initialReview || reviewImported,
+        onPositionSnapshot,
+        onAnalysisSnapshotChange,
     });
 
     useInitialAnalysisEntries({
@@ -1223,8 +1299,11 @@ export function ShogiMatch({
         }
     };
 
-    const candidateNote = positionReady ? null : t("match.studyLaunch.loadingPositionMessage");
-    const isDraggingPiece = editAllowed && dndController.state.isDragging;
+    // 棋譜を見るだけの画面では、読み込み中の文を棋譜の欄に出す（盤には重ねない）。
+    const candidateNote =
+        positionReady || viewerMode ? null : t("match.studyLaunch.loadingPositionMessage");
+    const isDraggingPiece =
+        (editAllowed || draggingMoves) && activeDnd.dndController.state.isDragging;
     // 棋譜を見るだけの画面（ビューア）は、盤を操作させない。局面の編集も、駒を動かして変化を
     // 作ることもできない（調べたいときは、研究ノートで開く）。
     // 対局画面も、設定中（局面編集を開いていないとき）と終局後は盤を操作させない
@@ -1280,7 +1359,6 @@ export function ShogiMatch({
               }
             : undefined,
         setIsDisplaySettingsOpen,
-        setIsPassRightsSettingsOpen,
     };
 
     // Props グループ化: 盤面状態
@@ -1295,6 +1373,7 @@ export function ShogiMatch({
         promotionSelection,
         lastMove,
         moves,
+        canUndo: undoMoveCount(sides, position.turn, moves.length - matchStartPly) > 0,
         editFromSquare,
         flipBoard,
         displaySettings,
@@ -1395,9 +1474,9 @@ export function ShogiMatch({
         handlePromotionChoice,
         handleHandSelect: boardLockedInViewer ? () => {} : handleHandSelect,
         applyUsiMove: boardLockedInViewer ? async () => false : applyUsiMove,
-        handleHandPiecePointerDown,
-        handlePiecePointerDown,
-        handlePieceTogglePromote,
+        handleHandPiecePointerDown: activeDnd.handleHandPiecePointerDown,
+        handlePiecePointerDown: activeDnd.handlePiecePointerDown,
+        handlePieceTogglePromote: positionEditDnd.handlePieceTogglePromote,
         handleIncrementHand: boardLockedInViewer ? () => {} : handleIncrementHand,
         handleDecrementHand: boardLockedInViewer ? () => {} : handleDecrementHand,
         handleResetToStartpos,
@@ -1413,7 +1492,6 @@ export function ShogiMatch({
         canMakePassMove: passRights.canMakePassMove,
         passButtonDisabledReason: passRights.passButtonDisabledReason,
         handlePassMove,
-        shouldShowPassConfirm: passRights.shouldShowPassConfirm,
         isDraggingPiece,
         boardSectionRef,
     };
@@ -1434,10 +1512,10 @@ export function ShogiMatch({
         isRetrying,
         isDisplaySettingsOpen,
         onDisplaySettingsOpenChange: setIsDisplaySettingsOpen,
-        isPassRightsSettingsOpen,
-        onPassRightsSettingsOpenChange: setIsPassRightsSettingsOpen,
         reviewMode,
         reviewLeftContent,
+        reviewPrimaryAction,
+        reviewSecondaryActions,
         reviewTopContent,
     };
 
@@ -1496,12 +1574,36 @@ export function ShogiMatch({
         </div>
     ) : null;
 
+    const playSetup = usePlaySetupFrom({
+        sides,
+        onSidesChange: handleSidesChange,
+        timeSettings,
+        onTimeSettingsChange: setTimeSettings,
+        settingsLocked,
+        senteNnueSelection,
+        onSenteNnueSelectionChange: handleSenteNnueSelectionChange,
+        goteNnueSelection,
+        onGoteNnueSelectionChange: handleGoteNnueSelectionChange,
+        nnueList,
+        presets,
+        internalEngineId,
+        engineOptions,
+        engineThreads,
+        onEngineThreadsChange: setEngineThreads,
+        engineSearchLimits,
+        onEngineSearchLimitsChange: setEngineSearchLimits,
+    });
+
     // 対局画面（screen="play"）の進行と操作
     const playConfig = usePlayScreen({
         isPlayScreen,
+        studyPosition,
         playPhase,
         onPlayPhaseChange,
         onPlayReady,
+        openEditorOnReady,
+        onPlayStartEdited,
+        reportStartAfterChoice,
         playSetupFooter,
         liveSearch: visibleLiveSearch,
         message,
@@ -1522,9 +1624,19 @@ export function ShogiMatch({
         setPositionEditOpen: (open) => {
             pieceBox.release();
             setPositionEditOpen(open);
+            // 編集の間だけ先手を手前にしていることがあるので、対局の向きに戻す。
+            if (positionEditOpen && !open) {
+                setFlipBoard(
+                    shouldFlipBoardForSides({
+                        reviewMode: false,
+                        senteRole: sides.sente.role,
+                        goteRole: sides.gote.role,
+                    }),
+                );
+            }
         },
-        playStartPly,
-        setPlayStartPly,
+        matchStartPly,
+        setMatchStartPly,
         gameResult,
         setGameResult,
         showResultDialog,
@@ -1548,6 +1660,7 @@ export function ShogiMatch({
         handleEnterEditMode,
         handleStartReview,
         applyEditedPosition,
+        editOriginal: editHistory.original,
         importSfen,
         recorder: {
             saves: playSaves,
@@ -1575,16 +1688,32 @@ export function ShogiMatch({
             importTree,
         },
         onOpenAsStudy,
+        drawRandomSide: () =>
+            playSetup.kind === "vs-ai" && playSetup.randomSide ? playSetup.drawSide() : null,
     });
 
     return (
         <ShogiMatchProvider
             config={{
-                play: playConfig && { ...playConfig, pieceBox, undoEdit },
+                play: playConfig && {
+                    ...playConfig,
+                    pieceBox,
+                    undoEdit: editHistory.undo,
+                    openStudy:
+                        playConfig.openStudy &&
+                        (() => {
+                            // 選んだままの駒は、ノートを作っている間も動かせてしまう。
+                            positionEditDnd.dndController.cleanup();
+                            pieceBox.release();
+                            playConfig.openStudy?.();
+                        }),
+                },
                 kifuImportExtra,
                 viewerMode,
                 spectateMode,
                 reviewReady: playPositionReady,
+                reviewLoading: viewerMode && reviewLoading,
+                reviewEmptyNote,
                 boardTopContent,
                 mobileHeaderContent,
                 mobileReviewActions,
@@ -1621,6 +1750,10 @@ export function ShogiMatch({
                 <MatchNnueDownloadDialog
                     state={matchNnueDownload}
                     hold={playConfig?.quitConfirmOpen}
+                    alternative={{
+                        label: t("match.setup.startWithSimpleAiButton"),
+                        onSelect: () => matchNnueDownload.proceedWith(playSetup.chooseSimpleAi),
+                    }}
                 />
                 <ShogiMatchLayout
                     // グループ化されたprops
@@ -1634,7 +1767,7 @@ export function ShogiMatch({
                     mobileSpecificProps={mobileSpecificProps}
                     // 個別props
                     isMobile={isMobile}
-                    dndController={dndController}
+                    dndController={activeDnd.dndController}
                     isEditMode={isEditMode}
                     isEngineRestarting={isEngineRestarting}
                     isMatchRunning={isMatchRunning}

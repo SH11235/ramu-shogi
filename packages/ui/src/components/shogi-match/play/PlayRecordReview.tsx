@@ -17,38 +17,55 @@ import { useEffect, useRef, useState } from "react";
 import { type PlayRecord, playRecordNames, playRecordTree } from "../../../record/playRecord";
 import { cardVariants } from "../../card";
 import { SECTION_TITLE_CLASS } from "../../heading-styles";
+import { EvalChartIcon } from "../../line-icons";
+import { MobileReviewActionButton } from "../../mobile-review-action";
 import { StaticBoardView } from "../../static-board-view";
 import { EvalGraph } from "../components/EvalGraph";
+import { EvalGraphSheet } from "../components/EvalGraphSheet";
 import { FlipBoardButton } from "../components/FlipBoardButton";
 import { KIFU_NAV_STEP_TEN, KifuNavigationToolbar } from "../components/KifuNavigationToolbar";
 import { MobileNavigation } from "../components/MobileNavigation";
 import { DISPLAY_SETTINGS_STORAGE_KEY, parseDisplaySettingsRecord } from "../hooks/useBoardPattern";
 import { useKifuKeyboardNavigation } from "../hooks/useKifuKeyboardNavigation";
 import { useStoredString } from "../hooks/useLocalStorage";
-import { useMediaQuery } from "../hooks/useMediaQuery";
+import { PLAY_STACKED_QUERY, useIsLandscapePhone, useMediaQuery } from "../hooks/useMediaQuery";
 import { BOARD_CELLS, BOARD_DECORATION_WIDTH, MAX_CELL_SIZE } from "../hooks/useMobileCellSize";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import { DEFAULT_DISPLAY_SETTINGS, type DisplaySettings } from "../types";
 import { kifMovesOfLine } from "../utils/lineKifMoves";
 import { findTurningPoint } from "../utils/turningPoint";
-import { engineEvalHistory, KifuReading, KifuStrip, moveReading } from "./PlayEngineReading";
+import {
+    engineEvalHistory,
+    KifuReading,
+    KifuSheetButton,
+    KifuStrip,
+    moveReading,
+} from "./PlayEngineReading";
 import { MoveList } from "./PlayMoveList";
 import { TurningPointButton } from "./PlayTurningPoint";
 import { useStableBoardMaxWidth } from "./useStableBoardMaxWidth";
 
 interface PlayRecordReviewProps {
     record: PlayRecord;
-    /** 対局者と結果。スマホでは盤の上の 2 行に収まる長さにする */
+    /** 対局者と結果。スマホでは盤の上の 40px に収まる 2 行にする */
     heading: ReactNode;
     /** 主な操作（続きから指す・研究ノートで開く） */
     actions: ReactNode;
-    /** 日時・棋譜のコピー・削除など。スマホでは手送りの下に回す */
+    /** 日時・棋譜のコピー・削除など */
     details: ReactNode;
+    /** スマホの操作の行（高さ 44px）に「グラフ」と並べるもの。日時・コピー・削除はシートに入れて、開くボタンを置く */
+    mobileActions: { primary: ReactNode; info: ReactNode };
 }
 
-// スマホの並びで、盤の幅のほかに要る高さ（画面の見出し 41px、対局者と結果 54px、持ち駒と筋のラベル、棋譜の帯、
-// 手送り、主な操作とそれらの間）。
-const STACKED_RESERVED_PX = 306;
+/** 棋譜の帯の高さと、手送りとの間。 */
+const KIFU_STRIP_PX = 36;
+
+/**
+ * スマホの並びで、盤の幅から画面全体に要る高さ（下端の余白は含まない）。上から、アプリの帯 41・対局者と結果 40・
+ * 盤と持ち駒・操作の行 44・手送り 40 と、それらの間 4 × 4。盤と持ち駒は、マスの 10.6 倍 + 64px。
+ */
+const stackedHeight = (boardWidth: number): number =>
+    41 + 40 + ((boardWidth - BOARD_DECORATION_WIDTH) / BOARD_CELLS) * 10.6 + 64 + 44 + 40 + 16;
 
 const STACKED_MAX_WIDTH_PX = MAX_CELL_SIZE * BOARD_CELLS + BOARD_DECORATION_WIDTH;
 
@@ -90,12 +107,21 @@ export function PlayRecordReview({
     heading,
     actions,
     details,
+    mobileActions,
 }: PlayRecordReviewProps): ReactElement {
     const line = useRecordLine(record);
     const settings = useStoredDisplaySettings();
     const notation = useMoveDisplayNotation();
-    const stacked = useMediaQuery("(width < 1000px)");
-    const { maxWidth: boardMaxWidth } = useStableBoardMaxWidth(STACKED_RESERVED_PX);
+    const landscapePhone = useIsLandscapePhone();
+    const narrow = useMediaQuery(PLAY_STACKED_QUERY);
+    const stacked = narrow && !landscapePhone;
+    const phone = narrow || landscapePhone;
+    // 帯を置く高さの無い画面では、手送りの中央から開く（対局画面の終局後と同じ）。
+    const hidesStrip = useMediaQuery("(max-height: 600px)");
+    const { maxWidth: boardMaxWidth } = useStableBoardMaxWidth(
+        (width) => stackedHeight(width) + (hidesStrip ? 0 : KIFU_STRIP_PX),
+    );
+    const [graphOpen, setGraphOpen] = useState(false);
     const boardRef = useRef<HTMLDivElement>(null);
     const [flipped, setFlipped] = useState(
         record.sides.gote.role === "human" && record.sides.sente.role !== "human",
@@ -124,7 +150,7 @@ export function PlayRecordReview({
         ...step,
         disabled: path.length === 0,
         containerRef: boardRef,
-        // 縦に並べる幅ではページを送る操作が要るので、盤の上でもホイールはページに渡す。
+        // 縦に並べる幅では、文字を大きくするとページを送る操作が要るので、盤の上でもホイールはページに渡す。
         enableWheelNavigation: settings.enableWheelNavigation && !stacked,
     });
 
@@ -197,55 +223,122 @@ export function PlayRecordReview({
             compact
             evalHistory={evalHistory}
             currentPly={currentPly}
-            height={72}
+            height={phone ? 96 : 72}
             onPlySelect={goTo}
-            scrubbable={stacked}
+            scrubbable={phone}
             moverLabels={names}
+        />
+    );
+    const kifuReading = (
+        <KifuReading
+            {...moveReading(kifMoves[currentPly - 1], positionHistory[currentPly - 1])}
+            reveal
+            shortOnLowWindow={!phone}
+            denseOnLowWindow={!phone}
+            className="shrink-0"
+        />
+    );
+    const moveList = typeof line !== "string" && (
+        <MoveList
+            kifMoves={kifMoves.map((move) => ({
+                ...move,
+                evalCp: move.engineSearch?.scoreCp,
+                evalMate: move.engineSearch?.scoreMate,
+            }))}
+            currentPly={currentPly}
+            onPlySelect={goTo}
+            showEval={showEval}
+            className="min-h-0 flex-1"
         />
     );
     const flipButton = (
         <FlipBoardButton
             flipped={flipped}
             onFlippedChange={setFlipped}
-            size={stacked ? "md" : "lg"}
+            size={phone ? "md" : "lg"}
         />
     );
 
-    if (stacked) {
+    const phoneActions = (
+        <div className="flex h-11 shrink-0 items-stretch gap-1">
+            {mobileActions.primary}
+            {graph && (
+                <EvalGraphSheet
+                    open={graphOpen}
+                    onOpenChange={setGraphOpen}
+                    trigger={
+                        <MobileReviewActionButton
+                            icon={<EvalChartIcon className="h-5 w-5" />}
+                            label={t("match.mobileAnalysis.buttonLabel")}
+                        />
+                    }
+                    title={t("match.mobileAnalysis.title")}
+                    readingKey={currentPly}
+                    graph={graph}
+                    navigation={<MobileNavigation {...navigation} />}
+                >
+                    {turningPointRow}
+                    {kifuReading}
+                </EvalGraphSheet>
+            )}
+            {mobileActions.info}
+        </div>
+    );
+
+    if (landscapePhone) {
         return (
-            <div className="flex flex-col gap-4 px-2 pt-1.5 pb-6">
-                <div className="flex flex-col gap-1">
-                    <div className="flex h-12 items-center gap-2 px-1">
+            // 棋譜の再生と同じ並び。盤は画面の高さに合わせ、狭い画面では右の列に 270px を残す。
+            <div className="flex min-h-[calc(100svh-41px)] items-stretch justify-center gap-3 pt-1 pb-[max(env(safe-area-inset-bottom),8px)] pl-[max(env(safe-area-inset-left),8px)] pr-[max(env(safe-area-inset-right),8px)] [--review-cell-size:clamp(26px,min(calc((100svh-84px)/9),calc((100vw-385px)/10.6)),52px)]">
+                <div className="shrink-0 self-start">{board}</div>
+                <div className="flex min-w-0 max-w-md flex-1 flex-col gap-1">
+                    <div className="flex h-10 shrink-0 items-center gap-2 px-1">
                         <div className="min-w-0 flex-1">{heading}</div>
                         {flipButton}
                     </div>
-                    <div
-                        className="mx-auto w-full"
-                        style={{
-                            maxWidth: Math.min(boardMaxWidth ?? Infinity, STACKED_MAX_WIDTH_PX),
-                        }}
-                    >
-                        {board}
-                    </div>
-                    <KifuStrip
-                        kifMoves={kifMoves}
-                        positionHistory={positionHistory}
-                        currentPly={currentPly}
-                        onPlySelect={goTo}
-                        showReading={showReading}
-                        reveal={reveal}
-                        className="h-8"
+                    <div className="flex min-h-14 flex-1 basis-0 flex-col">{moveList}</div>
+                    {phoneActions}
+                    <MobileNavigation
+                        {...navigation}
+                        className="flex-nowrap [&>button]:min-w-0 [&>button]:max-w-10 [&>button]:flex-1"
                     />
-                    <MobileNavigation {...navigation} />
-                    <div className="px-1 pt-1">{actions}</div>
                 </div>
-                {(turningPointRow || graph) && (
-                    <div className="flex flex-col gap-3 px-1">
-                        {turningPointRow}
-                        {graph}
-                    </div>
-                )}
-                <div className="px-1">{details}</div>
+            </div>
+        );
+    }
+
+    if (stacked) {
+        const stripProps = {
+            kifMoves,
+            positionHistory,
+            currentPly,
+            onPlySelect: goTo,
+            showReading,
+            reveal,
+        };
+        return (
+            <div className="flex flex-col gap-1 px-2 pt-1 pb-[max(env(safe-area-inset-bottom),8px)]">
+                <div className="flex h-10 items-center gap-2 px-1">
+                    <div className="min-w-0 flex-1">{heading}</div>
+                    {flipButton}
+                </div>
+                <div
+                    className="mx-auto w-full"
+                    style={{
+                        maxWidth: Math.min(boardMaxWidth ?? Infinity, STACKED_MAX_WIDTH_PX),
+                    }}
+                >
+                    {board}
+                </div>
+                {!hidesStrip && <KifuStrip {...stripProps} className="h-8" />}
+                {phoneActions}
+                <MobileNavigation
+                    {...navigation}
+                    center={
+                        hidesStrip ? (
+                            <KifuSheetButton {...stripProps} totalPly={totalPly} />
+                        ) : undefined
+                    }
+                />
             </div>
         );
     }
@@ -273,8 +366,10 @@ export function PlayRecordReview({
                 {/* 高さは盤の列に合わせ、手数の多い棋譜は一覧の中だけを送る。 */}
                 <div
                     className={cn(
-                        "flex h-0 flex-col gap-4",
-                        showEval ? "min-h-[max(100%,640px)]" : "min-h-[max(100%,480px)]",
+                        "flex h-0 flex-col gap-4 [@media(max-height:700px)]:gap-3",
+                        showEval
+                            ? "min-h-[max(100%,min(640px,calc(100dvh-65px)))]"
+                            : "min-h-[max(100%,min(480px,calc(100dvh-65px)))]",
                     )}
                 >
                     {heading}
@@ -283,35 +378,14 @@ export function PlayRecordReview({
                         aria-label={t("match.playLayout.recordLabel")}
                         className={cn(
                             cardVariants({ variant: "washi" }),
-                            "flex min-h-0 flex-1 flex-col gap-2 p-4",
+                            "flex min-h-0 flex-1 flex-col gap-2 p-4 [@media(max-height:700px)]:gap-1.5 [@media(max-height:700px)]:p-3",
                         )}
                     >
                         <h2 className={SECTION_TITLE_CLASS}>{t("match.playLayout.recordLabel")}</h2>
-                        {showEval && (
-                            <KifuReading
-                                {...moveReading(
-                                    kifMoves[currentPly - 1],
-                                    positionHistory[currentPly - 1],
-                                )}
-                                reveal
-                                className="shrink-0"
-                            />
-                        )}
+                        {showEval && kifuReading}
                         {graph}
                         {turningPointRow}
-                        {typeof line !== "string" && (
-                            <MoveList
-                                kifMoves={kifMoves.map((move) => ({
-                                    ...move,
-                                    evalCp: move.engineSearch?.scoreCp,
-                                    evalMate: move.engineSearch?.scoreMate,
-                                }))}
-                                currentPly={currentPly}
-                                onPlySelect={goTo}
-                                showEval={showEval}
-                                className="min-h-0 flex-1"
-                            />
-                        )}
+                        {moveList}
                     </section>
                     {details}
                 </div>

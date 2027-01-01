@@ -29,8 +29,8 @@ const extensions = ["", ".ts", ".tsx"];
 const webSrcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "src");
 const uiPrefix = "@shogi/ui/";
 
-/** トップページが静的 import でたどるファイルから、`@shogi/ui` のモジュールを集める。 */
-const landingPageUiModules = (): string[] => {
+/** 画面が静的 import でたどるファイルから、`@shogi/ui` のモジュールを集める。 */
+const pageUiModules = (page: string): string[] => {
     const seen = new Set<string>();
     const found = new Set<string>();
     const visit = (file: string) => {
@@ -45,13 +45,16 @@ const landingPageUiModules = (): string[] => {
             if (resolved) visit(resolved);
         }
     };
-    visit(path.join(webSrcDir, "pages/LandingPage.tsx"));
+    visit(path.join(webSrcDir, page));
     return [...found];
 };
 
 describe("shogi-board chunk", () => {
-    it("トップページは shogi-match chunk に入るモジュールを静的に import しない", () => {
-        const modules = landingPageUiModules();
+    it.each([
+        ["トップページ", "pages/LandingPage.tsx"],
+        ["詰将棋", "pages/tsume/TsumePage.tsx"],
+    ])("%sは shogi-match chunk に入るモジュールを静的に import しない", (_, page) => {
+        const modules = pageUiModules(page);
         expect(modules).toContain("components/shogi-board");
         const heavy = modules
             .filter((module) => /^(components\/shogi-match|notation|record)(\/|$)/.test(module))

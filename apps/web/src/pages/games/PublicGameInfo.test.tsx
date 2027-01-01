@@ -21,21 +21,26 @@ const isMobile = vi.fn(() => true);
 
 vi.mock("@tanstack/react-router", () => ({
     getRouteApi: () => ({ useLoaderData: loadGame }),
-    useLocation: () => "public-game-entry",
+    useLocation: () => ({ pathname: "/", entryKey: "public-game-entry" }),
+    useMatch: () => "/",
 }));
 vi.mock("@shogi/ui/components/shogi-match/contexts/NavigationContext", () => ({
     useNavigation: () => ({ handleCopyKif: () => "先手：先手太郎" }),
 }));
 vi.mock("@shogi/ui", () => ({
-    useIsMobile: () => isMobile(),
+    useViewerColumns: () => (isMobile() ? "stacked" : "three"),
     ShogiMatch: ({
         mobileHeaderContent,
         mobileReviewActions,
         reviewLeftContent,
+        reviewSecondaryActions,
+        spectateMode,
     }: {
         mobileHeaderContent?: ReactNode;
         mobileReviewActions?: ReactNode;
         reviewLeftContent?: ReactNode;
+        reviewSecondaryActions?: ReactNode;
+        spectateMode?: boolean;
     }) =>
         isMobile() ? (
             <>
@@ -43,11 +48,24 @@ vi.mock("@shogi/ui", () => ({
                 {mobileReviewActions}
             </>
         ) : (
-            reviewLeftContent
+            <div data-spectate={spectateMode}>
+                {reviewLeftContent}
+                {reviewSecondaryActions}
+            </div>
         ),
 }));
 vi.mock("../../components/HeaderNav", () => ({ HeaderNav: () => null }));
-vi.mock("../../components/PageHeader", () => ({ PageHeader: () => null }));
+vi.mock("../../components/PageHeader", () => ({
+    PageHeader: ({ items }: { items: { label: string; to?: string }[] }) => (
+        <nav aria-label="現在地">
+            {items.map(({ label, to }) => (
+                <a key={label} href={to}>
+                    {`段:${label}`}
+                </a>
+            ))}
+        </nav>
+    ),
+}));
 vi.mock("../../components/OpenStudyButton", () => ({
     OpenStudyButton: () => <button type="button">研究ノートで開く</button>,
 }));
@@ -129,3 +147,27 @@ it.each([
         }
     },
 );
+
+it("現在地に公開棋譜の一覧へ戻るリンクと対局者名を出す", () => {
+    render(<PublicGamePage />);
+    const links = within(screen.getByRole("navigation", { name: "現在地" }));
+    expect(links.getByText("段:公開棋譜").getAttribute("href")).toBe("/public/games");
+    expect(links.getByText("段:先手太郎 vs 後手花子")).toBeTruthy();
+});
+
+it.each([
+    ["V2.2\nPI\n+\n+7776FU\n'** 120 -3334FU\n%TORYO", "true"],
+    ["V2.2\nPI\n+\n+7776FU\n%TORYO", "false"],
+] as const)("評価値の記録がある棋譜だけ、最初から評価値を出す (%s)", (kifuText, shown) => {
+    isMobile.mockReturnValue(false);
+    loadGame.mockReturnValue({ ...game, source: "csa_relay", moves: [], kifuText });
+    try {
+        const { container } = render(<PublicGamePage />);
+        expect(container.querySelector("[data-spectate]")?.getAttribute("data-spectate")).toBe(
+            shown,
+        );
+    } finally {
+        isMobile.mockReturnValue(true);
+        loadGame.mockReturnValue(game);
+    }
+});
