@@ -23,6 +23,8 @@ function deferred() {
     return { promise, resolve };
 }
 
+const BISHOP_HANDICAP = "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+
 type PlayScreenOptions = Parameters<typeof usePlayScreen>[0];
 
 function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}, reactStrictMode = false) {
@@ -566,6 +568,19 @@ describe("usePlayScreen の開始局面の編集", () => {
             expect(options.setMessage).toHaveBeenLastCalledWith(null);
         },
     );
+
+    it.each([
+        ["対局の設定では、選択肢にある駒落ちを知らせない", undefined, null],
+        [
+            "研究ノートの局面では、駒落ちも編集を開く前から知らせる",
+            { creating: false, onCancel: vi.fn() },
+            { sfen: BISHOP_HANDICAP, moves: [], editing: false },
+        ],
+    ])("%s", (_name, studyPosition, expected) => {
+        const onPlayStartEdited = vi.fn();
+        renderPlayScreen({ onPlayStartEdited, studyPosition, startSfen: BISHOP_HANDICAP });
+        expect(onPlayStartEdited.mock.calls).toEqual([[expected]]);
+    });
 
     it("選んだ始まりを、手順と編集中かどうかと一緒に知らせる", () => {
         const onPlayStartEdited = vi.fn();

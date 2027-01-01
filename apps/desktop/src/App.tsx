@@ -444,7 +444,7 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                         engineOptions={engineOptions}
                         onOpenStudy={handleOpenStudy}
                         // ノートから来たときはそのノートへ、一覧から来たときは一覧へ戻る。
-                        onCancel={() => (studyId ? handleOpenStudy(studyId) : handleOpenStudies())}
+                        onCancel={() => (studyId ? handleOpenStudy(studyId) : showStudies())}
                     />
                 </main>
             </NnueProvider>

@@ -45,7 +45,7 @@ interface UsePlayScreenOptions
     onPlayReady?: () => void;
     /** 盤の準備ができたら、開始局面の編集を開くか */
     openEditorOnReady?: OpenEditorOnReady;
-    /** 設定中・編集中の開始局面を知らせる。平手と選択肢にある駒落ちは null */
+    /** 設定中・編集中の開始局面を知らせる。平手は null。対局の設定では、選択肢にある駒落ちも null */
     onPlayStartEdited?: (start: EditedStart | null) => void;
     /** 利用者がこの画面で開始局面を選び直すか編集するまで、onPlayStartEdited で知らせない */
     reportStartAfterChoice?: boolean;
@@ -498,7 +498,9 @@ export function usePlayScreen({
     const isPresetStart =
         shownStart.moves.length === 0 &&
         (isHirateStart(shownStart.startSfen) ||
-            (!isEditingStart && findStartPosition(shownStart.startSfen) !== undefined));
+            (!isEditingStart &&
+                !studyPosition &&
+                findStartPosition(shownStart.startSfen) !== undefined));
     const editedStart: EditedStart | null = isPresetStart
         ? null
         : { sfen: shownStart.startSfen, moves: shownStart.moves, editing: isEditingStart };
