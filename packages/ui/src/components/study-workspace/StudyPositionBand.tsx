@@ -1,16 +1,16 @@
-import type { StudyScore } from "@shogi/app-core";
+import type { Player, StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { useId } from "react";
 import { RamRunningIcon } from "../ram-running-icon";
+import { StudyArrowSwatch, StudyNextMoveLabel } from "./StudyArrowSwatch";
 import { PlayIcon } from "./StudyIcons";
 import { StudyReadModeGroup } from "./StudyReadModeGroup";
-import { formatStudyScore, isStudySolved, studyScoreSide } from "./studyView";
+import { formatStudyScore, fullWidthCount, isStudySolved, studyScoreSide } from "./studyView";
 
 export interface StudyBandLine {
     bestMove: string | null;
-    usi?: string;
     score: StudyScore | null;
     depth: number | null;
 }
@@ -24,12 +24,33 @@ export function studyBandScoreColor(line?: StudyBandLine | null): string {
           : "text-wafuu-sumi";
 }
 
-// 半角の表記（R-38 など）は全角の約 6 割の幅で入る。
-const fullWidthCount = (text: string): number =>
-    [...text].reduce((sum, char) => sum + (char <= "~" ? 0.6 : 1), 0);
+/**
+ * 「7五銀左上不成」や「S84-75=」を、駒名を省いた「7五(84)不成」「84-75=」にする。移動元と移動先が残るので、
+ * どの駒の手かは 1 つに決まる。
+ */
+const squaresOnly = (notation: string, origin: string | undefined): string =>
+    origin
+        ? `${notation.slice(0, 2)}${origin}${/不?成$/.exec(notation)?.[0] ?? ""}`
+        : notation.replace(/^\s*\+?[A-Z]/, "");
 
 const hasValue = (line: StudyBandLine | null): line is StudyBandLine =>
     line !== null && (line.score !== null || line.bestMove !== null);
+
+/** 帯の手の欄がこの幅（px）に満たないとき、要素を隠すクラスと、代わりの見本を出すクラス。 */
+const NARROW_STEPS = [
+    { below: 72, hide: "@max-[4.5rem]/move:sr-only", show: "@max-[4.5rem]/move:inline-flex" },
+    { below: 80, hide: "@max-[5rem]/move:sr-only", show: "@max-[5rem]/move:inline-flex" },
+    { below: 88, hide: "@max-[5.5rem]/move:sr-only", show: "@max-[5.5rem]/move:inline-flex" },
+    { below: 96, hide: "@max-[6rem]/move:sr-only", show: "@max-[6rem]/move:inline-flex" },
+    { below: 104, hide: "@max-[6.5rem]/move:sr-only", show: "@max-[6.5rem]/move:inline-flex" },
+    { below: 112, hide: "@max-[7rem]/move:sr-only", show: "@max-[7rem]/move:inline-flex" },
+    { below: 128, hide: "@max-[8rem]/move:sr-only", show: "@max-[8rem]/move:inline-flex" },
+    { below: 144, hide: "@max-[9rem]/move:sr-only", show: "@max-[9rem]/move:inline-flex" },
+    { below: 176, hide: "@max-[11rem]/move:sr-only", show: "@max-[11rem]/move:inline-flex" },
+] as const;
+
+const narrowerThan = (px: number): (typeof NARROW_STEPS)[number] =>
+    NARROW_STEPS.find(({ below }) => below >= px) ?? NARROW_STEPS[NARROW_STEPS.length - 1];
 
 /** 候補手の優先順位は呼び出し元が決める。帯だけで、採用前の今回の読みも見せる。 */
 export function StudyPositionBand({
@@ -44,6 +65,7 @@ export function StudyPositionBand({
     readMode,
     onPlayRecord,
     played,
+    arrowSide = null,
     compact = false,
 }: {
     live: StudyBandLine | null;
@@ -59,8 +81,10 @@ export function StudyPositionBand({
         status: string | null;
     };
     onPlayRecord?: () => void;
-    /** 読んでいない間、この局面の記録の代わりに出す内容（指した手と最善手の比較）。 */
+    /** この局面の値の代わりに出す内容（指した手と、盤の矢印の手の比較）。 */
     played?: ReactNode;
+    /** 盤に第一候補の矢印を出しているときの、指す側。次の手を指す言葉を同じ色にする。 */
+    arrowSide?: Player | null;
     compact?: boolean;
 }): ReactElement {
     const statusId = useId();
@@ -81,7 +105,7 @@ export function StudyPositionBand({
             : null;
     const running = mate ? mate.running : reading;
     const showsRam = running || !!status;
-    const showsPlayed = played !== undefined && !running && !mate;
+    const showsPlayed = played !== undefined;
     const controls = readMode && (
         <div className="shrink-0" data-study-analysis-controls="">
             <StudyReadModeGroup
@@ -102,11 +126,15 @@ export function StudyPositionBand({
             </span>
         </div>
     );
-    const firstLabel = liveSelected
+    const sourceLabel = liveSelected
         ? t("study.positionBand.liveLabel")
         : recordSelected
           ? t("study.positionBand.recordedLabel")
           : null;
+    // 小さな盤には矢印の札が出ない。値の出どころよりも、盤の矢印と同じ次の手であることを言う。今の読みと
+    // 並ぶときも、2 段目の「いま」との違いで、こちらが記録だと分かる。
+    const firstLabel =
+        compact && primary?.bestMove ? t("study.boardArrow.nextShortLabel") : sourceLabel;
     return (
         <div
             className={cn("flex min-w-0 gap-1.5", compact ? "h-11 items-center" : "flex-col")}
@@ -180,6 +208,8 @@ export function StudyPositionBand({
                                 line={primary}
                                 compact={compact}
                                 single={!split}
+                                next={mate === null}
+                                arrowSide={arrowSide}
                                 status={
                                     status ??
                                     (primary ? null : t("study.positionBand.unanalyzedLabel"))
@@ -213,6 +243,8 @@ function BandRow({
     status,
     compact = false,
     single = false,
+    next = false,
+    arrowSide = null,
     answered = false,
     onPlay,
 }: {
@@ -221,6 +253,9 @@ function BandRow({
     status: string | null;
     compact?: boolean;
     single?: boolean;
+    /** 盤の第一候補と同じ、次の手の行である。 */
+    next?: boolean;
+    arrowSide?: Player | null;
     /** `status` が、読み終えた答え（詰みの有無）である。 */
     answered?: boolean;
     onPlay?: () => void;
@@ -236,37 +271,21 @@ function BandRow({
     // 狭幅では同じ局面の手番印・出発地点よりも、移動先と「成」「打」までを優先する。
     const side = compact || !single ? shortMove?.match(/^[☗☖]/)?.[0] : null;
     const mate = line?.score?.kind === "mate" ? line.score : null;
-    // 「左上不成」などが切れると別の手に見えるので、入らない最長の手に限り、一意な USI を出す。
+    // 「左上不成」などが切れると別の手に見えるので、入らない最長の手に限り、移動先と移動元で示す。
     const notation = side ? shortMove?.slice(1).replace("　", "") : shortMove;
     const longNotation = !!notation && fullWidthCount(notation) > 4;
     const longMove = compact && !!notation && notation.length > 4;
-    const fallback = longMove && notation.length > 6 ? line?.usi : null;
+    const fallback = longMove && notation.length > 6 ? squaresOnly(notation, origin) : null;
     // 2 段に並べるときは、どちらが記録でどちらが今の読みかを見分けられるよう、手番の印を先に省く。
     // 詰めても名前と手が入らない幅でだけ、名前を省く。
-    const longLabel = !!label && label.length > 2;
-    const hideSideBelow = !single
-        ? compact
-            ? longNotation
-                ? "@max-[7.5rem]/move:sr-only"
-                : longLabel
-                  ? "@max-[7rem]/move:sr-only"
-                  : "@max-[5.25rem]/move:sr-only"
-            : "@max-[17rem]:sr-only"
-        : longMove
-          ? "@max-[7rem]/move:sr-only"
-          : "@max-[4.25rem]/move:sr-only";
-    const hideSplitLabelBelow = compact
-        ? longNotation
-            ? "@max-[6.75rem]/move:sr-only"
-            : longLabel
-              ? "@max-[5.5rem]/move:sr-only"
-              : "@max-[4.5rem]/move:sr-only"
-        : longNotation && "@max-[17rem]:sr-only";
-    const hideLabelBelow = longMove
-        ? "@max-[9rem]/move:sr-only"
-        : longLabel
-          ? "@max-[7rem]/move:sr-only"
-          : "@max-[5.875rem]/move:sr-only";
+    // 名前は 12px、手は 1 段なら 14px、2 段なら 12px の字で出る。手が切れない幅を長さから決め、手番の印、名前の順に省く。
+    const labelledPx =
+        fullWidthCount(label ?? "") * 12 +
+        4 +
+        fullWidthCount(notation?.trim() ?? "") * (single ? 14 : 12);
+    const compactLabel = narrowerThan(labelledPx);
+    const hideSideBelow =
+        compact || single ? narrowerThan(labelledPx + 16).hide : "@max-[17rem]:sr-only";
     const depth = isStudySolved(line)
         ? t("study.candidates.solvedLabel")
         : line?.depth != null
@@ -284,20 +303,42 @@ function BandRow({
                     !line && (answered ? "font-medium text-wafuu-sumi" : "text-wafuu-sumi-light"),
                 )}
             >
+                {next && move && !compact && (
+                    <StudyNextMoveLabel
+                        arrowSide={arrowSide}
+                        className={
+                            single ? "flex text-xs leading-tight" : "pe-1.5 @max-[24rem]:hidden"
+                        }
+                    />
+                )}
                 {label && (
                     <span
+                        data-study-band-source=""
                         className={cn(
-                            "pe-1 text-wafuu-sumi-light",
+                            "pe-1",
+                            next && compact && move && arrowSide
+                                ? arrowSide === "sente"
+                                    ? "font-medium text-wafuu-shu"
+                                    : "font-medium text-wafuu-ai"
+                                : "text-wafuu-sumi-light",
                             single && "text-xs",
                             move &&
-                                (!single
-                                    ? hideSplitLabelBelow
-                                    : compact
-                                      ? hideLabelBelow
-                                      : "@max-[17rem]:sr-only"),
+                                (compact
+                                    ? compactLabel.hide
+                                    : (single || longNotation) && "@max-[17rem]:sr-only"),
                         )}
                     >
                         {label}
+                    </span>
+                )}
+                {next && (compact || !single) && move && arrowSide && (
+                    <span
+                        className={cn(
+                            "hidden pe-1 align-middle",
+                            compact ? compactLabel.show : "@max-[24rem]:inline-flex",
+                        )}
+                    >
+                        <StudyArrowSwatch emphasis="primary" side={arrowSide} />
                     </span>
                 )}
                 {move && (

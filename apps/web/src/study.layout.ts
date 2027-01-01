@@ -172,6 +172,8 @@ const candidateButtons = (page: Page, rank: number) => ({
 });
 const readOption = (page: Page, mode: "read" | "mate") =>
     page.locator(`[data-study-read-option="${mode}"]:visible`);
+/** これより狭いマスの盤（幅 344px 未満）では、矢印の札を出さない。 */
+const LABELED_SQUARE_WIDTH = 39;
 const square = (page: Page) => page.locator("[data-square='5i']:visible").first();
 
 // 候補手の欄にあるボタンのうち、候補手の行・読み方・今の評価のどれでもないもの。
@@ -416,7 +418,7 @@ for (const [name, size] of Object.entries({
 }
 
 for (const [name, size] of Object.entries({ pc: SIZES.pc, hd: SIZES.hd })) {
-    test(`いちばん上の段へ向かう「最善」の札が、盤の端で切れない ${name}`, async ({
+    test(`いちばん上の段へ向かう「次の一手」の札が、盤の端で切れない ${name}`, async ({
         page,
         baseURL,
     }) => {
@@ -462,6 +464,179 @@ for (const [name, size] of Object.entries({ ...DESKTOPS, ...PHONES, se: SIZES.se
         if (name === "pc") expect(sizes.length).toBeGreaterThan(0);
     });
 }
+
+/** 隠れた親に切り取られずに、画面に見えている要素の数。 */
+const inViewportCount = (locator: Locator) =>
+    locator.evaluateAll(
+        (elements) =>
+            new Promise<number>((resolve) => {
+                if (elements.length === 0) return resolve(0);
+                const observer = new IntersectionObserver((entries) => {
+                    observer.disconnect();
+                    resolve(entries.filter((entry) => entry.intersectionRatio > 0.9).length);
+                });
+                for (const element of elements) observer.observe(element);
+            }),
+    );
+
+/** 矢印の札を出す大きさの盤では、札が盤の中に収まっていることを確かめる。 */
+async function expectLabelInsideBoard(page: Page, emphasis: string): Promise<void> {
+    const label = page.locator(`[data-arrow-label="${emphasis}"]:visible`);
+    if ((await label.count()) === 0) {
+        expect((await square(page).boundingBox())?.width ?? 0, "札を省く盤の大きさ").toBeLessThan(
+            LABELED_SQUARE_WIDTH,
+        );
+        return;
+    }
+    const corners = await Promise.all(
+        ["9a", "1i"].map((name) =>
+            page.locator(`[data-square='${name}']:visible`).first().boundingBox(),
+        ),
+    );
+    const box = await label.first().boundingBox();
+    const [topLeft, bottomRight] = corners;
+    if (!box || !topLeft || !bottomRight) throw new Error("盤か札が画面に無い");
+    expect.soft(box.x).toBeGreaterThanOrEqual(topLeft.x - 1);
+    expect.soft(box.y).toBeGreaterThanOrEqual(topLeft.y - 1);
+    expect.soft(box.x + box.width).toBeLessThanOrEqual(bottomRight.x + bottomRight.width + 1);
+    expect.soft(box.y + box.height).toBeLessThanOrEqual(bottomRight.y + bottomRight.height + 1);
+}
+
+for (const [name, size] of Object.entries({
+    ...DESKTOPS,
+    "820x1180": { width: 820, height: 1180 },
+    ...PHONES,
+    se: SIZES.se,
+})) {
+    for (const locale of ["ja", "en"] as const) {
+        test(`悪手の局面の矢印は、解析を切れば最善だった手だけ、入れれば次の手だけになる ${locale} ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(size);
+            await openNote(page, baseURL, {
+                kifu: BISHOP_KIFU,
+                locale,
+                ply: 3,
+                positions: [
+                    { candidates: [cp(50, ["7g7f"])] },
+                    { candidates: [cp(60, ["3c3d"])] },
+                    { candidates: [cp(40, ["2g2f", "8c8d"])] },
+                    // 今の読みで置き換わらない深さの記録にする。
+                    { depth: 60, candidates: [cp(-2100, ["2a3c"]), cp(-1900, ["2b3c"])] },
+                ],
+            });
+            const missed = page.locator('[data-arrow="review"]:visible');
+            const next = page.locator(
+                '[data-arrow="primary"]:visible, [data-arrow="secondary"]:visible',
+            );
+            const analyze = page.getByRole("switch").first();
+            await expect(missed).toHaveCount(1);
+            await expect(next).toHaveCount(0);
+
+            // 盤に札が出ない大きさでも、見出しか帯の同じ色の言葉が矢印の意味を伝える。
+            const words = page.locator(
+                "[data-study-verdict]:visible, [data-study-band-verdict]:visible",
+            );
+            await expect(words.locator(".text-study-best:visible").first()).toBeInViewport();
+            const cutMoves = () =>
+                words.evaluateAll((elements) =>
+                    elements.flatMap((element) =>
+                        Array.from(element.querySelectorAll<HTMLElement>(".truncate"))
+                            .filter((move) => move.scrollWidth > move.clientWidth)
+                            .map((move) => move.textContent),
+                    ),
+                );
+            expect.soft(await cutMoves(), "切れた手").toEqual([]);
+
+            await expectLabelInsideBoard(page, "review");
+            const parts = { 盤: square(page), 候補手の欄: panel(page), 解析: analyze };
+            await expectStill(parts, async () => {
+                await analyze.click();
+                await expect(next.first()).toBeVisible();
+            });
+            await expect(missed).toHaveCount(0);
+            await expectLabelInsideBoard(page, "primary");
+            expect.soft(await cutMoves(), "解析を入れた後の切れた手").toEqual([]);
+            // 矢印が次の手に替わったら、言葉も次の手を指す。スマホの帯に緑の言葉を残さない。
+            const nextWord = page
+                .locator("[data-study-next-move].text-wafuu-ai:visible")
+                .or(page.locator("[data-study-band-verdict] .text-wafuu-ai:visible"))
+                .filter({ hasText: locale === "ja" ? "次の一手" : "Next" });
+            // 見出しに入らない幅では、折り返して隠れた見出しの代わりに読みの帯の言葉が見える。
+            await expect.poll(() => inViewportCount(nextWord)).toBeGreaterThan(0);
+            await expect(
+                page.locator("[data-study-band-verdict] .text-study-best:visible"),
+            ).toHaveCount(0);
+            await expectStill(parts, async () => {
+                await analyze.click();
+                await expect(missed).toHaveCount(1);
+            });
+            await expect(next).toHaveCount(0);
+        });
+    }
+}
+
+for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se })) {
+    for (const locale of LOCALES) {
+        test(`札の出ない盤では、帯が盤の矢印を次の手だと言い、手は切れない ${locale} ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(size);
+            await openNote(page, baseURL, {
+                kifu: BISHOP_KIFU,
+                locale,
+                positions: [
+                    { candidates: [cp(50, ["7g7f"]), cp(20, ["2g2f"])] },
+                    {},
+                    { candidates: [cp(40, ["8h2b+"])] },
+                ],
+            });
+            const row = page.locator("[data-study-band-row]:visible");
+            const label = row.locator("[data-study-band-source].text-wafuu-shu");
+            const wordShown = () =>
+                label.evaluate((element) => element.getBoundingClientRect().width > 8);
+            const cut = () =>
+                row
+                    .locator(".truncate")
+                    .evaluateAll((moves) =>
+                        moves.some((move) => move.scrollWidth > move.clientWidth),
+                    );
+            const swatch = row.locator('[data-arrow-swatch="primary"]:visible');
+            await expect(page.locator('[data-arrow="primary"]:visible')).toHaveCount(1);
+            expect(await wordShown()).toBe(true);
+            await expect(swatch).toHaveCount(0);
+            expect(await cut()).toBe(false);
+
+            // 長い手で言葉が入らない幅では、盤の矢印と同じ見本が代わりをする。
+            await page.keyboard.press("ArrowRight");
+            await page.keyboard.press("ArrowRight");
+            await expect(row).toContainText(locale === "en" ? "Bx22+" : "2二角成");
+            await expect(swatch).toHaveCount((await wordShown()) ? 0 : 1);
+            expect(await cut()).toBe(false);
+        });
+    }
+}
+
+test("低い PC の木の画面でも、緑の矢印が最善だった手だと帯が言う", async ({ page, baseURL }) => {
+    await page.setViewportSize(SIZES.laptop);
+    await openNote(page, baseURL, {
+        kifu: BISHOP_KIFU,
+        ply: 3,
+        positions: [
+            { candidates: [cp(50, ["7g7f"])] },
+            { candidates: [cp(60, ["3c3d"])] },
+            { candidates: [cp(40, ["2g2f", "8c8d"])] },
+            { candidates: [cp(-2100, ["2a3c"])] },
+        ],
+    });
+    await page.getByRole("button", { name: "木で見る" }).click();
+    const tree = page.getByRole("dialog", { name: "変化の木" });
+    await expect(tree.locator('[data-arrow="review"]:visible')).toHaveCount(1);
+    const words = tree.locator("[data-study-band-verdict] .text-study-best:visible");
+    await expect(words.first()).toBeInViewport();
+});
 
 const VARIATION_KIFU = [
     "手合割：平手",
@@ -1188,6 +1363,8 @@ for (const [name, size] of Object.entries({
     laptop: SIZES.laptop,
     sp: SIZES.sp,
     short: SIZES.short,
+    se: SIZES.se,
+    android: SIZES.android,
 })) {
     for (const locale of LOCALES) {
         test(`記録と今の読みが並ぶとき、どちらが記録か分かる ${locale} ${name}`, async ({
@@ -1198,18 +1375,28 @@ for (const [name, size] of Object.entries({
             await openNote(page, baseURL, {
                 kifu: BISHOP_KIFU,
                 locale,
-                // 今の読みが追いつかない深さの記録にして、二つを並べたままにする。
-                positions: [{ depth: 60, candidates: [cp(50, ["7g7f"]), cp(20, ["2g2f"])] }],
+                // 今の読みが追いつかない深さの記録にして、二つを並べたままにする。評価値は手の欄が狭くなる 4 桁にする。
+                positions: [{ depth: 60, candidates: [cp(-1283, ["7g7f"]), cp(-1300, ["2g2f"])] }],
             });
             await page.getByRole("switch").first().click();
             const rows = page.locator("[data-study-band-row]:visible");
             await expect(rows).toHaveCount(2, { timeout: 30_000 });
             const labels = await rows.evaluateAll((bands) =>
                 bands.map(
-                    (band) => band.querySelector("span > span")?.getBoundingClientRect().width,
+                    (band) =>
+                        band.querySelector("[data-study-band-source]")?.getBoundingClientRect()
+                            .width,
                 ),
             );
             for (const width of labels) expect(width).toBeGreaterThan(8);
+            const cut = await rows.evaluateAll(
+                (bands) =>
+                    bands.filter((band) => {
+                        const move = band.querySelector("[data-study-band-source]")?.parentElement;
+                        return !move || move.scrollWidth > move.clientWidth;
+                    }).length,
+            );
+            expect(cut).toBe(0);
         });
     }
 }

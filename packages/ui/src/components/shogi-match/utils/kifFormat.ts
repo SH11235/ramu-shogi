@@ -8,8 +8,8 @@ import type { BoardState, Piece, PieceType, Player, PositionState, Square } from
 import { applyMoveAllowingStudyPass } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
 import {
+    formatMoveSimple,
     formatRecordMove,
-    formatRejectedMove,
     getPieceName,
     type MoveDisplayNotation,
     PIECE_NAMES,
@@ -26,7 +26,6 @@ export {
     convertPvToDisplay,
     formatMoveSimple,
     formatRecordMove,
-    formatRejectedMove,
     getPieceName,
     type PvDisplayMove,
     parseToSquare,
@@ -260,7 +259,7 @@ export function formatMoveToKif(
     return `${mark}${toKanji}${pieceName}${promoteText}(${fromDigits})`;
 }
 
-/** 手順 `moves` の `index` 番目（0 始まり）の手を、`start` から並べた直前の局面で `formatRejectedMove` にする。 */
+/** 手順 `moves` の `index` 番目（0 始まり）の手を、`start` から並べた直前の局面で棋譜の表記にする。 */
 export function formatRejectedMoveInLine(
     start: PositionState,
     moves: readonly string[],
@@ -273,7 +272,7 @@ export function formatRejectedMoveInLine(
         position = applied.next;
     }
     const previous = index > 0 ? parseToSquare(moves[index - 1]) : undefined;
-    return formatRejectedMove(moves[index], position, previous);
+    return formatMoveSimple(moves[index], position.turn, position.board, previous);
 }
 
 /** 詰みの手数を文の引数にする（手数の分からない詰みは "none"）。 */

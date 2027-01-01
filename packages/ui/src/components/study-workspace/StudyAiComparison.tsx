@@ -1,4 +1,4 @@
-import type { StudyDocument } from "@shogi/app-core";
+import type { KifuTree, StudyDocument } from "@shogi/app-core";
 import { useState } from "react";
 import { studyComparisonLayers, studyDisplayResults } from "./studyView";
 import { studyLayerAiName } from "./useStudyAnalysis";
@@ -11,6 +11,7 @@ const colors = [
 
 export function useStudyAiComparison(
     doc: StudyDocument,
+    tree: KifuTree,
     primaryId: string | null,
     enabled: boolean,
     pending: { key: string; name: string },
@@ -54,7 +55,7 @@ export function useStudyAiComparison(
         .filter((ai) => ai.selected)
         .map((ai) => ({
             ...ai,
-            results: studyDisplayResults(doc, ai.layer?.id ?? null),
+            results: studyDisplayResults(doc, ai.layer?.id ?? null, tree),
         }));
     return { setLimit, ais, selected, toggle };
 }

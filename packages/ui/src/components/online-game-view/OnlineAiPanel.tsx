@@ -52,7 +52,7 @@ export function OnlineAiPanel({
             usi: mv.usi,
             displayText: analysisBoard
                 ? formatMoveSimple(mv.usi, analysisTurn === "b" ? "sente" : "gote", analysisBoard)
-                : mv.usi,
+                : "?",
             scoreText: formatEval(mv.cp, mv.mate),
             scoreTone:
                 mv.mate != null

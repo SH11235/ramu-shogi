@@ -10,12 +10,14 @@ import { formatNumber, t, tRich } from "@shogi/i18n";
  */
 
 import { formatEval, formatUsiMateScore } from "@shogi/ui";
+import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { Button } from "@shogi/ui/primitives/button";
 import { Spinner } from "@shogi/ui/primitives/spinner";
 import { type ReactElement, useState } from "react";
 
 import { CsaBoardDisplay } from "./CsaBoardDisplay";
 import { CsaSettingsPanel } from "./CsaSettingsPanel";
+import { csaMoveText, csaPvText } from "./csaMoveText";
 import type {
     CsaConfig,
     CsaGameState,
@@ -220,6 +222,7 @@ function PlayingView({
     state: CsaGameState;
     onStop: () => Promise<void>;
 }): ReactElement {
+    const notation = useMoveDisplayNotation();
     return (
         <div className="space-y-4">
             {/* 対局者情報 */}
@@ -267,9 +270,10 @@ function PlayingView({
                         {recentMoves(state.moves, 5).map(({ moveNum, usi }) => (
                             <span
                                 key={`${moveNum}-${usi}`}
-                                className="text-xs font-mono bg-muted/40 px-1.5 py-0.5 rounded"
+                                className="text-xs bg-muted/40 px-1.5 py-0.5 rounded"
                             >
-                                {moveNum}. {usi}
+                                {moveNum}.{" "}
+                                {csaMoveText(usi, state.sfensBefore[moveNum - 1], notation)}
                             </span>
                         ))}
                     </div>
@@ -277,7 +281,12 @@ function PlayingView({
             )}
 
             {/* 探索情報 */}
-            {state.searchInfo && <SearchInfoDisplay info={state.searchInfo} />}
+            {state.searchInfo && (
+                <SearchInfoDisplay
+                    info={state.searchInfo}
+                    pv={csaPvText(state.searchInfo.pv, state.searchSfen, notation)}
+                />
+            )}
 
             {/* 停止ボタン */}
             <div className="flex justify-center pt-2">
@@ -364,7 +373,7 @@ function ErrorView({
 
 // ─── Display Components ───
 
-function SearchInfoDisplay({ info }: { info: CsaSearchInfo }): ReactElement {
+function SearchInfoDisplay({ info, pv }: { info: CsaSearchInfo; pv: string }): ReactElement {
     // エンジンの値は探索した手番から見た向きのままなので、詰ませる側の印を付ける表記は使わない
     const score =
         formatUsiMateScore(info.score_mate ?? undefined) ||
@@ -396,9 +405,9 @@ function SearchInfoDisplay({ info }: { info: CsaSearchInfo }): ReactElement {
                     })}
                 </span>
             </div>
-            {info.pv.length > 0 && (
-                <p className="font-mono text-xs text-wafuu-sumi-light truncate">
-                    {t("desktop.csaGame.pvLabel", { moves: info.pv.join(" ") })}
+            {pv && (
+                <p className="text-xs text-wafuu-sumi-light truncate">
+                    {t("desktop.csaGame.pvLabel", { moves: pv })}
                 </p>
             )}
         </div>

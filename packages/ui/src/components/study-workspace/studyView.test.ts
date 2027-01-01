@@ -19,12 +19,13 @@ import {
 } from "./study-test-support";
 import { hiddenStudyPassBranches } from "./studyPassVisibility";
 import {
+    buildStudyStructureTree,
     buildStudyViewTree,
     chooseStudyDisplayLayer,
     formatStudyScore,
     isSameStudyAi,
     resolveStudyLine,
-    studyArrowsOverlap,
+    studyBoardArrowKind,
     studyCandidateArrowPlan,
     studyComparisonLayers,
     studyDeletableBranchHead,
@@ -33,7 +34,6 @@ import {
     studyLineEvalHistory,
     studyMainLineIds,
     studyMetaEntries,
-    studyMoveArrow,
     studyMoveLabel,
     studyOpeningLabel,
     studyOriginLabel,
@@ -233,8 +233,10 @@ describe("解析結果の選び方", () => {
             [deep, first],
         ]) {
             const note = { ...doc, layers };
-            const merged = studyDisplayResults(note, first.id);
-            expect(studyDisplayResults(note, deep.id)).toBe(merged);
+            const merged = studyDisplayResults(note, first.id, buildStudyStructureTree(note).tree);
+            expect(studyDisplayResults(note, deep.id, buildStudyStructureTree(note).tree)).toBe(
+                merged,
+            );
             expect(merged.get(ids[0])).toEqual({
                 layer: deep,
                 result: deep.results[ids[0]],
@@ -467,29 +469,30 @@ describe("studyCandidateArrowPlan", () => {
             ),
         ).toEqual([
             {
-                rank: 3,
+                usi: "8c8d+",
                 arrow: {
                     from: "8c",
                     to: "8d",
                     side: "gote",
                     emphasis: "primary",
+                    label: "3位",
                 },
             },
             {
-                rank: 1,
+                usi: "B*3c",
                 arrow: {
                     from: null,
                     to: "3c",
                     side: "gote",
                     emphasis: "secondary",
                     dropPiece: "B",
-                    label: "最善",
+                    label: "☖次の一手",
                 },
             },
         ]);
     });
 
-    it("第一候補との評価値の差を札にし、差の大きい候補と詰みの候補はさらに弱く描く", () => {
+    it("2 つ目からは順位と評価値を札にし、差の大きい候補と詰みの候補はさらに弱く描く", () => {
         const scored = (rank: number, move: string, score: StudyScore) => ({
             ...candidate(rank, move),
             score,
@@ -507,9 +510,9 @@ describe("studyCandidateArrowPlan", () => {
                 scored(3, "6c6d", { kind: "cp", value: 180 }),
             ]),
         ).toEqual([
-            ["primary", "最善"],
-            ["secondary", "差+35"],
-            ["faint", "差+300"],
+            ["primary", "☖次の一手"],
+            ["secondary", "2位 -85"],
+            ["faint", "3位 +180"],
         ]);
         expect(
             summary([
@@ -518,9 +521,9 @@ describe("studyCandidateArrowPlan", () => {
                 scored(3, "6c6d", mate),
             ]),
         ).toEqual([
-            ["primary", "最善"],
-            ["secondary", "差±0"],
-            ["faint", undefined],
+            ["primary", "☖次の一手"],
+            ["secondary", "2位 +0"],
+            ["faint", "3位"],
         ]);
         expect(
             summary([
@@ -528,54 +531,73 @@ describe("studyCandidateArrowPlan", () => {
                 { ...scored(2, "4c4d", { kind: "cp", value: 150 }), depth: 19 },
             ]),
         ).toEqual([
-            ["primary", "最善"],
-            ["secondary", undefined],
+            ["primary", "☖次の一手"],
+            ["secondary", "2位"],
         ]);
         expect(summary([scored(1, "2c2d", mate), scored(2, "4c4d", mate)])).toEqual([
-            ["primary", "最善"],
-            ["secondary", undefined],
+            ["primary", "☖次の一手"],
+            ["secondary", "2位"],
         ]);
     });
 
     it("同じマスから同じマスへの成と不成、同じマスへの別の駒打ちは、上の候補だけを描く", () => {
-        const ranks = (moves: string[]) =>
+        const drawn = (moves: string[]) =>
             studyCandidateArrowPlan(
                 node,
                 moves.map((move, index) => candidate(index + 1, move)),
                 3,
-            ).map(({ rank }) => rank);
-        expect(ranks(["2c2g+", "2c2g", "3c3d"])).toEqual([1, 3]);
-        expect(ranks(["B*5e", "G*5e", "5d5e"])).toEqual([1, 3]);
+            ).map(({ usi }) => usi);
+        expect(drawn(["2c2g+", "2c2g", "3c3d"])).toEqual(["2c2g+", "3c3d"]);
+        expect(drawn(["B*5e", "G*5e", "5d5e"])).toEqual(["B*5e", "5d5e"]);
     });
 
     it("表示数が 1 なら 1 つ目だけ。パスの候補は描かず、次の候補を太くもしない", () => {
         expect(
-            studyCandidateArrowPlan(node, [candidate(1, "2c2d"), candidate(2, "4c4d")], 1),
-        ).toHaveLength(1);
+            studyCandidateArrowPlan(node, [candidate(1, "2c2d"), candidate(2, "4c4d")], 1).map(
+                ({ arrow }) => arrow.label,
+            ),
+        ).toEqual(["☖次の一手"]);
         expect(studyCandidateArrowPlan(node, [candidate(1, "7g7g")], 1)).toEqual([]);
         expect(
             studyCandidateArrowPlan(node, [candidate(1, "pass"), candidate(2, "4c4d")], 2),
         ).toEqual([
-            { rank: 2, arrow: { from: "4c", to: "4d", side: "gote", emphasis: "secondary" } },
+            {
+                usi: "4c4d",
+                arrow: {
+                    from: "4c",
+                    to: "4d",
+                    side: "gote",
+                    emphasis: "secondary",
+                    label: "2位",
+                },
+            },
         ]);
     });
 });
 
-describe("studyArrowsOverlap", () => {
-    const overlap = (a: string, b: string) => {
-        const arrows = [a, b].map((usi) => studyMoveArrow(usi, "sente", "primary"));
-        return arrows[0] && arrows[1] ? studyArrowsOverlap(arrows[0], arrows[1]) : null;
-    };
-
-    it("同じ線の上の手だけを重なるとみなし、交わる手・同じマスへの別の向きの手は重ならない", () => {
-        expect(overlap("6f3c", "3c6f")).toBe(true);
-        expect(overlap("2h2d", "2f2e")).toBe(true);
-        expect(overlap("2h2g", "2f2e")).toBe(false);
-        expect(overlap("2h2d", "3e1e")).toBe(false);
-        expect(overlap("8h2b", "2h2b")).toBe(false);
-        expect(overlap("P*5e", "5f5e")).toBe(true);
-        expect(overlap("P*5e", "B*4e")).toBe(false);
-    });
+describe("studyBoardArrowKind", () => {
+    it.each([
+        // 悪手・疑問手の局面 / 解析を入れている / 候補手の矢印を出す設定 / 印を出す設定
+        [true, false, true, true, "verdict"],
+        [true, false, true, false, "verdict"],
+        [true, false, false, true, "verdict"],
+        [true, false, false, false, null],
+        [true, true, true, true, "candidates"],
+        [true, true, true, false, "candidates"],
+        [true, true, false, true, null],
+        [true, true, false, false, null],
+        [false, false, true, true, "candidates"],
+        [false, true, true, false, "candidates"],
+        [false, false, false, true, null],
+        [false, true, false, true, null],
+    ] as const)(
+        "悪手 %s・解析 %s・候補手の矢印 %s・印 %s なら %s だけを出す",
+        (isMistake, following, showsCandidates, showsMarks, kind) => {
+            expect(studyBoardArrowKind({ isMistake, following, showsCandidates, showsMarks })).toBe(
+                kind,
+            );
+        },
+    );
 });
 
 it("結果の少ない AI を選んでも 1 番にし、同じ AI の設定の中で優先する結果を返す", () => {
@@ -594,12 +616,18 @@ it("結果の少ない AI を選んでも 1 番にし、同じ AI の設定の�
         [2, TEST_LAYER_ID],
     ]);
     expect(layers.map((ai) => ai.count)).toEqual([1, 2]);
-    expect(studyDisplayResults(compared, TEST_LAYER_ID).get(ids[1])?.layer.id).toBe(DEEP_LAYER_ID);
+    expect(
+        studyDisplayResults(compared, TEST_LAYER_ID, buildStudyStructureTree(compared).tree).get(
+            ids[1],
+        )?.layer.id,
+    ).toBe(DEEP_LAYER_ID);
 });
 
 it("読み終えた深さの無い保存済みの結果は、表示に使わない", () => {
     const { doc, ids } = createTestStudy([cp(30), cp(32_001), cp(-32_001), cp(32_000)]);
-    expect([...studyDisplayResults(doc, TEST_LAYER_ID).keys()]).toEqual([ids[0], ids[3]]);
+    expect([
+        ...studyDisplayResults(doc, TEST_LAYER_ID, buildStudyStructureTree(doc).tree).keys(),
+    ]).toEqual([ids[0], ids[3]]);
 });
 
 it("結果の数が逆転しても AI の番号はノートのレイヤー順に保つ", () => {

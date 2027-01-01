@@ -2958,6 +2958,8 @@ export interface MessageArgs {
     "study.analysisSettings.restartSavedNotice": undefined;
     "study.analysisSettings.restartTitle": undefined;
     "study.analysisSettings.savedImmediatelyNotice": undefined;
+    "study.analysisSettings.showArrowsHelp": undefined;
+    "study.analysisSettings.showVerdictHelp": undefined;
     "study.analysisSettings.showVerdictLabel": undefined;
     "study.analysisSettings.startDescription": undefined;
     "study.analysisSettings.startTitle": undefined;
@@ -2968,8 +2970,9 @@ export interface MessageArgs {
     "study.analysisSettings.usePassDescription": undefined;
     "study.analysisSettings.usePassLabel": undefined;
     "study.apiError.rateLimited": undefined;
-    "study.boardArrow.bestLabel": undefined;
-    "study.boardArrow.gapLabel": { "gap": string | number };
+    "study.boardArrow.nextLabel": { "side": string };
+    "study.boardArrow.nextShortLabel": undefined;
+    "study.boardArrow.rankLabel": { "rank": string | number; "score": string | number };
     "study.bookExport.approveToggleLabel": undefined;
     "study.bookExport.approvedToggleLabel": undefined;
     "study.bookExport.belowThresholdHeading": { "approved": number; "count": number };
@@ -3382,6 +3385,7 @@ export interface MessageArgs {
     "study.playFromPosition.title": undefined;
     "study.playedVerdict.bestLabel": undefined;
     "study.playedVerdict.bestMoveLabel": undefined;
+    "study.playedVerdict.bestShortLabel": undefined;
     "study.playedVerdict.playedLabel": undefined;
     "study.playedVerdict.regionLabel": undefined;
     "study.position.goteLabel": undefined;
@@ -3444,6 +3448,7 @@ export interface MessageArgs {
     "study.retry.sideLegend": undefined;
     "study.retry.skipButton": undefined;
     "study.retry.startButton": undefined;
+    "study.retry.triedLabel": undefined;
     "study.retry.unknownStatus": { "move": string | number };
     "study.reviewList.beforeAnalysisLabel": undefined;
     "study.reviewList.bestMoveLabel": { "move": string | number };
