@@ -442,14 +442,15 @@ export function MobileLayout({
                                 arrowNavigation
                             />
                         )}
-                        {/* 評価値と操作の行、手送りの行。操作の行は手送りの行と同じ幅に揃える
-                            （幅 0 から親の幅まで伸ばし、行の中身で親を広げない）。評価値の欄は幅を
-                            固定し、手を送って桁が変わっても操作のボタンが動かないようにする。 */}
+                        {/* 評価値と操作の行、手送りの行。操作の行は手送りの行と同じ幅に揃える（手送りの
+                            行は親の幅から 1 手送りの大きさを決めるので、親の幅は中身に任せない）。
+                            評価値の欄は幅を固定し、手を送って桁が変わっても操作のボタンが動かない
+                            ようにする。 */}
                         <div
                             ref={setReviewControls}
-                            className="mx-auto flex w-fit flex-col gap-1.5"
+                            className="mx-auto flex w-full max-w-[26rem] flex-col gap-1.5"
                         >
-                            <div className="flex h-11 w-0 min-w-full items-stretch gap-1">
+                            <div className="flex h-11 items-stretch gap-1">
                                 <div className="flex w-[4.5rem] shrink-0 flex-col justify-center leading-tight">
                                     {tRich("match.mobileLayout.evaluationLabel", {
                                         evaluation: formatMobileCompactEval(evalCp, evalMate),

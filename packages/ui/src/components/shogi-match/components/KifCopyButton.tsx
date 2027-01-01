@@ -1,9 +1,11 @@
+import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ReactElement } from "react";
 import { useClipboardCopy } from "../../../hooks/useClipboardCopy";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import { Button } from "../../button";
 import { CheckIcon, CopyIcon } from "../../line-icons";
+import { Popover, PopoverAnchor, PopoverContent } from "../../popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../../tooltip";
 
 export function KifCopyButton({
@@ -15,7 +17,7 @@ export function KifCopyButton({
     showLabel?: boolean;
     disabled?: boolean;
 }): ReactElement {
-    const { result, copy } = useClipboardCopy();
+    const { result, copy, dismiss } = useClipboardCopy();
     const copySuccess = result === "copied";
     const track = useUsageTracker();
 
@@ -26,7 +28,7 @@ export function KifCopyButton({
     };
 
     return (
-        <>
+        <div className={showLabel ? "contents" : "relative"}>
             {showLabel ? (
                 <Button
                     type="button"
@@ -72,13 +74,34 @@ export function KifCopyButton({
                     </span>
                 </Tooltip>
             )}
-            <p
-                role={result === "failed" ? "alert" : undefined}
-                aria-hidden={result !== "failed"}
-                className={`col-span-full text-xs font-normal text-destructive ${result === "failed" ? "" : "invisible"}`}
-            >
-                {t("match.kifCopy.clipboardError")}
-            </p>
-        </>
+            {showLabel ? (
+                <p
+                    role={result === "failed" ? "alert" : undefined}
+                    aria-hidden={result !== "failed"}
+                    className={cn(
+                        "text-xs font-normal text-destructive",
+                        result !== "failed" && "invisible",
+                    )}
+                >
+                    {t("match.kifCopy.clipboardError")}
+                </p>
+            ) : (
+                // 棋譜の欄は狭いので、失敗の文の場所を空けておかず、手送りに重ならないボタンの上に出す。
+                <Popover open={result === "failed"} onOpenChange={dismiss}>
+                    <PopoverAnchor className="absolute inset-0 -z-10" />
+                    <PopoverContent
+                        side="top"
+                        align="end"
+                        sideOffset={4}
+                        className="w-56 p-2"
+                        onOpenAutoFocus={(event) => event.preventDefault()}
+                    >
+                        <p role="alert" className="text-xs font-normal text-destructive">
+                            {t("match.kifCopy.clipboardError")}
+                        </p>
+                    </PopoverContent>
+                </Popover>
+            )}
+        </div>
     );
 }

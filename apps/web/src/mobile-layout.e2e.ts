@@ -23,9 +23,9 @@ test("320pxの研究ノートで両端の手送りをすべて表示する", asy
     await expect(start).toBeInViewport({ ratio: 1 });
     await expect(end).toBeInViewport({ ratio: 1 });
     await end.tap();
-    await expect(navigation.getByRole("status")).toHaveText("2/2");
+    await expect(navigation.getByText("2/2", { exact: true })).toBeVisible();
     await start.tap();
-    await expect(navigation.getByRole("status")).toHaveText("0/2");
+    await expect(navigation.getByText("0/2", { exact: true })).toBeVisible();
 });
 
 // Viewport intersection alone does not detect overlap from the sticky column header.

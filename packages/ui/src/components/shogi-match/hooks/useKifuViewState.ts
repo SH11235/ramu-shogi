@@ -24,7 +24,7 @@ interface UseKifuViewStateOptions {
 }
 
 /**
- * 棋譜パネルの表示モード（本譜 / 分岐一覧 / 選択した分岐）と選択中の分岐を管理する。
+ * 棋譜パネルの表示モード（本譜 / 変化 / 選択した分岐）と選択中の分岐を管理する。
  * 表示モードを変えたら親へ通知し、分岐の追加・消滅にも追従する。
  */
 export function useKifuViewState({

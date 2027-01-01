@@ -5,6 +5,7 @@ import { forwardRef } from "react";
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
+export const PopoverAnchor = PopoverPrimitive.Anchor;
 
 export const PopoverContent = forwardRef<
     ComponentRef<typeof PopoverPrimitive.Content>,
