@@ -849,8 +849,9 @@ async function openLongGame(page: Page, baseURL: string): Promise<void> {
 }
 
 test.describe("手送りの行", () => {
-    // PC のスクロールバーは幅を取り、スマホの実際の行より狭くなる
-    test.use({ hasTouch: true, isMobile: true });
+    // PC のスクロールバーは幅を取り、スマホの実際の行より狭くなる。
+    // 配備先はブラウザの言語に合う版へ移すので、日本語のボタン名で探せるよう言語を決めておく
+    test.use({ hasTouch: true, isMobile: true, locale: "ja-JP" });
     for (const width of [320, 375, 430]) {
         test(`棋譜の再生 ${width}`, async ({ page, baseURL }) => {
             await page.setViewportSize({ width, height: 812 });
