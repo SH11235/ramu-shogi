@@ -61,7 +61,9 @@ afterEach(() => {
 });
 
 function setup(options: Parameters<typeof usePieceDnd>[0] = {}) {
-    const hook = renderHook(() => usePieceDnd(options));
+    const hook = renderHook((changed: Parameters<typeof usePieceDnd>[0]) =>
+        usePieceDnd({ ...options, ...changed }),
+    );
     const source = addButton();
     const other = addButton();
 
@@ -107,6 +109,18 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         // 捨てるのは 1 回だけ。続けて押した click は届く。
         click(t.source.button);
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("掴んでいる間に局面が変わってやめたドラッグの click も、変わった局面の駒を選ばない", () => {
+        const onDrop = vi.fn();
+        const t = setup({ onDrop, positionKey: "before" });
+        t.startDrag();
+        t.hook.rerender({ positionKey: "after" });
+        expect(t.hook.result.current.state.isDragging).toBe(false);
+        t.endDrag();
+        click(t.source.button);
+        expect(t.source.onClick).not.toHaveBeenCalled();
+        expect(onDrop).not.toHaveBeenCalled();
     });
 
     it("click が pointerup とは別のタスクで届いても捨てる", async () => {

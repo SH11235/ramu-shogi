@@ -371,7 +371,9 @@ export function usePieceDnd(options: UsePieceDndOptions): PieceDndController {
 
     const cleanupEvent = useEffectEvent(cleanup);
     const cancelIfPositionChanged = useEffectEvent((key: string | undefined) => {
-        if (isHolding() && runtimeRef.current.positionKey !== key) cleanup();
+        if (!isHolding() || runtimeRef.current.positionKey === key) return;
+        if (pressRef.current) pressRef.current.cancelled = true;
+        cleanup();
     });
     useEffect(() => cancelIfPositionChanged(positionKey), [positionKey]);
 
