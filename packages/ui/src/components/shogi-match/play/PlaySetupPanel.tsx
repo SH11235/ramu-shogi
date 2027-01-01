@@ -676,7 +676,7 @@ export function PlaySetupPanel({
                     </button>
                 </div>
             )}
-            {message !== dismissedMessage && (
+            {message !== null && message !== dismissedMessage && (
                 <div
                     ref={noticeRef}
                     className={cn(NOTE_OVERLAY_CLASS, rows ? "bottom-0" : "top-0")}
@@ -716,6 +716,27 @@ export function PlaySetupPanel({
             : isAiDialog
               ? { mainMs: 0, byoyomiMs: 10_000, incrementMs: 0 }
               : { mainMs: 600_000, byoyomiMs: 30_000, incrementMs: 0 };
+    // 決めずに閉じたときに使う時間か読む量。打ちかけの間、ダイアログの中に書く。
+    const clockText = (clock: Clock, isAi: boolean) =>
+        clock.enabled ? formatTimeRule(clock, { perMove: isAi }) : t("match.setup.unlimitedOption");
+    const aiLimitText = (target: LimitTarget) => {
+        const [limit, clock] =
+            target === "ai"
+                ? [setup.aiSearchLimit, setup.aiClock]
+                : [setup.sideAi[target].searchLimit, setup.sideAi[target].clock];
+        return formatSearchLimit(limit) ?? clockText(clock, true);
+    };
+    const { sente: senteClock, gote: goteClock } = setup.clocks;
+    const currentTimeText =
+        timeDialog === "sente-ai"
+            ? aiLimitText("sente")
+            : timeDialog === "gote-ai"
+              ? aiLimitText("gote")
+              : timeDialog === "ai"
+                ? aiLimitText("ai")
+                : timeDialog === "both" && !isSameClock(senteClock, goteClock)
+                  ? `☗${clockText(senteClock, false)} ☖${clockText(goteClock, false)}`
+                  : clockText(setup.myClock, false);
     const timeDialogTitle =
         timeDialog === "sente-ai"
             ? t("match.setup.senteAiTimeDialogTitle")
@@ -1377,6 +1398,7 @@ export function PlaySetupPanel({
                 mainMs={dialogClock.mainMs}
                 byoyomiMs={dialogClock.byoyomiMs}
                 incrementMs={dialogClock.incrementMs}
+                currentText={currentTimeText}
                 onApply={(choice) => {
                     if (timeDialog === "ai") setup.chooseAiTime(choice);
                     else if (timeDialog === "sente-ai") setup.chooseSideTime("sente", choice);
@@ -1395,6 +1417,7 @@ export function PlaySetupPanel({
                         ? setup.aiSearchLimit
                         : setup.sideAi[limitDialog.target].searchLimit
                 }
+                currentText={aiLimitText(limitDialog.target)}
                 onApply={(limit) => {
                     if (limitDialog.target === "ai") setup.chooseAiSearchLimit(limit);
                     else setup.chooseSideSearchLimit(limitDialog.target, limit);

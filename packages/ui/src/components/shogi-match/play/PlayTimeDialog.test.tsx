@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { isDialogRepresentable, PlayTimeDialog } from "./PlayTimeDialog";
 
@@ -41,6 +41,7 @@ function renderDialog(props: { kind: "player" | "ai"; incrementMs?: number; main
             mainMs={props.mainMs ?? 600_000}
             byoyomiMs={props.incrementMs ? 0 : 30_000}
             incrementMs={props.incrementMs ?? 0}
+            currentText="1手10秒"
             onApply={onApply}
         />,
     );
@@ -99,14 +100,44 @@ describe("PlayTimeDialog", () => {
         expect(submitButton().disabled).toBe(false);
     });
 
-    it("数に読めない文字を入れたときだけ警告する", () => {
-        renderDialog({ kind: "player", mainMs: 0 });
-        fireEvent.click(screen.getByRole("button", { name: /1 手ごとに加算/ }));
-        expect(screen.queryByRole("alert")).toBeNull();
+    it.each(["player", "ai"] as const)(
+        "空欄や数でない文字は 0 とみなさず、決めさせずに、閉じたときの時間を書く（%s）",
+        (kind) => {
+            const { onApply } = renderDialog({ kind });
+            const seconds = screen.getByRole<HTMLInputElement>("textbox", { name: /^秒読み/ });
+            for (const value of ["", " ", "あ", "-5", "1.5", "0x10"]) {
+                fireEvent.change(seconds, { target: { value } });
+                expect(screen.getByRole("alert").textContent).toBe(
+                    "数を入れてください。このまま閉じると1手10秒で始めます。",
+                );
+                fireEvent.click(submitButton());
+                expect(document.activeElement).toBe(seconds);
+            }
+            expect(onApply).not.toHaveBeenCalled();
+            fireEvent.change(seconds, { target: { value: "５" } });
+            expect(screen.queryByRole("alert")).toBeNull();
+            fireEvent.click(submitButton());
+            expect(onApply).toHaveBeenCalledWith(expect.objectContaining({ byoyomiMs: 5_000 }));
+        },
+    );
+
+    it("上限を超えた数は、1 日にそろえる", () => {
+        renderDialog({ kind: "player" });
+        const minutes = screen.getByRole<HTMLInputElement>("textbox", { name: /^持ち時間/ });
+        fireEvent.change(minutes, { target: { value: "9999" } });
+        expect(minutes.value).toBe("1440");
+    });
+
+    it("加算だけの時間を使い切ると負けになるのは人だけで、AI には負けると書かない", () => {
+        renderDialog({ kind: "player", mainMs: 0, incrementMs: 5_000 });
+        expect(descriptionOf(submitButton())).toContain("0 になったら負け");
+        cleanup();
+        renderDialog({ kind: "ai", mainMs: 0, incrementMs: 5_000 });
+        expect(descriptionOf(submitButton())).toContain("使い切っても負けになりません");
         fireEvent.change(screen.getByRole("textbox", { name: /^持ち時間/ }), {
-            target: { value: "あ" },
+            target: { value: "1" },
         });
-        expect(screen.getByRole("alert").textContent).toContain("整数");
+        expect(descriptionOf(submitButton())).toContain("0 になったら負け");
     });
 
     it("決められない時間のまま決めようとしたら、直す欄へ移して理由を出す", () => {
@@ -117,7 +148,7 @@ describe("PlayTimeDialog", () => {
         fireEvent.change(seconds, { target: { value: "0" } });
         fireEvent.click(submitButton());
         expect(document.activeElement).toBe(seconds);
-        expect(screen.getByRole("alert").textContent).toContain("1 秒以上");
+        expect(screen.getByRole("alert").textContent).toContain("0 秒では指せません");
         fireEvent.change(minutes, { target: { value: "あ" } });
         fireEvent.click(submitButton());
         expect(document.activeElement).toBe(minutes);
@@ -141,8 +172,9 @@ describe("PlayTimeDialog", () => {
         const { onApply } = renderDialog({ kind: "ai" });
         fireEvent.change(screen.getByLabelText(/^持ち時間/), { target: { value: "0" } });
         fireEvent.change(screen.getByLabelText(/^秒読み/), { target: { value: "0" } });
-        expect(screen.queryByRole("alert")).toBeNull();
-        expect(descriptionOf(submitButton())).toContain("1 秒以上");
+        expect(descriptionOf(submitButton())).toBe(
+            "0 秒では指せません。このまま閉じると1手10秒で始めます。",
+        );
         fireEvent.change(screen.getByLabelText(/^秒読み/), { target: { value: "5" } });
         fireEvent.click(screen.getByRole("button", { name: "この時間にする" }));
         expect(onApply).toHaveBeenCalledWith(

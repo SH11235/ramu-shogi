@@ -155,6 +155,18 @@ describe("usePlaySetup（対局画面のかんたん設定）", () => {
         expect(snapshot.sides.gote.skillLevel).toEqual({ skillLevel: 5 });
     });
 
+    it("配布 AI を指定すると、その AI を使う側だけを簡易 AI に替える", () => {
+        const COCO = { presetKey: "coco", nnueId: null };
+        const { hook, snapshot } = setupHarness({
+            sides: { sente: AI_L5, gote: AI_L5 },
+            time: { sente: AI_3S, gote: AI_3S },
+            sente: COCO,
+            gote: RAMU,
+        });
+        act(() => hook.result.current.chooseSimpleAi(["ramu"]));
+        expect([snapshot.sente, snapshot.gote]).toEqual([COCO, NONE_NNUE_SELECTION]);
+    });
+
     it("人 対 AI の設定を、自分の手番・相手・強さ・時間として読む", () => {
         const { hook } = setupHarness({
             sides: { sente: HUMAN, gote: AI_L5 },

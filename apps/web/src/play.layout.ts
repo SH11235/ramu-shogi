@@ -515,17 +515,95 @@ for (const size of ["pc", "se", "landscape-667"] as const) {
         await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
         const setup = await openSetup(page, baseURL);
         await stopManifest(page, () => {});
-        await expectStill({ 対局開始: setup.start, 相手: setup.opponent }, async () => {
-            await setup.start.click();
-            await expect(setup.start).toHaveAttribute("aria-busy", "true");
-            const cancel = setup.section.getByRole("button", { name: "準備をやめる" });
-            await expectReachable({ 準備をやめる: cancel });
-            await cancel.click();
-            await expect(setup.start).toBeEnabled();
-        });
+        // 2 回目は、やめた知らせが出ている所から始め直す。
+        for (let attempt = 0; attempt < 2; attempt++) {
+            await expectStill({ 対局開始: setup.start, 相手: setup.opponent }, async () => {
+                await setup.start.click();
+                await expect(setup.start).toHaveAttribute("aria-busy", "true");
+                const cancel = setup.section.getByRole("button", { name: "準備をやめる" });
+                await expectReachable({ 準備をやめる: cancel });
+                await cancel.click();
+                await expect(setup.start).toBeEnabled();
+            });
+        }
         await setup.section.locator("[role='status'] + button").click();
         await expect(matchParts(page).pause).toBeEnabled({ timeout: 40_000 });
     });
+}
+
+for (const locale of ["ja", "en"] as const) {
+    for (const size of ["pc", "laptop", "se", "small", "landscape-812", "landscape-667"] as const) {
+        for (const kind of ["vsAi", "aiVsAi"] as const) {
+            test(`AI のダウンロードに失敗しても、その場で簡易 AI に替えて始められる ${kind} ${locale} ${size}`, async ({
+                page,
+                baseURL,
+            }) => {
+                test.setTimeout(120_000);
+                await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+                const setup = await openSetup(page, baseURL, { locale });
+                await page.route(/\/nnue\/files\/[^/]+\.bin/, (route) => route.abort());
+                await setup.kinds[kind].click();
+                if (kind === "aiVsAi") {
+                    await setup.senteAi.selectOption(COCO);
+                    await setup.goteAi.selectOption(RAMU);
+                } else {
+                    await setup.opponent.selectOption(RAMU);
+                }
+                await setup.start.click();
+                const dialog = page.getByRole("dialog");
+                const buttons = dialog.getByRole("button");
+                const targets = {
+                    閉じる: buttons.nth(0),
+                    ダウンロード: buttons.nth(1),
+                    簡易AIにして始める: buttons.nth(2),
+                };
+                await expectReachable(targets);
+                await expectStill(targets, async () => {
+                    await targets.ダウンロード.click();
+                    await expect(dialog.getByRole("alert")).toBeVisible({ timeout: 40_000 });
+                });
+                await expectReachable(targets);
+                await targets.簡易AIにして始める.click();
+                await expect(dialog).toHaveCount(0);
+                await expect(matchParts(page).pause).toBeEnabled({ timeout: 40_000 });
+            });
+        }
+    }
+
+    for (const size of ["pc", "se", "small", "landscape-667", "keyboard"] as const) {
+        test(`時間と読む量の指定は、打ちかけでも中身だけを送り、決定がいつも見える ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            const viewport = {
+                ...SIZES,
+                ...LANDSCAPE_SIZES,
+                keyboard: { width: 667, height: 210 },
+            };
+            await page.setViewportSize(viewport[size]);
+            const setup = await openSetup(page, baseURL, { locale });
+            const dialog = page.getByRole("dialog");
+            for (const value of ["custom", "custom-nodes", "custom-depth"]) {
+                await setup.aiTime.selectOption(value);
+                const targets = {
+                    題: dialog.getByRole("heading"),
+                    決定: dialog.locator("button[type='submit']"),
+                };
+                await expectReachable(targets);
+                await expectStill(targets, async () => {
+                    await dialog.getByRole("textbox").last().fill("");
+                    await expect(dialog.getByRole("alert")).toBeAttached();
+                });
+                if (size !== "keyboard") {
+                    await expectReachable({ 理由: dialog.getByRole("alert") });
+                }
+                await targets.決定.click();
+                await expect(dialog.getByRole("textbox").last()).toBeFocused();
+                await expectReachable(targets);
+                await closeDialogs(page);
+            }
+        });
+    }
 }
 
 test("英語のスマホで、始めた直後の札の「Start position」が切れない small", async ({

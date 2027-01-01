@@ -1711,6 +1711,10 @@ export function ShogiMatch({
                 <MatchNnueDownloadDialog
                     state={matchNnueDownload}
                     hold={playConfig?.quitConfirmOpen}
+                    alternative={{
+                        label: t("match.setup.startWithSimpleAiButton"),
+                        onSelect: () => matchNnueDownload.proceedWith(playSetup.chooseSimpleAi),
+                    }}
                 />
                 <ShogiMatchLayout
                     // グループ化されたprops

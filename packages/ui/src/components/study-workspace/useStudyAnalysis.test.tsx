@@ -1686,6 +1686,7 @@ describe("useStudyAnalysis", () => {
                     }),
                 download: vi.fn(async () => {}),
                 cancel: () => answer(false),
+                proceedWith: vi.fn(),
                 stop: vi.fn(),
                 presets: [],
                 requested: [],

@@ -206,8 +206,8 @@ interface PlaySetup {
     /** 自分の手番を決めて、人 対 AI の組み合わせにする（`opponentValue` を渡すと相手も同時に替える） */
     chooseSide: (side: Player, opponentValue?: string) => void;
     chooseOpponent: (value: string) => void;
-    /** AI の側をすべて、端末に入っている簡易 AI にする */
-    chooseSimpleAi: () => void;
+    /** AI の側を、端末に入っている簡易 AI にする。配布 AI のキーを渡すと、その AI を選んでいる側だけを替える */
+    chooseSimpleAi: (presetKeys?: readonly string[]) => void;
     chooseLevel: (level: number) => void;
     chooseAiTime: (choice: TimeChoice) => void;
     /** AI の読む量をノード数・深さで決める */
@@ -497,10 +497,12 @@ export function usePlaySetupFrom(source: PlaySetupSource): PlaySetup {
         onSidesChange({ ...sides, [aiSide]: next.setting });
     };
 
-    const chooseSimpleAi = () => {
+    const chooseSimpleAi = (presetKeys?: readonly string[]) => {
         const next = { ...sides };
         for (const side of ["sente", "gote"] as const) {
             if (sides[side].role !== "engine") continue;
+            const value = aiValueOf(sides[side], selectionOf(side));
+            if (presetKeys && !presetKeys.some((key) => value === `preset:${key}`)) continue;
             const simple = resolveOpponent("material", sides[side]);
             if (!simple) continue;
             next[side] = simple.setting;

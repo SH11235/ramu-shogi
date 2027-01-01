@@ -34,17 +34,28 @@ const readField: Record<ClockField, (clock: Clock) => number> = {
     increment: (clock) => Math.floor(clock.incrementMs / 1000),
 };
 
+/** 打った文字を 0 以上の整数にする。日本語入力のまま打った全角数字も受ける。空や数でない文字は打ちかけとして null。 */
+export function parseClockText(text: string): number | null {
+    const digits = text.normalize("NFKC").trim();
+    return /^[0-9]+$/.test(digits) ? Number(digits) : null;
+}
+
+/** 欄に残す文字。上限を超えた数は上限にする。 */
+export function clampClockText(field: ClockField, text: string): string {
+    const max = CLOCK_FIELD_MAX[field];
+    return (parseClockText(text) ?? 0) > max ? String(max) : text;
+}
+
 /** 打った文字を時計にする。数でない欄があれば "invalid"、AI の時間が全部 0 なら "zero"（AI は時間が無いと指せない）。 */
-function parseTexts(texts: ClockTexts, base: Clock, isAi: boolean): Clock | "invalid" | "zero" {
+export function parseClockTexts(
+    texts: ClockTexts,
+    base: Clock,
+    isAi: boolean,
+): Clock | "invalid" | "zero" {
     const numbers = Object.fromEntries(
-        Object.entries(texts).map(([field, text]) => [
-            field,
-            text.trim() === "" ? Number.NaN : Number(text),
-        ]),
+        Object.entries(texts).map(([field, text]) => [field, parseClockText(text) ?? Number.NaN]),
     ) as Partial<Record<ClockField, number>>;
-    if (Object.values(numbers).some((value) => !Number.isInteger(value) || value < 0)) {
-        return "invalid";
-    }
+    if (Object.values(numbers).some(Number.isNaN)) return "invalid";
     const mainSeconds = numbers.mainSeconds ?? (numbers.minutes ?? 0) * 60 + (numbers.seconds ?? 0);
     const clock: Clock = {
         ...base,
@@ -83,17 +94,16 @@ export function useClockDraft({
         draft && !stale
             ? draft.texts
             : Object.fromEntries(fields.map((field) => [field, String(readField[field](rule))]));
-    const parsed = parseTexts(texts, clock, isAi);
+    const parsed = parseClockTexts(texts, clock, isAi);
     const problem = !disabled && typeof parsed === "string" ? parsed : null;
 
     const edit = (field: ClockField, raw: string) => {
-        const value = Number(raw);
-        const max = CLOCK_FIELD_MAX[field];
-        const next = { ...texts, [field]: value > max ? String(max) : raw };
+        const value = parseClockText(raw) ?? 0;
+        const next = { ...texts, [field]: clampClockText(field, raw) };
         // 秒読みと加算はどちらか一方の決まり。片方に秒を入れたら、もう片方は 0 にする。
         if (value > 0 && field === "byoyomi" && next.increment) next.increment = "0";
         if (value > 0 && field === "increment" && next.byoyomi) next.byoyomi = "0";
-        const nextClock = parseTexts(next, clock, isAi);
+        const nextClock = parseClockTexts(next, clock, isAi);
         const usable = typeof nextClock === "string" ? null : nextClock;
         setDraft({ texts: next, base: usable ?? clock });
         if (usable) onChange(usable);

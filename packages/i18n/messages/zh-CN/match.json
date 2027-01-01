@@ -666,12 +666,10 @@
     "timeDialog.incrementOptionLabel": "每手加秒<method>（菲舍尔制）</method>",
     "timeDialog.incrementSecondsLabel": "每手 +",
     "timeDialog.incrementSummary": "从 {minutes, plural, =0 {{seconds, plural, other {# 秒}}} other {# 分钟}}开始，每走一手增加 {seconds, plural, other {# 秒}}。基本用时归零即判负。",
-    "timeDialog.invalidIntegerMessage": "请输入大于等于 0 的整数",
     "timeDialog.mainTimeLabel": "基本用时",
     "timeDialog.minuteUnit": "分钟",
     "timeDialog.perMoveSummary": "每手需在 {seconds, plural, other {# 秒}}以内走棋。",
     "timeDialog.secondUnit": "秒",
-    "timeDialog.secondsRequiredMessage": "请设为 1 秒以上",
     "timeDialog.suddenDeathSummary": "{minutes, plural, other {# 分钟}}用完即判负（包干制）。",
     "timeRulesHelp.byoyomiDescription": "基本用时的 10 分钟用完后，之后每手需在 30 秒以内走棋。",
     "timeRulesHelp.byoyomiExample": "10分 读秒30秒",
@@ -763,5 +761,9 @@
     "advancedSettings.invalidTimeDraftHelp": "请输入数字。将以{time}开始",
     "advancedSettings.invalidLimitDraftHelp": "{problem}。将以 {limit} 开始",
     "setup.cancelStartButton": "取消准备",
-    "setup.startCancelledMessage": "已取消对局准备"
+    "setup.startCancelledMessage": "已取消对局准备",
+    "timeDialog.aiIncrementOnlySummary": "从 {seconds, plural, other {# 秒}}开始，每走一手增加 {seconds, plural, other {# 秒}}。AI 用完时间也不会判负。",
+    "timeDialog.invalidDraftHelp": "请输入数字。若直接关闭，将以{time}开始。",
+    "timeDialog.zeroDraftHelp": "0 秒无法落子。若直接关闭，将以{time}开始。",
+    "searchLimitDialog.invalidDraftHelp": "{problem}。若直接关闭，将以{current}开始。"
 }

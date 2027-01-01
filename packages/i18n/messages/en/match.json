@@ -666,12 +666,10 @@
     "timeDialog.incrementOptionLabel": "Add time per move <method>(Fischer increment)</method>",
     "timeDialog.incrementSecondsLabel": "Per move +",
     "timeDialog.incrementSummary": "Starts with {minutes, plural, =0 {{seconds, plural, one {# second} other {# seconds}}} one {# minute} other {# minutes}} and adds {seconds, plural, one {# second} other {# seconds}} per move. Running out of time loses the game.",
-    "timeDialog.invalidIntegerMessage": "Enter an integer of 0 or more.",
     "timeDialog.mainTimeLabel": "Main time",
     "timeDialog.minuteUnit": "min",
     "timeDialog.perMoveSummary": "Play each move within {seconds, plural, one {# second} other {# seconds}}.",
     "timeDialog.secondUnit": "sec",
-    "timeDialog.secondsRequiredMessage": "Enter at least 1 second.",
     "timeDialog.suddenDeathSummary": "Running out of your {minutes, plural, one {# minute} other {# minutes}} loses the game (sudden death).",
     "timeRulesHelp.byoyomiDescription": "After the 10-minute main time runs out, each move must be played within 30 seconds.",
     "timeRulesHelp.byoyomiExample": "10m, 30s byoyomi",
@@ -763,5 +761,9 @@
     "advancedSettings.invalidTimeDraftHelp": "Enter a number. Starting with {time}",
     "advancedSettings.invalidLimitDraftHelp": "{problem}. Starting with {limit}",
     "setup.cancelStartButton": "Cancel",
-    "setup.startCancelledMessage": "Match setup canceled"
+    "setup.startCancelledMessage": "Match setup canceled",
+    "timeDialog.aiIncrementOnlySummary": "Starts with {seconds, plural, one {# second} other {# seconds}} and adds {seconds, plural, one {# second} other {# seconds}} per move. The AI does not lose on time.",
+    "timeDialog.invalidDraftHelp": "Enter a number. If you close this, you start with {time}.",
+    "timeDialog.zeroDraftHelp": "The AI needs time to play. If you close this, you start with {time}.",
+    "searchLimitDialog.invalidDraftHelp": "{problem}. If you close this, you start with {current}."
 }

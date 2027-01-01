@@ -666,12 +666,10 @@
     "timeDialog.incrementOptionLabel": "每手加秒<method>（費雪加秒制）</method>",
     "timeDialog.incrementSecondsLabel": "每手 +",
     "timeDialog.incrementSummary": "從 {minutes, plural, =0 {{seconds, plural, other {# 秒}}} other {# 分鐘}}開始，每下一手增加 {seconds, plural, other {# 秒}}。基本時間歸零即落敗。",
-    "timeDialog.invalidIntegerMessage": "請輸入 0 以上的整數",
     "timeDialog.mainTimeLabel": "基本時間",
     "timeDialog.minuteUnit": "分",
     "timeDialog.perMoveSummary": "每手須在 {seconds, plural, other {# 秒}}內下棋。",
     "timeDialog.secondUnit": "秒",
-    "timeDialog.secondsRequiredMessage": "請設為 1 秒以上",
     "timeDialog.suddenDeathSummary": "{minutes, plural, other {# 分鐘}}用完即落敗（包乾制，無讀秒、無加秒）。",
     "timeRulesHelp.byoyomiDescription": "10 分鐘的基本時間用完後，之後每手須在 30 秒內下棋。",
     "timeRulesHelp.byoyomiExample": "10分 讀秒30秒",
@@ -763,5 +761,9 @@
     "advancedSettings.invalidTimeDraftHelp": "請輸入數字。將以{time}開始",
     "advancedSettings.invalidLimitDraftHelp": "{problem}。將以 {limit} 開始",
     "setup.cancelStartButton": "取消準備",
-    "setup.startCancelledMessage": "已取消對局準備"
+    "setup.startCancelledMessage": "已取消對局準備",
+    "timeDialog.aiIncrementOnlySummary": "從 {seconds, plural, other {# 秒}}開始，每下一手增加 {seconds, plural, other {# 秒}}。AI 用完時間也不會落敗。",
+    "timeDialog.invalidDraftHelp": "請輸入數字。若直接關閉，將以{time}開始。",
+    "timeDialog.zeroDraftHelp": "0 秒無法下棋。若直接關閉，將以{time}開始。",
+    "searchLimitDialog.invalidDraftHelp": "{problem}。若直接關閉，將以{current}開始。"
 }

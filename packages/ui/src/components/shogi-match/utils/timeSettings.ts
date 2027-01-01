@@ -136,6 +136,15 @@ export function isIncrementOnly(
 }
 
 /**
+ * 時間を使い切ったら負けになるか。持ち時間の無い AI の時間（「1手◯秒」と「1手ごと +◯秒」）は考える長さの
+ * 目安で、切れても負けにしない（端末が重いと、AI が制限ぎりぎりまで考えて時計だけ先に 0 になることがある）。
+ */
+export const losesOnTime = (
+    clock: Pick<ClockSettings[Player], "mainMs">,
+    { isAi }: { isAi: boolean },
+): boolean => !isAi || clock.mainMs > 0;
+
+/**
  * 時間の決まりを言葉にする。「+」は加算（フィッシャー）だけに使い、秒読みは「秒読み」と書く
  * （「10分+30秒」は将棋では秒読み、チェスでは加算と読まれて紛らわしい）。
  * - 秒読み: 「10分 秒読み30秒」、持ち時間なしは「秒読み30秒」（`perMove` なら「1手30秒」。AI の考慮時間）

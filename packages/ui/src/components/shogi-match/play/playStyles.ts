@@ -25,3 +25,7 @@ export const PLAY_HEADING = PAGE_TITLE_CLASS;
 /** 文中のリンク。 */
 export const PLAY_TEXT_LINK =
     "inline-flex min-h-10 items-center rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:min-h-0";
+
+/** 数を打って決めるダイアログの箱。高さの低い画面では、上下の余りを使い切って中身を送らずに見せる。 */
+export const PLAY_NUMBER_DIALOG =
+    "w-[min(380px,calc(100%-24px))] [@media(max-height:600px)]:max-h-[calc(100dvh-24px)] landscape-phone:max-h-[calc(100dvh-16px)] landscape-phone:gap-2 landscape-phone:p-4";

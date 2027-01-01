@@ -12,13 +12,12 @@ import { useId, useRef, useState } from "react";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
 import { Dialog, DialogBody, DialogContent, DialogHeader, DialogTitle } from "../../dialog";
-import { formatTimeRule } from "../utils/timeSettings";
-import { PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
+import { clampClockText, parseClockText, parseClockTexts } from "../hooks/useClockDraft";
+import { formatTimeRule, isZeroClock, losesOnTime } from "../utils/timeSettings";
+import { PLAY_NUMBER_DIALOG, PLAY_OUTLINE_BUTTON, PLAY_PRIMARY_BUTTON } from "./playStyles";
 import type { TimeChoice } from "./usePlaySetup";
 
-/** 1 日。これより長い時間は対局の時計として意味がない。 */
-const MAX_MINUTES = 1_440;
-const MAX_SECONDS = 86_400;
+const NO_TIME = { mainMs: 0, byoyomiMs: 0, incrementMs: 0, enabled: true };
 
 const NUMBER_INPUT_CLASS =
     "h-10 w-20 rounded-md border border-border bg-background px-2 text-right text-base tabular-nums text-wafuu-sumi focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
@@ -51,13 +50,17 @@ interface PlayTimeDialogProps {
     mainMs: number;
     byoyomiMs: number;
     incrementMs: number;
+    /** いま設定してある時間（決めずに閉じたときに使う時間）の書き方 */
+    currentText: string;
     onApply: (choice: TimeChoice) => void;
 }
 
 export function PlayTimeDialog(props: PlayTimeDialogProps): ReactElement {
     return (
         <Dialog open={props.open} onOpenChange={props.onOpenChange}>
-            <DialogContent className="w-[min(380px,calc(100%-24px))] [@media(max-height:600px)]:max-h-[calc(100dvh-24px)] landscape-phone:max-h-[calc(100dvh-16px)] landscape-phone:w-[min(680px,calc(100%-24px))] landscape-phone:gap-2 landscape-phone:p-4">
+            <DialogContent
+                className={cn(PLAY_NUMBER_DIALOG, "landscape-phone:w-[min(680px,calc(100%-24px))]")}
+            >
                 <DialogHeader>
                     <DialogTitle>{props.title}</DialogTitle>
                 </DialogHeader>
@@ -74,6 +77,7 @@ function PlayTimeForm({
     mainMs,
     byoyomiMs,
     incrementMs,
+    currentText,
     onApply,
 }: Omit<PlayTimeDialogProps, "open" | "title">): ReactElement {
     const [mode, setMode] = useState<RuleMode>(incrementMs > 0 ? "increment" : "byoyomi");
@@ -82,67 +86,48 @@ function PlayTimeForm({
         String(Math.floor((incrementMs > 0 ? incrementMs : byoyomiMs) / 1000)),
     );
 
-    const parse = (text: string, max: number): number | null => {
-        // 日本語入力のまま打った全角数字（「５」）も受け付ける。
-        const trimmed = text.normalize("NFKC").trim();
-        if (trimmed === "") return 0;
-        if (!/^[0-9]+$/.test(trimmed)) return null;
-        const value = Number(trimmed);
-        if (!Number.isInteger(value) || value < 0 || value > max) return null;
-        return value;
-    };
-    const minutes = parse(minutesText, MAX_MINUTES);
-    const seconds = parse(secondsText, MAX_SECONDS);
-    const isIncrement = mode === "increment";
     const minutesRef = useRef<HTMLInputElement>(null);
     const secondsRef = useRef<HTMLInputElement>(null);
-    // 決められない時間のまま決めようとしたか。欄を直したら、また案内に戻す。
-    const [refused, setRefused] = useState(false);
     const helpId = useId();
-    // 数に読めないときだけを誤りとして知らせる。まだ足りない値は、次に入れるものの案内にとどめる。
-    const invalid =
-        minutes === null || seconds === null ? t("match.timeDialog.invalidIntegerMessage") : null;
-    const clock =
-        minutes === null || seconds === null
-            ? null
-            : {
-                  mainMs: minutes * 60_000,
-                  byoyomiMs: isIncrement ? 0 : seconds * 1000,
-                  incrementMs: isIncrement ? seconds * 1000 : 0,
-              };
-    const isWrong =
-        invalid !== null || (refused && kind === "ai" && minutes === 0 && seconds === 0);
-    const isZero = minutes === 0 && seconds === 0;
-    const missing = isZero && kind === "ai" ? t("match.timeDialog.secondsRequiredMessage") : null;
-    // 入れた数で言い直す（決まりの名前だけでは、初めての人に伝わらない）。
+    const isAi = kind === "ai";
+    const parsed = parseClockTexts({ minutes: minutesText, [mode]: secondsText }, NO_TIME, isAi);
+    // 入れた数で言い直す（決まりの名前だけでは、初めての人に伝わらない）。使えない値の間は、決めずに閉じると
+    // どの時間で始まるかを書く。
+    const summarize = (clock: typeof NO_TIME): string => {
+        const minutes = clock.mainMs / 60_000;
+        const seconds = (clock.byoyomiMs + clock.incrementMs) / 1000;
+        if (isZeroClock(clock)) return t("match.timeDialog.unlimitedSummary");
+        if (seconds === 0) return t("match.timeDialog.suddenDeathSummary", { minutes });
+        if (clock.incrementMs > 0)
+            return losesOnTime(clock, { isAi })
+                ? t("match.timeDialog.incrementSummary", { minutes, seconds })
+                : t("match.timeDialog.aiIncrementOnlySummary", { seconds });
+        return minutes === 0
+            ? t("match.timeDialog.perMoveSummary", { seconds })
+            : t("match.timeDialog.byoyomiSummary", { minutes, seconds });
+    };
+    const isWrong = typeof parsed === "string";
     const help =
-        invalid ??
-        missing ??
-        (minutes === null || seconds === null
-            ? ""
-            : isZero
-              ? t("match.timeDialog.unlimitedSummary")
-              : seconds === 0
-                ? t("match.timeDialog.suddenDeathSummary", { minutes })
-                : isIncrement
-                  ? t("match.timeDialog.incrementSummary", { minutes, seconds })
-                  : minutes === 0
-                    ? t("match.timeDialog.perMoveSummary", { seconds })
-                    : t("match.timeDialog.byoyomiSummary", { minutes, seconds }));
+        parsed === "invalid"
+            ? t("match.timeDialog.invalidDraftHelp", { time: currentText })
+            : parsed === "zero"
+              ? t("match.timeDialog.zeroDraftHelp", { time: currentText })
+              : summarize(parsed);
+    const isMinutesWrong = parseClockText(minutesText) === null;
+    const isSecondsWrong = parsed === "zero" || parseClockText(secondsText) === null;
 
     const apply = () => {
-        if (missing !== null || clock === null) {
-            setRefused(true);
-            const wrong = minutes === null ? minutesRef.current : secondsRef.current;
+        if (typeof parsed === "string") {
+            const wrong = isMinutesWrong ? minutesRef.current : secondsRef.current;
             wrong?.focus();
             wrong?.select();
             return;
         }
         onApply({
             id: "custom",
-            label: formatTimeRule(clock, { perMove: kind === "ai" }),
-            ...clock,
-            enabled: !isZero,
+            label: formatTimeRule(parsed, { perMove: isAi }),
+            ...parsed,
+            enabled: !isZeroClock(parsed),
         });
         onOpenChange(false);
     };
@@ -200,12 +185,11 @@ function PlayTimeForm({
                                 type="text"
                                 inputMode="numeric"
                                 value={minutesText}
-                                aria-invalid={minutes === null || undefined}
+                                aria-invalid={isMinutesWrong || undefined}
                                 aria-describedby={helpId}
-                                onChange={(event) => {
-                                    setRefused(false);
-                                    setMinutesText(event.target.value);
-                                }}
+                                onChange={(event) =>
+                                    setMinutesText(clampClockText("minutes", event.target.value))
+                                }
                                 className={NUMBER_INPUT_CLASS}
                             />
                             <span>{t("match.timeDialog.minuteUnit")}</span>
@@ -232,12 +216,11 @@ function PlayTimeForm({
                                 type="text"
                                 inputMode="numeric"
                                 value={secondsText}
-                                aria-invalid={seconds === null || (isWrong && isZero) || undefined}
+                                aria-invalid={isSecondsWrong || undefined}
                                 aria-describedby={helpId}
-                                onChange={(event) => {
-                                    setRefused(false);
-                                    setSecondsText(event.target.value);
-                                }}
+                                onChange={(event) =>
+                                    setSecondsText(clampClockText(mode, event.target.value))
+                                }
                                 className={NUMBER_INPUT_CLASS}
                             />
                             <span>{t("match.timeDialog.secondUnit")}</span>

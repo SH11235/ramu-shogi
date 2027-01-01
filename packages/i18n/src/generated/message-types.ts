@@ -2150,6 +2150,7 @@ export interface MessageArgs {
     "match.searchLimitDialog.confirmButton": undefined;
     "match.searchLimitDialog.depthLabel": undefined;
     "match.searchLimitDialog.depthLimitHelp": { "limit": string | number };
+    "match.searchLimitDialog.invalidDraftHelp": { "current": string | number; "problem": string | number };
     "match.searchLimitDialog.nodeCountLabel": undefined;
     "match.searchLimitDialog.nodeLimitHelp": { "nodes": string | number };
     "match.searchLimitDialog.nodeUnit": undefined;
@@ -2253,6 +2254,7 @@ export interface MessageArgs {
     "match.threadOptions.autoOption": undefined;
     "match.threadOptions.autoRecommendedOption": { "count": number };
     "match.threadOptions.durationOption": { "seconds": number };
+    "match.timeDialog.aiIncrementOnlySummary": { "seconds": number };
     "match.timeDialog.byoyomiDescription": undefined;
     "match.timeDialog.byoyomiOption": undefined;
     "match.timeDialog.byoyomiSecondsLabel": undefined;
@@ -2263,14 +2265,14 @@ export interface MessageArgs {
     "match.timeDialog.incrementOptionLabel": undefined;
     "match.timeDialog.incrementSecondsLabel": undefined;
     "match.timeDialog.incrementSummary": { "minutes": number; "seconds": number };
-    "match.timeDialog.invalidIntegerMessage": undefined;
+    "match.timeDialog.invalidDraftHelp": { "time": string | number };
     "match.timeDialog.mainTimeLabel": undefined;
     "match.timeDialog.minuteUnit": undefined;
     "match.timeDialog.perMoveSummary": { "seconds": number };
     "match.timeDialog.secondUnit": undefined;
-    "match.timeDialog.secondsRequiredMessage": undefined;
     "match.timeDialog.suddenDeathSummary": { "minutes": number };
     "match.timeDialog.unlimitedSummary": undefined;
+    "match.timeDialog.zeroDraftHelp": { "time": string | number };
     "match.timeRulesHelp.byoyomiDescription": undefined;
     "match.timeRulesHelp.byoyomiExample": undefined;
     "match.timeRulesHelp.byoyomiLabel": undefined;

@@ -318,6 +318,37 @@ describe("PlaySetupPanel の開始ボタン", () => {
         expect(screen.queryByRole("button", { name: "簡易 AI にして始める" })).toBeNull();
     });
 
+    it("前の知らせが消えた後の準備の間は、「準備をやめる」に空の知らせを重ねない", () => {
+        matchState.message = {
+            type: "warning",
+            text: "対局の準備をやめました",
+            aiUnavailable: true,
+        };
+        const { rerender } = renderPanel(null);
+        fireEvent.click(screen.getByRole("button", { name: "対局開始" }));
+        matchState.message = null;
+        rerender("starting");
+        const overlay = screen.getByRole("button", { name: "準備をやめる" }).parentElement;
+        expect(overlay?.nextElementSibling).toBeNull();
+    });
+
+    it.each([
+        [{ kind: "clock" }, "1手30秒"],
+        [{ kind: "nodes", nodes: 50_000 }, "5万局面"],
+    ] as const)("AI の時間と読む量の指定は、打ちかけの間、いまの設定 %o を書く", (limit, text) => {
+        renderPanel(null, undefined, { limit });
+        const select = screen.getByRole("combobox", { name: "AI の考慮時間" });
+        for (const value of ["custom", "custom-depth"]) {
+            fireEvent.change(select, { target: { value } });
+            const dialog = within(screen.getByRole("dialog"));
+            fireEvent.change(dialog.getAllByRole("textbox")[0], { target: { value: "" } });
+            expect(dialog.getByRole("alert").textContent).toContain(
+                `このまま閉じると${text}で始めます`,
+            );
+            fireEvent.click(dialog.getByRole("button", { name: "キャンセル" }));
+        }
+    });
+
     it("始める準備の間だけ、準備をやめられる", () => {
         const cancelStart = vi.fn();
         const { rerender } = renderPanel("starting", undefined, { play: { cancelStart } });
