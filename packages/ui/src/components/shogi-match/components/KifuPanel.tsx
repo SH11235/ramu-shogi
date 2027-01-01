@@ -22,7 +22,12 @@ import { useKifuViewState } from "../hooks/useKifuViewState";
 import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import type { AnalysisSettings } from "../types";
 import type { BranchSummary } from "../utils/branchTreeUtils";
-import { getAllBranches, getBranchMoves, groupBranchesByPly } from "../utils/branchTreeUtils";
+import {
+    getAllBranches,
+    getBranchMoves,
+    getMoveChoices,
+    groupBranchesByPly,
+} from "../utils/branchTreeUtils";
 import type { KifMove } from "../utils/kifFormat";
 import { BatchAnalysisDropdown } from "./BatchAnalysisDropdown";
 import { BatchAnalysisProgressBanner } from "./BatchAnalysisProgressBanner";
@@ -363,10 +368,11 @@ export function KifuPanel({
                         trailing={
                             navigation && (
                                 <KifuBranchSwitchSlot maxCount={maxBranchCount}>
-                                    {navigation.branchInfo?.hasBranches && (
+                                    {kifuTree && navigation.branchInfo?.hasBranches && (
                                         <KifuBranchSwitch
                                             currentIndex={navigation.branchInfo.currentIndex}
-                                            count={navigation.branchInfo.count}
+                                            ply={navigation.currentPly}
+                                            choices={getMoveChoices(kifuTree, moveNotation)}
                                             onSwitch={navigation.branchInfo.onSwitch}
                                             onPromoteToMain={navigation.branchInfo.onPromoteToMain}
                                             disabled={navigationDisabled}

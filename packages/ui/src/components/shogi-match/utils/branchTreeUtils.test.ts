@@ -13,6 +13,7 @@ import {
     collectTreeAnalysisJobs,
     getAllBranches,
     getBranchMoves,
+    getMoveChoices,
     groupBranchesByPly,
     normalizeEvalToSentePerspective,
 } from "./branchTreeUtils";
@@ -185,4 +186,35 @@ describe("collectTreeAnalysisJobs", () => {
             [branch, "sente"],
         ]);
     });
+});
+
+it("同じ局面から指された手を並べ、本譜の手だけに印を付ける", () => {
+    const play = (tree: KifuTree, usi: string): KifuTree => {
+        const position = tree.nodes.get(tree.currentNodeId)?.positionAfter;
+        if (!position) throw new Error("missing position");
+        return addMove(tree, usi, applyMoveWithState(position, usi).next);
+    };
+    const choices = (tree: KifuTree) =>
+        getMoveChoices(tree, "japanese").map((c) => [c.displayText, c.isMainLine]);
+
+    const first = play(createKifuTree(createInitialPositionState(), "startpos"), "7g7f");
+    const main = play(first, "3c3d");
+    expect(choices(main)).toEqual([["☖3四歩(33)", true]]);
+
+    const variation = play(goToNode(main, first.currentNodeId), "8c8d");
+    const expected = [
+        ["☖3四歩(33)", true],
+        ["☖8四歩(83)", false],
+    ];
+    expect(choices(variation)).toEqual(expected);
+    expect(choices(goToNode(variation, main.currentNodeId))).toEqual(expected);
+
+    // 変化の中で分かれた手は、先頭の手も本譜ではない
+    const inVariation = play(variation, "2g2f");
+    const nested = play(goToNode(inVariation, variation.currentNodeId), "6g6f");
+    expect(choices(nested)).toEqual([
+        ["☗2六歩(27)", false],
+        ["☗6六歩(67)", false],
+    ]);
+    expect(choices(goToNode(nested, nested.rootId))).toEqual([]);
 });

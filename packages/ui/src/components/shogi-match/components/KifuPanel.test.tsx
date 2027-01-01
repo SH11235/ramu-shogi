@@ -60,7 +60,7 @@ it("棋譜の設定をインライン分岐・変化・分岐の手順に使う"
                 branchMarkers={new Map([[2, 1]])}
             />,
         );
-        fireEvent.click(screen.getByTitle("1つの分岐を開く"));
+        fireEvent.click(screen.getByTitle("1つの変化を開く"));
         expect(screen.getByText("☗ Bx22+")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: /^変化/ }));
         const branch = screen.getByText("☗ Bx22+");

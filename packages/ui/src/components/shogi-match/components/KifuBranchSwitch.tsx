@@ -3,21 +3,20 @@ import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { ChevronIcon } from "../../chevron-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
+import type { MoveChoice } from "../utils/branchTreeUtils";
 import { handleMenuKeyDown } from "../utils/menuKeyNavigation";
 
-function BranchPosition({ current, count }: { current: number; count: number }): ReactElement {
+function OtherMoves({ count }: { count: number }): ReactElement {
     return (
         <>
-            <span>{t("match.kifuNavigation.branchesButton")}</span>
-            <span className="text-wafuu-shu font-medium tabular-nums">
-                {current}/{count}
-            </span>
+            <span>{t("match.kifuNavigation.otherMovesButton")}</span>
+            <span className="text-wafuu-shu font-medium tabular-nums">{count}</span>
             <ChevronIcon />
         </>
     );
 }
 
-/** 棋譜の中でいちばん多い分岐の数で幅を取り、切り替えが出入りしても隣のタブを動かさない。 */
+/** 棋譜の中でいちばん多い手の数で幅を取り、切り替えが出入りしても隣のタブを動かさない。 */
 export function KifuBranchSwitchSlot({
     maxCount,
     children,
@@ -31,23 +30,25 @@ export function KifuBranchSwitchSlot({
                 aria-hidden="true"
                 className="invisible col-start-1 row-start-1 flex items-center gap-1 whitespace-nowrap border px-2 text-xs"
             >
-                <BranchPosition current={maxCount} count={maxCount} />
+                <OtherMoves count={maxCount - 1} />
             </div>
             <div className="col-start-1 row-start-1">{children}</div>
         </div>
     );
 }
 
-/** いまの手で手順が分かれているときに、進む手順を選ぶボタンとメニュー。 */
+/** 同じ局面から指された手が複数あるときに、どの手を見るかを選ぶボタンとメニュー。 */
 export function KifuBranchSwitch({
+    ply,
+    choices,
     currentIndex,
-    count,
     onSwitch,
     onPromoteToMain,
     disabled = false,
 }: {
+    ply: number;
+    choices: MoveChoice[];
     currentIndex: number;
-    count: number;
     onSwitch: (index: number) => void;
     /** いまの手順を本譜に昇格する */
     onPromoteToMain?: () => void;
@@ -66,10 +67,7 @@ export function KifuBranchSwitch({
                 <button
                     type="button"
                     disabled={disabled}
-                    title={t("match.kifuNavigation.currentBranchButton", {
-                        current: currentIndex + 1,
-                        count: count,
-                    })}
+                    title={t("match.kifuNavigation.selectMoveLabel", { ply })}
                     className={`
                                         px-2 h-7 flex shrink-0 items-center gap-1 whitespace-nowrap
                                         rounded border border-border bg-background
@@ -78,7 +76,7 @@ export function KifuBranchSwitch({
                                         ${disabled ? "opacity-40 cursor-not-allowed" : "hover:bg-muted/60 cursor-pointer"}
                                     `}
                 >
-                    <BranchPosition current={currentIndex + 1} count={count} />
+                    <OtherMoves count={choices.length - 1} />
                 </button>
             </PopoverTrigger>
             <PopoverContent
@@ -96,7 +94,7 @@ export function KifuBranchSwitch({
                     ref={menuRef}
                     className="flex flex-col"
                     role="menu"
-                    aria-label={t("match.kifuNavigation.selectBranchLabel")}
+                    aria-label={t("match.kifuNavigation.selectMoveLabel", { ply })}
                     onKeyDown={(event) =>
                         handleMenuKeyDown(event, {
                             itemSelector: '[role^="menuitem"]',
@@ -104,36 +102,35 @@ export function KifuBranchSwitch({
                         })
                     }
                 >
-                    {Array.from({ length: count }, (_, i) => i).map((index) => (
+                    {choices.map((choice, index) => (
                         <button
                             type="button"
-                            key={index}
+                            key={choice.nodeId}
                             onClick={() => select(index)}
                             role="menuitemradio"
                             tabIndex={-1}
                             aria-checked={index === currentIndex}
                             className={`
-                                                w-full px-3 py-1.5 text-left text-xs
-                                                transition-colors duration-150
-                                                focus-visible:outline-none focus-visible:bg-accent
+                                                flex w-full items-baseline justify-between gap-4 whitespace-nowrap
+                                                px-3 py-1.5 text-left text-xs transition-colors duration-150
+                                                focus-visible:focus-ring-inset
                                                 ${
                                                     index === currentIndex
-                                                        ? "bg-accent font-medium"
-                                                        : "hover:bg-accent/50"
+                                                        ? "bg-wafuu-kin/30 font-semibold"
+                                                        : "hover:bg-muted"
                                                 }
                                             `}
                         >
-                            {t("match.kifuNavigation.variationButton", {
-                                index: index + 1,
-                            })}
-                            {index === 0 && (
-                                <span className="ml-1 text-xs text-wafuu-sumi-light">
-                                    {t("match.kifuNavigation.mainLineSuffix")}
-                                </span>
-                            )}
+                            <span>{choice.displayText}</span>
+                            <span className="text-wafuu-sumi-light font-normal">
+                                {t(
+                                    choice.isMainLine
+                                        ? "match.kifuView.mainLineTab"
+                                        : "match.kifuNavigation.variationTag",
+                                )}
+                            </span>
                         </button>
                     ))}
-                    {/* メインに昇格ボタン（メイン以外の分岐を選択中の場合） */}
                     {currentIndex > 0 && onPromoteToMain && (
                         <>
                             <div className="border-t border-border my-1" aria-hidden="true" />
@@ -145,7 +142,7 @@ export function KifuBranchSwitch({
                                 }}
                                 role="menuitem"
                                 tabIndex={-1}
-                                className="w-full px-3 py-1.5 text-left text-xs text-wafuu-shu hover:bg-accent/50 focus-visible:outline-none focus-visible:bg-accent/50 transition-colors duration-150"
+                                className="w-full px-3 py-1.5 text-left text-xs text-wafuu-shu hover:bg-muted focus-visible:focus-ring-inset transition-colors duration-150"
                             >
                                 {t("match.kifuNavigation.promoteBranchButton")}
                             </button>
