@@ -279,7 +279,6 @@
     "toolsHome.unseenMessage": "アプリを閉じている間に {count} 件が終わりました ({breakdown})。",
     "toolsHome.viewJobsButton": "ジョブを見る",
     "toolsHome.unseenLabel": "まだ見ていない結果",
-    "toolsHome.loadMoreButton": "さらに表示",
     "toolsHome.loadError": "ツールを読み込めませんでした: {detail}",
     "toolsForm.backButton": "ツールへ",
     "toolsForm.basicSectionTitle": "基本",

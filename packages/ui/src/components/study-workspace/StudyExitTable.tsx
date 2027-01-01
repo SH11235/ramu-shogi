@@ -4,6 +4,7 @@ import { t } from "@shogi/i18n";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { focusPanelOnRowRemoval, JumpMore, LIST_PAGE } from "../book-tree-viewer/BookTreeJump";
 import { valueClass } from "../book-tree-viewer/bookLabels";
+import { NativeSelect } from "../native-select";
 import { Switch } from "../switch";
 import {
     type ExitColumn,
@@ -129,8 +130,8 @@ function SortedExitTable({
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-1">
                 <label className="flex items-center gap-1">
                     {t("study.exitTable.lastMoverLabel")}
-                    <select
-                        className="rounded border border-border bg-background p-1"
+                    <NativeSelect
+                        className="h-8 py-0 pl-2 pr-9"
                         value={mover}
                         onChange={(event) => {
                             setMover(event.target.value as Player | "both");
@@ -140,7 +141,7 @@ function SortedExitTable({
                         <option value="both">{t("study.exitTable.bothMoversOption")}</option>
                         <option value="sente">{t("study.exitTable.senteMoverOption")}</option>
                         <option value="gote">{t("study.exitTable.goteMoverOption")}</option>
-                    </select>
+                    </NativeSelect>
                 </label>
                 {view.hasUnextended && (
                     <label htmlFor={candidateId} className="flex items-center gap-1">

@@ -279,7 +279,6 @@
     "toolsHome.unseenMessage": "Jobs finished while the app was closed: {count} ({breakdown}).",
     "toolsHome.viewJobsButton": "View jobs",
     "toolsHome.unseenLabel": "Result not viewed yet",
-    "toolsHome.loadMoreButton": "Show more",
     "toolsHome.loadError": "Could not load the tools: {detail}",
     "toolsForm.backButton": "Back to tools",
     "toolsForm.basicSectionTitle": "Basics",

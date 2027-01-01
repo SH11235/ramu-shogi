@@ -69,8 +69,6 @@ export function RshogiViewerListView({
                 onExpandRecentGames={(recent) => onListsChange?.({ recent })}
                 initialLiveGames={lists?.live}
                 onLiveGamesChange={(live) => onListsChange?.({ live })}
-                initialDraft={lists?.draft}
-                onDraftChange={(draft) => onListsChange?.({ draft })}
                 search={search}
                 onSearchChange={onSearchChange}
                 onSelectGame={(gameId, element) => selectGame(gameId, false, element)}

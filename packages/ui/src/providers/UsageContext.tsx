@@ -31,6 +31,8 @@ export type UsageEvents = {
             | "other";
         plies: number;
     };
+    /** 印（`data-usage-action`）を付けて押す要素が無い操作。選択欄で選ぶだけの検索など。 */
+    ui_action: { action: "viewer.search" };
     hint_request: Record<string, never>;
     analysis_start: { kind: "single" | "batch" };
     kifu_import: { format: KifuFormat };

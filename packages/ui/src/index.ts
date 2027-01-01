@@ -41,6 +41,7 @@ export { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS } from "./components/heading-styl
 export { Input } from "./components/input";
 export { ListFrame } from "./components/list-frame";
 export {
+    ListPageButton,
     ListRow,
     ListRows,
     ListRowText,

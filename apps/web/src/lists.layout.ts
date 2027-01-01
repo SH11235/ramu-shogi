@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { GameRecordDetail, GameRecordSummary } from "@shogi/api-contract";
+import { localizePath } from "@shogi/i18n";
 import {
     expectNoPageScroll,
     expectReachable,
@@ -72,9 +73,102 @@ const summary = (index: number): GameRecordSummary => ({
     finishedAt: "2026-12-01T10:30:00.000Z",
 });
 
-/** 条件の印を外すボタン。狭い幅では、すぐ上の欄に出ている対局場所と対局者名の印を省く。 */
-const conditionChips = (page: Page) =>
-    page.getByRole("list", { name: "適用中の条件" }).getByRole("button").filter({ visible: true });
+/** 条件の欄を一覧の左にいつも出す大きさ。ほかの大きさでは、条件の箱を押して面を開く。 */
+const isSide = ({ width, height }: { width: number; height: number }): boolean =>
+    width >= 1024 && height >= 600;
+
+const filterBox = (page: Page) => page.locator("[data-usage-action='viewer.search_detail']");
+const filterFields = (page: Page) => ({
+    対局者名: page.getByLabel("対局者名", { exact: true }),
+    イベント: page.getByLabel("イベント", { exact: true }),
+    対局場所: page.getByLabel("対局場所", { exact: true }),
+    終わり方: page.getByLabel("終わり方", { exact: true }),
+    この日から: page.getByLabel("終局した日（この日から）"),
+    この日まで: page.getByLabel("終局した日（この日まで）"),
+});
+/** 面を開かなくても、いつも見えている条件の操作。 */
+const filterControls = (page: Page, name: SizeName): Record<string, Locator> => ({
+    ...(isSide(SIZES[name]) ? filterFields(page) : { 条件の箱: filterBox(page) }),
+    すべて外す: button(page, "すべて外す"),
+});
+const sheetSubmit = (page: Page) => page.getByRole("dialog").locator("button[type=submit]");
+
+/** 条件の欄を触れるようにする。面を開く大きさでは、開く動きが終わるまで待つ。 */
+async function openFilters(page: Page, name: SizeName): Promise<void> {
+    if (isSide(SIZES[name])) return;
+    await filterBox(page).dispatchEvent("click");
+    await settleSheet(page);
+}
+
+/** 面を開いても、後ろの一覧と条件の箱が動かないことを確かめる。 */
+async function openFiltersStill(page: Page, name: SizeName): Promise<void> {
+    if (isSide(SIZES[name])) return;
+    await expectStill(
+        {
+            条件の箱: filterBox(page),
+            一覧の1行目: firstRow(page),
+            もっと見る: footerButtons(page).last(),
+        },
+        () => openFilters(page, name),
+    );
+}
+
+async function settleSheet(page: Page): Promise<void> {
+    await page.getByRole("dialog").evaluate(async (dialog) => {
+        await Promise.all(dialog.getAnimations().map((animation) => animation.finished));
+    });
+}
+
+/** 面と左の欄が、送らずに全部入っていることを確かめる。 */
+async function expectFiltersFit(page: Page): Promise<void> {
+    const hidden = await page
+        .locator("form")
+        .first()
+        .evaluate((form) => {
+            const scroller = form.closest("[role=dialog]") ? form.parentElement : form;
+            return scroller ? scroller.scrollHeight - scroller.clientHeight : Number.NaN;
+        });
+    expect(hidden, "条件の欄の隠れた高さ（px）").toBeLessThanOrEqual(0);
+}
+
+/** 面の中で日付の前後が逆でも、理由が 1 行で欄の左端にそろい、面の中を送らずに済むことを確かめる。 */
+async function expectReversedDatesFit(page: Page, locale: string): Promise<void> {
+    await page.locator("form input[type=date]").last().fill("2026-01-01");
+    await sheetSubmit(page).click();
+    const error = page.locator("form [role=alert]");
+    await expect(error).toBeVisible();
+    const { height, indent } = await error.evaluate((element) => {
+        const box = element.getBoundingClientRect();
+        const frame = document.querySelector("form fieldset")?.getBoundingClientRect();
+        return { height: box.height, indent: box.left - (frame?.left ?? Number.NaN) };
+    });
+    expect(height, `${locale}: 理由の文の高さ（px）`).toBeLessThanOrEqual(17);
+    expect(Math.abs(indent), `${locale}: 理由の文と欄の左端のずれ（px）`).toBeLessThanOrEqual(1);
+    await expectFiltersFit(page);
+}
+
+/** 条件の欄で見えている字の大きさ。縮めて見せる欄は、縮めた後の大きさで数える。 */
+const shownFontSizes = (page: Page): Promise<number[]> =>
+    page
+        .locator("form")
+        .first()
+        .evaluate((form) => {
+            const shown = [
+                ...form.querySelectorAll<HTMLElement>("input, span[aria-hidden]"),
+            ].filter(
+                (element) =>
+                    element.getClientRects().length > 0 &&
+                    element.textContent !== "–" &&
+                    !element.closest("a") &&
+                    getComputedStyle(element).visibility === "visible" &&
+                    getComputedStyle(element).color !== "rgba(0, 0, 0, 0)",
+            );
+            const sizes = shown.map((element) => {
+                const scale = element.getBoundingClientRect().width / element.offsetWidth;
+                return Math.round(Number.parseFloat(getComputedStyle(element).fontSize) * scale);
+            });
+            return [...new Set(sizes)];
+        });
 
 /** 欄と画面を途中まで送った量。先頭なら 0。 */
 const scrolledBy = (page: Page): Promise<number> =>
@@ -91,14 +185,27 @@ function hold(): { wait: Promise<void>; release: () => void } {
     return { wait, release };
 }
 
-/** 棋譜サーバーの応答を差し替える。`liveHold`・`playersHold` は、答えるまで待つ約束。 */
+/**
+ * 棋譜サーバーの応答を差し替える。`liveHold`・`playersHold`・`searchHold` は、答えるまで待つ約束。
+ * `searchTotal` は、検索の条件に合う棋譜の数。
+ */
 async function routeViewerApi(
     page: Page,
     {
         liveCount = 0,
         liveHold,
         playersHold,
-    }: { liveCount?: number; liveHold?: Promise<void>; playersHold?: Promise<void> } = {},
+        searchHold,
+        searchTotal = () => 230,
+        events = [],
+    }: {
+        liveCount?: number;
+        liveHold?: Promise<void>;
+        playersHold?: Promise<void>;
+        searchHold?: () => Promise<void> | undefined;
+        searchTotal?: (conditions: URLSearchParams) => number;
+        events?: readonly unknown[];
+    } = {},
 ): Promise<{ used: () => boolean }> {
     let isUsed = false;
     const game = (id: string) => ({
@@ -134,7 +241,7 @@ async function routeViewerApi(
             const number = Number(url.searchParams.get("page") ?? 1);
             const paged = { page: number, total_count: 230 };
             const headers = { "access-control-allow-origin": "*" };
-            if (path === "/games/events") return route.fulfill({ headers, json: { events: [] } });
+            if (path === "/games/events") return route.fulfill({ headers, json: { events } });
             if (path === "/games/live") {
                 await liveHold;
                 const start = Number(url.searchParams.get("cursor") ?? 0);
@@ -172,10 +279,19 @@ async function routeViewerApi(
                     },
                 });
             }
-            if (path === "/games/search" || url.searchParams.has("page")) {
+            if (path === "/games/search") {
+                await searchHold?.();
+                const total = searchTotal(url.searchParams);
+                const hasNext = number * 20 < total;
                 return route.fulfill({
                     headers,
-                    json: { ...paged, games: rows(`s${number}`, 20), page_size: 20 },
+                    json: {
+                        games: rows(`s${number}`, Math.min(20, total - (number - 1) * 20)),
+                        page: number,
+                        page_size: 20,
+                        has_next: hasNext,
+                        total_count: total,
+                    },
                 });
             }
             const cursor = Number(url.searchParams.get("cursor") ?? 0);
@@ -186,6 +302,14 @@ async function routeViewerApi(
         },
     );
     return { used: () => isUsed };
+}
+
+/** 検索の結果が出るまで待つ。差し替えた応答なら複数のページがあるので、ページ送りが出るまで待って true を返す。 */
+async function searchSettled(page: Page, api: { used: () => boolean }): Promise<boolean> {
+    await expect(page.locator("[data-list-scroll] > *").first()).toBeVisible();
+    await expect(page.locator("[data-list-scroll] [aria-busy]")).toHaveCount(0);
+    if (api.used()) await expect(footerButtons(page)).toHaveCount(2);
+    return api.used();
 }
 
 /** 接続先の無い配信は組み込みの見本をその場で出すので、応答を待たせる試験ができない。 */
@@ -237,76 +361,100 @@ for (const name of sizeNames) {
         const controls = {
             終局済みの棋譜: button(page, "終局済みの棋譜"),
             進行中の対局: button(page, /^進行中の対局/),
-            検索: button(page, "検索"),
-            詳細条件: button(page, /^詳細条件/),
-            クリア: button(page, "クリア"),
+            ...filterControls(page, name),
             もっと見る: footerButtons(page).last(),
         };
         await expectReachable(controls);
         if (isFill(name)) await expectNoPageScroll(page);
-        // 選択欄の文字は箱の中で切られてもページの幅に出ないので、文字の幅を別に測る。
-        const venueSpace = await page
-            .getByRole("combobox")
-            .first()
-            .evaluate((select) => {
-                const style = getComputedStyle(select);
-                const context = document.createElement("canvas").getContext("2d");
-                if (!(select instanceof HTMLSelectElement) || !context)
-                    throw new Error("選択欄がありません");
-                context.font = style.font;
-                const inner =
-                    select.clientWidth -
-                    parseFloat(style.paddingLeft) -
-                    parseFloat(style.paddingRight);
-                return inner - context.measureText(select.selectedOptions[0]?.text ?? "").width;
+        await openFiltersStill(page, name);
+        await expectReachable(filterFields(page));
+        await expectFiltersFit(page);
+        if (!isSide(SIZES[name])) {
+            await expectReachable({
+                決定: sheetSubmit(page),
+                やめる: button(page, "キャンセル"),
             });
-        expect(venueSpace, "対局場所の文字の右の余り（px）").toBeGreaterThanOrEqual(0);
-
-        // 一覧に重ねて開くので、下の行も動かない。
-        await expectStill({ ...controls, 一覧の1行目: firstRow(page) }, async () => {
-            await controls.詳細条件.click();
-            await page.locator("#rshogi-search-event").waitFor();
-        });
-        await expectReachable({
-            イベント: page.locator("#rshogi-search-event"),
-            終わり方: page.locator("#rshogi-search-result"),
-            この日から: page.locator("#rshogi-search-from"),
-            この日まで: page.locator("#rshogi-search-to"),
-            検索: controls.検索,
-            閉じる: controls.詳細条件,
-        });
+            // 今の条件は面の欄に出ているので、後ろの箱に同じ値を見せない。
+            await expect(filterBox(page).locator("span").first()).toBeHidden();
+        }
         await page.keyboard.press("Escape");
+        await expect(page.getByRole("dialog")).toBeHidden();
 
         await scrollList(page, name);
         await expectReachable(isFill(name) ? controls : { もっと見る: controls.もっと見る });
     });
 
-    test(`検索しても条件と一覧の場所が動かず、条件が多くてもページ送りが見える ${name}`, async ({
+    test(`条件を選んでも、0 件でも、外しても、条件と一覧の場所が動かず、条件が多くてもページ送りが見える ${name}`, async ({
         page,
         baseURL,
     }) => {
         await prepare(page, name, baseURL);
+        const api = await routeViewerApi(page, {
+            searchTotal: (conditions) =>
+                Number(conditions.get("to") ?? Infinity) < Date.UTC(2021, 0) ? 0 : 47,
+        });
         await page.goto("/rshogi-viewer");
         await firstRow(page).waitFor();
-        const player = page.getByPlaceholder("対局者名");
-        await player.fill("RAMU");
+        const still = {
+            ...filterControls(page, name),
+            一覧: page.locator("[data-list-scroll]"),
+            足: page.locator("[data-list-footer]"),
+        };
+        // スマートフォンでは、一覧の高さは行の数で変わる。
+        const options = { sizeMayChange: ["一覧"] } as const;
+        const fields = filterFields(page);
+        const steps: [string, () => Promise<unknown>][] = [
+            [
+                "名前",
+                async () => {
+                    await fields.対局者名.fill("RAMU");
+                    await fields.対局者名.press("Enter");
+                },
+            ],
+            [
+                "終わり方",
+                async () => {
+                    await fields.終わり方.selectOption("resignation");
+                    if (!isSide(SIZES[name])) await sheetSubmit(page).click();
+                },
+            ],
+            [
+                "日付",
+                async () => {
+                    await fields.この日から.fill("2020-01-01");
+                    await fields.この日から.press("Enter");
+                },
+            ],
+            [
+                "0 件",
+                async () => {
+                    await fields.この日まで.fill("2020-01-02");
+                    await fields.この日まで.press("Enter");
+                },
+            ],
+        ];
+        for (const [, act] of steps) {
+            await expectStill(
+                still,
+                async () => {
+                    await openFilters(page, name);
+                    await act();
+                    await expect(page.getByRole("dialog")).toBeHidden();
+                    await expect(page.locator("[data-list-scroll] [aria-busy]")).toHaveCount(0);
+                    await expect(page.getByRole("status")).toHaveText(/^検索結果/);
+                },
+                options,
+            );
+        }
         await expectStill(
-            {
-                検索: button(page, "検索"),
-                詳細条件: button(page, /^詳細条件/),
-                クリア: button(page, "クリア"),
-                一覧: page.locator("[data-list-scroll]"),
-                足: page.locator("[data-list-footer]"),
-            },
+            still,
             async () => {
-                await player.press("Enter");
-                await page
-                    .getByRole("navigation", { name: "検索結果のページネーション" })
-                    .waitFor();
+                await button(page, "すべて外す").click();
+                await expect(button(page, "もっと見る")).toBeVisible();
             },
-            // スマートフォンでは、一覧の高さは行の数で変わる。
-            { sizeMayChange: ["一覧"] },
+            options,
         );
+        await expect(button(page, "すべて外す")).toBeDisabled();
 
         const conditions = new URLSearchParams({
             name: "RAMU",
@@ -317,16 +465,69 @@ for (const name of sizeNames) {
         });
         await page.goto(`/rshogi-viewer?${conditions}`);
         const pagination = page.getByRole("navigation", { name: "検索結果のページネーション" });
+        // 組み込みの見本は 1 ページに収まり、ページ送りを出さない。
+        const isPaged = await searchSettled(page, api);
         await expectReachable({
-            名前の欄: page.getByPlaceholder("対局者名"),
-            クリア: button(page, "クリア"),
-            前へ: pagination.getByRole("button", { name: "前へ" }),
-            次へ: pagination.getByRole("button", { name: "次へ" }),
+            ...filterControls(page, name),
+            足: page.locator("[data-list-footer]"),
+            ...(isPaged && {
+                前へ: pagination.getByRole("button", { name: "前へ" }),
+                次へ: pagination.getByRole("button", { name: "次へ" }),
+            }),
         });
-        for (const chip of await conditionChips(page).all())
-            await expectReachable({ [(await chip.getAttribute("aria-label")) ?? "条件"]: chip });
         if (isFill(name)) await expectNoPageScroll(page);
-        await expect(page.locator("#rshogi-search-detail")).toBeHidden();
+    });
+
+    test(`1 ページ・複数のページ・0 件・検索中のどれでも、足の場所と高さが変わらない ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await prepare(page, name, baseURL);
+        const totals: Record<string, number> = { RAMU: 47, ONE: 7, NONE: 0 };
+        let answer: Promise<void> | undefined;
+        const api = await routeViewerApi(page, {
+            searchHold: () => answer,
+            searchTotal: (conditions) => totals[conditions.get("name") ?? ""],
+        });
+        await page.goto("/rshogi-viewer?name=RAMU");
+        await firstRow(page).waitFor();
+        test.skip(!api.used(), NEEDS_VIEWER_API);
+        const footer = page.locator("[data-list-footer]");
+        const still = { ...filterControls(page, name), 足: footer };
+        await expect(footer).toHaveText(/^47件中 1-20件/);
+        await expectReachable({ 前へ: button(page, "前へ"), 次へ: button(page, "次へ") });
+        await expectStill(still, async () => {
+            await button(page, "次へ").click();
+            await expect(footer).toHaveText(/^47件中 21-40件/);
+            await button(page, "次へ").click();
+            await expect(footer).toHaveText(/^47件中 41-47件/);
+        });
+        await expect(button(page, "次へ")).toHaveAttribute("aria-disabled", "true");
+
+        const player = filterFields(page).対局者名;
+        for (const [value, text, buttons] of [
+            ["ONE", /^7件$/, 0],
+            ["RAMU", /^47件中 1-20件/, 2],
+            ["NONE", /^$/, 0],
+            ["ONE", /^7件$/, 0],
+        ] as const) {
+            const { wait, release } = hold();
+            answer = wait;
+            await expectStill(still, async () => {
+                await openFilters(page, name);
+                await player.fill(value);
+                await player.press("Enter");
+                await expect(page.getByRole("dialog")).toBeHidden();
+                await expect(page.getByRole("status")).toHaveText("検索しています。");
+            });
+            await expectStill(still, async () => {
+                release();
+                await expect(footer).toHaveText(text);
+                await expect(page.getByRole("status")).toHaveText(/^検索結果/);
+            });
+            await expect(footerButtons(page)).toHaveCount(buttons);
+        }
+        if (isFill(name)) await expectNoPageScroll(page);
     });
 
     test(`進行中の対局へ切り替えても、切り替えと足が動かない ${name}`, async ({
@@ -341,7 +542,7 @@ for (const name of sizeNames) {
             {
                 終局済みの棋譜: button(page, "終局済みの棋譜"),
                 進行中の対局: live,
-                足: page.locator("[data-list-footer]"),
+                もっと見る: footerButtons(page).last(),
             },
             async () => {
                 await live.click();
@@ -379,37 +580,34 @@ for (const name of sizeNames) {
         expect(Math.abs(((await row.boundingBox())?.y ?? Number.NaN) - top)).toBeLessThanOrEqual(1);
     });
 
-    test(`棋譜を選ぶ画面でも、詳細条件とページ送りが画面の中にあり、開閉で動かない ${name}`, async ({
+    test(`棋譜を選ぶ画面でも、条件の全部とページ送りが画面の中にあり、開閉で動かない ${name}`, async ({
         page,
         baseURL,
     }) => {
         await prepare(page, name, baseURL);
+        const api = await routeViewerApi(page);
         await page.goto("/studies/new");
         await lengthenList(page);
-        const search = button(page, "検索");
-        const details = button(page, /^詳細条件/);
-        const more = footerButtons(page).last();
-        await expectReachable({ 検索: search, 詳細条件: details, もっと見る: more });
+        const controls = {
+            ...filterControls(page, name),
+            もっと見る: footerButtons(page).last(),
+        };
+        await expectReachable(controls);
         if (isFill(name)) await expectNoPageScroll(page);
-        await expectStill(
-            { 検索: search, 詳細条件: details, もっと見る: more, 一覧の1行目: firstRow(page) },
-            async () => {
-                await details.click();
-                await page.locator("#rshogi-search-event").waitFor();
-            },
-        );
+        await openFiltersStill(page, name);
+        const fields = filterFields(page);
+        await expectReachable(fields);
+        await expectFiltersFit(page);
+        await fields.対局者名.fill("RAMU");
+        await fields.対局者名.press("Enter");
+        await expect(page.getByRole("dialog")).toBeHidden();
+        const isPaged = await searchSettled(page, api);
         await expectReachable({
-            イベント: page.locator("#rshogi-search-event"),
-            終わり方: page.locator("#rshogi-search-result"),
-            この日から: page.locator("#rshogi-search-from"),
-            この日まで: page.locator("#rshogi-search-to"),
-        });
-        await page.getByPlaceholder("対局者名").fill("RAMU");
-        await page.getByPlaceholder("対局者名").press("Enter");
-        await expect(footerButtons(page)).toHaveCount(2);
-        await expectReachable({
-            前へ: footerButtons(page).first(),
-            次へ: footerButtons(page).last(),
+            足: page.locator("[data-list-footer]"),
+            ...(isPaged && {
+                前へ: footerButtons(page).first(),
+                次へ: footerButtons(page).last(),
+            }),
         });
     });
 
@@ -503,20 +701,14 @@ for (const name of sizeNames) {
         baseURL,
     }) => {
         await prepare(page, name, baseURL);
+        const api = await routeViewerApi(page);
         await page.goto(
             "/en/rshogi-viewer?name=RAMU&result=resignation&from=2026-01-01&to=2026-12-31",
         );
         const live = button(page, /^Live games/);
-        await button(page, "Clear").waitFor();
-        for (const chip of await page
-            .getByRole("list", { name: "Active filters" })
-            .locator("button > span:not([aria-hidden])")
-            .filter({ visible: true })
-            .all())
-            expect(
-                await chip.evaluate((element) => element.scrollWidth - element.clientWidth),
-            ).toBe(0);
-        await expectReachable({ 前へ: button(page, "Previous"), 次へ: button(page, "Next") });
+        await button(page, "Clear all").waitFor();
+        if (await searchSettled(page, api))
+            await expectReachable({ 前へ: button(page, "Previous"), 次へ: button(page, "Next") });
         await expectStill(
             { 終局済みの棋譜: button(page, "Finished games"), 進行中の対局: live },
             async () => {
@@ -1150,41 +1342,275 @@ for (const [name, size] of [
     }
 }
 
+/** 大会の名前は長く、訳されないので、どの言語でも同じ長さで入る。 */
+const LONG_EVENT = "第36回世界コンピュータ将棋選手権 決勝";
+
 for (const [name, size] of [
+    ["wide", { width: 1920, height: 1080 }],
+    ["laptop", SIZES.laptop],
+    ["narrow-pc", { width: 1024, height: 600 }],
     ["tablet-768", { width: 768, height: 1024 }],
-    ["tablet-820", { width: 820, height: 1180 }],
     ["sp", SIZES.sp],
+    ["se", SIZES.se],
     ["android", SIZES.android],
     ["landscape-812", LANDSCAPE_SIZES["landscape-812"]],
+    ["landscape-667", LANDSCAPE_SIZES["landscape-667"]],
+    ["landscape-640", { width: 640, height: 360 }],
 ] as const) {
-    test(`条件を全部入れても、印どうしが重ならず、どれも送らずに外せる ${name}`, async ({
+    test(`条件を全部入れても、4 つの言語でどれも読めて、送らずに外せる ${name}`, async ({
         page,
         baseURL,
     }) => {
         await prepare(page, "sp", baseURL);
         await page.setViewportSize(size);
+        const api = await routeViewerApi(page, {
+            events: [
+                {
+                    event: "WCSC36-final",
+                    source: "wdoor",
+                    games: 120,
+                    meta: {
+                        title: LONG_EVENT,
+                        organizer: "コンピュータ将棋協会",
+                        official_url: "https://example.org/wcsc36/",
+                        kifu_source_url: "https://example.org/wcsc36/kifu/",
+                    },
+                },
+            ],
+        });
         const conditions = new URLSearchParams({
-            name: "RAMU",
-            venue: "other",
-            event: "サンプル大会",
-            result: "resignation",
-            from: "2026-01-01",
+            name: "SuperLongEngineName_2026",
+            venue: "floodgate",
+            event: "WCSC36-final",
+            result: "oute_sennichite",
+            from: "2026-10-01",
             to: "2026-12-31",
         });
-        await page.goto(`/rshogi-viewer?${conditions}`);
-        await conditionChips(page).first().waitFor();
-        const chips = await conditionChips(page).all();
-        expect(chips.length, "欄に出ていない 4 つの条件").toBe(4);
-        let right = 0;
-        for (const chip of chips) {
-            await expectReachable({ 条件の印: chip });
-            const box = await chip.boundingBox();
-            expect(box?.x, "左隣の印の右端より右").toBeGreaterThanOrEqual(right);
-            expect(box?.width, "文字を読める幅（px）").toBeGreaterThanOrEqual(48);
-            right = (box?.x ?? 0) + (box?.width ?? 0);
+        for (const locale of ["ja", "en", "zh-CN", "zh-TW"] as const) {
+            await page.goto(`${localizePath("/rshogi-viewer", locale)}?${conditions}`);
+            await searchSettled(page, api);
+            if (!isSide(size)) {
+                // 日付は省略すると値が読めなくなるので、箱の中でいつも全部見せる。
+                const cut = await filterBox(page)
+                    .locator(".tabular-nums")
+                    .evaluate((dates) => {
+                        const line = dates.parentElement?.getBoundingClientRect();
+                        return dates.getBoundingClientRect().right - (line?.right ?? Number.NaN);
+                    });
+                expect(cut, `${locale}: 日付の、箱の行からはみ出した幅（px）`).toBeLessThanOrEqual(
+                    1,
+                );
+                await filterBox(page).click();
+                await settleSheet(page);
+                await expectReachable({ 決定: sheetSubmit(page) });
+            }
+            const clears = page.locator("form button[aria-label][title]");
+            await expect(clears).toHaveCount(5);
+            for (const clear of await clears.all())
+                await expectReachable({ [`${locale}: 外すボタン`]: clear });
+            if (size.width !== 1024) await expectFiltersFit(page);
+            if (!isSide(size)) await expectReversedDatesFit(page, locale);
+            expect(await shownFontSizes(page), `${locale}: 5 つの条件の字の大きさ（px）`).toEqual([
+                14,
+            ]);
+            if (api.used()) {
+                for (const link of await page
+                    .getByTestId("rshogi-event-links")
+                    .getByRole("link")
+                    .all())
+                    await expectReachable({ [`${locale}: 大会のリンク`]: link });
+                await expect(page.locator("form").getByText(/決勝$/).first()).toBeVisible();
+            }
+            expect(
+                await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+            ).toBeLessThanOrEqual(0);
         }
     });
 }
+
+for (const name of ["se", "android"] as const) {
+    test(`条件を入れても、一覧が 3 行以上見える ${name}`, async ({ page, baseURL }) => {
+        await prepare(page, name, baseURL);
+        await page.goto("/rshogi-viewer?name=RAMU&result=resignation&from=2026-01-01");
+        await lengthenList(page);
+        const visible = await page.evaluate(() => {
+            const footer = document.querySelector("[data-list-footer]")?.getBoundingClientRect();
+            return [...document.querySelectorAll("[data-list-scroll] li")].filter(
+                (row) => row.getBoundingClientRect().bottom <= (footer?.top ?? 0),
+            ).length;
+        });
+        expect(visible).toBeGreaterThanOrEqual(3);
+    });
+}
+
+test("選ぶとすぐ URL に載り、打ちかけの日付では検索せず、戻る・進むで欄も戻る laptop", async ({
+    page,
+    baseURL,
+}) => {
+    await prepare(page, "laptop", baseURL);
+    await page.goto("/rshogi-viewer");
+    await firstRow(page).waitFor();
+    const fields = filterFields(page);
+    await fields.終わり方.selectOption("resignation");
+    await expect(page).toHaveURL(/\?result=resignation$/);
+    await fields.この日から.fill("0202-10-01");
+    await page.waitForTimeout(1000);
+    await expect(page).toHaveURL(/\?result=resignation$/);
+    await fields.この日から.fill("2026-10-01");
+    await expect(page).toHaveURL(/\?result=resignation&from=2026-10-01$/);
+    await fields.この日まで.fill("2026-10-20");
+    await expect(page).toHaveURL(/&to=2026-10-20$/);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\?result=resignation$/);
+    await expect(fields.この日から).toHaveValue("");
+    await page.goBack();
+    await expect(fields.終わり方).toHaveValue("");
+    await page.goForward();
+    await expect(fields.終わり方).toHaveValue("resignation");
+});
+
+test("対局者名は、欄を離れるか消すだけで一覧に効き、日付の × で打った名前が消えない laptop", async ({
+    page,
+    baseURL,
+}) => {
+    await prepare(page, "laptop", baseURL);
+    await page.goto("/rshogi-viewer?name=Panda&from=2026-12-01");
+    const { 対局者名: player, この日から: from } = filterFields(page);
+    await player.fill("");
+    await expect(page).toHaveURL(/\?from=2026-12-01$/);
+    await expect(player).toBeFocused();
+    await player.fill("QQ");
+    await button(page, "終局した日 を外す").click();
+    await expect(page).toHaveURL(/\?name=QQ$/);
+    await expect(player).toHaveValue("QQ");
+    await expect(from).toHaveValue("");
+    await player.fill("RAMU");
+    await player.press("Tab");
+    await expect(page).toHaveURL(/\?name=RAMU$/);
+    await expect(filterFields(page).イベント).toBeFocused();
+});
+
+test("検索に使えない日付も、× か「すべて外す」で消せる laptop", async ({ page, baseURL }) => {
+    await prepare(page, "laptop", baseURL);
+    await page.goto("/rshogi-viewer");
+    await firstRow(page).waitFor();
+    const { 対局者名: player, この日から: from, この日まで: to } = filterFields(page);
+    const clear = button(page, "終局した日 を外す");
+    const error = page.locator("form [role=alert]");
+    const expectEmpty = async () => {
+        await page.waitForTimeout(800);
+        await expect(from).toHaveValue("");
+        await expect(to).toHaveValue("");
+        await expect(error).toHaveCount(0);
+        await expect(clear).toHaveCount(0);
+        await expect(page).toHaveURL(/\/rshogi-viewer$/);
+    };
+    await from.fill("0020-12-20");
+    await clear.click();
+    await expectEmpty();
+    await from.fill("2026-12-20");
+    await to.fill("2026-12-10");
+    await clear.click();
+    await expectEmpty();
+    await from.fill("2026-12-20");
+    await clear.click();
+    await expectEmpty();
+    for (const remove of [clear, button(page, "すべて外す")]) {
+        await from.click({ position: { x: 5, y: 15 } });
+        await page.keyboard.type("10");
+        await player.click();
+        await expect(error).toHaveText("日付の入力が途中です。");
+        await remove.click();
+        await expectEmpty();
+        expect(await from.evaluate((input) => (input as HTMLInputElement).validity.badInput)).toBe(
+            false,
+        );
+    }
+});
+
+test("片側の日付が途中の間は、もう片側の日付でも検索せず、打ちかけを消すと検索する laptop", async ({
+    page,
+    baseURL,
+}) => {
+    await prepare(page, "laptop", baseURL);
+    await page.goto("/rshogi-viewer");
+    await firstRow(page).waitFor();
+    const { この日から: from, この日まで: to } = filterFields(page);
+    await from.fill("2026-10-01");
+    await to.click({ position: { x: 5, y: 15 } });
+    // 2 桁打つと、月が先に並ぶブラウザでは次の欄へ移り、Backspace 1 回で消えない。
+    await page.keyboard.type("1");
+    expect(await to.evaluate((input) => (input as HTMLInputElement).validity.badInput)).toBe(true);
+    await page.waitForTimeout(1500);
+    await expect(page).toHaveURL(/\/rshogi-viewer$/);
+    await page.keyboard.press("Backspace");
+    await expect(page).toHaveURL(/\?from=2026-10-01$/);
+    await expect(to).toBeFocused();
+});
+
+test("検索に使えない日付の URL で開くと、欄にも URL にも残さない laptop", async ({
+    page,
+    baseURL,
+}) => {
+    await prepare(page, "laptop", baseURL);
+    const { この日から: from, この日まで: to } = filterFields(page);
+    for (const dates of ["from=2026-10-05&to=2026-10-01", "from=2026-02-31"]) {
+        await page.goto(`/rshogi-viewer?result=resignation&${dates}`);
+        await firstRow(page).waitFor();
+        await expect(page).toHaveURL(/\?result=resignation$/);
+        await expect(from).toHaveValue("");
+        await expect(to).toHaveValue("");
+    }
+});
+
+test("条件の面を開いたまま広げて狭く戻しても、入れかけの面を出し直さない", async ({
+    page,
+    baseURL,
+}) => {
+    await prepare(page, "sp", baseURL);
+    const narrow = { width: 768, height: 1024 };
+    await page.setViewportSize(narrow);
+    await page.goto("/rshogi-viewer");
+    await firstRow(page).waitFor();
+    await filterBox(page).click();
+    const { 対局者名: player, 終わり方: result } = filterFields(page);
+    await player.fill("RAMU");
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(player).toHaveValue("");
+    await result.selectOption("resignation");
+    await expect(page).toHaveURL(/\?result=resignation$/);
+    await page.setViewportSize(narrow);
+    await expect(filterBox(page)).toContainText("投了");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await filterBox(page).click();
+    await expect(player).toHaveValue("");
+    await expect(result).toHaveValue("resignation");
+});
+
+test("短い対局者名の後ろに空きを作らず、長い名前は箱の中で縮める se", async ({ page, baseURL }) => {
+    await prepare(page, "se", baseURL);
+    for (const name of ["A", "Iris", "水匠", "SuperLongEngineName_2026_Tournament_Edition"]) {
+        const conditions = new URLSearchParams({ name, result: "resignation", from: "2020-10-01" });
+        await page.goto(`/rshogi-viewer?${conditions}`);
+        const { slack, overflow } = await filterBox(page)
+            .locator("[data-name]")
+            .evaluate((element) => {
+                const text = document.createRange();
+                text.selectNodeContents(element.firstElementChild ?? element);
+                const line = element.parentElement;
+                return {
+                    slack:
+                        element.getBoundingClientRect().width - text.getBoundingClientRect().width,
+                    overflow: line ? line.scrollWidth - line.clientWidth : Number.NaN,
+                };
+            });
+        // 省いた名前の後ろには、1 字に満たない端数が残る。
+        expect(slack, `${name} の後ろの空き（px）`).toBeLessThan(name.length > 10 ? 12 : 1);
+        expect(overflow, `${name}: 行からのはみ出し（px）`).toBeLessThanOrEqual(0);
+    }
+});
 
 for (const [name, size] of [
     ["sp", SIZES.sp],
@@ -1233,9 +1659,7 @@ for (const name of ["laptop", "short"] as const) {
                 {
                     終局済みの棋譜: button(page, "終局済みの棋譜"),
                     進行中の対局: live,
-                    検索: button(page, "検索"),
-                    詳細条件: button(page, /^詳細条件/),
-                    クリア: button(page, "クリア"),
+                    ...filterControls(page, name),
                     一覧の1行目: firstRow(page),
                     もっと見る: footerButtons(page).last(),
                 },
@@ -1284,8 +1708,9 @@ for (const name of ["laptop", "short"] as const) {
         const range = page.locator("[data-list-footer] p");
         await scrollList(page, name);
         await expect.poll(() => scrolledBy(page)).toBeGreaterThan(0);
-        // 条件の欄はページと一緒に送れるので、送らずに押す。
-        await page.locator("[data-usage-action='viewer.search']").dispatchEvent("click");
+        // 条件の箱はページと一緒に送れるので、送らずに開く。
+        await openFilters(page, name);
+        await filterFields(page).対局者名.press("Enter");
         await expect.poll(() => scrolledBy(page)).toBe(0);
 
         for (const url of ["/rshogi-viewer?name=RAMU", "/rshogi-viewer/players/player-1"]) {
@@ -1398,7 +1823,7 @@ for (const path of ["/rshogi-viewer/", "/Rshogi-Viewer", "/en/rshogi-viewer/"]) 
 }
 
 for (const name of sizeNames) {
-    test(`マイ棋譜と観戦の棋譜を行き来しても、続きの行と、検索していない入力が残る ${name}`, async ({
+    test(`マイ棋譜と観戦の棋譜を行き来しても、続きの行と、打った対局者名が残る ${name}`, async ({
         page,
         baseURL,
     }) => {
@@ -1414,15 +1839,16 @@ for (const name of sizeNames) {
             });
         });
         await page.goto("/studies/new");
-        const player = page.getByRole("textbox", { name: "名前" });
-        await player.fill("RA");
+        // 欄を離れると検索に効く。条件を面に入れる大きさでは、決定しない入力は面を閉じると捨てる。
+        const player = isSide(SIZES[name]) ? filterFields(page).対局者名 : null;
+        await player?.fill("RA");
         const rows = page.locator("[data-list-scroll] li");
         await page.locator("#new-study-tab-games").click();
         await expect(rows).toHaveCount(20);
         await footerButtons(page).click();
         await expect(rows).toHaveCount(40);
         await page.locator("#new-study-tab-rshogi").click();
-        await expect(player).toHaveValue("RA");
+        if (player) await expect(player).toHaveValue("RA");
         await page.locator("#new-study-tab-games").click();
         await expect(rows).toHaveCount(40);
     });
