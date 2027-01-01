@@ -18,7 +18,7 @@ export function KifuViewModeTabs({
     branchCount: number;
     selectedBranch: SelectedBranch | null;
     onChange: (mode: KifuViewMode) => void;
-    /** 行の右端に置く、いまの手の分岐の切り替え。無い手でも場所を取り、手を送ってもタブを動かさない。 */
+    /** 行の右端に置く部品。 */
     trailing?: ReactNode;
     className?: string;
 }): ReactElement {
@@ -85,9 +85,7 @@ export function KifuViewModeTabs({
                     )}
                 </button>
             )}
-            <div className="flex h-8 min-w-[5.75rem] shrink-0 items-center justify-end">
-                {trailing}
-            </div>
+            {trailing}
         </div>
     );
 }

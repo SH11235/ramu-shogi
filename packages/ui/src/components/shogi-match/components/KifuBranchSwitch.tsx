@@ -1,9 +1,42 @@
 import { t } from "@shogi/i18n";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useRef, useState } from "react";
 import { ChevronIcon } from "../../chevron-icon";
 import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
 import { handleMenuKeyDown } from "../utils/menuKeyNavigation";
+
+function BranchPosition({ current, count }: { current: number; count: number }): ReactElement {
+    return (
+        <>
+            <span>{t("match.kifuNavigation.branchesButton")}</span>
+            <span className="text-wafuu-shu font-medium tabular-nums">
+                {current}/{count}
+            </span>
+            <ChevronIcon />
+        </>
+    );
+}
+
+/** 棋譜の中でいちばん多い分岐の数で幅を取り、切り替えが出入りしても隣のタブを動かさない。 */
+export function KifuBranchSwitchSlot({
+    maxCount,
+    children,
+}: {
+    maxCount: number;
+    children?: ReactNode;
+}): ReactElement {
+    return (
+        <div className="grid h-8 shrink-0 items-center justify-items-end">
+            <div
+                aria-hidden="true"
+                className="invisible col-start-1 row-start-1 flex items-center gap-1 whitespace-nowrap border px-2 text-xs"
+            >
+                <BranchPosition current={maxCount} count={maxCount} />
+            </div>
+            <div className="col-start-1 row-start-1">{children}</div>
+        </div>
+    );
+}
 
 /** いまの手で手順が分かれているときに、進む手順を選ぶボタンとメニュー。 */
 export function KifuBranchSwitch({
@@ -27,7 +60,7 @@ export function KifuBranchSwitch({
         setOpen(false);
     };
     return (
-        <Popover open={open} onOpenChange={setOpen}>
+        <Popover open={open && !disabled} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
                 <button
                     type="button"
@@ -44,11 +77,7 @@ export function KifuBranchSwitch({
                                         ${disabled ? "opacity-40 cursor-not-allowed" : "hover:bg-muted/60 cursor-pointer"}
                                     `}
                 >
-                    <span>{t("match.kifuNavigation.branchesButton")}</span>
-                    <span className="text-wafuu-shu font-medium">
-                        {currentIndex + 1}/{count}
-                    </span>
-                    <ChevronIcon />
+                    <BranchPosition current={currentIndex + 1} count={count} />
                 </button>
             </PopoverTrigger>
             <PopoverContent

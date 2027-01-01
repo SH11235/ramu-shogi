@@ -1732,7 +1732,7 @@
     "match.kifuBranches.currentBranchLength": "{count, plural, other {#手}}的分支",
     "match.kifuBranches.emptyMessage": "沒有分支",
     "match.kifuBranches.lengthLabel": "{count, plural, other {#手}}",
-    "match.kifuBranches.listDescription": "從本譜分出的變化清單。選擇後顯示其著法。",
+    "match.kifuBranches.listDescription": "從本譜分出的變化清單。",
     "match.kifuBranches.missingBranchMessage": "沒有分支資料",
     "match.kifuBranches.pathEntry": "{ply, plural, other {第#手}}變化",
     "match.kifuBranches.reanalyzeButton": "重新分析",

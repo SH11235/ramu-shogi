@@ -1732,7 +1732,7 @@
     "match.kifuBranches.currentBranchLength": "{count, plural, other {#手}}的分支",
     "match.kifuBranches.emptyMessage": "暂无分支",
     "match.kifuBranches.lengthLabel": "{count, plural, other {#手}}",
-    "match.kifuBranches.listDescription": "从本谱分出的变化列表。选择后显示其着法。",
+    "match.kifuBranches.listDescription": "从本谱分出的变化列表。",
     "match.kifuBranches.missingBranchMessage": "没有分支数据",
     "match.kifuBranches.pathEntry": "{ply, plural, other {第#手}}变化",
     "match.kifuBranches.reanalyzeButton": "重新分析",

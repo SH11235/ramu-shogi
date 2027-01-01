@@ -1732,7 +1732,7 @@
     "match.kifuBranches.currentBranchLength": "{count, plural, other {#手}}の分岐",
     "match.kifuBranches.emptyMessage": "分岐がありません",
     "match.kifuBranches.lengthLabel": "{count, plural, other {#手}}",
-    "match.kifuBranches.listDescription": "本譜から分かれた手順の一覧です。選ぶと手順を表示します。",
+    "match.kifuBranches.listDescription": "本譜から分かれた手順の一覧です。",
     "match.kifuBranches.missingBranchMessage": "分岐データがありません",
     "match.kifuBranches.pathEntry": "{ply, plural, other {#手目}}変化",
     "match.kifuBranches.reanalyzeButton": "再解析",

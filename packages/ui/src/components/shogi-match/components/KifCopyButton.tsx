@@ -86,10 +86,11 @@ export function KifCopyButton({
                     {t("match.kifCopy.clipboardError")}
                 </p>
             ) : (
-                // 棋譜の欄は狭いので、失敗の文の場所を空けておかず、ボタンの下に重ねて出す。
+                // 棋譜の欄は狭いので、失敗の文の場所を空けておかず、手送りに重ならないボタンの上に出す。
                 <Popover open={result === "failed"} onOpenChange={dismiss}>
                     <PopoverAnchor className="absolute inset-0 -z-10" />
                     <PopoverContent
+                        side="top"
                         align="end"
                         sideOffset={4}
                         className="w-56 p-2"

@@ -218,7 +218,7 @@
     "kifuBranches.currentBranchLength": "{count, plural, other {#手}}の分岐",
     "kifuBranches.emptyMessage": "分岐がありません",
     "kifuBranches.lengthLabel": "{count, plural, other {#手}}",
-    "kifuBranches.listDescription": "本譜から分かれた手順の一覧です。選ぶと手順を表示します。",
+    "kifuBranches.listDescription": "本譜から分かれた手順の一覧です。",
     "kifuBranches.missingBranchMessage": "分岐データがありません",
     "kifuBranches.pathEntry": "{ply, plural, other {#手目}}変化",
     "kifuBranches.reanalyzeButton": "再解析",

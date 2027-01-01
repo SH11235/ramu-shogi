@@ -30,7 +30,7 @@ import { EvalHintBanner } from "./EvalHintBanner";
 import { ExpandedMoveDetails } from "./ExpandedMoveDetails";
 import { InlineBranchList } from "./InlineBranchList";
 import { KifCopyButton } from "./KifCopyButton";
-import { KifuBranchSwitch } from "./KifuBranchSwitch";
+import { KifuBranchSwitch, KifuBranchSwitchSlot } from "./KifuBranchSwitch";
 import { KifuBranchListView, KifuSelectedBranchView } from "./KifuBranchViews";
 import { KifuEvalToggle } from "./KifuEvalToggle";
 import { KifuMoveRow } from "./KifuMoveRow";
@@ -231,7 +231,12 @@ export function KifuPanel({
 
     const moveNotation = useMoveDisplayNotation();
     const branches: BranchSummary[] = kifuTree ? getAllBranches(kifuTree, moveNotation) : [];
-    const hasBranches = branches.length > 0;
+    // 分岐の一覧は深い手を省くので、切り替えを出すかどうかは木から直接決める
+    let maxBranchCount = 0;
+    for (const node of kifuTree?.nodes.values() ?? []) {
+        maxBranchCount = Math.max(maxBranchCount, node.children.length);
+    }
+    const hasBranches = maxBranchCount > 1;
 
     // 手数ごとの分岐をグルーピング（インライン表示用）
     const branchesByPlyMap = groupBranchesByPly(branches);
@@ -288,7 +293,7 @@ export function KifuPanel({
     return (
         <TooltipProvider delayDuration={300}>
             <Card elevation="raised" className="w-[var(--panel-width)] p-3">
-                <div className="mb-1.5 grid grid-cols-[1fr_auto_auto] items-center gap-2">
+                <div className="mb-2 grid grid-cols-[1fr_auto_auto] items-center gap-2">
                     <div className="flex items-baseline gap-2">
                         <span className={SECTION_TITLE_CLASS}>{t("match.kifuPanel.heading")}</span>
                         {!hideMoveCount && (
@@ -319,13 +324,7 @@ export function KifuPanel({
                                 onAnalysisSettingsChange={onAnalysisSettingsChange}
                                 onStartBatchAnalysis={onStartBatchAnalysis}
                                 onStartTreeBatchAnalysis={onStartTreeBatchAnalysis}
-                                hasBranches={
-                                    kifuTree
-                                        ? Array.from(kifuTree.nodes.values()).some(
-                                              (n) => n.children.length > 1,
-                                          )
-                                        : false
-                                }
+                                hasBranches={hasBranches}
                                 isRunning={batchAnalysis?.isRunning ?? false}
                                 analysisNnueSelection={analysisNnueSelection}
                                 onAnalysisNnueSelectionChange={onAnalysisNnueSelectionChange}
@@ -362,14 +361,18 @@ export function KifuPanel({
                         selectedBranch={selectedBranch}
                         onChange={changeViewMode}
                         trailing={
-                            navigation?.branchInfo?.hasBranches && (
-                                <KifuBranchSwitch
-                                    currentIndex={navigation.branchInfo.currentIndex}
-                                    count={navigation.branchInfo.count}
-                                    onSwitch={navigation.branchInfo.onSwitch}
-                                    onPromoteToMain={navigation.branchInfo.onPromoteToMain}
-                                    disabled={navigationDisabled}
-                                />
+                            navigation && (
+                                <KifuBranchSwitchSlot maxCount={maxBranchCount}>
+                                    {navigation.branchInfo?.hasBranches && (
+                                        <KifuBranchSwitch
+                                            currentIndex={navigation.branchInfo.currentIndex}
+                                            count={navigation.branchInfo.count}
+                                            onSwitch={navigation.branchInfo.onSwitch}
+                                            onPromoteToMain={navigation.branchInfo.onPromoteToMain}
+                                            disabled={navigationDisabled}
+                                        />
+                                    )}
+                                </KifuBranchSwitchSlot>
                             )
                         }
                         className="mb-1"

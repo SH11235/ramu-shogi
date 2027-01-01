@@ -68,4 +68,13 @@ describe("KifuBranchSwitch", () => {
             await waitFor(() => expect(document.activeElement).toBe(trigger));
         }
     });
+
+    it("開いている間に無効になったら、メニューを閉じる", () => {
+        const props = { currentIndex: 0, count: 2, onSwitch: vi.fn() };
+        const { rerender } = render(<KifuBranchSwitch {...props} />);
+        openMenu();
+        expect(screen.getByRole("menu")).toBeTruthy();
+        rerender(<KifuBranchSwitch {...props} disabled />);
+        expect(screen.queryByRole("menu")).toBeNull();
+    });
 });

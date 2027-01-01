@@ -218,7 +218,7 @@
     "kifuBranches.currentBranchLength": "{count, plural, other {#手}}的分支",
     "kifuBranches.emptyMessage": "沒有分支",
     "kifuBranches.lengthLabel": "{count, plural, other {#手}}",
-    "kifuBranches.listDescription": "從本譜分出的變化清單。選擇後顯示其著法。",
+    "kifuBranches.listDescription": "從本譜分出的變化清單。",
     "kifuBranches.missingBranchMessage": "沒有分支資料",
     "kifuBranches.pathEntry": "{ply, plural, other {第#手}}變化",
     "kifuBranches.reanalyzeButton": "重新分析",
