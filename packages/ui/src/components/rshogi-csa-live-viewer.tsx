@@ -947,7 +947,14 @@ export function RshogiLiveMobileHeader({
             </div>
             {/* 評価値が無い間も場所を取り、始まったときや終わったときに盤を動かさない。 */}
             <LiveEvalBar value={wireEvalToReviewEval(latestEvalCp)} />
-            {onReconnect && notice && <PassingNotice key={notice} text={notice} />}
+            {onReconnect && notice && (
+                // 横向きの狭い右列では、すぐ下の行の右に反転や設定のボタンが並ぶので、左に細く出して隠さない。
+                <PassingNotice
+                    key={notice}
+                    text={notice}
+                    className="absolute right-0 top-full z-30 mt-1 max-w-56 landscape-phone:left-0 landscape-phone:right-auto landscape-phone:max-w-40"
+                />
+            )}
         </section>
     );
 }
@@ -966,18 +973,26 @@ function streamErrorText(error: unknown): string {
         : t("viewer.live.streamError", { detail });
 }
 
-/** ボタンの下に重ねて出し、盤を隠し続けないようしばらくで消える文。 */
-function PassingNotice({ text }: { text: string }): ReactElement | null {
+/** 盤を隠し続けないよう、しばらくで消える文。重ねる位置は `className` で渡す。 */
+function PassingNotice({
+    text,
+    className,
+}: {
+    text: string;
+    className: string;
+}): ReactElement | null {
     const [shown, setShown] = useState(true);
     useEffect(() => {
         const timer = setTimeout(() => setShown(false), NOTICE_MS);
         return () => clearTimeout(timer);
     }, []);
     return shown ? (
-        // 横向きの狭い右列では、すぐ下の行の右に反転や設定のボタンが並ぶので、左に細く出して隠さない。
         <p
             role="alert"
-            className="pointer-events-none absolute right-0 top-full z-30 mt-1 w-max max-w-56 landscape-phone:left-0 landscape-phone:right-auto landscape-phone:max-w-40 rounded-md border border-border bg-card px-2 py-1 shadow-popover"
+            className={cn(
+                "pointer-events-none w-max rounded-md border border-border bg-card px-2 py-1 shadow-popover",
+                className,
+            )}
         >
             {text}
         </p>
