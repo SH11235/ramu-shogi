@@ -421,27 +421,14 @@ export function studyCandidateArrowPlan(
     const side = node.positionAfter.turn;
     const top = candidates.find((candidate) => candidate.rank === 1) ?? candidates[0];
     const best = top?.score ?? null;
-    const drawable = candidates.slice(0, count).flatMap((candidate, index) => {
+    return candidates.slice(0, count).flatMap((candidate, index) => {
         const usi: string | undefined = candidate.pv[0];
         const emphasis = index === 0 ? "primary" : candidateEmphasis(best, candidate.score);
         const arrow = usi ? studyMoveArrow(usi, side, emphasis) : null;
-        return arrow ? [{ candidate, usi, arrow }] : [];
+        if (!arrow) return [];
+        const label = candidate === top ? t("study.boardArrow.nextLabel", { side }) : undefined;
+        return [{ usi, arrow: { ...arrow, rank: candidate.rank, ...(label && { label }) } }];
     });
-    // 成と不成、同じマスへの別の駒打ちは絵が重なって読めないので、上の候補だけを描く。
-    const plan = drawable.filter(
-        ({ arrow }, index) =>
-            !drawable
-                .slice(0, index)
-                .some((above) => above.arrow.from === arrow.from && above.arrow.to === arrow.to),
-    );
-    return plan.map(({ candidate, usi, arrow }) => ({
-        usi,
-        arrow: {
-            ...arrow,
-            rank: candidate.rank,
-            ...(candidate === top ? { label: t("study.boardArrow.nextLabel", { side }) } : {}),
-        },
-    }));
 }
 
 /** 手順の評価値の列（評価値グラフ用）。添字 0 が開始局面。 */

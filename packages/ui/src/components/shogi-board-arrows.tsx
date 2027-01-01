@@ -202,6 +202,10 @@ const overlaps = (a: Box, b: Box): boolean =>
         : Math.abs(a.x - b.x) < a.halfWidth + b.halfWidth &&
           Math.abs(a.y - b.y) < a.halfHeight + b.halfHeight;
 
+/** 成と不成、同じマスへの別の駒打ちのように、盤の上で同じ形になる手か。 */
+const sameShape = (a: ShogiBoardArrow, b: ShogiBoardArrow): boolean =>
+    a.from === b.from && a.to === b.to;
+
 const strongestFirst = (arrows: readonly ShogiBoardArrow[]): ShogiBoardArrow[] =>
     [...arrows].sort((a, b) => DRAW_ORDER.indexOf(b.emphasis) - DRAW_ORDER.indexOf(a.emphasis));
 
@@ -400,7 +404,7 @@ function placeRanks(
         const searched = RANK_OFFSETS.flatMap((dy) =>
             RANK_OFFSETS.map((dx): Point => [to[0] + dx, to[1] + dy]),
         );
-        const rivals = shapes.filter((other) => other !== shape);
+        const rivals = shapes.filter((other) => !sameShape(other.arrow, arrow));
         const nearby = glyphs.filter(({ x, y }) => Math.hypot(x - to[0], y - to[1]) < 2.5);
         const within = (value: number) => value >= radius && value <= 9 - radius;
         return [...usual, ...searched].flatMap((center, index) => {
@@ -433,7 +437,7 @@ function placeRanks(
                 crossed +
                 covered(nearby) * 6 +
                 covered(marks) * 24 +
-                (head ? (depthOf(distanceToOutline(center, head)) / radius) * 1.8 : 0) +
+                (head ? (depthOf(distanceToOutline(center, head)) / radius) * 5 : 0) +
                 (index < usual.length ? 0 : 0.15);
             return [{ box: circle(center, radius), cost }];
         });
@@ -582,6 +586,14 @@ export function ShogiBoardArrows({
     const worded = new Set(words.map(({ arrow }) => arrow));
     // 実際に指した手は、言葉が無いと「ここに指す」という手がかりに見えるので、矢印も出さない。
     const shown = drawable.filter((arrow) => arrow.emphasis !== "played" || worded.has(arrow));
+    // 同じ形の候補を重ねて描くと駒の影も矢印も読めないので、形は上の候補だけを描き、番号は全部に付ける。
+    const bodies = strongestFirst(shown).filter(
+        (arrow, index, ordered) =>
+            arrow.rank === undefined ||
+            !ordered
+                .slice(0, index)
+                .some((above) => above.rank !== undefined && sameShape(above, arrow)),
+    );
     const ranks = placeRanks(
         shown.map((arrow) => (worded.has(arrow) ? { ...arrow, rank: undefined } : arrow)),
         flipBoard,
@@ -590,7 +602,7 @@ export function ShogiBoardArrows({
         pieceSquares,
     );
     const keyOf = (arrow: ShogiBoardArrow) =>
-        `${arrow.from ?? arrow.dropPiece}-${arrow.to}-${arrow.emphasis}`;
+        `${arrow.from ?? arrow.dropPiece}-${arrow.to}-${arrow.emphasis}-${arrow.rank}`;
     const at = ([x, y]: Point): CSSProperties => ({
         left: `${(x / 9) * 100}%`,
         top: `${(y / 9) * 100}%`,
@@ -610,57 +622,55 @@ export function ShogiBoardArrows({
                 preserveAspectRatio="none"
                 className="absolute inset-0 h-full w-full"
             >
-                {strongestFirst(shown)
-                    .reverse()
-                    .map((arrow) => {
-                        const to = centerOf(arrow.to, flipBoard);
-                        if (!to) return null;
-                        const { width, opacity } = ARROW_STYLE[arrow.emphasis];
-                        const tone = arrowTone(arrow);
-                        if (arrow.from === null) {
-                            // 駒打ちは駒台の位置が画面の幅で変わるので、矢印にせず行き先に駒の影と輪を描く。
-                            const upsideDown = flipBoard
-                                ? arrow.side === "sente"
-                                : arrow.side === "gote";
-                            const image = arrow.dropPiece
-                                ? getPieceImagePath(arrow.side, arrow.dropPiece, false, upsideDown)
-                                : null;
-                            return (
-                                <g key={keyOf(arrow)} data-arrow={arrow.emphasis} data-drop="">
-                                    {image && (
-                                        <image
-                                            href={image}
-                                            x={to[0] - 0.45}
-                                            y={to[1] - 0.45}
-                                            width={0.9}
-                                            height={0.9}
-                                            opacity={0.32}
-                                        />
-                                    )}
-                                    <circle
-                                        cx={to[0]}
-                                        cy={to[1]}
-                                        r={DROP_RADIUS}
-                                        fill="none"
-                                        strokeWidth={width * 0.45}
-                                        strokeOpacity={opacity}
-                                        className={DROP_STROKE[tone]}
-                                    />
-                                </g>
-                            );
-                        }
-                        const from = centerOf(arrow.from, flipBoard);
-                        if (!from) return null;
+                {bodies.reverse().map((arrow) => {
+                    const to = centerOf(arrow.to, flipBoard);
+                    if (!to) return null;
+                    const { width, opacity } = ARROW_STYLE[arrow.emphasis];
+                    const tone = arrowTone(arrow);
+                    if (arrow.from === null) {
+                        // 駒打ちは駒台の位置が画面の幅で変わるので、矢印にせず行き先に駒の影と輪を描く。
+                        const upsideDown = flipBoard
+                            ? arrow.side === "sente"
+                            : arrow.side === "gote";
+                        const image = arrow.dropPiece
+                            ? getPieceImagePath(arrow.side, arrow.dropPiece, false, upsideDown)
+                            : null;
                         return (
-                            <path
-                                key={keyOf(arrow)}
-                                data-arrow={arrow.emphasis}
-                                d={arrowPath(from, to, width)}
-                                fillOpacity={opacity}
-                                className={ARROW_FILL[tone]}
-                            />
+                            <g key={keyOf(arrow)} data-arrow={arrow.emphasis} data-drop="">
+                                {image && (
+                                    <image
+                                        href={image}
+                                        x={to[0] - 0.45}
+                                        y={to[1] - 0.45}
+                                        width={0.9}
+                                        height={0.9}
+                                        opacity={0.32}
+                                    />
+                                )}
+                                <circle
+                                    cx={to[0]}
+                                    cy={to[1]}
+                                    r={DROP_RADIUS}
+                                    fill="none"
+                                    strokeWidth={width * 0.45}
+                                    strokeOpacity={opacity}
+                                    className={DROP_STROKE[tone]}
+                                />
+                            </g>
                         );
-                    })}
+                    }
+                    const from = centerOf(arrow.from, flipBoard);
+                    if (!from) return null;
+                    return (
+                        <path
+                            key={keyOf(arrow)}
+                            data-arrow={arrow.emphasis}
+                            d={arrowPath(from, to, width)}
+                            fillOpacity={opacity}
+                            className={ARROW_FILL[tone]}
+                        />
+                    );
+                })}
                 {verdicts.map(({ mark, center }) => (
                     <VerdictMark key={mark.square} mark={mark} center={center} />
                 ))}

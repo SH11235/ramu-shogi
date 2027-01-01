@@ -503,6 +503,60 @@ describe("ShogiBoardArrows", () => {
             },
         );
 
+        it.each(
+            [24, 32, 37].flatMap((cell) =>
+                [
+                    ["1b", "2b", "1a"],
+                    ["2b", "1b", "1a"],
+                    ["6a", "6b", "5a"],
+                ].map((squares) => ({ cell, squares })),
+            ),
+        )(
+            "盤の端の駒を取る 2 候補でも、番号は自分の矢じりの縁に掛からない（$cell px、$squares）",
+            ({ cell, squares: [first, second, to] }) => {
+                withCell(cell);
+                const origins = [first, second];
+                const container = renderArrows(converging(origins, to), false, [...origins, to]);
+                const placed = circles(container, cell);
+                expect(placed).toHaveLength(2);
+                for (const [index, { x, y, r }] of placed.entries()) {
+                    const path = container.querySelector(
+                        `[data-arrow="${candidates[index].emphasis}"]`,
+                    );
+                    const points = [
+                        ...(path?.getAttribute("d") ?? "").matchAll(/([\d.-]+) ([\d.-]+)/g),
+                    ].map(([, px, py]): Spot => [Number(px), Number(py)]);
+                    const head = points.slice(2, 5);
+                    const edges = head.map((start, edge) =>
+                        toSegment([x, y], start, head[(edge + 1) % 3]),
+                    );
+                    expect((r - Math.min(...edges)) * cell).toBeLessThan(1);
+                }
+            },
+        );
+
+        it.each([
+            ["成と不成", { from: "2c", to: "2g" }, { from: "2c", to: "2g" }],
+            [
+                "別の駒打ち",
+                { from: null, to: "5e", dropPiece: "B" as const },
+                { from: null, to: "5e", dropPiece: "G" as const },
+            ],
+        ])("盤で同じ形になる%sは、形を 1 つだけ描き、番号は両方に付ける", (_name, top, other) => {
+            withCell(35);
+            const container = renderArrows([
+                { ...candidates[0], ...top },
+                { ...candidates[1], ...other },
+            ]);
+            expect(container.querySelectorAll("[data-arrow]")).toHaveLength(1);
+            expect(container.querySelector("[data-arrow]")?.getAttribute("data-arrow")).toBe(
+                "primary",
+            );
+            expect(texts(numbers(container))).toEqual(["1", "2"]);
+            const [a, b] = circles(container, 35);
+            expect(distance([a.x, a.y], [b.x, b.y])).toBeGreaterThan(a.r + b.r);
+        });
+
         it("斜めに進む手でも、空いた行き先なら矢印の先の前に置く", () => {
             withCell(35);
             const [circle] = circles(renderArrows([{ ...candidates[1], from: "8g" }]), 35);

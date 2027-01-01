@@ -542,15 +542,15 @@ describe("studyCandidateArrowPlan", () => {
         ]);
     });
 
-    it("同じマスから同じマスへの成と不成、同じマスへの別の駒打ちは、上の候補だけを描く", () => {
+    it("同じマスから同じマスへの成と不成、同じマスへの別の駒打ちも、順位を落とさない", () => {
         const drawn = (moves: string[]) =>
             studyCandidateArrowPlan(
                 node,
                 moves.map((move, index) => candidate(index + 1, move)),
                 3,
             ).map(({ usi }) => usi);
-        expect(drawn(["2c2g+", "2c2g", "3c3d"])).toEqual(["2c2g+", "3c3d"]);
-        expect(drawn(["B*5e", "G*5e", "5d5e"])).toEqual(["B*5e", "5d5e"]);
+        expect(drawn(["2c2g+", "2c2g", "3c3d"])).toEqual(["2c2g+", "2c2g", "3c3d"]);
+        expect(drawn(["B*5e", "G*5e", "5d5e"])).toEqual(["B*5e", "G*5e", "5d5e"]);
     });
 
     it("表示数が 1 なら 1 つ目だけ。パスの候補は描かず、次の候補を太くもしない", () => {
