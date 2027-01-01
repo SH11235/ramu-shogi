@@ -214,9 +214,9 @@ const createStaticGameFetch = (
 const createStaticGameNotFoundFetch = () =>
     vi.fn(async () => new Response("not found", { status: 404 })) as unknown as typeof fetch;
 
-const createStaticGameFailureFetch = (message = "fallback exploded") =>
+const createStaticGameFailureFetch = () =>
     vi.fn(async () => {
-        throw new Error(message);
+        throw new Error("fallback exploded");
     }) as unknown as typeof fetch;
 
 const createInvalidStaticGameFetch = () =>
@@ -963,27 +963,59 @@ describe("RshogiCsaLiveViewer: static fallback", () => {
         expect(screen.getByTestId("shogi-match").getAttribute("data-move-count")).toBe("0");
     });
 
-    it("静的 fallback が汎用エラーになったら errorMessage を表示する", async () => {
-        const fetchOverride = createStaticGameFailureFetch("fallback exploded");
+    it.each([
+        [
+            "500",
+            async () => new Response("x", { status: 500, statusText: "Internal Server Error" }),
+        ],
+        ["通信の中断", () => Promise.reject(new TypeError("Failed to fetch"))],
+    ])(
+        "保存済みの棋譜を読めないとき（%s）は、内部の文を出さず、理由を console に残す",
+        async (_name, respond) => {
+            const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+            vi.useFakeTimers();
+            try {
+                render(
+                    <RshogiCsaLiveViewer
+                        gameId="game-1"
+                        engineOptions={[]}
+                        manifestUrl="/nnue/manifest.json"
+                        apiBaseUrl="https://example.com/api/v1"
+                        fetchOverride={vi.fn(respond) as unknown as typeof fetch}
+                    />,
+                );
+                act(() => MockWebSocket.instances[0].fireOpen());
+                await dropUntilLimit(MockWebSocket.instances[0]);
+                expect(screen.getByText("この対局の棋譜を読み込めませんでした")).toBeTruthy();
+                expect(screen.getByRole("button", { name: "再接続" })).toBeTruthy();
+                expect(document.body.textContent).not.toMatch(/[a-z]{3,}/i);
+                expect(consoleError).toHaveBeenCalledWith(expect.any(String), expect.any(Error));
+            } finally {
+                vi.useRealTimers();
+                consoleError.mockRestore();
+            }
+        },
+    );
 
+    it.each([
+        ["つながらない", "https://example.com/api/v1"],
+        ["接続先が無い", undefined],
+        ["接続先の書き方の誤り", "/api/v1"],
+    ])("ライブ観戦の情報を受け取れないとき（%s）は、内部の文を出さない", (_name, apiBaseUrl) => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
         render(
             <RshogiCsaLiveViewer
                 gameId="game-1"
                 engineOptions={[]}
                 manifestUrl="/nnue/manifest.json"
-                apiBaseUrl="https://example.com/api/v1"
-                fetchOverride={fetchOverride}
+                apiBaseUrl={apiBaseUrl}
             />,
         );
-
-        act(() => {
-            MockWebSocket.instances[0].fireOpen();
-            MockWebSocket.instances[0].fireLines(["##[MONITOR2] NOT_FOUND game-1"]);
-        });
-
-        await waitFor(() => {
-            expect(screen.getByText("fallback exploded")).toBeTruthy();
-        });
+        act(() => MockWebSocket.instances[0]?.onerror?.(new Event("error")));
+        expect(screen.getByText("エラー: ライブ観戦の情報を受け取れませんでした")).toBeTruthy();
+        expect(document.body.textContent).not.toMatch(/WebSocket|apiBaseUrl/);
+        expect(consoleError).toHaveBeenCalledWith(expect.any(String), expect.any(Error));
+        consoleError.mockRestore();
     });
 
     it("terminal snapshot 後の parseCsaMoves 例外は snapshot を保持して抑制する", async () => {

@@ -1,3 +1,4 @@
+import { dragPiece } from "@shogi/ui/components/shogi-match/dnd/drag-test-support";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { TsumeBoard } from "./TsumeBoard";
@@ -63,6 +64,29 @@ it("正解を指すと受け方が応じ、詰ませると次へ進める", () =
     expect(onMiss).not.toHaveBeenCalled();
     expect(status()).toContain("詰み");
     expect(button("次")).toBeTruthy();
+});
+
+it("駒を掴んで動かしても、押したときと同じ道で解ける", async () => {
+    const onSolved = renderBoard();
+    await dragPiece(rook(), square("2a"));
+    // 受け方が応じるまでは掴めない
+    await dragPiece(square("2c"), square("2b"));
+    expect(square("2c").querySelector("img")).toBeTruthy();
+    wait();
+    await dragPiece(square("2a"), square("2b"));
+    click(button("成る"));
+    expect(onSolved).toHaveBeenCalledOnce();
+    expect(onMiss).not.toHaveBeenCalled();
+});
+
+it("動かせない所で離しても手を指したことにならず、Shift を押して離すと成る", async () => {
+    const onSolved = renderBoard();
+    await dragPiece(rook(), square("1a"));
+    expect(onTry).not.toHaveBeenCalled();
+    await dragPiece(rook(), square("2a"));
+    wait();
+    await dragPiece(square("2a"), square("2b"), { shiftKey: true });
+    expect(onSolved).toHaveBeenCalledOnce();
 });
 
 /** 盤の下に見える、操作のボタンと文字 */
@@ -179,6 +203,19 @@ it("行き先の印は、王手になるマスだけに出す", () => {
     click(rook());
     expect(square("2a").hasAttribute("data-move-shadow")).toBe(true);
     expect(square("5e").hasAttribute("data-move-shadow")).toBe(false);
+});
+
+it("掴んだ駒を王手にならないマスで離しても、指さずに理由を出し、次に掴むと消える", async () => {
+    const onSolved = renderBoard();
+    await dragPiece(rook(), square("5e"));
+    expect(square("5e").querySelector("img")).toBeNull();
+    expect(onTry).not.toHaveBeenCalled();
+    expect(status()).toContain("王手になる手だけ指せます");
+    await dragPiece(rook(), square("2a"));
+    expect(status()).not.toContain("王手になる手だけ指せます");
+    wait();
+    await dragPiece(square("2a"), square("2b"), { shiftKey: true });
+    expect(onSolved).toHaveBeenCalledOnce();
 });
 
 it("王手でない手は指さずに理由を出し、駒を選んだまま次のマスを押せる", () => {

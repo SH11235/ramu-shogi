@@ -56,8 +56,8 @@ export interface PlayOpening {
     review: PlayFromPosition | undefined;
     /** 選んだ始まりの控えから始めるか（引き継ぎ・指しかけの対局の指定があれば、そちらを使う） */
     restored: boolean;
-    /** 開始局面の編集を開いて始めるか */
-    editing: boolean;
+    /** 控えた局面を編集している途中だったので、開始局面の編集を開いて始めるか */
+    editing: "restored" | undefined;
 }
 
 export function readPlayOpening(): PlayOpening {
@@ -66,6 +66,6 @@ export function readPlayOpening(): PlayOpening {
     return {
         review: handoff ?? (edited ? { sfen: edited.sfen, moves: edited.moves } : undefined),
         restored: edited !== null,
-        editing: edited?.editing === true,
+        editing: edited?.editing ? "restored" : undefined,
     };
 }

@@ -12,6 +12,8 @@ import { clearEditedStart, keepEditedStart, readPlayOpening } from "./lib/edited
 import { clearPlayHandoff } from "./lib/playHandoff";
 import { createWebEngineOptions, createWebWasmEngineClient } from "./platform/wasm-engine-client";
 
+export { StudyPositionPage } from "./pages/studies/StudyPositionPage";
+
 const panelEngine = createWebWasmEngineClient();
 
 const LEAVE_MATCH_DIALOG_KEY = "leave-match";

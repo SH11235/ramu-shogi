@@ -169,14 +169,14 @@ function ResultDialogBody({
                     </button>
                 </DialogPrimitive.Close>
             </div>
-            {/* 送るのは条件と読みのまとめだけにし、次の操作はいつも見せる。横に倒したスマホでは左右に分ける。 */}
+            {/* 送るのは条件と読みのまとめだけにし、分かれ目と次の操作はいつも見せる。横に倒したスマホでは左右に分ける。 */}
             <div className="flex min-h-0 flex-1 flex-col gap-3 landscape-phone:flex-row landscape-phone:gap-5 [@media(max-height:680px)]:gap-2">
                 <DialogBody className="flex flex-col gap-3 [@media(max-height:680px)]:gap-2">
                     <PlayMatchConditions />
                     <PlayGameReadingSummary />
-                    <PlayTurningPoint />
                 </DialogBody>
                 <div className="flex shrink-0 flex-col gap-3 landscape-phone:w-72 [@media(max-height:680px)]:gap-2">
+                    <PlayTurningPoint />
                     <Button
                         ref={primaryRef}
                         data-usage-action="play.rematch"

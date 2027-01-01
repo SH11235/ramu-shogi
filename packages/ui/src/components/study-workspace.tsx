@@ -45,6 +45,7 @@ import { DISPLAY_SETTINGS_STORAGE_KEY } from "./shogi-match/hooks/useBoardPatter
 import { useKifuKeyboardNavigation } from "./shogi-match/hooks/useKifuKeyboardNavigation";
 import { readStoredValue, useLocalStorage } from "./shogi-match/hooks/useLocalStorage";
 import { useIsMobile, useMediaQuery } from "./shogi-match/hooks/useMediaQuery";
+import { useMoveDrag } from "./shogi-match/hooks/useMoveDrag";
 import { useMoveDisplayNotation } from "./shogi-match/hooks/useMoveNotation";
 import { useMoveShadow } from "./shogi-match/hooks/useMoveShadow";
 import {
@@ -92,6 +93,7 @@ import {
 import { StudyGameInfo } from "./study-workspace/StudyGameInfo";
 import { StudyIconButton } from "./study-workspace/StudyIconButton";
 import {
+    AlertIcon,
     CommentIcon,
     FlipIcon,
     PencilIcon,
@@ -337,6 +339,8 @@ interface StudyWorkspaceCommonProps {
     newNote?: {
         onCreateFromNote: (doc: StudyDocument, options: StudyNewNoteOptions) => Promise<void>;
         onImport: (source: StudyKifuSource, options: StudyNewNoteOptions) => Promise<void>;
+        /** 局面を自分で並べる画面へ移る。渡さなければ、その入口を出さない。 */
+        onSetUpPosition?: () => void;
         /** 作ったノートがどこに保存されるかの説明。 */
         storageNote?: string;
     };
@@ -2370,9 +2374,20 @@ function StudyWorkspaceContent({
         onForwardTen: () =>
             nav.navigateToPly(Math.min(line.length - 1, currentIndex + KIFU_NAV_STEP_TEN)),
     };
+    const acceptsMoves = retrying ? retryPosition === null : !editingDisabled;
+    // 盤は画面と「木で見る」の 2 か所に出るが、掴めるのは 1 度に 1 つなので 1 つで足りる。
+    const moveDrag = useMoveDrag({
+        enabled: acceptsMoves && !locked && promotionSelection === null,
+        position,
+        positionKey: currentNodeId,
+        setSelection: nav.setSelection,
+        onSquareSelect: (square, shiftKey, picked) =>
+            void handleSquareSelect(square, shiftKey, picked),
+        flipBoard,
+    });
     // 選んでいる駒の影（マウスを乗せた行き先に出す）
     const moveShadow = useMoveShadow({
-        enabled: retrying ? retryPosition === null : !editingDisabled,
+        enabled: acceptsMoves,
         selection,
         grid,
         turn: position.turn,
@@ -2444,6 +2459,7 @@ function StudyWorkspaceContent({
         },
         onPromotionChoice: handlePromotionChoice,
         onHandSelect: (piece: PieceType): void => handleHandSelect(piece),
+        ...moveDrag.handlers,
         topHand: handInfo("top"),
         bottomHand: handInfo("bottom"),
     };
@@ -3092,8 +3108,27 @@ function StudyWorkspaceContent({
     );
     const commitTitle = (value: string): void => void onApplyOps([{ type: "setTitle", value }]);
     const { rootTop } = mobileMeasure;
+    const lockedNotice = locked && (
+        <div
+            role="alert"
+            className="flex flex-wrap items-center gap-x-2 gap-y-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-wafuu-sumi shadow-panel"
+        >
+            <AlertIcon className="text-status-warning" />
+            <p className="min-w-0 grow basis-48">{t("study.workspace.signedOutNotice")}</p>
+            {onLogin && (
+                <button
+                    type="button"
+                    onClick={onLogin}
+                    className="ml-auto min-h-10 shrink-0 rounded-md border border-border bg-card px-3 text-xs font-medium transition-colors hover:bg-wafuu-washi-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                    {t("study.workspace.signInButton")}
+                </button>
+            )}
+        </div>
+    );
     return (
         <TooltipProvider delayDuration={TOOLTIP_DELAY_DURATION_MS}>
+            {moveDrag.layer}
             {isMobile && navigation && <div className="shrink-0 px-3">{navigation}</div>}
             <div
                 data-study-workspace=""
@@ -3141,26 +3176,6 @@ function StudyWorkspaceContent({
                     />
                 )}
 
-                {locked && (
-                    // スクロール位置によらず見えるよう、画面の上端に貼り付ける（下にあるのは、
-                    // 薄くなって操作できない画面だけなので、理由が見えないと困る）。
-                    <div
-                        role="alert"
-                        className="sticky top-2 z-30 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning shadow-panel"
-                    >
-                        <p className="min-w-0 flex-1">{t("study.workspace.signedOutNotice")}</p>
-                        {onLogin && (
-                            <button
-                                type="button"
-                                onClick={onLogin}
-                                className="min-h-10 shrink-0 rounded-md border border-current px-3 text-xs font-medium transition-colors hover:bg-background/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            >
-                                {t("study.workspace.signInButton")}
-                            </button>
-                        )}
-                    </div>
-                )}
-
                 {/* 編集できない間は、画面を残したまま操作だけを止める。棋譜・局面の書き出し（PC は盤の下、
                     スマートフォンは「操作」）は止めない（編集できない間も中身を持ち出せるように）。
                     止める範囲は、それぞれの画面の組み立てで決める。 */}
@@ -3184,13 +3199,16 @@ function StudyWorkspaceContent({
                             leading={mobileLeading}
                             measure={mobileMeasure}
                             locked={locked}
+                            lockedNotice={lockedNotice}
                             menu={mobileMenu}
                             // この局面の読みで帯にラムが出ているときを除き、読んでいることをタブで知らせる。
                             isReading={isReading && (!bandReading || playedBand !== undefined)}
                             hasFullAnalysisProgress={analysis.mode === "full"}
                             // ログインしていないことはメニューの「ログイン」と操作のメニューの保存先で分かるので、
-                            // 盤と候補手に高さを回すため帯は出さない。ログインが切れて保存が止まっているときだけ出す。
+                            // 盤と候補手に高さを回すため帯は出さない。ログインが切れて保存が止まっているときだけ出す
+                            // （編集を止めたときは、その理由の知らせがログインも兼ねる）。
                             saveStrip={
+                                locked ||
                                 readOnly ||
                                 saveStatus.state !== "local" ||
                                 saveStatus.reason !== "signed_out" ? null : (
@@ -3247,6 +3265,7 @@ function StudyWorkspaceContent({
                         <StudyDesktopLayout
                             comparing={comparison.ais.length > 1}
                             locked={locked}
+                            lockedNotice={lockedNotice}
                             actionBar={actionBar}
                             isTablet={isTablet}
                             fitTablet={fitTablet}
@@ -3354,6 +3373,7 @@ function StudyWorkspaceContent({
                     positionTitle={moveTitle}
                     onCreateFromNote={newNote.onCreateFromNote}
                     onImport={newNote.onImport}
+                    onSetUpPosition={newNote.onSetUpPosition}
                     storageNote={newNote.storageNote}
                     fallbackFocusId={isMobile ? mobileMenuTriggerId : undefined}
                 />

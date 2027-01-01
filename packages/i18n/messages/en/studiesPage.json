@@ -109,5 +109,6 @@
     "import.scoresIncludedStatus": "With evaluations",
     "import.scoresMissingStatus": "No evaluations",
     "list.cloudUnavailableMessage": "Couldn''t load cloud notes",
-    "list.openingMoves": "{count, plural, one {# move} other {# moves}} {moves}"
+    "list.openingMoves": "{count, plural, one {# move} other {# moves}} {moves}",
+    "position.breadcrumbLabel": "Position"
 }

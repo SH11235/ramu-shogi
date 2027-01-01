@@ -330,7 +330,11 @@ export function StudyImportMessage({
             <p
                 id={hintId}
                 className={cn(
-                    error ? (needsText ? "sr-only" : "hidden") : !needsText && "invisible",
+                    error
+                        ? needsText
+                            ? "sr-only"
+                            : "hidden"
+                        : cn("line-clamp-2", !needsText && "invisible"),
                 )}
             >
                 {t("study.importForm.pasteToEnableHint")}
@@ -381,14 +385,18 @@ export function StudyStartFromHirateButton({
     onImport,
     onErrorChange,
     busy = false,
+    shortOnNarrow = false,
     className,
 }: {
     onImport: (source: StudyKifuSource) => Promise<void>;
     /** 作れなかった理由。ボタンの近くに差し込むと下の操作が動くので、出す場所は呼び出し側が決める。 */
     onErrorChange: (error: string | null) => void;
     busy?: boolean;
+    /** 幅 1024px 未満では短い文言にする（ほかの作り方のボタンと 1 行に並べるとき）。 */
+    shortOnNarrow?: boolean;
     className?: string;
 }): ReactElement {
+    const label = t("study.importForm.createFromStartButton");
     const [isBusy, setIsBusy] = useState(false);
     const start = async (): Promise<void> => {
         if (isBusy || busy) return;
@@ -408,11 +416,21 @@ export function StudyStartFromHirateButton({
             variant="outline"
             disabled={isBusy || busy}
             onClick={() => void start()}
+            aria-label={shortOnNarrow && !isBusy ? label : undefined}
             className={className}
         >
-            <SteadyLabel label={t("study.importForm.createFromStartButton")}>
-                {isBusy && t("study.importForm.creatingLabel")}
-            </SteadyLabel>
+            {shortOnNarrow && (
+                <span className="lg:hidden">
+                    <SteadyLabel label={t("study.importForm.createFromStartShortButton")}>
+                        {isBusy && t("study.importForm.creatingLabel")}
+                    </SteadyLabel>
+                </span>
+            )}
+            <span className={shortOnNarrow ? "max-lg:hidden" : undefined}>
+                <SteadyLabel label={label}>
+                    {isBusy && t("study.importForm.creatingLabel")}
+                </SteadyLabel>
+            </span>
         </Button>
     );
 }

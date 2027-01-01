@@ -128,6 +128,10 @@ function saveLabel(status: StudySaveStatus | null): { text: string; attention: b
     }
 }
 
+// 幅 320px では 3 つが 1 行に収まらないので、文字を折り返す。
+const CREATE_BUTTON_CLASS =
+    "min-w-0 flex-auto px-1 leading-tight max-sm:whitespace-normal sm:flex-none sm:px-2 lg:px-4";
+
 const RECORD_LINK_CLASS =
     "inline-flex h-10 items-center justify-center whitespace-nowrap rounded-md border border-input bg-background px-1 text-sm font-medium text-wafuu-sumi transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3";
 
@@ -588,8 +592,19 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                                 setError(next);
                             }}
                             busy={isImporting || isReadingFile}
-                            className="flex-auto px-2 sm:flex-none md:px-4"
+                            shortOnNarrow
+                            className={CREATE_BUTTON_CLASS}
                         />
+                        <Button
+                            type="button"
+                            variant="outline"
+                            data-usage-action="studies.set_up_position"
+                            disabled={isImporting || isReadingFile}
+                            onClick={() => void navigate({ to: "/studies/position" })}
+                            className={CREATE_BUTTON_CLASS}
+                        >
+                            {t("study.create.setUpPositionButton")}
+                        </Button>
                         <Button
                             ref={importButtonRef}
                             type="button"
@@ -599,7 +614,8 @@ export default function StudiesPage({ api, verifySession }: StudiesPageProps): R
                             aria-expanded={isImportOpen}
                             onClick={() => setIsImportOpen(true)}
                             className={cn(
-                                "flex-auto px-2 sm:flex-none md:-order-1 md:px-4",
+                                CREATE_BUTTON_CLASS,
+                                "md:-order-1 landscape-phone:-order-1",
                                 isEmpty && "invisible",
                             )}
                         >

@@ -1165,7 +1165,6 @@ export interface MessageArgs {
     "desktop.toolsPreflight.emptyMessage": undefined;
     "desktop.toolsPreflight.errorsMessage": { "count": string | number };
     "desktop.toolsPreflight.existingDirMessage": undefined;
-    "desktop.toolsPreflight.freeLabel": undefined;
     "desktop.toolsPreflight.freeSpaceMessage": { "value": string | number };
     "desktop.toolsPreflight.inputSummaryMessage": { "bytes": string | number; "records": string | number };
     "desktop.toolsPreflight.inputsTotalMessage": { "bytes": string | number; "count": string | number };
@@ -2154,7 +2153,6 @@ export interface MessageArgs {
     "match.searchLimitDialog.nodeCountLabel": undefined;
     "match.searchLimitDialog.nodeLimitHelp": { "nodes": string | number };
     "match.searchLimitDialog.nodeUnit": undefined;
-    "match.setup.addCustomModelOption": undefined;
     "match.setup.aiGameHeading": undefined;
     "match.setup.aiOwnedBySide": { "side": string | number };
     "match.setup.aiThinkTimeLabel": undefined;
@@ -2250,6 +2248,12 @@ export interface MessageArgs {
     "match.studyLaunch.loadingPositionMessage": undefined;
     "match.studyLaunch.positionDescription": undefined;
     "match.studyLaunch.recordDescription": { "count": number };
+    "match.studyPosition.cancelDescription": undefined;
+    "match.studyPosition.createButton": undefined;
+    "match.studyPosition.heading": undefined;
+    "match.studyPosition.noKingsError": undefined;
+    "match.studyPosition.sideInCheckError": { "side": string | number };
+    "match.studyPosition.turnLabel": undefined;
     "match.threadOptions.autoCompactOption": { "count": number };
     "match.threadOptions.autoOption": undefined;
     "match.threadOptions.autoRecommendedOption": { "count": number };
@@ -2516,7 +2520,6 @@ export interface MessageArgs {
     "online.room.awayLabel": undefined;
     "online.room.backToLobbyLink": undefined;
     "online.room.bishopHandicapLabel": undefined;
-    "online.room.byoyomiClock": { "minutes": string | number; "seconds": string | number };
     "online.room.changeStartPositionButton": undefined;
     "online.room.chooseSeatMessage": undefined;
     "online.room.clockLabel": undefined;
@@ -2526,7 +2529,6 @@ export interface MessageArgs {
     "online.room.currentStartPosition": { "position": string | number };
     "online.room.customPositionLabel": undefined;
     "online.room.finishedHeading": undefined;
-    "online.room.fischerClock": { "increment": string | number; "minutes": string | number };
     "online.room.goteSlotLabel": undefined;
     "online.room.heading": undefined;
     "online.room.hirateLabel": undefined;
@@ -2884,6 +2886,7 @@ export interface MessageArgs {
     "studiesPage.list.signInToSaveLink": undefined;
     "studiesPage.list.updatedAt": { "date": string | number };
     "studiesPage.list.viewerRecordsLink": undefined;
+    "studiesPage.position.breadcrumbLabel": undefined;
     "studiesPage.share.deletedMessage": undefined;
     "studiesPage.share.description": undefined;
     "studiesPage.share.heading": undefined;
@@ -2929,7 +2932,6 @@ export interface MessageArgs {
     "study.analysis.prepareAiError": undefined;
     "study.analysis.prepareLayerError": undefined;
     "study.analysis.somePositionsFailedError": undefined;
-    "study.analysis.startError": undefined;
     "study.analysis.unscoredPositionsError": { "count": number };
     "study.analysis.waitingForAiLabel": undefined;
     "study.analysisRun.compactProgressLabel": { "completed": number; "total": number };
@@ -2937,7 +2939,6 @@ export interface MessageArgs {
     "study.analysisRun.failed": undefined;
     "study.analysisRun.interrupted": undefined;
     "study.analysisRun.interruptedNotice": undefined;
-    "study.analysisRun.progressLabel": { "completed": number; "total": number };
     "study.analysisRun.startButton": undefined;
     "study.analysisRun.stopButton": undefined;
     "study.analysisSettings.addNnueButton": undefined;
@@ -3020,7 +3021,6 @@ export interface MessageArgs {
     "study.bookRecording.externalEvaluationError": undefined;
     "study.bookRecording.saveError": { "detail": string | number };
     "study.candidates.addCandidateButton": { "rank": string | number; "stage": string };
-    "study.candidates.arrowsButton": undefined;
     "study.candidates.checkingMateLabel": undefined;
     "study.candidates.depthLabel": { "depth": string | number };
     "study.candidates.disabledReasonButton": { "label": string | number };
@@ -3079,7 +3079,6 @@ export interface MessageArgs {
     "study.commentBox.savingLabel": undefined;
     "study.commentBox.staleDraftMessage": undefined;
     "study.commentBox.useDraftButton": undefined;
-    "study.create.noVariationsAfterMessage": undefined;
     "study.create.noVariationsBeforeMessage": undefined;
     "study.create.noVariationsInNoteMessage": undefined;
     "study.create.setUpPositionButton": undefined;
@@ -3201,6 +3200,7 @@ export interface MessageArgs {
     "study.importForm.chooseFileButton": undefined;
     "study.importForm.createError": undefined;
     "study.importForm.createFromStartButton": undefined;
+    "study.importForm.createFromStartShortButton": undefined;
     "study.importForm.creatingLabel": undefined;
     "study.importForm.fileFormatsLabel": { "formats": string | number };
     "study.importForm.fileLabel": undefined;
@@ -3401,7 +3401,6 @@ export interface MessageArgs {
     "study.position.startLabel": undefined;
     "study.positionBand.bestMoveLabel": undefined;
     "study.positionBand.depthLabel": { "depth": string | number };
-    "study.positionBand.liveAccessibleLabel": undefined;
     "study.positionBand.liveLabel": undefined;
     "study.positionBand.mateAbsentLabel": undefined;
     "study.positionBand.mateFoundLabel": { "count": string | number };
@@ -3413,8 +3412,6 @@ export interface MessageArgs {
     "study.positionBand.shortMateScore": { "plies": string | number; "winner": string };
     "study.positionBand.unanalyzedLabel": undefined;
     "study.readMode.followLabel": undefined;
-    "study.readMode.followOff": undefined;
-    "study.readMode.followOn": undefined;
     "study.readMode.legend": undefined;
     "study.readMode.lockedDuringFullRun": undefined;
     "study.readMode.mateButton": undefined;
@@ -3429,8 +3426,6 @@ export interface MessageArgs {
     "study.readMode.passStatus": undefined;
     "study.readMode.readButton": undefined;
     "study.readMode.readDescription": undefined;
-    "study.readMode.stopButton": undefined;
-    "study.readMode.stopDescription": undefined;
     "study.readMode.stopStatus": undefined;
     "study.readingProgress.compactPositionsLabel": { "count": string | number };
     "study.readingProgress.hoursMinutesLabel": { "hours": string | number; "minutes": string | number };
@@ -3658,9 +3653,10 @@ export interface MessageArgs {
     "viewer.live.playerClocksLabel": undefined;
     "viewer.live.principalVariationLabel": undefined;
     "viewer.live.pvAtMoveHeading": { "ply": string | number };
+    "viewer.live.receiveError": undefined;
     "viewer.live.reconnectButton": undefined;
     "viewer.live.reconnectingLabel": undefined;
-    "viewer.live.recordLoadError": { "detail": string | number };
+    "viewer.live.recordLoadError": undefined;
     "viewer.live.recordParseError": { "detail": string | number };
     "viewer.live.resultLabel": { "reason": string | number; "winnerLabel": string | number };
     "viewer.live.scoreboardLabel": undefined;

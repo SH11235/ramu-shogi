@@ -105,6 +105,79 @@ test("裏で読む JS がずっと 404 でも、使えている画面は 1 回�
     expect(loads()).toBe(2);
 });
 
+test("裏で読む JS が欠けてサーバーの答えを待つ間に別の画面へ移ったら、書きかけの入力を消さない", async ({
+    page,
+    baseURL,
+}) => {
+    await routeApi(page, baseURL ?? "");
+    await page.route("**/api/auth/session", (route) =>
+        route.fulfill({ json: { authenticated: false, user: null } }),
+    );
+    const loads = await missAssets(
+        page,
+        /\/assets\/studySync-[^/]+\.js$/,
+        Number.POSITIVE_INFINITY,
+    );
+    let answer: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+        answer = resolve;
+    });
+    await page.route("**/assets/**", async (route) => {
+        if (route.request().method() !== "HEAD") return route.fallback();
+        await held;
+        await route.fulfill({ status: 200 });
+    });
+    const asked = page.waitForRequest((request) => request.method() === "HEAD");
+    await page.goto("/privacy");
+    await asked;
+    await page.getByRole("button", { name: "メニュー" }).click();
+    await page.locator('a[href$="/online"]').first().click();
+    const input = page.locator("#join-room-id");
+    await input.fill("書きかけ");
+    const answered = page.waitForEvent("requestfinished", (request) => request.method() === "HEAD");
+    answer();
+    await answered;
+    await page.waitForTimeout(1_000);
+    await expect(input).toHaveValue("書きかけ");
+    expect(loads()).toBe(1);
+});
+
+test("圏外と分かる前に通信が切れて裏で読む JS が欠けても、使えている画面を消さない", async ({
+    page,
+}) => {
+    let answerSession: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+        answerSession = resolve;
+    });
+    await page.route("**/api/auth/session", async (route) => {
+        await held;
+        await route.fulfill({ json: { authenticated: false, user: null } });
+    });
+    let loads = 0;
+    page.on("request", (request) => {
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads++;
+    });
+    await page.goto("/privacy");
+    const heading = page.getByRole("heading", { name: "1. はじめに" });
+    await expect(heading).toBeVisible();
+    await page.route(
+        (url) => !url.pathname.startsWith("/api/"),
+        (route) => route.abort("internetdisconnected"),
+    );
+    const missed = page.waitForEvent("requestfailed", (request) =>
+        /\/assets\/studySync-/.test(request.url()),
+    );
+    const askedServer = page.waitForEvent(
+        "requestfailed",
+        (request) => request.method() === "HEAD",
+    );
+    answerSession();
+    await missed;
+    await askedServer;
+    await expect(heading).toBeVisible();
+    expect(loads).toBe(1);
+});
+
 const WASM = /\/assets\/engine_wasm_bg-[^/]+\.wasm$/;
 
 /** 別の画面 (プライバシーポリシー) を開き、続きから指す対局を選んだ状態にする */

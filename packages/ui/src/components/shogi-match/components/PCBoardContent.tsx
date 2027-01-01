@@ -48,7 +48,7 @@ interface PCBoardContentProps {
     onPromotionChoice: (promote: boolean) => void;
     onHandSelect: (piece: PieceType) => void;
 
-    // === 駒を掴んで動かす操作（編集中と、対局で自分の番の間だけ渡す） ===
+    // === 駒を掴んで動かす操作（編集中と、盤で手を指せる間だけ渡す） ===
     onPiecePointerDown?: (square: string, piece: ShogiBoardPiece, e: React.PointerEvent) => void;
     onHandPiecePointerDown?: (owner: Player, pieceType: PieceType, e: React.PointerEvent) => void;
 
@@ -236,7 +236,6 @@ export function PCBoardContent({
             balanceBottomLabelSpace={balanceBottomLabelSpace}
             onPiecePointerDown={onPiecePointerDown}
             onPieceTogglePromote={isEditModeActive ? onPieceTogglePromote : undefined}
-            isDraggable={onPiecePointerDown !== undefined}
             isEditing={isEditModeActive}
             arrowKeys={arrowKeys}
             squareNotation={displaySettings.squareNotation}

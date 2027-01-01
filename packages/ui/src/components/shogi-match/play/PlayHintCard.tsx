@@ -24,6 +24,7 @@ import { useMoveDisplayNotation } from "../hooks/useMoveNotation";
 import { hintPositionKey } from "../hooks/usePlayHintSearch";
 import type { MoveDisplayNotation } from "../moveDisplayNotation";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
+import { DEFAULT_HINT_MULTI_PV } from "../utils/hintSettings";
 import {
     convertPvToDisplay,
     formatMateScore,
@@ -36,6 +37,11 @@ import { PLAY_OUTLINE_BUTTON } from "./playStyles";
 
 /** 読み筋のうち、候補の手のあとに書く手の数。 */
 const PV_SHOWN_MOVES = 7;
+
+/** 候補 1 件の行（手と評価・読み筋の 2 行）と、次の行までの間を足した高さ (rem)。 */
+export const HINT_CANDIDATE_REM = 3.125;
+/** 候補の一覧の下に置く説明の行と、その間の高さ (rem)。最後の候補の後の間は引いてある。 */
+const HINT_INSTRUCTIONS_REM = 1.25;
 
 interface ShownHints {
     moves: AiHintMove[];
@@ -200,7 +206,11 @@ export function HintCandidateItems({
 }): ReactElement {
     const notation = useMoveDisplayNotation();
     return (
-        <ol className="flex flex-col gap-1" aria-live="polite">
+        <ol
+            // 横に倒したスマホでは、5 件が送らずに入るよう 2 列に並べる
+            className="flex flex-col gap-1 landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:gap-x-2"
+            aria-live="polite"
+        >
             {moves.map((move, index) => {
                 const pvText = describePv(move, position, notation);
                 return (
@@ -466,15 +476,20 @@ export function PlayHintCard({
                     id={candidatesId}
                     className={cn(
                         cardVariants({ variant: "washi", elevation: "floating" }),
-                        "absolute -inset-x-px top-full max-h-[12.5rem] flex-col gap-1.5 rounded-t-none border-t-0 px-4 pb-2.5",
+                        "absolute -inset-x-px top-full flex-col gap-1.5 rounded-t-none border-t-0 px-4 pb-2.5",
                         showsCandidates ? "flex" : "hidden",
                     )}
                 >
                     {showsCandidates && candidates}
                 </div>
             ) : (
-                // 候補 3 件と説明の行の高さを先に取り、候補の有無と数で下の棋譜の欄を動かさない。
-                <div className="flex h-[10.625rem] flex-col gap-2">
+                // 設定した数の候補と説明の行の高さを先に取り、候補の有無と数で下の棋譜の欄を動かさない。
+                <div
+                    className="flex flex-col gap-2"
+                    style={{
+                        height: `${(play?.hintMultiPv ?? DEFAULT_HINT_MULTI_PV) * HINT_CANDIDATE_REM + HINT_INSTRUCTIONS_REM}rem`,
+                    }}
+                >
                     {hasMoves ? (
                         candidates
                     ) : (
@@ -588,33 +603,42 @@ export function PlayHintLine({
                 title={t("match.hint.heading")}
                 height="auto"
             >
-                <div className="flex flex-col gap-2 px-1 pb-4">
-                    <div className="flex min-h-10 items-center gap-2">
-                        <HintSearchStatus moves={moves} />
-                        {isSearching ? (
+                {/* 横に倒したスマホでは高さが足りないので、案内を読みの具合とボタンの間に置く */}
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-1 pb-4 landscape-phone:grid-cols-[auto_1fr_auto] landscape-phone:gap-x-4 landscape-phone:-my-2 landscape-phone:gap-y-1 landscape-phone:pb-0">
+                    <div className="flex min-h-10 items-center">
+                        <HintSearchStatus moves={moves} className="whitespace-normal" />
+                    </div>
+                    {isSearching ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            className={cn(
+                                PLAY_OUTLINE_BUTTON,
+                                "col-start-2 row-start-1 landscape-phone:col-start-3",
+                            )}
+                            onClick={() => play?.stopHint()}
+                        >
+                            {t("match.hint.stopReadingButton")}
+                        </Button>
+                    ) : (
+                        canContinue && (
                             <Button
                                 type="button"
                                 variant="outline"
-                                className={cn(PLAY_OUTLINE_BUTTON, "ml-auto")}
-                                onClick={() => play?.stopHint()}
+                                className={cn(
+                                    PLAY_OUTLINE_BUTTON,
+                                    "col-start-2 row-start-1 landscape-phone:col-start-3",
+                                )}
+                                onClick={continueHint}
                             >
-                                {t("match.hint.stopReadingButton")}
+                                {t("match.hint.continueButton")}
                             </Button>
-                        ) : (
-                            canContinue && (
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    className={cn(PLAY_OUTLINE_BUTTON, "ml-auto")}
-                                    onClick={continueHint}
-                                >
-                                    {t("match.hint.continueButton")}
-                                </Button>
-                            )
-                        )}
+                        )
+                    )}
+                    <div className="col-span-full">
+                        <HintCandidateList moves={moves} onSelect={() => setSheetOpen(false)} />
                     </div>
-                    <HintCandidateList moves={moves} onSelect={() => setSheetOpen(false)} />
-                    <p className="text-xs text-wafuu-sumi-light">
+                    <p className="col-span-full text-xs text-wafuu-sumi-light landscape-phone:col-span-1 landscape-phone:col-start-2 landscape-phone:row-start-1">
                         {t("match.hint.previewInstructions")}
                     </p>
                 </div>

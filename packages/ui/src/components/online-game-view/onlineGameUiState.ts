@@ -5,6 +5,7 @@ interface UIState {
     selectedSquare: string | null;
     selectedHand: PieceType | null;
     legalMoves: string[];
+    /** 成るかどうかを選んでいる手。札はこの駒の絵で出すので、ほかの駒の選択とは同時に持たない */
     promoteDialog: { from: string; to: string; usi: string } | null;
     navIndex: number | null;
     aiSheetOpen: boolean;
@@ -20,7 +21,7 @@ type UIAction =
     | { type: "select_square"; squareId: string | null }
     | { type: "select_hand"; pieceType: PieceType | null }
     | { type: "set_legal_moves"; moves: string[] }
-    | { type: "set_promote_dialog"; dialog: { from: string; to: string; usi: string } | null }
+    | { type: "open_promote_dialog"; dialog: { from: string; to: string; usi: string } }
     | { type: "set_nav_index"; index: number | null }
     | { type: "set_ai_sheet_open"; open: boolean }
     | { type: "set_kifu_sheet_open"; open: boolean }
@@ -60,13 +61,18 @@ export function uiReducer(state: UIState, action: UIAction): UIState {
         case "clear_selection":
             return { ...state, selectedSquare: null, selectedHand: null, promoteDialog: null };
         case "select_square":
-            return { ...state, selectedSquare: action.squareId };
+            return { ...state, selectedSquare: action.squareId, promoteDialog: null };
         case "select_hand":
-            return { ...state, selectedHand: action.pieceType };
+            return { ...state, selectedHand: action.pieceType, promoteDialog: null };
         case "set_legal_moves":
             return { ...state, legalMoves: action.moves };
-        case "set_promote_dialog":
-            return { ...state, promoteDialog: action.dialog };
+        case "open_promote_dialog":
+            return {
+                ...state,
+                selectedSquare: null,
+                selectedHand: null,
+                promoteDialog: action.dialog,
+            };
         case "set_nav_index":
             return { ...state, navIndex: action.index };
         case "set_ai_sheet_open":

@@ -45,7 +45,7 @@ export const DragGhost = forwardRef<HTMLDivElement, DragGhostProps>(function Dra
             ref={ref}
             className={cn(
                 "pointer-events-none fixed left-0 top-0 z-drag",
-                "h-12 w-12 items-center justify-center transition-opacity duration-75 will-change-transform",
+                "items-center justify-center transition-opacity duration-75 will-change-transform",
                 isDragging ? "flex opacity-100" : "hidden opacity-0",
             )}
             aria-hidden="true"
@@ -53,7 +53,7 @@ export const DragGhost = forwardRef<HTMLDivElement, DragGhostProps>(function Dra
             {/* 駒本体 */}
             <div
                 className={cn(
-                    "relative flex h-11 w-11 items-center justify-center",
+                    "relative flex h-full w-full items-center justify-center",
                     "shadow-drag",
                     "transform-gpu",
                     // 削除モード時のエフェクト

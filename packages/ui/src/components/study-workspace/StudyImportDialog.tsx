@@ -34,7 +34,7 @@ export function StudyDialogActions({
     submit: ReactNode;
 }): ReactElement {
     return (
-        <div className="grid shrink-0 grid-cols-1 gap-2 border-t border-border pt-3 [@media(max-height:640px)]:pt-2 landscape-phone:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_auto] landscape-phone:items-center">
+        <div className="grid shrink-0 grid-cols-1 gap-2 border-t border-border pt-3 [@media(max-height:640px)]:pt-2 landscape-phone:grid-cols-[minmax(min-content,1fr)_minmax(0,10rem)_auto] landscape-phone:items-center">
             <div className="flex h-10 min-w-0 items-center gap-2">{lead}</div>
             <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3 landscape-phone:contents">
                 <div className="min-w-0 flex-1 text-right">{message}</div>
@@ -80,7 +80,10 @@ export function StudyImportDialogForm({
             <StudyDialogActions
                 lead={
                     <>
-                        <StudyImportFileButton control={control} className="shrink-0" />
+                        <StudyImportFileButton
+                            control={control}
+                            className="shrink-0 max-sm:px-3 landscape-phone:px-3"
+                        />
                         {children}
                     </>
                 }

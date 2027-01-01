@@ -63,13 +63,21 @@ import { usePieceBox } from "./shogi-match/hooks/usePieceBox";
 import { usePlayHintNnueSelection } from "./shogi-match/hooks/usePlayHintNnueSelection";
 import { canDragPlayMove, usePlayMoveDnd } from "./shogi-match/hooks/usePlayMoveDnd";
 import type { PlaySaves } from "./shogi-match/hooks/usePlayRecording";
-import { type EditedStart, usePlayScreen } from "./shogi-match/hooks/usePlayScreen";
+import {
+    type EditedStart,
+    type OpenEditorOnReady,
+    usePlayScreen,
+} from "./shogi-match/hooks/usePlayScreen";
 import { usePositionEditDnd } from "./shogi-match/hooks/usePositionEditDnd";
 import { usePositionEditHistory } from "./shogi-match/hooks/usePositionEditHistory";
 import { useUIState } from "./shogi-match/hooks/useUIState";
 import { ShogiMatchLayout } from "./shogi-match/layouts/ShogiMatchLayout";
 import { usePlaySetupFrom } from "./shogi-match/play/usePlaySetup";
-import { type PlayPhase, ShogiMatchProvider } from "./shogi-match/ShogiMatchContext";
+import {
+    type PlayPhase,
+    ShogiMatchProvider,
+    type StudyPositionEditing,
+} from "./shogi-match/ShogiMatchContext";
 import type {
     AnalysisSnapshotDraft,
     AnalysisSnapshotEntryDraft,
@@ -101,6 +109,11 @@ import { undoMoveCount } from "./shogi-match/utils/undoMoveCount";
 import { TooltipProvider } from "./tooltip";
 
 const EMPTY_ANALYSIS_MARKERS: Array<{ seat: "b" | "w"; ply: number }> = [];
+
+const STUDY_POSITION_SIDES: { sente: SideSetting; gote: SideSetting } = {
+    sente: { role: "human" },
+    gote: { role: "human" },
+};
 
 interface ShogiMatchProps {
     engineOptions: EngineOption[];
@@ -166,12 +179,20 @@ interface ShogiMatchProps {
      * いまの局面のヒントだけにする。省略時は、対局と検討を兼ねた画面。
      */
     screen?: "play";
+    /**
+     * `screen="play"` の盤と駒箱で、研究ノートの開始局面を並べる。編集の画面だけを出し、保存してある対局の
+     * 設定（先後・相手）は使わず、書き換えもしない。並べた局面は `onOpenAsStudy` で受け取る。
+     */
+    studyPosition?: StudyPositionEditing;
     /** 対局の進み具合（設定・対局中・終局後など）が変わったときに呼ぶ。 */
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     /** 対局画面の盤の準備ができ、`initialReview` があればその取り込みも終えたときに呼ぶ。 */
     onPlayReady?: () => void;
-    /** 対局画面で、`initialReview` の局面を読み込んだら開始局面の編集を開いて始める。 */
-    openEditorOnReady?: boolean;
+    /**
+     * 対局画面で、盤の準備ができたら開始局面の編集を開いて始める。`"restored"` は控えた局面の編集の続きで、
+     * 局面を読めずに平手で始まったときは開かない。`"requested"` は利用者が編集を選んだときで、いつも開く。
+     */
+    openEditorOnReady?: OpenEditorOnReady;
     /**
      * 対局画面の設定中・編集中に、対局の始まり（開始局面とそこまでの手順）が変わったときに呼ぶ。平手と、
      * 選択肢にある駒落ちを選んだときは null。控えて、画面を開き直したときに `initialReview` で戻すのに使う。
@@ -267,6 +288,7 @@ export function ShogiMatch({
     spectateMode,
     viewerMode = false,
     screen,
+    studyPosition,
     playSetupFooter,
     onPlayPhaseChange,
     onPlayReady,
@@ -295,7 +317,7 @@ export function ShogiMatch({
         getAllSquares().map((sq) => [sq, null]),
     ) as BoardState;
     const {
-        sides,
+        sides: savedSides,
         setSides,
         timeSettings,
         setTimeSettings,
@@ -314,13 +336,16 @@ export function ShogiMatch({
         engineSearchLimits,
         setEngineSearchLimits,
     } = useMatchPreferences({
-        screen,
+        // 対局画面の設定は、初めて開いたときに既定値を書き込む。局面を並べるだけのときは触らせない。
+        screen: studyPosition ? undefined : screen,
+        keepSides: studyPosition !== undefined,
         spectateMode,
         defaultSides,
         initialMainTimeMs,
         initialByoyomiMs,
         engineOptions,
     });
+    const sides = studyPosition ? STUDY_POSITION_SIDES : savedSides;
 
     // 盤面状態管理（統合フック）
     const {
@@ -1129,9 +1154,11 @@ export function ShogiMatch({
     const draggingMoves =
         isPlayScreen &&
         canDragPlayMove({ isMatchRunning, sides, turn: position.turn, promotionSelection });
+    const positionKey = buildLegalCacheKey(startSfen, moves, passRights.getPassRightsOption());
     const playMoveDnd = usePlayMoveDnd({
         enabled: draggingMoves,
         position,
+        positionKey,
         setSelection,
         onSquareSelect: (square, shiftKey, picked) =>
             void handleSquareSelect(square, shiftKey, picked),
@@ -1140,14 +1167,13 @@ export function ShogiMatch({
 
     // 選んでいる駒の影（マウスを乗せた行き先に出す）。局面編集中は選択の意味が違うので出さない
     // 手番の開始時に取得済みなら、駒の選択と同じ描画で合法手を示せる。
-    const shadowKey = buildLegalCacheKey(startSfen, moves, passRights.getPassRightsOption());
     const moveShadow = useMoveShadow({
         enabled: !isEditMode,
         selection,
         grid,
         turn: position.turn,
-        positionKey: shadowKey,
-        cachedLegal: selection && legalCache.isCached(shadowKey) ? legalCache.getCached() : null,
+        positionKey,
+        cachedLegal: selection && legalCache.isCached(positionKey) ? legalCache.getCached() : null,
         getLegalSet,
     });
 
@@ -1571,6 +1597,7 @@ export function ShogiMatch({
     // 対局画面（screen="play"）の進行と操作
     const playConfig = usePlayScreen({
         isPlayScreen,
+        studyPosition,
         playPhase,
         onPlayPhaseChange,
         onPlayReady,
@@ -1668,7 +1695,19 @@ export function ShogiMatch({
     return (
         <ShogiMatchProvider
             config={{
-                play: playConfig && { ...playConfig, pieceBox, undoEdit: editHistory.undo },
+                play: playConfig && {
+                    ...playConfig,
+                    pieceBox,
+                    undoEdit: editHistory.undo,
+                    openStudy:
+                        playConfig.openStudy &&
+                        (() => {
+                            // 選んだままの駒は、ノートを作っている間も動かせてしまう。
+                            positionEditDnd.dndController.cleanup();
+                            pieceBox.release();
+                            playConfig.openStudy?.();
+                        }),
+                },
                 kifuImportExtra,
                 viewerMode,
                 spectateMode,

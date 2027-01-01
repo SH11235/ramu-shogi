@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { LOCALES, type Locale, localizePath } from "@shogi/i18n";
+import { dragByMouse, dragByTouch } from "./layout-drag";
 import {
     expectNoPageScroll,
     expectReachable,
@@ -699,6 +700,24 @@ const VS_AI_GAME = {
     },
     hintCount: 2,
 };
+/** 簡易 AI 同士の、評価の分かれ目があり、次の 1 手で詰んで終わる対局 */
+const AI_VS_AI_GAME = {
+    ...VS_AI_GAME,
+    startSfen: "r7k/9/7G1/9/9/9/9/9/4K4 b 2G 1",
+    moves: [
+        searched("5i5h", 60),
+        searched("9a8a", 40),
+        searched("5h5i", 90),
+        searched("8a7a", 1650),
+        searched("5i4i", 1700),
+        searched("7a6a", 1900),
+    ],
+    sides: both({ role: "engine", engineId: "wasm" }),
+    players: both("簡易AI"),
+    timeSettings: both(clock(1_000)),
+    clocks: both({ mainMs: 0, byoyomiMs: 1_000 }),
+    hintCount: 0,
+};
 /** 人 対 人の、先手が王手を受けている局面。時計は先手だけ動く */
 const CHECKED_GAME = {
     ...UNFINISHED_GAME,
@@ -753,6 +772,10 @@ const resign = async (page: Page, match: Match) => {
     await page.getByRole("alertdialog").getByRole("button").last().click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
+    // スマートフォンでは下から滑り込むので、止まるまで待たないと、動いている途中の場所を測る。
+    await dialog.evaluate((element) =>
+        Promise.all(element.getAnimations().map((animation) => animation.finished)),
+    );
     return dialog;
 };
 
@@ -1130,6 +1153,108 @@ for (const locale of LOCALES) {
     }
 }
 
+for (const locale of ["ja", "en"] as const) {
+    for (const size of ["se", "small", "landscape-740", "landscape-667", "laptop"] as const) {
+        const viewport = { ...SIZES, ...LANDSCAPE_SIZES }[size];
+        const expectTurningPointShown = async (page: Page) => {
+            const dialog = page.getByRole("dialog");
+            const turningPoint = dialog.locator("[data-usage-action='play.turning_point']");
+            await turningPoint.waitFor({ timeout: 40_000 });
+            await expectReachable({
+                分かれ目: turningPoint,
+                対局の条件の1行目: dialog.locator("dl dd").first(),
+                もう一局: dialog.locator("[data-usage-action='play.rematch']"),
+                KIF: dialog.getByRole("button", { name: /KIF/ }),
+            });
+            await turningPoint.click();
+            await expect(dialog).toHaveCount(0);
+        };
+
+        test(`投了した対局の結果で、分かれ目へ移るボタンが送らずに見える ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(viewport);
+            await resign(page, await resumeMatch(page, baseURL, VS_AI_GAME, locale));
+            await expectTurningPointShown(page);
+        });
+
+        test(`条件の行が多い AI 同士の結果でも、分かれ目へ移るボタンが送らずに見える ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(viewport);
+            const unfinished = { ...UNFINISHED_GAME, ...AI_VS_AI_GAME };
+            const setup = await openSetup(page, baseURL, { locale, unfinished });
+            // すぐ終わるので、対局中の操作は待たない。
+            await setup.resume.click();
+            await expectTurningPointShown(page);
+        });
+    }
+}
+
+for (const size of ["pc", "laptop", "window-820"] as const) {
+    test(`ヒントの候補手を 5 にしても、全部が送らずに見えて、下の棋譜は動かない ${size}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(matchSizes[size]);
+        await page.addInitScript(() => window.localStorage.setItem("shogi-play-hint-multipv", "5"));
+        const match = await resumeMatch(page, baseURL, VS_AI_GAME);
+        await waitForMyTurn(match);
+        const candidates = page.locator("ol[aria-live] > li");
+        await expectStill({ 棋譜: match.record, 盤の右下: match.square("1i") }, async () => {
+            await match.hint.click();
+            await expect(candidates).toHaveCount(5, { timeout: 40_000 });
+        });
+        // 読んでいる間は候補が並べ替わり、測っている途中で要素が入れ替わる。
+        await match.stopHint.click();
+        await expect(match.stopHint).toHaveCount(0);
+        await expect(candidates).toHaveCount(5);
+        await expectReachable({ 一番目: candidates.first(), 五番目: candidates.last() });
+        await expectNoPageScroll(page);
+    });
+}
+
+for (const locale of LOCALES) {
+    for (const size of [
+        "landscape-812",
+        "landscape-740",
+        "landscape-667",
+        "se",
+        "small",
+    ] as const) {
+        test(`スマホでヒントの候補手を 5 にしても、全部と閉じる操作が送らずに見える ${locale} ${size}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
+            await page.addInitScript(() =>
+                window.localStorage.setItem("shogi-play-hint-multipv", "5"),
+            );
+            const match = await resumeMatch(page, baseURL, VS_AI_GAME, locale);
+            await waitForMyTurn(match);
+            await match.hint.click();
+            await match.hintLine.click();
+            const sheet = page.getByRole("dialog");
+            const candidates = sheet.locator("ol > li");
+            await expect(candidates).toHaveCount(5, { timeout: 40_000 });
+            // 読んでいる間は候補が並べ替わり、測っている途中で要素が入れ替わる。
+            await match.stopHint.click();
+            const rows = [0, 1, 2, 3, 4].map((i) => [`${i + 1} 番目`, candidates.nth(i)]);
+            await expectReachable({
+                続けて読む: match.continueHint,
+                ...Object.fromEntries(rows),
+                案内: sheet.locator("p"),
+                閉じる: sheet.getByRole("button").last(),
+            });
+            const moves = candidates.locator("button > span:first-child");
+            const heights = await moves.evaluateAll((all) => all.map((e) => e.clientHeight));
+            expect(Math.max(...heights), "手と評価値が 1 行に入る（px）").toBeLessThanOrEqual(24);
+        });
+    }
+}
+
 for (const viewport of [
     { width: 1280, height: 800 },
     { width: 1680, height: 1050 },
@@ -1247,13 +1372,6 @@ test.describe("駒のドラッグ", () => {
         return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     };
     const empty = /空|[Ee]mpty/;
-    const dragByMouse = async (page: Page, match: Match, from: string, to: string) => {
-        const [start, end] = [await center(match.square(from)), await center(match.square(to))];
-        await page.mouse.move(start.x, start.y);
-        await page.mouse.down();
-        await page.mouse.move(end.x, end.y, { steps: 8 });
-        await page.mouse.up();
-    };
 
     test("自分の番は駒を引いて指せて、AI が考えている間は動かない pc", async ({
         page,
@@ -1266,7 +1384,8 @@ test.describe("駒のドラッグ", () => {
             timeSettings: { sente: clock(10_000, false), gote: clock(600_000) },
         });
         await waitForMyTurn(match);
-        const drag = (from: string, to: string) => dragByMouse(page, match, from, to);
+        const drag = (from: string, to: string) =>
+            dragByMouse(page, { from: match.square(from), to: match.square(to) });
         await drag("2g", "2d");
         await expect(page.getByRole("alert")).toBeVisible();
         await expect(match.square("2g")).not.toHaveAccessibleName(empty);
@@ -1289,7 +1408,7 @@ test.describe("駒のドラッグ", () => {
             timeSettings: { sente: clock(10_000, false), gote: clock(600_000) },
         });
         await waitForMyTurn(match);
-        await dragByMouse(page, match, "8h", "2b");
+        await dragByMouse(page, { from: match.square("8h"), to: match.square("2b") });
         const promote = page.getByRole("button", { name: "成る", exact: true });
         await expectReachable({
             成る: promote,
@@ -1365,23 +1484,7 @@ test.describe("駒のドラッグ", () => {
             await page.setViewportSize({ ...SIZES, ...LANDSCAPE_SIZES }[size]);
             const match = await resumeMatch(page, baseURL, VS_AI_GAME);
             await waitForMyTurn(match);
-            const [start, end] = [
-                await center(match.square("9g")),
-                await center(match.square("9f")),
-            ];
-            const session = await page.context().newCDPSession(page);
-            const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
-                session.send("Input.dispatchTouchEvent", {
-                    type,
-                    touchPoints: y === undefined ? [] : [{ x: start.x, y }],
-                });
-            await touch("touchStart", start.y);
-            // 長押しの判定（280ms）を過ぎるまで待つ。
-            await page.waitForTimeout(400);
-            for (let step = 1; step <= 5; step++) {
-                await touch("touchMove", start.y + ((end.y - start.y) * step) / 5);
-            }
-            await touch("touchEnd");
+            await dragByTouch(page, { from: match.square("9g"), to: match.square("9f") });
             await expect(match.square("9g")).toHaveAccessibleName(empty);
             await expect(match.square("9f")).not.toHaveAccessibleName(empty);
             expect(await page.evaluate(() => window.scrollY)).toBe(0);

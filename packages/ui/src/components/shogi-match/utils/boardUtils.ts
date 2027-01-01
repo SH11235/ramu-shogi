@@ -255,3 +255,15 @@ export function matchStartProblem(position: PositionState): MatchStartProblem | 
     }
     return null;
 }
+
+/** 研究ノートの開始局面にできない理由（無ければ null）。対局だけができない局面は、ノートにできる。 */
+export function studyPositionProblem(position: PositionState): string | null {
+    const problem = matchStartProblem(position);
+    if (!problem || problem.studyable) return null;
+    if (sidesWithoutKing(position).length === 2) return t("match.studyPosition.noKingsError");
+    const waiting = position.turn === "sente" ? "gote" : "sente";
+    if (isKingInCheck({ ...position, turn: waiting }) && !isKingInCheck(position)) {
+        return t("match.studyPosition.sideInCheckError", { side: t(OWNER_LABELS[waiting]) });
+    }
+    return problem.text;
+}

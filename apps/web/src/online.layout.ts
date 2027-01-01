@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, test, type WebSocketRoute } from "@playwright/test";
 import { LOCALES, type Locale } from "@shogi/i18n";
 import type { ErrorCode, RoomSettings, Seat } from "@shogi/match-client";
+import { dragByMouse, dragByTouch, dragWithTwoFingers, heldPiece } from "./layout-drag";
 import {
     expectNoPageScroll,
     expectReachable,
@@ -116,6 +117,7 @@ async function openGame(
     let eventId = 10;
     let lastUseId: number | null = null;
     let lastPingTs = 0;
+    const sentMoves: string[] = [];
     const send = (t: string, payload: unknown) =>
         current?.send(JSON.stringify({ v: 1, t, payload }));
     await page.routeWebSocket(/\/api\/rooms\/Layout\/ws$/, (ws) => {
@@ -128,6 +130,7 @@ async function openGame(
             const { t, clientMsgId, payload } = JSON.parse(String(data));
             if (t === "use_analysis") lastUseId = clientMsgId;
             if (t === "ping") lastPingTs = payload.ts;
+            if (t === "move") sentMoves.push(payload.usi);
             if (t !== "join" && t !== "resume") return;
             send("joined", {
                 roomId: ROOM_ID,
@@ -178,6 +181,8 @@ async function openGame(
     };
     return {
         event,
+        /** 画面が送ってきた指し手 */
+        sentMoves,
         error: (code: ErrorCode) => send("error", { code, message: "" }),
         /** 解析の使用の届け出を拒む。 */
         refuseAnalysis: async (code: ErrorCode) => {
@@ -202,6 +207,91 @@ async function openGame(
             await current?.close();
         },
     };
+}
+
+/** ▲７六歩 △３四歩 の後。角で２二の角を取ると、成るかどうかを選べる */
+const BISHOPS_FACING = {
+    sfen: "lnsgkgsnl/1r5b1/pppppp1pp/6p2/9/2P6/PP1PPPPPP/1B5R1/LNSGKGSNL b - 3",
+    moves: ["7g7f", "3c3d"],
+    moveElapsedMs: [1000, 1000],
+};
+
+for (const [size, viewport] of Object.entries({
+    laptop: SIZES.laptop,
+    se: SIZES.se,
+    "landscape-667": LANDSCAPE_SIZES["landscape-667"],
+})) {
+    test.describe(`成りの選択 ${size}`, () => {
+        test.use({ viewport });
+
+        for (const how of ["駒を押す", "駒を Enter で選ぶ", "駒を掴んで動かす"] as const) {
+            test(`成りを選ぶ間に別の${how}と、見えている駒と違う手を送らない ${size}`, async ({
+                page,
+                baseURL,
+                hasTouch,
+            }) => {
+                const game = await openGame(page, baseURL, {
+                    seat: "b",
+                    ply: 4,
+                    snapshot: BISHOPS_FACING,
+                });
+                const drag = hasTouch ? dragByTouch : dragByMouse;
+                await drag(page, { from: square(page, "8h"), to: square(page, "2b") });
+                const promote = page.getByRole("button", { name: "成る", exact: true });
+                await expect(promote.locator("img")).toHaveAttribute("src", /horse/);
+                if (how === "駒を掴んで動かす") {
+                    const grab = { from: square(page, "2g"), to: square(page, "2f") };
+                    await (hasTouch
+                        ? dragByTouch(page, { ...grab, hold: false })
+                        : dragByMouse(page, grab));
+                    // 掴めないので、札は動かす駒のまま残る
+                    await expect(promote.locator("img")).toHaveAttribute("src", /horse/);
+                    await promote.click();
+                    await expect.poll(() => game.sentMoves).toEqual(["8h2b+"]);
+                    return;
+                }
+                if (how === "駒を押す") await square(page, "2g").click();
+                else {
+                    await square(page, "2g").focus();
+                    await page.keyboard.press("Enter");
+                }
+                await expect(promote).toHaveCount(0);
+                await square(page, "2g").click();
+                await square(page, "2f").click();
+                await expect.poll(() => game.sentMoves).toEqual(["2g2f"]);
+            });
+        }
+
+        for (const first of ["空いたマス", "相手の駒", "自分の駒"] as const) {
+            test(`2 本の指で触れても、駒は動かず指し手を送らない（1 本目は${first}） ${size}`, async ({
+                page,
+                baseURL,
+                hasTouch,
+            }) => {
+                test.skip(!hasTouch, "指で触れる端末だけ");
+                const game = await openGame(page, baseURL, {
+                    seat: "b",
+                    ply: 4,
+                    snapshot: BISHOPS_FACING,
+                });
+                const own = first === "自分の駒";
+                const [a, b, to] = own
+                    ? ["2g", "5e", "2f"]
+                    : [first === "空いたマス" ? "5e" : "5c", "2g", "2f"];
+                await dragWithTwoFingers(page, {
+                    first: square(page, a),
+                    second: square(page, b),
+                    moving: own ? "first" : "second",
+                    to: square(page, to),
+                });
+                await expect(heldPiece(page)).toHaveCount(0);
+                await page.waitForTimeout(300);
+                expect(game.sentMoves).toEqual([]);
+                await dragByTouch(page, { from: square(page, "2g"), to: square(page, "2f") });
+                await expect.poll(() => game.sentMoves).toEqual(["2g2f"]);
+            });
+        }
+    });
 }
 
 const square = (page: Page, id: string) => page.locator(`[data-square="${id}"]`);
@@ -292,6 +382,35 @@ for (const [size, viewport] of Object.entries(GAME_SIZES)) {
                 "1手戻る": page.getByRole("button", { name: "1手戻る" }),
                 自分の時計: clocks(page).last(),
             });
+        });
+
+        test(`自分の番だけ、駒を掴んで動かして指せる ${size}`, async ({
+            page,
+            baseURL,
+            hasTouch,
+        }) => {
+            const game = await openGame(page, baseURL, { seat: "b", ply: 3 });
+            const drag = (from: string, to: string, grabbable: boolean) => {
+                const holding = {
+                    from: square(page, from),
+                    to: square(page, to),
+                    whileHolding: () => expect(heldPiece(page)).toHaveCount(grabbable ? 1 : 0),
+                };
+                return hasTouch && grabbable
+                    ? dragByTouch(page, holding)
+                    : dragByMouse(page, holding);
+            };
+            await drag("6i", "7h", false);
+            game.move();
+            await expect(square(page, "3b")).toHaveAccessibleName(/^3b 後手の金/);
+            await expectStill(await fixedParts(page), async () => {
+                await drag("6i", "7h", true);
+                await expect.poll(() => game.sentMoves).toEqual(["6i7h"]);
+            });
+            game.resign("b");
+            await page.getByRole("button", { name: "盤面を見る" }).click();
+            await drag("6i", "7h", false);
+            expect(game.sentMoves).toEqual(["6i7h"]);
         });
 
         test(`観戦者は送らずに手送りと時計を使える ${size}`, async ({ page, baseURL }) => {

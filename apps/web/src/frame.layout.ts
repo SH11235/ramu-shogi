@@ -357,21 +357,40 @@ for (const [size, viewport] of Object.entries({
 for (const [size, viewport] of Object.entries({
     "360": SIZES.android,
     "375": SIZES.sp,
+    "390": SIZES.short,
+    tablet: { width: 768, height: 1024 },
     "landscape-812": LANDSCAPE_SIZES["landscape-812"],
 })) {
     for (const locale of LOCALES) {
-        test(`設定の同期が止まっても、帯の現在地が切れない ${locale} ${size}`, async ({ page }) => {
+        test(`ログインの前も後も、設定の同期が止まっても、帯の現在地が切れない ${locale} ${size}`, async ({
+            page,
+        }) => {
             await page.setViewportSize(viewport);
+            const header = page.locator("header");
+            const crumbs = header.locator("nav").first();
+            const expectWhole = async (path: string) => {
+                await expect(crumbs.locator("[title]").last()).toBeVisible();
+                expect.soft(await clippedText(crumbs.locator("a, span")), path).toEqual([]);
+            };
+            const paths = ["/online", "/studies", "/online/create", "/studies/new"];
+            for (const path of paths) {
+                await page.goto(localizePath(path, locale));
+                await header.locator("a[href*='/auth']").waitFor();
+                await expectWhole(path);
+            }
+            await signIn(page, 200);
+            for (const path of paths) {
+                await page.goto(localizePath(path, locale));
+                await header.getByRole("link", { name: "layout-user" }).waitFor();
+                await expectWhole(path);
+            }
             await signIn(page, 401);
             for (const path of ["/online", "/studies"]) {
                 await page.goto(localizePath(path, locale));
-                await page
-                    .locator("header")
+                await header
                     .getByRole("button", { name: /同期エラー|Sync error|同步错误|同步錯誤/ })
                     .waitFor();
-                const crumbs = page.locator("header nav").first();
-                await expect(crumbs.locator("[title]").last()).toBeVisible();
-                expect(await clippedText(crumbs.locator("a, span"))).toEqual([]);
+                await expectWhole(path);
             }
         });
     }

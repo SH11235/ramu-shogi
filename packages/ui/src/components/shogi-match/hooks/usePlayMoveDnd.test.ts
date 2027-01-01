@@ -24,8 +24,10 @@ function setup(enabled = true) {
     };
     const setSelection = vi.fn();
     const onSquareSelect = vi.fn();
-    const { result } = renderHook(() =>
-        usePlayMoveDnd({ enabled, position, setSelection, onSquareSelect }),
+    const { result, rerender } = renderHook(
+        ({ positionKey }) =>
+            usePlayMoveDnd({ enabled, position, positionKey, setSelection, onSquareSelect }),
+        { initialProps: { positionKey: "1" } },
     );
     const at = (type: string, clientX: number, init: MouseEventInit = {}) =>
         Object.defineProperty(
@@ -36,6 +38,7 @@ function setup(enabled = true) {
     const down = {
         pointerId: 1,
         pointerType: "mouse",
+        isPrimary: true,
         clientX: 0,
         clientY: 0,
         target: document.body,
@@ -44,12 +47,13 @@ function setup(enabled = true) {
         stopPropagation: () => {},
     } as unknown as React.PointerEvent;
     /** 掴んで、離す所まで動かす。離した所は `to`（盤と駒台の外なら null）。 */
-    const drag = (grab: () => void, to: DropTarget | null) => {
+    const drag = (grab: () => void, to: DropTarget | null, whileHolding = () => {}) => {
         act(() => {
             grab();
             target = to;
             document.dispatchEvent(at("pointermove", 40));
         });
+        whileHolding();
         act(() => {
             document.dispatchEvent(at("pointerup", 40));
         });
@@ -58,6 +62,7 @@ function setup(enabled = true) {
         setSelection,
         onSquareSelect,
         down,
+        changePosition: () => rerender({ positionKey: "2" }),
         drag,
         grabSquare: (square: string, piece: ShogiBoardPiece) => () =>
             result.current.handlePiecePointerDown(square, piece, down),
@@ -108,6 +113,24 @@ describe("usePlayMoveDnd", () => {
         const t = setup();
         t.drag(t.grabSquare("7g", pawn), to);
         expect(t.setSelection).toHaveBeenCalledOnce();
+        expect(t.onSquareSelect).not.toHaveBeenCalled();
+    });
+
+    it("掴んでいる間に局面が替わったら、離しても指さない", () => {
+        const t = setup();
+        t.drag(t.grabSquare("7g", pawn), { type: "board", square: "7f" }, t.changePosition);
+        expect(t.setSelection).toHaveBeenCalledOnce();
+        expect(t.onSquareSelect).not.toHaveBeenCalled();
+    });
+
+    it("掴んでいる間に Esc を押したら、選択を外し、離しても指さない", () => {
+        const t = setup();
+        t.drag(t.grabSquare("7g", pawn), { type: "board", square: "7f" }, () =>
+            act(() => {
+                document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+            }),
+        );
+        expect(t.setSelection).toHaveBeenLastCalledWith(null);
         expect(t.onSquareSelect).not.toHaveBeenCalled();
     });
 

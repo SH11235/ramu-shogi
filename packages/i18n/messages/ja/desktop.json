@@ -736,7 +736,6 @@
     "toolsForm.unlimitedWord": "上限なし",
     "toolsForm.allRecordsWord": "全部",
     "toolsPreflight.inputsTotalMessage": "{count} ファイル、合計 {bytes}",
-    "toolsPreflight.freeLabel": "出力先の空き",
     "toolsPreflight.spaceShortMessage": "空きが足りません (必要 約 {needed}、空き {available})。",
     "toolsPreflight.runSpaceHint": "空きを作るか、出力先を変えると実行できます。",
     "toolsData.inputSectionTitle": "入力",

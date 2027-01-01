@@ -565,7 +565,6 @@
     "searchLimitDialog.nodeCountLabel": "ノード数",
     "searchLimitDialog.nodeLimitHelp": "毎手 {nodes}局面まで読んで指します。端末の速さで考える時間が変わります。",
     "searchLimitDialog.nodeUnit": "局面",
-    "setup.addCustomModelOption": "＋ 自分の評価関数を追加",
     "setup.aiGameHeading": "AI対局",
     "setup.aiOwnedBySide": "{side}の AI",
     "setup.aiThinkTimeLabel": "AI の考慮時間",
@@ -765,5 +764,11 @@
     "timeDialog.aiIncrementOnlySummary": "最初は {seconds, plural, other {# 秒}}で始まり、1 手指すたびに {seconds, plural, other {# 秒}}増えます。AI は時間を使い切っても負けになりません。",
     "timeDialog.invalidDraftHelp": "数を入れてください。このまま閉じると{time}で始めます。",
     "timeDialog.zeroDraftHelp": "0 秒では指せません。このまま閉じると{time}で始めます。",
-    "searchLimitDialog.invalidDraftHelp": "{problem}。このまま閉じると{current}で始めます。"
+    "searchLimitDialog.invalidDraftHelp": "{problem}。このまま閉じると{current}で始めます。",
+    "studyPosition.heading": "研究ノートの局面を並べる",
+    "studyPosition.turnLabel": "手番",
+    "studyPosition.createButton": "この局面で研究ノートを作る",
+    "studyPosition.cancelDescription": "並べた駒は残らず、元の画面に戻ります。",
+    "studyPosition.noKingsError": "玉を置くと、研究ノートを作れます",
+    "studyPosition.sideInCheckError": "{side}の玉に王手。手番を替えてください"
 }

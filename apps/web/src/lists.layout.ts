@@ -859,6 +859,7 @@ for (const [name, size] of studySizes) {
         const more = footerButtons(page);
         const controls = {
             平手から作る: button(page, "平手から研究ノートを作る"),
+            局面を並べて作る: button(page, "局面を並べて作る"),
             棋譜を取り込む: button(page, "棋譜を取り込む"),
             もっと見る: more,
         };
@@ -965,6 +966,7 @@ for (const [name, size] of studySizes) {
         const controls = {
             再試行: button(page, "再試行"),
             平手から作る: button(page, "平手から研究ノートを作る"),
+            局面を並べて作る: button(page, "局面を並べて作る"),
             棋譜の入力欄: kifuText(page),
             研究ノートを作る: createStudyButton(page),
             ファイルを選ぶ: button(page, "ファイルを選ぶ"),
@@ -1024,6 +1026,7 @@ for (const [name, size] of studySizes) {
             ...controls,
             棋譜の入力欄: kifuText(page),
             ファイルを選ぶ: visible("button", "ファイルを選ぶ"),
+            局面を並べて作る: visible("button", "局面を並べて作る"),
         });
         await kifuText(page).fill("こんにちは");
         await expectStill(controls, async () => {
@@ -1176,6 +1179,19 @@ for (const [name, size] of studySizes) {
         });
     }
 
+    if (size.width > size.height) {
+        test(`0 件のとき、作る操作が欄の右端に揃う ${name}`, async ({ page, baseURL }) => {
+            await prepareStudies(page, baseURL);
+            await page.goto("/studies");
+            await kifuText(page).waitFor();
+            const right = (target: Locator) =>
+                target.evaluate((element) => Math.round(element.getBoundingClientRect().right));
+            expect(await right(button(page, "局面を並べて作る"))).toBe(
+                await right(page.locator("section").filter({ has: kifuText(page) })),
+            );
+        });
+    }
+
     test(`クラウドの一覧が遅れて届いても、作る操作が動かず、0 件の画面を挟まない ${name}`, async ({
         page,
         baseURL,
@@ -1188,7 +1204,11 @@ for (const [name, size] of studySizes) {
         await page.getByRole("main").getByText("読み込み中").first().waitFor();
         await expect(kifuText(page)).toHaveCount(0);
         await expectStill(
-            { 平手から作る: start, 棋譜を取り込む: button(page, "棋譜を取り込む") },
+            {
+                平手から作る: start,
+                局面を並べて作る: button(page, "局面を並べて作る"),
+                棋譜を取り込む: button(page, "棋譜を取り込む"),
+            },
             async () => {
                 release();
                 await firstRow(page).waitFor();
@@ -1221,6 +1241,7 @@ for (const [name, size] of studySizes) {
         await expectReachable({
             知らせ: alert,
             平手から作る: button(page, "平手から研究ノートを作る"),
+            局面を並べて作る: button(page, "局面を並べて作る"),
             棋譜を取り込む: button(page, "棋譜を取り込む"),
             もっと見る: footerButtons(page),
         });
@@ -1284,6 +1305,41 @@ for (const name of sizeNames) {
             await firstRow(page).waitFor();
         });
     });
+}
+
+for (const [name, size] of [
+    ...Object.entries(LANDSCAPE_SIZES),
+    ["landscape-330", { width: 812, height: 330 }],
+] as const) {
+    for (const [source, path] of [
+        ["観戦の棋譜", "/rshogi-viewer"],
+        ["観戦の棋譜から作る画面", "/studies/new"],
+    ] as const) {
+        test(`横に倒しても、${source}を読めなかったときの再試行が足に隠れない ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await prepare(page, "sp", baseURL);
+            await page.setViewportSize(size);
+            let isUsed = false;
+            await page.route(/\/api\/v1\/games(\?|$)/, (route) => {
+                isUsed = true;
+                return route.fulfill({
+                    status: 500,
+                    headers: { "access-control-allow-origin": "*" },
+                    json: {},
+                });
+            });
+            await page.goto(path);
+            const retry = button(page, "再試行");
+            await retry.or(firstRow(page)).first().waitFor();
+            test.skip(!isUsed, NEEDS_VIEWER_API);
+            await expectReachable({
+                失敗の文: page.locator("[data-list-scroll] [role=alert]"),
+                再試行: retry,
+            });
+        });
+    }
 }
 
 /** 大会の名前は長く、訳されないので、どの言語でも同じ長さで入る。 */

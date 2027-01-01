@@ -194,6 +194,8 @@ export function useMoveExecution({
 
     const openPromotionSelection = (from: Square, to: Square) => {
         promotionPositionKeyRef.current = positionKey;
+        // 選択の札は選んでいる駒の絵で出る。合法手を待つ間に別の駒を選んでいても、動かす駒に合わせる
+        setSelection({ kind: "square", square: from });
         setPromotionSelection({ from, to });
     };
 
@@ -315,7 +317,8 @@ export function useMoveExecution({
     // 検討モードでのマス選択処理
     const handleSquareSelectReviewMode = async (
         square: string,
-        shiftKey?: boolean,
+        shiftKey: boolean | undefined,
+        selection: Selection | null,
     ): Promise<boolean> => {
         if (!isReviewMode || !positionReady) {
             return false;
@@ -593,7 +596,7 @@ export function useMoveExecution({
 
         // 検討モード
         if (isReviewMode) {
-            await handleSquareSelectReviewMode(square, shiftKey);
+            await handleSquareSelectReviewMode(square, shiftKey, picked ?? selection);
             return;
         }
 

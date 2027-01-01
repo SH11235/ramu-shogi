@@ -466,33 +466,63 @@ test.describe("並べた局面の控え", () => {
         });
     }
 
-    test("研究ノートを読み込む間に戻って並べた局面は、読み直しても残る", async ({
-        page,
-        baseURL,
-    }) => {
-        await openHandedOver(page, baseURL);
-        await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
-        await button(page, TEXTS.ja.confirm).waitFor();
-        let release: () => void = () => {};
-        const held = new Promise<void>((resolve) => {
-            release = resolve;
+    for (const shown of ["対局画面が残っているうちに", "読み込み中の表示に替わってから"] as const) {
+        test(`研究ノートを読み込む間に${shown}戻って並べた局面は、読み直しても残る`, async ({
+            page,
+            baseURL,
+        }) => {
+            let release: () => void = () => {};
+            const held = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+            // 画面のファイルの名前は、ビルドしたものと開発サーバーで違う。ビルドしたものは対局画面を
+            // 開くと先に読み込まれるので、開く前から止める。
+            await page.route(/\/StudyPage(-[^/]*\.js|\.tsx)(\?|$)/, async (route) => {
+                await held;
+                await route.fallback();
+            });
+            await openHandedOver(page, baseURL);
+            await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+            await button(page, TEXTS.ja.confirm).waitFor();
+            const keepsPlay = shown === "対局画面が残っているうちに";
+            if (keepsPlay) {
+                // 読み込みが長引くと対局画面は閉じる。試験の側から戻ると、機械が遅いときに間に合わない。
+                await page.evaluate(() => {
+                    const timer = setInterval(() => {
+                        if (!/^\/studies\/./.test(location.pathname)) return;
+                        clearInterval(timer);
+                        document.documentElement.dataset.layoutWentBack = "1";
+                        history.back();
+                    }, 10);
+                });
+            }
+            await button(page, TEXTS.ja.study).click();
+            if (keepsPlay) {
+                await page.locator("html[data-layout-went-back]").waitFor({ timeout: 40_000 });
+            } else {
+                await page.getByText("研究ノートを読み込み中").first().waitFor({ timeout: 40_000 });
+                await page.goBack();
+            }
+            await page.waitForURL(/\/play$/);
+            release();
+            const confirm = button(page, TEXTS.ja.confirm);
+            if (!keepsPlay) {
+                // 対局画面が閉じていれば設定に、隠れて残っていれば編集に戻る。どちらでも局面は残る。
+                const start = button(page, TEXTS.ja.start);
+                await expect(confirm.or(start)).toBeVisible({ timeout: 40_000 });
+                await expect(square(page, "7f")).toHaveAccessibleName(/先手の歩/);
+                if (await start.isVisible()) {
+                    await page.getByLabel(TEXTS.ja.position, { exact: true }).selectOption("edit");
+                }
+            }
+            await expect(confirm).toBeVisible();
+            await arrange(page, TEXTS.ja.twoKings);
+            await expectTwoKings(page);
+            await page.reload();
+            await button(page, TEXTS.ja.confirm).waitFor({ timeout: 40_000 });
+            await expectTwoKings(page);
         });
-        await page.route(/\/StudyPage-[^/]*\.js$/, async (route) => {
-            await held;
-            await route.fallback();
-        });
-        await button(page, TEXTS.ja.study).click();
-        await page.waitForURL(/\/studies\/./, { timeout: 40_000 });
-        await page.goBack();
-        await page.waitForURL(/\/play$/);
-        release();
-        await expect(button(page, TEXTS.ja.confirm)).toBeVisible();
-        await arrange(page, TEXTS.ja.twoKings);
-        await expectTwoKings(page);
-        await page.reload();
-        await button(page, TEXTS.ja.confirm).waitFor({ timeout: 40_000 });
-        await expectTwoKings(page);
-    });
+    }
 
     for (const close of ["cancel", "confirm", "arrangeAndCancel"] as const) {
         test(`引き継いだ局面を変えずに編集を終えると、そこまでの手順ごと始められる ${close}`, async ({

@@ -91,8 +91,6 @@
     "room.openRecordError": "无法打开棋谱",
     "room.heading": "对局房间",
     "room.unlimitedClockLabel": "无限制",
-    "room.byoyomiClock": "{minutes} 分钟 + 读秒 {seconds} 秒",
-    "room.fischerClock": "菲舍尔加秒 {minutes} 分钟 + {increment} 秒",
     "room.hirateLabel": "无让子",
     "room.bishopHandicapLabel": "让角行",
     "room.rookHandicapLabel": "让飞车",

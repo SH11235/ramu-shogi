@@ -155,6 +155,8 @@ function writeSharedArrowSettings(
 
 interface UseMatchPreferencesOptions {
     screen: "play" | undefined;
+    /** 先後を選ばない画面。読むだけにし、既定の先後を保存しない */
+    keepSides?: boolean;
     spectateMode: boolean | undefined;
     defaultSides: MatchSides;
     initialMainTimeMs: number;
@@ -192,6 +194,7 @@ interface MatchPreferences {
  */
 export function useMatchPreferences({
     screen,
+    keepSides = false,
     spectateMode,
     defaultSides,
     initialMainTimeMs,
@@ -206,6 +209,7 @@ export function useMatchPreferences({
     const [sides, storeSides] = useLocalStorage<MatchSides>(
         screen === "play" ? PLAY_SIDES_KEY : MATCH_SIDES_KEY,
         firstPlaySides?.sides ?? defaultSides,
+        !keepSides,
     );
 
     const defaultTimeSettings = {

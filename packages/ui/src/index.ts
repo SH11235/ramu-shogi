@@ -73,6 +73,7 @@ export type { PlayFromPosition } from "./components/rshogi-play-from-position";
 export { ShogiMatch } from "./components/shogi-match";
 export { StoredBoardPatternProvider } from "./components/shogi-match/hooks/useBoardPattern";
 export type { EditedStart } from "./components/shogi-match/hooks/usePlayScreen";
+export { StudyPositionEditor } from "./components/shogi-match/StudyPositionEditor";
 export type { EngineOption } from "./components/shogi-match/types";
 export type { KifEnding } from "./components/shogi-match/utils/kifFormat";
 export { formatEval, formatUsiMateScore } from "./components/shogi-match/utils/kifFormat";

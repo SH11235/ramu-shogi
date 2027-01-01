@@ -15,6 +15,13 @@ function findListScroller(row: HTMLElement): HTMLElement | null {
     return null;
 }
 
+/** 一覧の見えている範囲で、いちばん上にある行。 */
+export function findTopListRow(rows: readonly HTMLElement[]): HTMLElement | undefined {
+    if (rows.length === 0) return undefined;
+    const top = findListScroller(rows[0])?.getBoundingClientRect().top ?? 0;
+    return rows.find((row) => row.getBoundingClientRect().top >= top);
+}
+
 /** 開いた行を、押したときの画面上の高さ (`viewportTop`) に戻してフォーカスを移す。 */
 export function returnToListRow(row: HTMLElement, viewportTop: number): void {
     const scroller = findListScroller(row);

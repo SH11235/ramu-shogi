@@ -59,9 +59,10 @@ import {
     ONLINE_TWO_COLUMNS_QUERY,
     useMediaQuery,
 } from "./shogi-match/hooks/useMediaQuery";
+import { useMoveDrag } from "./shogi-match/hooks/useMoveDrag";
 import { useMoveDisplayNotation } from "./shogi-match/hooks/useMoveNotation";
 import { useStableBoardMaxWidth } from "./shogi-match/play/useStableBoardMaxWidth";
-import type { PromotionSelection } from "./shogi-match/types";
+import type { PromotionSelection, Selection } from "./shogi-match/types";
 import { formatRecordMove, normalizeEngineMateScore } from "./shogi-match/utils/kifFormat";
 import { computeMoveShadow } from "./shogi-match/utils/moveShadow";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
@@ -426,7 +427,8 @@ export function OnlineGameView({
 
     // ─── 指し手送信 ──────────────────────────────────────────────────────────
 
-    const sendMove = async (usi: string, _toSquare?: string): Promise<void> => {
+    const sendMove = async (usi: string): Promise<void> => {
+        dispatchUI({ type: "clear_selection" });
         if (!position || !canSend || gameResult) return;
         const positionVersion = positionVersionRef.current;
         const epoch = connectionEpochRef.current;
@@ -455,29 +457,42 @@ export function OnlineGameView({
 
     // ─── 盤面クリック処理 ────────────────────────────────────────────────────
 
-    function handleBoardSelect(squareId: string, shiftKey = false): void {
+    const selection: Selection | null = selectedSquare
+        ? { kind: "square", square: selectedSquare }
+        : selectedHand
+          ? { kind: "hand", piece: selectedHand }
+          : null;
+
+    function handleBoardSelect(squareId: string, shiftKey = false, picked = selection): void {
         if (!canPlay || gameResult || !position) return;
 
-        // 持ち駒を選択中の場合 → ドロップ
-        if (selectedHand !== null) {
-            // 合法手は小文字 USI 形式（例: "P*7f"）。squareId は小文字
-            const usi = `${selectedHand}*${squareId}`;
-            if (legalMoves.includes(usi)) {
-                void sendMove(usi, squareId);
-            }
+        // 成り・不成の札の外を押したら、選びかけた手をやめるだけにする
+        if (promoteDialog) {
             dispatchUI({ type: "clear_selection" });
             return;
         }
 
+        // 持ち駒を選択中の場合 → ドロップ
+        if (picked?.kind === "hand") {
+            // 合法手は小文字 USI 形式（例: "P*7f"）。squareId は小文字
+            const usi = `${picked.piece}*${squareId}`;
+            if (legalMoves.includes(usi)) {
+                void sendMove(usi);
+            } else {
+                dispatchUI({ type: "clear_selection" });
+            }
+            return;
+        }
+
         // 盤上の駒を選択中の場合 → 移動
-        if (selectedSquare) {
-            if (selectedSquare === squareId) {
+        if (picked) {
+            const from = picked.square;
+            if (from === squareId) {
                 dispatchUI({ type: "select_square", squareId: null });
                 return;
             }
             // 合法手は小文字 USI 形式（例: "7g7f", "7g7f+"）
-            // selectedSquare / squareId はマス ID（小文字）なのでそのまま使用
-            const from = selectedSquare;
+            // from / squareId はマス ID（小文字）なのでそのまま使用
             const to = squareId;
             const usiBase = `${from}${to}`;
             const usiPromote = `${usiBase}+`;
@@ -501,16 +516,15 @@ export function OnlineGameView({
             const promotion = determinePromotion(new Set(legalMoves), from, to);
 
             if (promotion === "forced" || (promotion === "optional" && shiftKey)) {
-                void sendMove(usiPromote, squareId);
+                void sendMove(usiPromote);
             } else if (promotion === "optional") {
                 dispatchUI({
-                    type: "set_promote_dialog",
-                    dialog: { from: selectedSquare, to: squareId, usi: usiBase },
+                    type: "open_promote_dialog",
+                    dialog: { from, to: squareId, usi: usiBase },
                 });
             } else {
-                void sendMove(usiBase, squareId);
+                void sendMove(usiBase);
             }
-            dispatchUI({ type: "select_square", squareId: null });
             return;
         }
 
@@ -695,22 +709,16 @@ export function OnlineGameView({
             : undefined;
     const onPromotionChoiceForMobile = (promote: boolean) => {
         if (!promoteDialog) return;
-        void sendMove(promote ? `${promoteDialog.usi}+` : promoteDialog.usi, promoteDialog.to);
-        dispatchUI({ type: "set_promote_dialog", dialog: null });
+        void sendMove(promote ? `${promoteDialog.usi}+` : promoteDialog.usi);
     };
 
-    // 選んでいる駒の影（マウスを乗せた行き先に出す）。合法手は自分の手番のあいだ既に持っている
-    const selection = selectedSquare
-        ? ({ kind: "square", square: selectedSquare } as const)
-        : selectedHand
-          ? ({ kind: "hand", piece: selectedHand } as const)
-          : null;
     // 成り・不成を選ぶ間も、動かす駒を選んだままに見せる（選択の札は、この駒の絵を使う）。
     const boardSelection =
         selection ??
         (promotionSelection
             ? ({ kind: "square", square: promotionSelection.from } as const)
             : null);
+    // 選んでいる駒の影（マウスを乗せた行き先に出す）。合法手は自分の手番のあいだ既に持っている
     const moveShadow =
         displayPosition && !isRewound && canPlay && !isSpectator
             ? computeMoveShadow({
@@ -740,6 +748,28 @@ export function OnlineGameView({
         !isSpectator &&
         !gameResult &&
         canSend;
+    const moveDrag = useMoveDrag({
+        enabled:
+            canPlay &&
+            !gameResult &&
+            !isRewound &&
+            promotionSelection === null &&
+            !showTakebackApproval,
+        position,
+        positionKey: usiMovesKey,
+        setSelection: (picked) => {
+            dispatchUI({
+                type: "select_hand",
+                pieceType: picked?.kind === "hand" ? picked.piece : null,
+            });
+            dispatchUI({
+                type: "select_square",
+                squareId: picked?.kind === "square" ? picked.square : null,
+            });
+        },
+        onSquareSelect: handleBoardSelect,
+        flipBoard,
+    });
     const lastMoveEntry = usiMoveLog.at(-1);
     const positionBeforeLastMove = positionHistory.at(-2);
     const takebackMove =
@@ -864,6 +894,7 @@ export function OnlineGameView({
         onSquareSelect,
         onPromotionChoice: onPromotionChoiceForMobile,
         onHandSelect: handleHandSelect,
+        ...moveDrag.handlers,
         topHand,
         bottomHand,
         handFrame: "outline",
@@ -1061,6 +1092,7 @@ export function OnlineGameView({
 
     return (
         <>
+            {moveDrag.layer}
             {columns ? (
                 <div
                     className={cn(

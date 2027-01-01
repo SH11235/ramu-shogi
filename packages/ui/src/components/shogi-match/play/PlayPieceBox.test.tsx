@@ -39,8 +39,10 @@ let latest: PositionState;
 function Editor({
     canOpenStudy,
     layout,
+    studyPosition = null,
 }: {
     canOpenStudy: boolean;
+    studyPosition?: PlayScreenConfig["studyPosition"];
     layout?: ComponentProps<typeof PlayPositionEditorPanel>["layout"];
 }): ReactElement {
     const [position, setPosition] = useState(createInitialPositionState);
@@ -120,6 +122,7 @@ function Editor({
     });
     const play = {
         phase: "editing",
+        studyPosition,
         editTurn: position.turn,
         setEditTurn: noop,
         closePositionEditor,
@@ -388,4 +391,56 @@ it("選んだ駒から自分の別の駒を押すと、局面を変えずに選�
     expect(latest.board["5e"]).toMatchObject({ owner: "sente", type: "P" });
     expect(latest.board["7g"]).toBeNull();
     expect(latest.board["5i"]).toMatchObject({ type: "K" });
+});
+
+describe("研究ノートの局面を並べる編集", () => {
+    const studyPosition = { creating: false, onCancel: noop };
+
+    it("主ボタンは研究ノートを作るの 1 つで、対局の開始局面を決める操作と相手の名前を出さない", () => {
+        openStudy.mockClear();
+        render(<Editor canOpenStudy studyPosition={studyPosition} />);
+
+        expect(screen.getByRole("heading", { name: "研究ノートの局面を並べる" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /決める|研究ノートで調べる/ })).toBeNull();
+        expect(screen.queryByText(/あなた|簡易AI|対局/)).toBeNull();
+        const turn = screen.getByRole("group", { name: "手番" });
+        expect(within(turn).getByRole("button", { name: "先手" })).toBeTruthy();
+        expect(within(turn).getByRole("button", { name: "後手" })).toBeTruthy();
+
+        press("この局面で研究ノートを作る");
+        expect(openStudy).toHaveBeenCalledOnce();
+    });
+
+    it("対局できない片方だけの玉でも作れ、玉が 1 枚も無いときだけ理由を出して止める", () => {
+        render(<Editor canOpenStudy studyPosition={studyPosition} />);
+        const create = () => button("この局面で研究ノートを作る");
+        openBox();
+        press("詰将棋");
+        expect(create().disabled).toBe(false);
+        expect(create().getAttribute("aria-describedby")).toBeNull();
+
+        press("全部の駒を駒箱へ");
+        expect(create().disabled).toBe(true);
+        expect(reasonOf(create())).toBe("玉を置くと、研究ノートを作れます");
+    });
+
+    it("狭い欄でも名前で用途が分かり、作っている間は押せない", () => {
+        const { rerender } = render(
+            <Editor canOpenStudy layout="bar" studyPosition={studyPosition} />,
+        );
+        const create = button("この局面で研究ノートを作る");
+        expect(create.textContent).toBe("ノートを作る");
+        rerender(
+            <Editor
+                canOpenStudy
+                layout="bar"
+                studyPosition={{ ...studyPosition, creating: true }}
+            />,
+        );
+        expect(create.disabled).toBe(true);
+        expect(create.textContent).toContain("作成中…");
+        // 作り始めた後の編集は、ノートに入らない。
+        for (const name of ["駒箱", "先手", "後手"])
+            expect(button(name).matches(":disabled"), name).toBe(true);
+    });
 });

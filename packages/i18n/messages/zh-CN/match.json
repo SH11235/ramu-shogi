@@ -565,7 +565,6 @@
     "searchLimitDialog.nodeCountLabel": "节点数",
     "searchLimitDialog.nodeLimitHelp": "每手搜索至 {nodes} 个局面后走棋。思考时间会因设备性能而异。",
     "searchLimitDialog.nodeUnit": "局面",
-    "setup.addCustomModelOption": "＋ 添加自定义评估函数",
     "setup.aiGameHeading": "AI对局",
     "setup.aiOwnedBySide": "{side}的 AI",
     "setup.aiThinkTimeLabel": "AI 思考时间",
@@ -765,5 +764,11 @@
     "timeDialog.aiIncrementOnlySummary": "从 {seconds, plural, other {# 秒}}开始，每走一手增加 {seconds, plural, other {# 秒}}。AI 用完时间也不会判负。",
     "timeDialog.invalidDraftHelp": "请输入数字。若直接关闭，将以{time}开始。",
     "timeDialog.zeroDraftHelp": "0 秒无法落子。若直接关闭，将以{time}开始。",
-    "searchLimitDialog.invalidDraftHelp": "{problem}。若直接关闭，将以{current}开始。"
+    "searchLimitDialog.invalidDraftHelp": "{problem}。若直接关闭，将以{current}开始。",
+    "studyPosition.heading": "摆研究笔记的局面",
+    "studyPosition.turnLabel": "轮走方",
+    "studyPosition.createButton": "用此局面创建研究笔记",
+    "studyPosition.cancelDescription": "已摆的棋子不会保留，将返回原来的画面。",
+    "studyPosition.noKingsError": "放置玉将后即可创建研究笔记",
+    "studyPosition.sideInCheckError": "{side}玉将正被将军，请更换轮走方"
 }

@@ -60,21 +60,30 @@ afterEach(() => {
     document.body.replaceChildren();
 });
 
-function setup(options: { disabled?: boolean } = {}) {
-    const hook = renderHook(() => usePieceDnd({ disabled: options.disabled }));
+function setup(options: Parameters<typeof usePieceDnd>[0] = {}) {
+    const hook = renderHook((changed: Parameters<typeof usePieceDnd>[0]) =>
+        usePieceDnd({ ...options, ...changed }),
+    );
     const source = addButton();
     const other = addButton();
 
-    /** 駒（ボタンの中の要素）を押して、スロップを超えるまで動かす＝ドラッグ開始 */
-    const startDrag = () => {
+    /** 駒（ボタンの中の要素）を押す */
+    const press = (pointerType = "mouse") => {
         act(() => {
             hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
-                pointerType: "mouse",
+                isPrimary: true,
+                pointerType,
                 clientX: 0,
                 clientY: 0,
                 target: source.piece,
             } as unknown as PointerEvent);
+        });
+    };
+    /** 押して、スロップを超えるまで動かす＝ドラッグ開始 */
+    const startDrag = (pointerType?: string) => {
+        press(pointerType);
+        act(() => {
             document.dispatchEvent(pointerEvent("pointermove", 40, 40));
         });
     };
@@ -83,7 +92,7 @@ function setup(options: { disabled?: boolean } = {}) {
             document.dispatchEvent(pointerEvent("pointerup", 40, 40));
         });
     };
-    return { hook, source, other, startDrag, endDrag };
+    return { hook, source, other, press, startDrag, endDrag };
 }
 
 describe("usePieceDnd: ドラッグ直後の click", () => {
@@ -100,6 +109,18 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         // 捨てるのは 1 回だけ。続けて押した click は届く。
         click(t.source.button);
         expect(t.source.onClick).toHaveBeenCalledTimes(1);
+    });
+
+    it("掴んでいる間に局面が変わってやめたドラッグの click も、変わった局面の駒を選ばない", () => {
+        const onDrop = vi.fn();
+        const t = setup({ onDrop, positionKey: "before" });
+        t.startDrag();
+        t.hook.rerender({ positionKey: "after" });
+        expect(t.hook.result.current.state.isDragging).toBe(false);
+        t.endDrag();
+        click(t.source.button);
+        expect(t.source.onClick).not.toHaveBeenCalled();
+        expect(onDrop).not.toHaveBeenCalled();
     });
 
     it("click が pointerup とは別のタスクで届いても捨てる", async () => {
@@ -156,6 +177,7 @@ describe("usePieceDnd: ドラッグ直後の click", () => {
         act(() => {
             t.hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType: "mouse",
                 clientX: 0,
                 clientY: 0,
@@ -183,6 +205,7 @@ describe("usePieceDnd: 描画を待たずに離したとき", () => {
         act(() => {
             hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType: "mouse",
                 clientX: 0,
                 clientY: 0,
@@ -229,6 +252,7 @@ describe("usePieceDnd: ドロップの結果で無効になったとき", () => 
         act(() => {
             hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType: "mouse",
                 clientX: 0,
                 clientY: 0,
@@ -246,12 +270,141 @@ describe("usePieceDnd: ドロップの結果で無効になったとき", () => 
     });
 });
 
+describe("usePieceDnd: 指の長押し", () => {
+    const setupTouch = () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const { hook, source } = setup();
+        const press = () =>
+            act(() => {
+                hook.result.current.startDrag(ORIGIN, PAYLOAD, {
+                    pointerId: POINTER_ID,
+                    isPrimary: true,
+                    pointerType: "touch",
+                    clientX: 0,
+                    clientY: 0,
+                    target: source.piece,
+                } as unknown as PointerEvent);
+            });
+        /** 画面の送りと長押しのメニューが止められたか */
+        const blocked = () =>
+            ["touchmove", "contextmenu"].map((type) => {
+                const event = new Event(type, { bubbles: true, cancelable: true });
+                source.piece.dispatchEvent(event);
+                return event.defaultPrevented;
+            });
+        const hold = () => act(() => vi.advanceTimersByTime(300));
+        return {
+            hook,
+            press,
+            hold,
+            blocked,
+            isDragging: () => hook.result.current.state.isDragging,
+        };
+    };
+
+    it("掴むまでは画面の送りを妨げず、掴んでいる間だけ止める", () => {
+        const t = setupTouch();
+        t.press();
+        expect(t.isDragging()).toBe(false);
+        expect(t.blocked()).toEqual([false, false]);
+        t.hold();
+        expect(t.isDragging()).toBe(true);
+        expect(t.blocked()).toEqual([true, true]);
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointerup", 0, 0));
+        });
+        expect(t.blocked()).toEqual([false, false]);
+    });
+
+    it("長押しの前に指を動かしたら、画面の送りとみなして掴まない", () => {
+        const t = setupTouch();
+        t.press();
+        act(() => {
+            document.dispatchEvent(pointerEvent("pointermove", 0, 30));
+        });
+        t.hold();
+        expect(t.isDragging()).toBe(false);
+    });
+});
+
+describe("usePieceDnd: ペン", () => {
+    it("画面を送れる盤では、すぐ動かしても掴まず、長押しで掴む", () => {
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        const t = setup();
+        t.startDrag("pen");
+        act(() => vi.advanceTimersByTime(300));
+        expect(t.hook.result.current.state.isDragging).toBe(false);
+        t.press("pen");
+        act(() => vi.advanceTimersByTime(300));
+        expect(t.hook.result.current.state.isDragging).toBe(true);
+    });
+
+    it("画面を送らせない盤では、動かすとすぐ掴む", () => {
+        const t = setup({ config: { penLongPress: false } });
+        t.startDrag("pen");
+        expect(t.hook.result.current.state.isDragging).toBe(true);
+    });
+});
+
+describe("usePieceDnd: Esc", () => {
+    const pressKey = (key: string) => {
+        const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+        act(() => {
+            document.body.dispatchEvent(event);
+        });
+        return event;
+    };
+    /** document の capture で Esc を受けて閉じるダイアログ */
+    const openDialog = () => {
+        const close = vi.fn();
+        document.addEventListener("keydown", close, { capture: true, once: true });
+        return close;
+    };
+
+    it.each(["掴んだ後", "掴むのを待つ間"])(
+        "%sに押すと、離しても落とさず、離したときの click で駒を選ばない",
+        (when) => {
+            target = { type: "board", square: "7f" };
+            const [onDrop, onCancel, close] = [vi.fn(), vi.fn(), openDialog()];
+            const t = setup({ onDrop, onCancel });
+            (when === "掴んだ後" ? t.startDrag : t.press)();
+            expect(pressKey("Escape").defaultPrevented).toBe(true);
+            expect(t.hook.result.current.state.isDragging).toBe(false);
+            expect(onCancel).toHaveBeenCalledExactlyOnceWith(ORIGIN, "escape");
+            expect(close).not.toHaveBeenCalled();
+            act(() => {
+                document.dispatchEvent(pointerEvent("pointermove", 80, 80));
+            });
+            now += 5_000;
+            t.endDrag();
+            expect(onDrop).not.toHaveBeenCalled();
+            click(t.source.button);
+            expect(t.source.onClick).not.toHaveBeenCalled();
+            // やめた後の Esc は、ダイアログに届く
+            pressKey("Escape");
+            expect(close).toHaveBeenCalledOnce();
+        },
+    );
+
+    it("掴んでいる間のほかのキーと、クリックで終わった後の Esc は止めない", () => {
+        const t = setup();
+        t.startDrag();
+        expect(pressKey("Shift").defaultPrevented).toBe(false);
+        expect(t.hook.result.current.state.isDragging).toBe(true);
+        t.endDrag();
+        t.press();
+        t.endDrag();
+        expect(pressKey("Escape").defaultPrevented).toBe(false);
+    });
+});
+
 describe("usePieceDnd: cleanup", () => {
     it("動かし始める前にやめたら、そのあと動かしてもドラッグが始まらない", () => {
         const t = setup();
         act(() => {
             t.hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType: "mouse",
                 clientX: 0,
                 clientY: 0,
@@ -285,6 +438,7 @@ describe("usePieceDnd: disabled", () => {
         act(() => {
             hook.result.current.startDrag(ORIGIN, PAYLOAD, {
                 pointerId: POINTER_ID,
+                isPrimary: true,
                 pointerType: "mouse",
                 clientX: 0,
                 clientY: 0,

@@ -49,6 +49,11 @@ vi.mock("@shogi/ui", async (importOriginal) => ({
             エンジンの管理
         </button>
     ),
+    StudyPositionEditor: ({ onCancel }: { onCancel: () => void }) => (
+        <button type="button" onClick={onCancel}>
+            編集をやめる
+        </button>
+    ),
     RshogiCsaViewer: () => null,
     RshogiCsaLiveViewer: () => null,
 }));
@@ -136,4 +141,13 @@ it("外部エンジン管理をダイアログで開き、閉じると設定を�
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "閉じる" }));
     await waitFor(() => expect(document.activeElement).toBe(open));
+});
+
+it("研究ノートの一覧から局面を並べる画面を開き、やめると一覧へ戻る", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "研究ノート" }));
+    fireEvent.click(await screen.findByRole("button", { name: "局面を並べて作る" }));
+    expect(screen.queryByRole("button", { name: "局面を並べて作る" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "編集をやめる" }));
+    expect(await screen.findByRole("button", { name: "局面を並べて作る" })).toBeTruthy();
 });

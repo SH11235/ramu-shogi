@@ -12,7 +12,7 @@
 
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
-import type { ReactElement, ReactNode } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 import { Button } from "../../button";
 import {
     Dialog,
@@ -42,9 +42,10 @@ import {
     PlayResumeLaterNote,
     PlayTurnStatus,
     usePlayPhaseFocus,
+    usePositionEditorHeading,
 } from "./PlayControls";
 import { PlayEndStamp } from "./PlayEndStamp";
-import { PlayHintCard, usePlayHintMove } from "./PlayHintCard";
+import { HINT_CANDIDATE_REM, PlayHintCard, usePlayHintMove } from "./PlayHintCard";
 import { PlayPCRecord } from "./PlayPCRecord";
 import { PlayPlayerBar } from "./PlayPlayerBar";
 import { PlayResultCard } from "./PlayResult";
@@ -64,6 +65,7 @@ export function PlayPCLayout({
     devTools,
 }: PlayPCLayoutProps): ReactElement {
     const { play } = useShogiMatchConfig();
+    const editorHeading = usePositionEditorHeading();
     const hintMove = usePlayHintMove();
     const rootRef = usePlayPhaseFocus<HTMLElement>(play?.phase ?? "setup");
     const {
@@ -98,16 +100,23 @@ export function PlayPCLayout({
     const phase = play?.phase ?? "setup";
     const isEditing = phase === "editing";
     const inGame = phase === "playing" || phase === "paused" || phase === "finished";
-    // 設定中と終局後は盤を操作できない。フォーカスや読み上げの対象からも外す。
-    const boardInert = phase === "setup" || phase === "finished";
+    // 設定中と終局後、研究ノートの作成中は盤を操作できない。フォーカスや読み上げの対象からも外す。
+    const boardInert =
+        phase === "setup" || phase === "finished" || play?.studyPosition?.creating === true;
     const hasHumanPlayer = sides.sente.role === "human" || sides.gote.role === "human";
     const hasEngine = sides.sente.role === "engine" || sides.gote.role === "engine";
 
     const stacked = useMediaQuery(PLAY_STACKED_QUERY);
     const isLandscape = useMediaQuery("(orientation: landscape)");
     const isLowWindow = useMediaQuery("(max-height: 799px)");
-    // 高さ 960px は、最小の盤とその下に積む欄が送らずに収まる高さ。
-    const isTallWindow = useMediaQuery("(orientation: portrait) and (min-height: 960px)");
+    // ヒントの候補を 3 件より多く出す設定のときに、欄が高くなる分。終局しても、盤の大きさを変えないよう残す。
+    const extraHintRem = hasHumanPlayer
+        ? Math.max(0, (play?.hintMultiPv ?? 0) - 3) * HINT_CANDIDATE_REM
+        : 0;
+    // 高さ 60rem は、最小の盤とその下に積む欄が送らずに収まる高さ。
+    const isTallWindow = useMediaQuery(
+        `(orientation: portrait) and (min-height: ${60 + extraHintRem}rem)`,
+    );
     const editsBesideBoard = isEditing && stacked && isLandscape;
     const editsBelowBoard = isEditing && stacked && !isLandscape;
     // 盤の隣に置く間は、欄を盤の列と同じ高さの箱にし、棋譜の欄に残りの高さを渡す。
@@ -332,7 +341,9 @@ export function PlayPCLayout({
                         <PlayPCRecord
                             phase={phase}
                             hasEngine={hasEngine}
-                            className={belowBoard ? "h-[252px] min-w-0" : "flex-1"}
+                            className={
+                                belowBoard ? "h-[calc(252px+var(--extra-hint))] min-w-0" : "flex-1"
+                            }
                         />
                     </div>
                 )}
@@ -342,6 +353,7 @@ export function PlayPCLayout({
     return (
         <section
             ref={rootRef}
+            style={{ "--extra-hint": `${extraHintRem}rem` } as CSSProperties}
             // 盤は画面の高さと幅に合わせる（低い画面で縦にはみ出さず、高い画面で小さく残らないように）。
             // 盤の列の幅はマスの 10.6 倍 + 87px（持ち駒・枠・座標もマスに比例して大きくなる）。欄を横に
             // 並べるときは、さらに列の間 56px・欄 400px（1700px 以上は 460px）・左右の余白 32px と、
@@ -354,7 +366,7 @@ export function PlayPCLayout({
                     : editsBelowBoard
                       ? "[--shogi-cell-size:clamp(34px,min(calc((100dvh-440px)/9),calc((100vw-250px)/9)),72px)]"
                       : belowBoard
-                        ? "[--shogi-cell-size:clamp(34px,min(calc((100dvh-650px)/9),calc((100vw-250px)/9)),72px)]"
+                        ? "[--shogi-cell-size:clamp(34px,min(calc((100dvh-650px-var(--extra-hint))/9),calc((100vw-250px)/9)),72px)]"
                         : "[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-250px)/9)),72px)]"
             } min-[1000px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-590px)/10.6)),72px)] min-[1700px]:[--panel-width:460px] min-[1700px]:[--shogi-cell-size:clamp(34px,min(calc((100dvh-300px)/9),calc((100vw-650px)/10.6)),72px)]`}
         >
@@ -375,7 +387,7 @@ export function PlayPCLayout({
             {editsBelowBoard && (
                 <>
                     <h1 data-play-heading tabIndex={-1} className="sr-only">
-                        {t("match.playControls.editPositionButton")}
+                        {editorHeading}
                     </h1>
                     <PlayPositionEditorPanel layout="bar" className="mx-auto w-full max-w-md" />
                 </>

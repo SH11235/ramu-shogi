@@ -565,7 +565,6 @@
     "searchLimitDialog.nodeCountLabel": "Node count",
     "searchLimitDialog.nodeLimitHelp": "Searches up to {nodes} nodes per move. Thinking time depends on device speed.",
     "searchLimitDialog.nodeUnit": "nodes",
-    "setup.addCustomModelOption": "+ Add custom eval",
     "setup.aiGameHeading": "Play vs. AI",
     "setup.aiOwnedBySide": "{side} AI",
     "setup.aiThinkTimeLabel": "AI think time",
@@ -765,5 +764,11 @@
     "timeDialog.aiIncrementOnlySummary": "Starts with {seconds, plural, one {# second} other {# seconds}} and adds {seconds, plural, one {# second} other {# seconds}} per move. The AI does not lose on time.",
     "timeDialog.invalidDraftHelp": "Enter a number. If you close this, you start with {time}.",
     "timeDialog.zeroDraftHelp": "The AI needs time to play. If you close this, you start with {time}.",
-    "searchLimitDialog.invalidDraftHelp": "{problem}. If you close this, you start with {current}."
+    "searchLimitDialog.invalidDraftHelp": "{problem}. If you close this, you start with {current}.",
+    "studyPosition.heading": "Set up a study position",
+    "studyPosition.turnLabel": "To move",
+    "studyPosition.createButton": "Create note from position",
+    "studyPosition.cancelDescription": "Your position will be lost and you will return to the previous screen.",
+    "studyPosition.noKingsError": "Place a king to create a note",
+    "studyPosition.sideInCheckError": "{side} is in check. Change who moves"
 }

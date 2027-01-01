@@ -75,7 +75,12 @@ it("矢印で盤の表示順に移動し、次のTabでは盤を出られる", (
 it("局面を並べている間は、駒の名前に成り操作を案内しない", () => {
     const label = (isEditing: boolean) => {
         const { container, unmount } = render(
-            <ShogiBoard grid={grid} onSelect={vi.fn()} isDraggable isEditing={isEditing} />,
+            <ShogiBoard
+                grid={grid}
+                onSelect={vi.fn()}
+                onPiecePointerDown={vi.fn()}
+                isEditing={isEditing}
+            />,
         );
         const text = square(container, "5c").getAttribute("aria-label");
         unmount();

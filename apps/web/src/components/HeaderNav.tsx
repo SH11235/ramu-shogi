@@ -100,7 +100,7 @@ export function HeaderNav({ login }: HeaderNavProps = {}): ReactElement {
                     {authLabel}
                 </a>
             ) : isAuthenticated ? (
-                <Link to="/auth" className={LINK_CLASS}>
+                <Link to="/auth" data-user-name className={LINK_CLASS}>
                     {authLabel}
                 </Link>
             ) : (

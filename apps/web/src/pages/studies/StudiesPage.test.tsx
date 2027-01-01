@@ -110,6 +110,13 @@ describe("StudiesPage", () => {
         );
     });
 
+    it("局面を並べて作るを押すと、研究ノートの局面を並べる画面へ移る", async () => {
+        render(<StudiesPage api={createOfflineApi()} />);
+        fireEvent.click(screen.getByRole("button", { name: "局面を並べて作る" }));
+        expect(navigate).toHaveBeenCalledExactlyOnceWith({ to: "/studies/position" });
+        await screen.findByRole("textbox", { name: "棋譜のテキスト" });
+    });
+
     it("貼り付けた棋譜から研究ノートを作って、その画面へ移る", async () => {
         render(<StudiesPage api={createOfflineApi()} />);
 

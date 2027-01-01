@@ -40,6 +40,7 @@ export const USAGE_ROUTES: readonly string[] = [
     "/studies/$studyId",
     "/studies/import",
     "/studies/new",
+    "/studies/position",
     "/tsume",
 ];
 
@@ -75,6 +76,7 @@ export const USAGE_UI_ACTIONS: readonly string[] = [
     "play.nnue_manager",
     "play.engine_manager",
     "studies.import_toggle",
+    "studies.set_up_position",
     "studies.from_viewer",
     "studies.from_my_games",
     "study.read_mode.read",
@@ -152,7 +154,7 @@ export const USAGE_FAILURE_KINDS = [
 ] as const;
 
 /**
- * 研究ノートの作成元。`import` は貼り付け・ファイル・URL の棋譜、`manual` は平手から、`note` は別のノートの写し、
+ * 研究ノートの作成元。`import` は貼り付け・ファイル・URL の棋譜、`manual` は平手や並べた局面から、`note` は別のノートの写し、
  * `game` は保存された対局の記録（自分の対局・オンライン対局・公開された対局）、`viewer` は rshogi の棋譜、
  * `play` は対局画面で指している（指し終えた）棋譜
  */

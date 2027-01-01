@@ -198,6 +198,8 @@ export default function StudyPage(): ReactElement {
             });
             await openCreated(startedFrom, created, shouldOpen);
         },
+        onSetUpPosition: () =>
+            void navigate({ to: "/studies/position", search: { from: studyId } }),
     };
     const { session, isLoadingSession, sessionError, refreshSession } = useAuthSession();
     // 取り直しに失敗して前の値が残っているだけのときは、その値を同期エンジンへ伝え直さない。

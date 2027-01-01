@@ -120,6 +120,7 @@ export function StudyMobileLayout({
     onTabChange,
     measure,
     locked,
+    lockedNotice,
     menu,
     leading,
     isReading,
@@ -142,6 +143,8 @@ export function StudyMobileLayout({
     onTabChange: (tab: StudyMobileTab) => void;
     measure: StudyMobileMeasure;
     locked: boolean;
+    /** 編集を止めている理由（止めていないときは空）。 */
+    lockedNotice: ReactNode;
     menu: ReactNode;
     /** 表示の切り替えの左に置くもの（アプリのメニューなど）。 */
     leading?: ReactNode;
@@ -209,7 +212,7 @@ export function StudyMobileLayout({
     };
 
     return (
-        <div className={cn("flex min-h-0 flex-1 flex-col gap-1.5", isLandscape && "relative")}>
+        <div className="relative flex min-h-0 flex-1 flex-col gap-1.5">
             {/* 横に倒した画面では、右の列の上端に重ねて置く（盤を画面の高さいっぱいに描くため）。 */}
             <div
                 ref={measure.observeHead}
@@ -231,7 +234,7 @@ export function StudyMobileLayout({
                         // 大きさを上げた環境でも文字と一緒に境目が動くようにするため。境目は、行の頭にメニューの
                         // ボタンを置いた分だけ広い幅に取る。
                         className={cn(
-                            "grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[26.25em]:grid-cols-[repeat(3,auto)] landscape-phone:max-[48em]:grid-cols-[repeat(3,auto)]",
+                            "grid min-w-0 flex-1 grid-cols-[repeat(3,minmax(max-content,1fr))] gap-1 rounded-lg border border-border bg-wafuu-washi-warm p-1 max-[26.25em]:grid-cols-[repeat(3,auto)] landscape-phone:max-[60em]:grid-cols-[repeat(3,auto)] landscape-phone:max-[60em]:gap-0.5",
                             hasShortCandidateLabel && "@container/study-tabs",
                         )}
                     >
@@ -247,7 +250,7 @@ export function StudyMobileLayout({
                                 onClick={() => selectTab(item.id)}
                                 onKeyDown={handleTabKeyDown}
                                 className={cn(
-                                    "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium max-[26.25em]:px-1 landscape-phone:max-[48em]:px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                    "relative h-9 min-w-0 rounded-md px-1.5 text-sm font-medium max-[26.25em]:px-1 landscape-phone:max-[60em]:px-0.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                                     tab === item.id
                                         ? "bg-card text-wafuu-shu shadow-sm"
                                         : "text-wafuu-sumi-light hover:text-wafuu-sumi",
@@ -435,6 +438,15 @@ export function StudyMobileLayout({
                     )}
                 </div>
             </div>
+            {/* 押そうとしたボタンの位置を変えないよう、操作を止めた欄の下端に重ねる。 */}
+            {lockedNotice && (
+                <div
+                    className="absolute inset-x-0 bottom-0 z-30"
+                    style={sideColumnLeft === null ? undefined : { left: sideColumnLeft }}
+                >
+                    {lockedNotice}
+                </div>
+            )}
         </div>
     );
 }

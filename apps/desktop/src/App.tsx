@@ -43,6 +43,7 @@ import {
 import { RshogiViewerLiveView } from "./components/rshogi-viewer/RshogiViewerLiveView";
 import { RshogiViewerView } from "./components/rshogi-viewer/RshogiViewerView";
 import { type StudiesReturnTarget, StudiesView } from "./components/studies/StudiesView";
+import { StudyPositionView } from "./components/studies/StudyPositionView";
 import { StudyView } from "./components/studies/StudyView";
 import {
     builtinEngineOption,
@@ -117,6 +118,7 @@ type AppMode =
     | "rshogi-viewer-live"
     | "studies"
     | "study"
+    | "study-position"
     | ToolsView["mode"];
 
 /** `tools` は、ツールの機能を使えるときのジョブの一覧。使えないときは null で、入口を出さない。 */
@@ -402,6 +404,10 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                 <main className="mx-auto flex min-h-svh max-w-[1100px] flex-col px-4 pt-4 md:px-5 page-fill:h-dvh page-fill:overflow-hidden page-fill:pb-4">
                     <StudiesView
                         onBackToLocal={() => setAppMode("local")}
+                        onSetUpPosition={(returnTo) => {
+                            setStudiesReturnTo(returnTo);
+                            setAppMode("study-position");
+                        }}
                         returnTo={studiesReturnTo}
                         onOpenStudy={(id, returnTo) => {
                             setStudiesReturnTo(returnTo);
@@ -425,7 +431,23 @@ function AppScreens({ tools }: { tools: ToolsOverview | null }) {
                         onBackToList={showStudies}
                         onBackToLocal={() => setAppMode("local")}
                         onOpenStudy={handleOpenStudy}
+                        onSetUpPosition={() => setAppMode("study-position")}
                         onPlayFromPosition={handlePlayFromPosition}
+                    />
+                </main>
+            </NnueProvider>
+        );
+    }
+
+    if (appMode === "study-position") {
+        return (
+            <NnueProvider storage={nnueStorage} validateNnueHeader={validateNnueHeader}>
+                <main className="flex flex-col pt-4">
+                    <StudyPositionView
+                        engineOptions={engineOptions}
+                        onOpenStudy={handleOpenStudy}
+                        // ノートから来たときはそのノートへ、一覧から来たときは一覧へ戻る。
+                        onCancel={() => (studyId ? handleOpenStudy(studyId) : showStudies())}
                     />
                 </main>
             </NnueProvider>

@@ -14,7 +14,7 @@ describe("選んだ対局の始まりの控え", () => {
         expect(readPlayOpening()).toEqual({
             review: { sfen: EMPTY, moves: [] },
             restored: true,
-            editing: true,
+            editing: "restored",
         });
         const start = { sfen: "startpos", moves: ["7g7f", "3c3d"], editing: false };
         keepEditedStart(start);
@@ -25,7 +25,7 @@ describe("選んだ対局の始まりの控え", () => {
     it("平手や駒落ちに替えたときと、対局を始めたときに消える", () => {
         keepEditedStart({ sfen: TWO_KINGS, moves: [], editing: true });
         keepEditedStart(null);
-        expect(readPlayOpening()).toEqual({ review: undefined, restored: false, editing: false });
+        expect(readPlayOpening()).toEqual({ review: undefined, restored: false });
         keepEditedStart({ sfen: TWO_KINGS, moves: [], editing: true });
         clearEditedStart();
         expect(readEditedStart()).toBeNull();
@@ -37,7 +37,6 @@ describe("選んだ対局の始まりの控え", () => {
         expect(readPlayOpening()).toEqual({
             review: { sfen: "startpos", moves: ["7g7f"] },
             restored: false,
-            editing: false,
         });
         requestResume("game");
         expect(readPlayOpening().review).toBeUndefined();

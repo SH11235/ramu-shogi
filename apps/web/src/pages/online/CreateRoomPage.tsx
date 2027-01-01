@@ -1090,7 +1090,11 @@ export default function CreateRoomPage(): ReactElement {
             <PageHeader
                 items={[
                     { label: t("seo.siteName"), to: "/" },
-                    { label: t("seo.feature.online.label"), to: "/online" },
+                    {
+                        label: t("seo.feature.online.label"),
+                        to: "/online",
+                        yieldsWhenNarrow: true,
+                    },
                     { label: t("online.create.heading") },
                 ]}
                 right={<HeaderNav />}

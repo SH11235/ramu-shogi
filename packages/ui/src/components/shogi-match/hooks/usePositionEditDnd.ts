@@ -41,6 +41,8 @@ export function usePositionEditDnd({
     const dndController = usePieceDnd({
         onDrop: handleDndDrop,
         disabled: !editAllowed,
+        // 編集中の盤と駒台は画面を送らせないので、ペンは待たずに掴める
+        config: { penLongPress: false },
     });
 
     // 編集できるかは usePieceDnd の disabled と、呼び出し側が props を渡すかどうかで決まるので、ここでは見ない。

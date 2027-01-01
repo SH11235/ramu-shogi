@@ -15,6 +15,14 @@ export const SHOGI_BOARD_MODULES = [
     // 指し手の表記。トップページの詰将棋が、答えの手順を文字で出すのに使う
     "shogi-match/hooks/useMoveNotation.ts",
     "shogi-match/moveDisplayNotation.ts",
+    // 駒を掴んで動かす操作。詰将棋の盤でも使う
+    "shogi-match/dnd/DragGhost.tsx",
+    "shogi-match/dnd/hitDetection.ts",
+    "shogi-match/dnd/readyForTouchDrag.ts",
+    "shogi-match/dnd/types.ts",
+    "shogi-match/dnd/usePieceDnd.ts",
+    "shogi-match/hooks/useMoveDrag.tsx",
+    "shogi-match/hooks/usePlayMoveDnd.ts",
     "../notation/moveDisplay.ts",
     "shogi-match/utils/boardUtils.ts",
     "shogi-match/utils/constants.ts",
@@ -31,12 +39,13 @@ export const SHOGI_BOARD_ALLOWED_SHARED_MODULES = [
     "shogi-match/hooks/useMediaQuery.ts",
 ];
 
-/** `@shogi/i18n` は起動時 (main.tsx) に読み込み済みなので、盤から引いても chunk は増えない */
+/** `@shogi/i18n` と `react-dom` は起動時 (main.tsx) に読み込み済みなので、盤から引いても chunk は増えない */
 export const SHOGI_BOARD_ALLOWED_PACKAGES = [
     "@shogi/app-core",
     "@shogi/design-system",
     "@shogi/i18n",
     "react",
+    "react-dom",
 ];
 
 /**

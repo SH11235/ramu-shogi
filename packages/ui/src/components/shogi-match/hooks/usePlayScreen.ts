@@ -7,7 +7,7 @@ import { useScreenWakeLock } from "../../../hooks/useScreenWakeLock";
 import { useUsageTracker } from "../../../providers/UsageContext";
 import type { PlayRecord } from "../../../record/playRecord";
 import { findStartPosition, isHirateStart } from "../play/startPositions";
-import type { PlayPhase, PlayScreenConfig } from "../ShogiMatchContext";
+import type { PlayPhase, PlayScreenConfig, StudyPositionEditing } from "../ShogiMatchContext";
 import type { EngineOption, SideSetting } from "../types";
 import { matchStartEvent } from "../usageEvents";
 import { missingNnueSelectionOption } from "../utils/nnueSelectionUtils";
@@ -38,12 +38,14 @@ interface UsePlayScreenOptions
         | "setShowResultDialog"
     > {
     isPlayScreen: boolean;
+    /** 研究ノートの局面を並べるために開いた編集。設定・対局には進まず、いつも編集の画面を出す */
+    studyPosition?: StudyPositionEditing;
     playPhase: PlayPhase;
     onPlayPhaseChange?: (phase: PlayPhase) => void;
     onPlayReady?: () => void;
-    /** 盤の準備ができたら、読み込んだ指定の局面を開始局面の編集で開くか */
-    openEditorOnReady?: boolean;
-    /** 設定中・編集中の開始局面を知らせる。平手と選択肢にある駒落ちは null */
+    /** 盤の準備ができたら、開始局面の編集を開くか */
+    openEditorOnReady?: OpenEditorOnReady;
+    /** 設定中・編集中の開始局面を知らせる。平手は null。対局の設定では、選択肢にある駒落ちも null */
     onPlayStartEdited?: (start: EditedStart | null) => void;
     /** 利用者がこの画面で開始局面を選び直すか編集するまで、onPlayStartEdited で知らせない */
     reportStartAfterChoice?: boolean;
@@ -98,6 +100,9 @@ export const randomSideNotice = (side: Player): string =>
 const fitsStudy = (tree: KifuTree): boolean =>
     [...tree.nodes.values()].every((node) => node.usiMove === null || isStudyUsiMove(node.usiMove));
 
+/** 開始局面の編集を開いて始める理由。控えた編集の続きか、利用者が編集を選んだか。 */
+export type OpenEditorOnReady = "restored" | "requested";
+
 /** 利用者がこの画面で選んだ（編集している途中の）対局の始まり。 */
 export interface EditedStart {
     sfen: string;
@@ -113,10 +118,11 @@ export interface EditedStart {
  */
 export function usePlayScreen({
     isPlayScreen,
+    studyPosition,
     playPhase,
     onPlayPhaseChange,
     onPlayReady,
-    openEditorOnReady = false,
+    openEditorOnReady,
     onPlayStartEdited,
     reportStartAfterChoice = false,
     playSetupFooter,
@@ -197,6 +203,10 @@ export function usePlayScreen({
         });
     };
     const [pendingOpenStudy, setPendingOpenStudy] = useState(false);
+    const [isFinalizingStudy, setIsFinalizingStudy] = useState(false);
+    const isCreatingStudy =
+        studyPosition !== undefined &&
+        (studyPosition.creating || isFinalizingStudy || pendingOpenStudy);
     // 「もう一局」の進み具合: 盤を戻している → 戻し終えた → 先後を決めた → 対局を始めている。
     const [rematch, setRematch] = useState<"resetting" | "ready" | "drawn" | "starting" | null>(
         null,
@@ -486,7 +496,10 @@ export function usePlayScreen({
     };
     const openEditorNow = useEffectEvent(() => {
         // 控えた局面を読めずに平手で始まったときは、設定から始める。
-        if (openEditorOnReady && (!isHirateStartPosition || moves.length > 0)) openPositionEditor();
+        const unreadable = isHirateStartPosition && moves.length === 0;
+        if (openEditorOnReady === "requested" || (openEditorOnReady && !unreadable)) {
+            openPositionEditor();
+        }
     });
     useEffect(() => {
         if (isPlayReady) openEditorNow();
@@ -500,7 +513,9 @@ export function usePlayScreen({
     const isPresetStart =
         shownStart.moves.length === 0 &&
         (isHirateStart(shownStart.startSfen) ||
-            (!isEditingStart && findStartPosition(shownStart.startSfen) !== undefined));
+            (!isEditingStart &&
+                !studyPosition &&
+                findStartPosition(shownStart.startSfen) !== undefined));
     const editedStart: EditedStart | null = isPresetStart
         ? null
         : { sfen: shownStart.startSfen, moves: shownStart.moves, editing: isEditingStart };
@@ -583,7 +598,14 @@ export function usePlayScreen({
     }, [pendingPlayStartCapture, isPlayStarting, isMatchRunning]);
     return isPlayScreen
         ? {
-              phase: rematch ? "playing" : restoringFinished ? "finished" : playPhase,
+              phase: studyPosition
+                  ? "editing"
+                  : rematch
+                    ? "playing"
+                    : restoringFinished
+                      ? "finished"
+                      : playPhase,
+              studyPosition: studyPosition ? { ...studyPosition, creating: isCreatingStudy } : null,
               preparingRematch: rematch !== null && !isMatchRunning,
               liveSearch,
               isCustomStart: !isHirateStartPosition || (playPhase === "setup" && moves.length > 0),
@@ -623,8 +645,12 @@ export function usePlayScreen({
                   setStartChosen(true);
                   closeEditor(editOriginal === null);
               },
-              cancelPositionEditor: () => closeEditor(true),
-              hasEdits: editOriginal !== null,
+              cancelPositionEditor: () => {
+                  if (studyPosition) studyPosition.onCancel(editedStart !== null);
+                  else closeEditor(true);
+              },
+              // 研究ノートの局面は、読み直した後の編集でも、平手から並べた分が失われる。
+              hasEdits: studyPosition ? editedStart !== null : editOriginal !== null,
               resetToStartpos: () => {
                   if (!positionReady || isPlayResetting || isPlayStarting) return;
                   setStartChosen(true);
@@ -661,7 +687,7 @@ export function usePlayScreen({
               recordPlayerNames: recordPlayerNames(),
               editTurn: position.turn,
               setEditTurn: (turn: Player) => {
-                  if (!editAllowed || turn === positionRef.current.turn) return;
+                  if (!editAllowed || isCreatingStudy || turn === positionRef.current.turn) return;
                   void applyEditedPosition({ ...positionRef.current, turn });
               },
               inCheck: isMatchRunning && isKingInCheck(position),
@@ -704,9 +730,12 @@ export function usePlayScreen({
                             } else if (isEditMode) {
                                 // 局面の準備が済んでいなければ、確定できない（待ちだけが残るのを避ける）。
                                 if (!positionReady) return;
-                                void handleStartReview().then((finalized) => {
-                                    if (finalized) setPendingOpenStudy(true);
-                                });
+                                setIsFinalizingStudy(true);
+                                void handleStartReview()
+                                    .then((finalized) => {
+                                        if (finalized) setPendingOpenStudy(true);
+                                    })
+                                    .finally(() => setIsFinalizingStudy(false));
                             } else {
                                 openStudyNow();
                             }

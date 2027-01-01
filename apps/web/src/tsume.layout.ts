@@ -5,6 +5,7 @@ import en from "../../../packages/i18n/src/generated/catalog.en.json" with { typ
 import ja from "../../../packages/i18n/src/generated/catalog.ja.json" with { type: "json" };
 import zhCN from "../../../packages/i18n/src/generated/catalog.zh-CN.json" with { type: "json" };
 import zhTW from "../../../packages/i18n/src/generated/catalog.zh-TW.json" with { type: "json" };
+import { dragByMouse, dragByTouch, expectNoSideScroll, heldPiece } from "./layout-drag";
 import {
     expectNoPageScroll,
     expectReachable,
@@ -434,6 +435,72 @@ for (const locale of ["ja", "en"] as const) {
         });
     });
 }
+
+for (const [size, viewport] of Object.entries({ pc: SIZES.pc, sp: SIZES.sp })) {
+    test(`駒を掴んで動かしても解けて、受け方が応じる間は掴めない ${size}`, async ({
+        page,
+        hasTouch,
+    }) => {
+        await page.setViewportSize(viewport);
+        await open(page, "/tsume?date=2026-12-03&moves=5", "ja");
+        const drag = hasTouch ? dragByTouch : dragByMouse;
+        await drag(page, {
+            from: hand(page).first(),
+            to: square(page, "1b"),
+            whileHolding: async () => {
+                await page.keyboard.press("Escape");
+                await expect(heldPiece(page)).toHaveCount(0);
+                await expect(page.locator("[data-move-target]")).toHaveCount(0);
+            },
+        });
+        await expect(square(page, "1b").locator("img[alt*='金']")).toHaveCount(0);
+        await expectStill({ 左上のマス: square(page, "9a"), 答え: answer(page) }, async () => {
+            await drag(page, {
+                from: hand(page).first(),
+                to: square(page, "1b"),
+                whileHolding: async () => {
+                    await expect(heldPiece(page)).toHaveAttribute("alt", "先手の金");
+                    await expect(page.locator("[data-move-target]")).not.toHaveCount(0);
+                    await expectNoSideScroll(page);
+                },
+            });
+            await expect(square(page, "1b")).toHaveAccessibleName(/先手の金/);
+        });
+        await dragByMouse(page, {
+            from: square(page, "1b"),
+            to: square(page, "5e"),
+            whileHolding: () => expect(heldPiece(page)).toHaveCount(0),
+        });
+        await expect(square(page, "5e").locator("img")).toHaveCount(0);
+    });
+}
+
+test("指を滑らせると画面が送られ、長押しで駒を掴むと送られない small", async ({
+    page,
+    hasTouch,
+}) => {
+    test.skip(!hasTouch, "指の操作");
+    await page.setViewportSize({ width: 320, height: 400 });
+    await open(page, "/tsume?date=2026-12-03&moves=5", "ja");
+    const scrolled = () => page.evaluate(() => window.scrollY);
+    const drag = { from: hand(page).first(), to: square(page, "5c") };
+    await dragByTouch(page, {
+        ...drag,
+        whileHolding: async () => {
+            await expect(heldPiece(page)).toBeVisible();
+            expect(await scrolled()).toBe(0);
+        },
+    });
+    await expect(
+        page.locator("main p", { hasText: translators.ja.t("tsume.notCheckResult") }),
+    ).toBeVisible();
+    await expect(square(page, "5c").locator("img")).toHaveCount(0);
+    await page.reload();
+    await expect(square(page, "1a")).toBeVisible();
+    await dragByTouch(page, { ...drag, hold: false });
+    await expect.poll(scrolled).toBeGreaterThan(0);
+    await expect(square(page, "5c").locator("img")).toHaveCount(0);
+});
 
 const calendar = (page: Page) => page.getByRole("dialog");
 const openCalendar = async (page: Page) => {

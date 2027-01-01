@@ -408,6 +408,27 @@ const newStudyRoute = createRoute({
     component: lazyRouteComponent(() => import("./pages/studies/NewStudyFromGamePage")),
 });
 
+const studyPositionRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/studies/position",
+    // 「新しいノート」から来たときの、元のノートの ID。履歴に戻る先が無いときに、やめて戻る先になる。
+    validateSearch: (search: Record<string, unknown>): { from?: string } =>
+        typeof search.from === "string" ? { from: search.from } : {},
+    // 盤と駒箱が対局画面と同じなので、対局画面のファイルに入れて一緒に読む。
+    component: lazyRouteComponent(() =>
+        import("./App").then((app) => ({ default: app.StudyPositionPage })),
+    ),
+    pendingComponent: () => (
+        <PageLoading
+            items={[
+                { label: t("seo.siteName"), to: "/" },
+                { label: t("seo.feature.studies.label"), to: "/studies" },
+                { label: t("studiesPage.position.breadcrumbLabel") },
+            ]}
+        />
+    ),
+});
+
 const importStudyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: "/studies/import",
@@ -587,6 +608,7 @@ const routeTree = rootRoute.addChildren([
     nnueFilesRoute,
     studiesRoute,
     newStudyRoute,
+    studyPositionRoute,
     importStudyRoute,
     studyRoute,
     createRoomRoute,

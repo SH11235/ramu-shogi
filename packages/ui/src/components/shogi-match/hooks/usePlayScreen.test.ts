@@ -23,6 +23,8 @@ function deferred() {
     return { promise, resolve };
 }
 
+const BISHOP_HANDICAP = "lnsgkgsnl/1r7/ppppppppp/9/9/9/PPPPPPPPP/1B5R1/LNSGKGSNL w - 1";
+
 type PlayScreenOptions = Parameters<typeof usePlayScreen>[0];
 
 function renderPlayScreen(overrides: Partial<PlayScreenOptions> = {}, reactStrictMode = false) {
@@ -208,6 +210,51 @@ describe("usePlayScreen の研究ノートで開く", () => {
 
         expect(options.handleStartReview).not.toHaveBeenCalled();
         expect(onOpenAsStudy).toHaveBeenCalledExactlyOnceWith(options.navigation.tree, {});
+    });
+});
+
+describe("usePlayScreen の研究ノートの局面を並べる編集", () => {
+    const onCancel = vi.fn();
+    const studyPosition = { creating: false, onCancel };
+
+    it("盤を読み込む前から編集の画面にし、対局の設定を挟まない", () => {
+        const { hook } = renderPlayScreen({ studyPosition, positionReady: false });
+        expect(hook.result.current?.phase).toBe("editing");
+    });
+
+    it("やめると、盤を戻さず開いた側へ知らせる", () => {
+        const { hook, options } = renderPlayScreen({ studyPosition, playPhase: "editing" });
+        act(() => hook.result.current?.cancelPositionEditor());
+        expect(onCancel).toHaveBeenLastCalledWith(false);
+        hook.rerender({ ...options, startSfen: "4k4/9/9/9/9/9/9/9/4K4 b - 1" });
+        act(() => hook.result.current?.cancelPositionEditor());
+        expect(onCancel).toHaveBeenLastCalledWith(true);
+        expect(options.applyEditedPosition).not.toHaveBeenCalled();
+    });
+
+    it("作ると決めてから局面を確定し終えるまでも、作成中として編集を止める", async () => {
+        const review = deferred();
+        const { hook } = renderPlayScreen({
+            studyPosition,
+            playPhase: "editing",
+            isEditMode: true,
+            editAllowed: true,
+            startSfen: "4k4/9/9/9/9/9/9/9/4K4 b - 1",
+            onOpenAsStudy: vi.fn(),
+            handleStartReview: vi.fn(() => review.promise.then(() => false)),
+        });
+        expect(hook.result.current?.studyPosition?.creating).toBe(false);
+        act(() => hook.result.current?.openStudy?.());
+        expect(hook.result.current?.studyPosition?.creating).toBe(true);
+        await act(async () => review.resolve());
+        expect(hook.result.current?.studyPosition?.creating).toBe(false);
+    });
+
+    it("読み直した後も、平手から変えてあれば、やめる前に確かめられる", () => {
+        const { hook, options } = renderPlayScreen({ studyPosition, playPhase: "editing" });
+        expect(hook.result.current?.hasEdits).toBe(false);
+        hook.rerender({ ...options, startSfen: "4k4/9/9/9/9/9/9/9/4K4 b - 1" });
+        expect(hook.result.current?.hasEdits).toBe(true);
     });
 });
 
@@ -543,6 +590,19 @@ describe("usePlayScreen の開始局面の編集", () => {
         },
     );
 
+    it.each([
+        ["対局の設定では、選択肢にある駒落ちを知らせない", undefined, null],
+        [
+            "研究ノートの局面では、駒落ちも編集を開く前から知らせる",
+            { creating: false, onCancel: vi.fn() },
+            { sfen: BISHOP_HANDICAP, moves: [], editing: false },
+        ],
+    ])("%s", (_name, studyPosition, expected) => {
+        const onPlayStartEdited = vi.fn();
+        renderPlayScreen({ onPlayStartEdited, studyPosition, startSfen: BISHOP_HANDICAP });
+        expect(onPlayStartEdited.mock.calls).toEqual([[expected]]);
+    });
+
     it("選んだ始まりを、手順と編集中かどうかと一緒に知らせる", () => {
         const onPlayStartEdited = vi.fn();
         const { hook, options } = renderPlayScreen({ onPlayStartEdited });
@@ -567,13 +627,24 @@ describe("usePlayScreen の開始局面の編集", () => {
     });
 
     it("控えた局面を読み終えたら編集を開き、読めずに平手で始まったら開かない", () => {
-        const restored = renderPlayScreen({ openEditorOnReady: true, positionReady: false });
+        const restored = renderPlayScreen({ openEditorOnReady: "restored", positionReady: false });
         expect(restored.options.setPositionEditOpen).not.toHaveBeenCalled();
         restored.hook.rerender({ ...restored.options, positionReady: true, startSfen: CUSTOM });
         expect(restored.options.setPositionEditOpen).toHaveBeenCalledExactlyOnceWith(true);
 
-        const broken = renderPlayScreen({ openEditorOnReady: true });
+        const broken = renderPlayScreen({ openEditorOnReady: "restored" });
         expect(broken.options.setPositionEditOpen).not.toHaveBeenCalled();
+    });
+
+    it("利用者が編集を選んで来たときは、平手から始まっても編集を 1 回だけ開く", () => {
+        const { hook, options } = renderPlayScreen({
+            openEditorOnReady: "requested",
+            positionReady: false,
+        });
+        expect(options.setPositionEditOpen).not.toHaveBeenCalled();
+        hook.rerender({ ...options, positionReady: true });
+        hook.rerender({ ...options, positionReady: true });
+        expect(options.setPositionEditOpen).toHaveBeenCalledExactlyOnceWith(true);
     });
 
     describe("手順のある棋譜を引き継いだとき", () => {

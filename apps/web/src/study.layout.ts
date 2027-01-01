@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { LOCALES, type Locale } from "@shogi/i18n";
+import { dragByMouse, dragByTouch, expectNoSideScroll, heldPiece } from "./layout-drag";
 import {
     expectNoPageScroll,
     expectReachable,
@@ -46,11 +47,20 @@ async function openNote(
         positions = [],
         locale = "ja",
         ply = 0,
-    }: { kifu: string; positions?: readonly NotePosition[]; locale?: Locale; ply?: number },
+        beforeOpen,
+    }: {
+        kifu: string;
+        positions?: readonly NotePosition[];
+        locale?: Locale;
+        ply?: number;
+        /** API の答えを差し替えるときなど、画面を開く直前にすること。 */
+        beforeOpen?: () => Promise<void>;
+    },
 ): Promise<void> {
     const url = baseURL ?? "";
     await page.context().addCookies([{ name: "ramu_locale", value: locale, url }]);
     await routeApi(page, url);
+    await beforeOpen?.();
     await page.addInitScript(() => {
         localStorage.setItem("shogi:studyReadMode", '"stop"');
         // 配布 AI の一覧を読めると既定の AI がダウンロードの要るものになり、確認の画面で止まる
@@ -748,6 +758,73 @@ for (const [name, size] of Object.entries(DESKTOPS)) {
     });
 }
 
+for (const [name, size] of Object.entries({
+    pc: SIZES.pc,
+    sp: SIZES.sp,
+    "landscape-740": LANDSCAPE_SIZES["landscape-740"],
+})) {
+    test(`駒を掴んで動かすと手が増え、相手の駒と成りを選ぶ間は掴めない ${name}`, async ({
+        page,
+        baseURL,
+        hasTouch,
+    }) => {
+        await page.setViewportSize(size);
+        await openNote(page, baseURL, { kifu: BISHOP_KIFU, ply: 2 });
+        const at = (id: string) => page.locator(`[data-square='${id}']:visible`);
+        const drag = hasTouch ? dragByTouch : dragByMouse;
+        const move = (from: string, to: string, whileHolding?: () => Promise<void>) =>
+            drag(page, { from: at(from), to: at(to), whileHolding });
+        await dragByMouse(page, { from: at("8c"), to: at("8d") });
+        await expect(at("8c").locator("img")).toHaveCount(1);
+        const parts = { "9 一": at("9a"), "5 九": square(page) };
+        await move("2g", "2f", async () => {
+            await page.keyboard.press("Escape");
+            await expect(heldPiece(page)).toHaveCount(0);
+            await expect(page.locator("[data-move-target]")).toHaveCount(0);
+        });
+        await expect(at("2f").locator("img")).toHaveCount(0);
+        await expect(at("2g").locator("img")).toHaveCount(1);
+        await expectStill(parts, async () => {
+            await move("2g", "2f", async () => {
+                await expect(heldPiece(page)).toHaveAttribute("alt", "先手の歩");
+                await expectNoSideScroll(page);
+            });
+            await expect(at("2f")).toHaveAccessibleName(/先手の歩/);
+        });
+        await expect(at("2g").locator("img")).toHaveCount(0);
+        await page.keyboard.press("ArrowLeft");
+        await expect(at("2g").locator("img")).toHaveCount(1);
+
+        await move("8h", "3c");
+        const promote = page.getByRole("button", { name: "成る", exact: true });
+        await expectReachable({ 成る: promote });
+        await dragByMouse(page, { from: at("2g"), to: at("2f") });
+        await expect(at("2f").locator("img")).toHaveCount(0);
+        await promote.click();
+        await expect(at("3c")).toHaveAccessibleName(/先手の角成/);
+    });
+}
+
+test("「木で見る」の中の盤でも、駒を掴んで変化を足せる pc", async ({ page, baseURL }) => {
+    await page.setViewportSize(SIZES.pc);
+    await openNote(page, baseURL, { kifu: SILVER_KIFU });
+    await action(page, "tree_view").click();
+    const dialog = page.getByRole("dialog");
+    // 開く動きの途中では、マスの位置がまだ決まらない
+    await expect.poll(() => dialog.evaluate((element) => element.getAnimations().length)).toBe(0);
+    const at = (id: string) => dialog.locator(`[data-square='${id}']`);
+    await dragByMouse(page, {
+        from: at("5g"),
+        to: at("5f"),
+        whileHolding: () => page.keyboard.press("Escape"),
+    });
+    await expect(dialog).toBeVisible();
+    await expect(at("5f").locator("img")).toHaveCount(0);
+    await dragByMouse(page, { from: at("5g"), to: at("5f") });
+    await expect(at("5f")).toHaveAccessibleName(/先手の歩/);
+    await expect(page.locator("button[data-node]", { hasText: "5六歩" })).toBeVisible();
+});
+
 for (const [name, size] of Object.entries({ ...PHONES, se: SIZES.se, small: SIZES.small })) {
     test(`3 つの表示で盤が同じ所にあり、主な操作が送らずに見える ${name}`, async ({
         page,
@@ -1327,6 +1404,91 @@ for (const [name, size] of Object.entries({
                     }).length,
             );
             expect(cut).toBe(0);
+        });
+    }
+}
+
+for (const [name, size] of Object.entries({
+    ...PHONES,
+    se: SIZES.se,
+    ...LANDSCAPE_SIZES,
+    pc: SIZES.pc,
+    laptop: SIZES.laptop,
+    tablet: { width: 820, height: 1100 },
+    "tablet-low": { width: 1000, height: 600 },
+})) {
+    const isPhone = name in PHONES || name === "se" || name in LANDSCAPE_SIZES;
+    test(`見ている間にログインが切れても、盤とメニューが動かず、理由とログインが見える ${name}`, async ({
+        page,
+        baseURL,
+    }) => {
+        await page.setViewportSize(size);
+        let signedIn = true;
+        await openNote(page, baseURL, {
+            kifu: BISHOP_KIFU,
+            beforeOpen: async () => {
+                await page.route("**/api/auth/session", (route) =>
+                    route.fulfill({
+                        json: signedIn
+                            ? { authenticated: true, user: { id: "u1", displayName: "layout" } }
+                            : { authenticated: false, user: null },
+                    }),
+                );
+            },
+        });
+        // 止めている間も使える操作
+        const usable: Record<string, Locator> = isPhone
+            ? { メニュー: page.getByRole("button", { name: "メニュー", exact: true }) }
+            : { ここから対局: action(page, "play_from_position") };
+        const parts: Record<string, Locator> = {
+            ...usable,
+            ...(isPhone && { 候補手のタブ: page.locator("#study-tab-candidates") }),
+            "9 一": page.locator("[data-square='9a']:visible"),
+            "5 九": square(page),
+            最後へ: page.getByRole("button", { name: /最後へ|最後の局面へ/ }),
+        };
+        const notice = page.getByRole("alert").filter({ hasText: "ログインが切れたため" });
+        await expectStill(parts, async () => {
+            signedIn = false;
+            await page.evaluate(() => window.dispatchEvent(new Event("ramu-auth-session-sync")));
+            await notice.waitFor();
+        });
+        await expectReachable({
+            ...usable,
+            ログインし直す: notice.getByRole("button", { name: "ログインし直す" }),
+        });
+        await expect(notice).toBeInViewport({ ratio: 0.99 });
+        await expectNoPageScroll(page);
+    });
+}
+
+for (const locale of LOCALES) {
+    for (const [name, size] of Object.entries({
+        ...LANDSCAPE_SIZES,
+        "landscape-780": { width: 780, height: 360 },
+        "landscape-844": { width: 844, height: 390 },
+        "landscape-932": { width: 932, height: 430 },
+    })) {
+        test(`横に倒しても、表示の切り替えが隣のボタンに隠れない ${locale} ${name}`, async ({
+            page,
+            baseURL,
+        }) => {
+            await page.setViewportSize(size);
+            await openNote(page, baseURL, { kifu: BISHOP_KIFU, locale });
+            const tabs = page.getByRole("tablist").first();
+            await expect(tabs).toBeVisible();
+            await page.evaluate(() => document.fonts.ready);
+            const { overflow, clipped } = await tabs.evaluate((list) => ({
+                overflow: list.scrollWidth - list.clientWidth,
+                clipped: [...list.querySelectorAll("span")]
+                    .filter(
+                        (label) => label.scrollWidth > label.clientWidth && label.clientWidth > 1,
+                    )
+                    .map((label) => label.textContent),
+            }));
+            expect(overflow).toBeLessThanOrEqual(0);
+            // 幅 812px 未満の英語は、名前が並びきらないので省略する。
+            if (locale !== "en" || size.width >= 812) expect(clipped).toEqual([]);
         });
     }
 }

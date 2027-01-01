@@ -12,7 +12,7 @@ import { PAGE_TITLE_CLASS, SECTION_TITLE_CLASS, type StudyKifuSource } from "@sh
 import { BoardThumbnail } from "@shogi/ui/components/board-thumbnail";
 import { ListFooterText, ListNotice } from "@shogi/ui/components/list-footer";
 import { ListFrame } from "@shogi/ui/components/list-frame";
-import { returnToListRow } from "@shogi/ui/components/list-scroll";
+import { findTopListRow, returnToListRow } from "@shogi/ui/components/list-scroll";
 import { OverlayError } from "@shogi/ui/components/overlay-notice";
 import { useMoveDisplayNotation } from "@shogi/ui/components/shogi-match/hooks/useMoveNotation";
 import { StudyImportDialog } from "@shogi/ui/components/study-workspace/StudyImportDialog";
@@ -53,17 +53,21 @@ import type { ReactElement } from "react";
 import { useEffect, useRef, useState } from "react";
 import { getDesktopStudySync } from "../../studies/desktopStudySync";
 
-/** 開いたノートと、押したときの行の上端の画面上の高さ。 */
+/** 一覧を離れたときに見ていた行と、その上端の画面上の高さ。 */
 export interface StudiesReturnTarget {
     studyId: string;
     viewportTop: number;
+    /** 「局面を並べて作る」から離れたか。戻ったら、行ではなくそのボタンへフォーカスを移す */
+    fromSetUpPosition?: boolean;
 }
 
 interface Props {
     onBackToLocal: () => void;
+    /** 「局面を並べて作る」。一覧に行があれば、いちばん上に見えている行を渡す。 */
+    onSetUpPosition: (returnTo?: StudiesReturnTarget) => void;
     /** 一覧の行から開いたときだけ、戻る先の行を渡す。 */
     onOpenStudy: (studyId: string, returnTo?: StudiesReturnTarget) => void;
-    /** ノートから戻ったときに、同じ高さに出してフォーカスを移す行。 */
+    /** 別の画面から戻ったときに、同じ高さに出す行。 */
     returnTo?: StudiesReturnTarget;
     /** 同期エンジンの差し替え（テスト用）。省略時はアプリのもの。 */
     sync?: StudySync;
@@ -80,6 +84,7 @@ function progressLabel(item: StudyLocalSummary): string {
 
 export function StudiesView({
     onBackToLocal,
+    onSetUpPosition,
     onOpenStudy,
     returnTo,
     sync = getDesktopStudySync(),
@@ -94,8 +99,26 @@ export function StudiesView({
         if (!element || !returnTo || restoredRow.current) return;
         restoredRow.current = true;
         // 一覧を読む間に、別の操作へ移ったフォーカスは奪わない。
-        if (element.ownerDocument.activeElement === element.ownerDocument.body)
+        if (element.ownerDocument.activeElement === element.ownerDocument.body) {
             returnToListRow(element, returnTo.viewportTop);
+            if (returnTo.fromSetUpPosition) setUpButtonRef.current?.focus({ preventScroll: true });
+        }
+    };
+    const setUpButtonRef = useRef<HTMLButtonElement>(null);
+    const rowRefs = useRef(new Map<string, HTMLElement>());
+    const setUpPosition = (): void => {
+        const rows = (items ?? []).flatMap((item) => rowRefs.current.get(item.id) ?? []);
+        const row = findTopListRow(rows);
+        const studyId = items?.find((item) => rowRefs.current.get(item.id) === row)?.id;
+        onSetUpPosition(
+            row && studyId !== undefined
+                ? {
+                      studyId,
+                      viewportTop: row.getBoundingClientRect().top,
+                      fromSetUpPosition: true,
+                  }
+                : undefined,
+        );
     };
 
     useEffect(() => {
@@ -210,13 +233,22 @@ export function StudiesView({
             )}
             {/* 一覧を読めなくても、ノートを作る手段は残す。 */}
             {(items !== null || loadError !== null) && (
-                // 研究ノートの作り方 (平手から・棋譜から) を 1 か所にまとめる。
+                // 研究ノートの作り方 (平手から・局面から・棋譜から) を 1 か所にまとめる。
                 <div className="flex flex-wrap items-center gap-2">
                     <StudyStartFromHirateButton
                         onImport={startFromHirate}
                         onErrorChange={setActionError}
                         busy={isBusy}
                     />
+                    <Button
+                        ref={setUpButtonRef}
+                        type="button"
+                        variant="outline"
+                        disabled={isBusy}
+                        onClick={setUpPosition}
+                    >
+                        {t("study.create.setUpPositionButton")}
+                    </Button>
                     {/* 0 件のときは取り込みの欄を画面に置くので、開くボタンは出さない。 */}
                     {items?.length !== 0 && (
                         <Button
@@ -300,11 +332,15 @@ export function StudiesView({
                                     >
                                         <button
                                             type="button"
-                                            ref={
-                                                returnTo?.studyId === item.id
-                                                    ? restoreRow
-                                                    : undefined
-                                            }
+                                            ref={(element) => {
+                                                if (!element) return;
+                                                rowRefs.current.set(item.id, element);
+                                                if (returnTo?.studyId === item.id)
+                                                    restoreRow(element);
+                                                return () => {
+                                                    rowRefs.current.delete(item.id);
+                                                };
+                                            }}
                                             onClick={(event) =>
                                                 onOpenStudy(item.id, {
                                                     studyId: item.id,

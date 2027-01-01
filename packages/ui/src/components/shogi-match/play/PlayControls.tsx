@@ -23,6 +23,7 @@ import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
 import { CloseIcon } from "../../line-icons";
 import { Spinner } from "../../spinner";
+import { SteadyLabel } from "../../steady-label";
 import { FlipBoardButton } from "../components/FlipBoardButton";
 import { PassButton } from "../components/PassButton";
 import { PlayerIcon } from "../components/PlayerIcon";
@@ -30,7 +31,7 @@ import { SoundToggle } from "../components/SoundToggle";
 import { useMatchState } from "../contexts/MatchStateContext";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { Message } from "../types";
-import { matchStartProblem } from "../utils/boardUtils";
+import { matchStartProblem, studyPositionProblem } from "../utils/boardUtils";
 import { undoMoveCount } from "../utils/undoMoveCount";
 import { PlayLastMoveText, useShownLastMove } from "./PlayLastMove";
 import { PieceBoxButton, PieceBoxStatus, UndoEditButton } from "./PlayPieceBox";
@@ -528,7 +529,11 @@ function CancelEditButton({ iconOnly = false }: { iconOnly?: boolean }): ReactEl
                 label={content}
                 ariaLabel={iconOnly ? label : undefined}
                 title={label}
-                description={t("match.positionEditor.cancelEditDescription")}
+                description={t(
+                    play.studyPosition
+                        ? "match.studyPosition.cancelDescription"
+                        : "match.positionEditor.cancelEditDescription",
+                )}
                 actionLabel={label}
                 onConfirm={play.cancelPositionEditor}
                 className={className}
@@ -573,6 +578,49 @@ function EditNotice({ id, reason }: { id: string; reason: string | null }): Reac
     );
 }
 
+/** 局面の編集の見出し。何のために並べているかで変わる。 */
+export function usePositionEditorHeading(): string {
+    const { play } = useShogiMatchConfig();
+    return t(
+        play?.studyPosition
+            ? "match.studyPosition.heading"
+            : "match.playControls.editPositionButton",
+    );
+}
+
+/** 並べた局面を研究ノートにする、研究ノートの局面を並べる画面でただ 1 つの主ボタン。 */
+function CreateStudyButton({
+    short,
+    noticeId,
+    problem,
+    className,
+}: {
+    short: boolean;
+    noticeId: string;
+    problem: string | null;
+    className?: string;
+}): ReactElement {
+    const { play } = useShogiMatchConfig();
+    const creating = play?.studyPosition?.creating === true;
+    const label = t("match.studyPosition.createButton");
+    const shownLabel = short ? t("study.newNote.submitButton") : label;
+    return (
+        <Button
+            type="button"
+            className={cn("font-semibold", PLAY_PRIMARY_BUTTON, className)}
+            aria-label={short && !creating ? label : undefined}
+            aria-describedby={problem ? noticeId : undefined}
+            aria-busy={creating}
+            disabled={creating || play?.busy || problem !== null || !play?.openStudy}
+            onClick={() => play?.openStudy?.()}
+        >
+            <SteadyLabel label={shownLabel}>
+                {creating && t("study.newNote.creatingLabel")}
+            </SteadyLabel>
+        </Button>
+    );
+}
+
 /**
  * 開始局面の編集中に出す欄（駒箱・先に指す人・編集を終える操作）。局面や知らせが変わっても、ボタンの数・
  * 大きさ・場所は変えない（対局できない局面では、主ボタンの色だけが研究ノートへ移る）。
@@ -594,7 +642,11 @@ export function PlayPositionEditorPanel({
     const noticeId = useId();
     // 人 対 人では、どちらも「あなた」になるので、名前は出さず先手・後手の印だけで示す。
     const bothHumans = sides.sente.role === "human" && sides.gote.role === "human";
+    const forStudy = Boolean(play?.studyPosition);
+    const heading = usePositionEditorHeading();
     const problem = matchStartProblem(position);
+    // 盤を読み込む前は駒が 1 枚も無いので、理由を出さない。
+    const studyProblem = play?.busy ? null : studyPositionProblem(position);
     const openStudy = play?.openStudy ?? null;
     const canStudy = openStudy !== null && (problem === null || problem.studyable);
     const studyIsPrimary = problem !== null && canStudy;
@@ -603,7 +655,14 @@ export function PlayPositionEditorPanel({
         "h-12 min-w-0 px-1 text-base",
         layout === "bar" ? "flex-1 max-[359px]:text-sm" : "w-full",
     );
-    const confirmButton = (
+    const confirmButton = forStudy ? (
+        <CreateStudyButton
+            short={layout === "bar"}
+            noticeId={noticeId}
+            problem={studyProblem}
+            className={buttonClass}
+        />
+    ) : (
         <Button
             type="button"
             className={cn(buttonClass, "font-semibold", PLAY_PRIMARY_BUTTON)}
@@ -621,7 +680,7 @@ export function PlayPositionEditorPanel({
             )}
         </Button>
     );
-    const studyButton = (
+    const studyButton = forStudy ? null : (
         <Button
             type="button"
             variant={studyIsPrimary ? "default" : "outline"}
@@ -649,26 +708,43 @@ export function PlayPositionEditorPanel({
             <legend
                 className={compact ? "sr-only" : "pb-1.5 text-xs font-medium text-wafuu-sumi-light"}
             >
-                {t("match.playControls.firstMoverQuestion")}
+                {t(
+                    forStudy
+                        ? "match.studyPosition.turnLabel"
+                        : "match.playControls.firstMoverQuestion",
+                )}
             </legend>
             {compact && (
                 <span
                     aria-hidden
                     className="shrink-0 text-xs font-medium text-wafuu-sumi-light max-[359px]:hidden"
                 >
-                    {t("match.playControls.firstMoverLabel")}
+                    {t(
+                        forStudy
+                            ? "match.studyPosition.turnLabel"
+                            : "match.playControls.firstMoverLabel",
+                    )}
                 </span>
             )}
             <ChoiceGroup
                 options={(["sente", "gote"] as const).map((side) => {
                     const mark = side === "sente" ? "☗" : "☖";
-                    const name = bothHumans ? null : (play?.playerNames[side] ?? null);
+                    const sideLabel = t(
+                        side === "sente" ? "common.senteLabel" : "common.goteLabel",
+                    );
+                    const name = forStudy
+                        ? sideLabel
+                        : bothHumans
+                          ? null
+                          : (play?.playerNames[side] ?? null);
                     return {
                         value: side,
-                        ariaLabel: t("match.playControls.namedSideOption", {
-                            name: name ?? mark,
-                            side: t(side === "sente" ? "common.senteLabel" : "common.goteLabel"),
-                        }),
+                        ariaLabel: forStudy
+                            ? sideLabel
+                            : t("match.playControls.namedSideOption", {
+                                  name: name ?? mark,
+                                  side: sideLabel,
+                              }),
                         label: (
                             <>
                                 <PlayerIcon
@@ -683,6 +759,7 @@ export function PlayPositionEditorPanel({
                 })}
                 value={play?.editTurn ?? null}
                 onChange={(side) => play?.setEditTurn(side)}
+                disabled={play?.studyPosition?.creating}
                 size="lg"
                 layout="fill"
                 className="min-w-0 flex-1 flex-nowrap"
@@ -690,8 +767,10 @@ export function PlayPositionEditorPanel({
             />
         </fieldset>
     );
-    const notice = <EditNotice id={noticeId} reason={problem?.text ?? null} />;
-    const sectionLabel = t("match.playControls.positionEditSectionLabel");
+    const notice = (
+        <EditNotice id={noticeId} reason={forStudy ? studyProblem : (problem?.text ?? null)} />
+    );
+    const sectionLabel = forStudy ? heading : t("match.playControls.positionEditSectionLabel");
 
     if (layout === "bar") {
         // 留める欄はレイアウトの縦の列の直下に置く（入れ子にすると、留める範囲がその親の中に限られる）。
@@ -744,18 +823,28 @@ export function PlayPositionEditorPanel({
 
     return (
         <section aria-label={sectionLabel} className={cn("flex flex-col gap-4", className)}>
-            <div className="flex items-center justify-between gap-3">
+            <div
+                className={cn(
+                    "flex items-center justify-between gap-3",
+                    forStudy && "flex-wrap gap-y-2",
+                )}
+            >
                 <h1
                     id="play-editor-heading"
                     data-play-heading
                     tabIndex={-1}
-                    className={cn(PLAY_HEADING, "outline-none max-[999px]:text-xl")}
+                    className={cn(
+                        PLAY_HEADING,
+                        "outline-none max-[999px]:text-xl",
+                        forStudy && "w-full",
+                    )}
                 >
-                    {t("match.playControls.editPositionButton")}
+                    {heading}
                 </h1>
-                <div className="ml-auto flex gap-2">
+                <div className={cn("flex gap-2", !forStudy && "ml-auto")}>
                     <UndoEditButton />
-                    <PieceBoxButton />
+                    {/* 欄の端に近い側をそろえて開き、並べた結果が出る盤を隠さない。 */}
+                    <PieceBoxButton align={forStudy ? "start" : "end"} />
                 </div>
             </div>
             <PieceBoxStatus>

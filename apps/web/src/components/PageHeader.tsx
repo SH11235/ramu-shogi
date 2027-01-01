@@ -15,7 +15,21 @@ export interface BreadcrumbItem {
     action?: { onClick: () => void; hint: string };
     /** 幅 1024px 未満では出さない。長い現在地を見出しに任せ、直上の階層だけを切らずに出すときに使う。 */
     hideOnMobile?: boolean;
+    /**
+     * 幅 1024px 未満で、右に利用者の名前か主な行き先が並ぶ間と、帯の幅が足りないときは出さない。見出しを出さない
+     * 画面で、現在地を切らずに出すために使う。文字の少ないサイトの名前は、渡さなくても、利用者の名前が並ぶ間と
+     * 帯がさらに狭いときに出さない（どちらもメニューから行ける）。
+     */
+    yieldsWhenNarrow?: boolean;
 }
+
+const yieldClass = (item: BreadcrumbItem | undefined): string | undefined => {
+    if (item?.yieldsWhenNarrow)
+        return "max-lg:group-has-[[data-user-name]]/header:hidden md:max-lg:hidden @max-[26rem]/header:hidden";
+    if (item?.to === "/")
+        return "max-lg:group-has-[[data-user-name]]/header:hidden md:@max-[47rem]/header:hidden @max-[21rem]/header:hidden";
+    return undefined;
+};
 
 interface PageHeaderProps {
     items: BreadcrumbItem[];
@@ -60,7 +74,7 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                 hidden && "hidden",
             )}
         >
-            <div className="@container/header flex h-10 items-center justify-between gap-2 text-sm">
+            <div className="group/header @container/header flex h-10 items-center justify-between gap-2 text-sm">
                 <div className="flex min-w-0 items-center gap-2">
                     <NavDrawer />
                     <nav
@@ -81,6 +95,7 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                                     className={cn(
                                         "items-center gap-1",
                                         hiddenOnMobile ? "hidden lg:flex" : "flex",
+                                        !isLast && yieldClass(item),
                                         // 文字を大きくしたスマホの幅では、上の階層が 1 文字も読めなくなる。
                                         i !== mobileIndices.at(-1) && "@max-[17rem]/header:hidden",
                                         // 幅が足りないときは現在地から切り詰め、上の階層は、現在地が区切りを含めて
@@ -97,6 +112,7 @@ export function PageHeader({ items, right, hidden = false }: PageHeaderProps): R
                                             className={cn(
                                                 "mx-0.5 shrink-0 select-none text-border",
                                                 firstOnMobile && "hidden lg:inline",
+                                                yieldClass(items[i - 1]),
                                                 "@max-[17rem]/header:hidden",
                                             )}
                                         >
