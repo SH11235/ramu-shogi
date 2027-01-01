@@ -477,12 +477,14 @@ test.describe("並べた局面の控え", () => {
         const held = new Promise<void>((resolve) => {
             release = resolve;
         });
-        await page.route(/\/StudyPage-[^/]*\.js$/, async (route) => {
+        // 画面のファイルの名前は、ビルドしたものと開発サーバーで違う。
+        await page.route(/\/StudyPage(-[^/]*\.js|\.tsx)(\?|$)/, async (route) => {
             await held;
             await route.fallback();
         });
         await button(page, TEXTS.ja.study).click();
         await page.waitForURL(/\/studies\/./, { timeout: 40_000 });
+        await expect(page.getByText("研究ノートを読み込み中").first()).toBeVisible();
         await page.goBack();
         await page.waitForURL(/\/play$/);
         release();
