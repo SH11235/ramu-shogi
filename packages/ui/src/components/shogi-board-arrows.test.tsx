@@ -181,6 +181,18 @@ describe("ShogiBoardArrows", () => {
         expect(center * 2).toBeGreaterThanOrEqual(11 * 1.1 + 2 - 0.01);
     });
 
+    it("行き先の近くに空きが無い札は、判定の印の付いた駒の下ではなく、矢印の軸の上に置く", () => {
+        withCell(54);
+        const container = renderArrows([
+            { from: "5e", to: "9i", side: "gote", emphasis: "primary", label: "☖次の一手" },
+            { square: "7h", verdict: "blunder" },
+        ]);
+        const [box] = labelBoxes(container);
+        // 5e から 9i への軸は、x + y が 9 の線。
+        expect(box.x + box.y).toBeCloseTo(9);
+        expect(box.y).toBeLessThan(7);
+    });
+
     const labelBoxes = (container: HTMLElement) =>
         [...container.querySelectorAll<HTMLElement>("[data-arrow-label]")].map((label) => ({
             x: (Number.parseFloat(label.style.left) / 100) * 9,
@@ -346,6 +358,146 @@ describe("ShogiBoardArrows", () => {
                     for (const b of all.slice(index + 1)) {
                         const gap = Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r;
                         expect(gap).toBeGreaterThan(-0.01);
+                    }
+                }
+            },
+        );
+
+        type Spot = readonly [number, number];
+        const spotOf = (square: string, flip = false): Spot => {
+            const x = 9 - Number(square[0]) + 0.5;
+            const y = square.charCodeAt(1) - 97 + 0.5;
+            return flip ? [9 - x, 9 - y] : [x, y];
+        };
+        const distance = ([ax, ay]: Spot, [bx, by]: Spot) => Math.hypot(ax - bx, ay - by);
+        const toSegment = (point: Spot, from: Spot, to: Spot) => {
+            const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+            const along =
+                ((point[0] - from[0]) * dx + (point[1] - from[1]) * dy) / (dx * dx + dy * dy);
+            const ratio = Math.min(1, Math.max(0, along));
+            return distance(point, [from[0] + dx * ratio, from[1] + dy * ratio]);
+        };
+        /** 矢印の先（行き先の中心の 0.18 手前）。 */
+        const tipOf = (from: Spot, to: Spot): Spot => {
+            const length = distance(from, to);
+            return [
+                to[0] - ((to[0] - from[0]) / length) * 0.18,
+                to[1] - ((to[1] - from[1]) / length) * 0.18,
+            ];
+        };
+        const converging = (origins: readonly string[], to: string): ShogiBoardArrow[] =>
+            origins.map((from, index) => ({ ...candidates[index], from, to }));
+
+        it.each([24, 35, 39, 64].flatMap((cell) => [false, true].map((flip) => ({ cell, flip }))))(
+            "3 候補が同じ空きマスへ向かうとき、番号は自分の矢印の近くで、ほかの矢じりに載せない（$cell px、反転 $flip）",
+            ({ cell, flip }) => {
+                withCell(cell);
+                const origins = ["4i", "6i", "5i"];
+                const container = renderArrows(converging(origins, "5h"), flip, origins);
+                const to = spotOf("5h", flip);
+                const shapes = origins.map((origin) => {
+                    const from = spotOf(origin, flip);
+                    return { from, tip: tipOf(from, to) };
+                });
+                const placed = circles(container, cell);
+                const first = 3 - placed.length;
+                for (const [index, { x, y, r }] of placed.entries()) {
+                    const away = shapes.map(({ from, tip }) => toSegment([x, y], from, tip));
+                    const [own] = away.splice(index + first, 1);
+                    expect(own).toBeLessThan(Math.min(...away) + 0.1);
+                    const rivals = shapes.filter((_, other) => other !== index + first);
+                    for (const { tip } of rivals) {
+                        expect(distance([x, y], tip)).toBeGreaterThan(r);
+                    }
+                }
+            },
+        );
+
+        it.each(
+            [24, 35].flatMap((cell) =>
+                [false, true].flatMap((flip) =>
+                    [
+                        ["5e", "9i"],
+                        ["5e", "1a"],
+                        ["8g", "5d"],
+                        ["4f", "5e"],
+                    ].map(([from, to]) => ({ cell, flip, from, to })),
+                ),
+            ),
+        )(
+            "斜めに駒を取る手の番号は、矢じりと駒の字を覆わない（$cell px、反転 $flip、$from→$to）",
+            ({ cell, flip, from, to }) => {
+                withCell(cell);
+                const container = renderArrows([{ ...candidates[0], from, to }], flip, [from, to]);
+                const [{ x, y, r }] = circles(container, cell);
+                expect(
+                    distance([x, y], tipOf(spotOf(from, flip), spotOf(to, flip))),
+                ).toBeGreaterThan(r);
+                expect(distance([x, y], spotOf(to, flip))).toBeGreaterThan(r + 0.1);
+            },
+        );
+
+        it("同じマスへの駒打ちがあれば、動かす手の番号も駒の影を避けて角に置く", () => {
+            withCell(48);
+            const container = renderArrows(
+                [
+                    { ...candidates[0], from: null, to: "5e", dropPiece: "B" },
+                    { ...candidates[1], from: "5f", to: "5e" },
+                ],
+                false,
+                ["5f"],
+            );
+            const [{ x, y, r }] = circles(container, 48);
+            expect(distance([x, y], spotOf("5e"))).toBeGreaterThan(r + 0.27 - 0.01);
+        });
+
+        it.each(
+            [24, 25].flatMap((cell) =>
+                [false, true].flatMap((flip) =>
+                    [false, true].map((capture) => ({ cell, flip, capture })),
+                ),
+            ),
+        )(
+            "小さな盤で隣から 3 候補が集まっても、番号と判定の印を重ねない（$cell px、反転 $flip、駒を取る $capture）",
+            ({ cell, flip, capture }) => {
+                withCell(cell);
+                for (const to of ["9a", "5a", "1a", "9e", "5e", "1e", "9i", "5i", "1i"]) {
+                    const near = [-1, 0, 1].flatMap((df) =>
+                        [-1, 0, 1].flatMap((dr) => {
+                            const file = Number(to[0]) + df;
+                            const rank = String.fromCharCode(to.charCodeAt(1) + dr);
+                            const inside = file >= 1 && file <= 9 && rank >= "a" && rank <= "i";
+                            return inside && (df !== 0 || dr !== 0) ? [`${file}${rank}`] : [];
+                        }),
+                    );
+                    const triples = near.flatMap((_, start) =>
+                        near.length === 3 && start > 0
+                            ? []
+                            : [[0, 1, 2].map((step) => near[(start + step) % near.length])],
+                    );
+                    for (const origins of triples) {
+                        const mark = { square: to, verdict: "blunder" } as const;
+                        const { container, unmount } = render(
+                            <ShogiBoardArrows
+                                arrows={[...converging(origins, to), ...(capture ? [mark] : [])]}
+                                flipBoard={flip}
+                                pieceSquares={new Set(capture ? [...origins, to] : origins)}
+                            />,
+                        );
+                        const verdict = container.querySelector("[data-verdict] circle");
+                        const at = (name: string) => Number(verdict?.getAttribute(name));
+                        const placed = circles(container, cell);
+                        const all = verdict
+                            ? [...placed, { x: at("cx"), y: at("cy"), r: at("r") }]
+                            : placed;
+                        const gaps = all.flatMap((a, index) =>
+                            all
+                                .slice(index + 1)
+                                .map((b) => distance([a.x, a.y], [b.x, b.y]) - a.r - b.r),
+                        );
+                        unmount();
+                        expect(placed, `${origins}→${to}`).toHaveLength(3);
+                        expect(Math.min(...gaps), `${origins}→${to}`).toBeGreaterThan(-0.02);
                     }
                 }
             },

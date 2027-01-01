@@ -76,7 +76,8 @@ const GLYPH_GAP = 0.18;
 /** 矢じりの幅の半分（軸の太さを 1 とする）。 */
 const HEAD_HALF = 1.25;
 
-function arrowPath(from: Point, to: Point, width: number): string {
+/** 矢印の輪郭。3〜5 番目の点が矢じり。 */
+function arrowOutline(from: Point, to: Point, width: number): Point[] {
     const dx = to[0] - from[0];
     const dy = to[1] - from[1];
     const length = Math.hypot(dx, dy);
@@ -93,7 +94,7 @@ function arrowPath(from: Point, to: Point, width: number): string {
     const tip: Point = [to[0] - ux * GLYPH_GAP, to[1] - uy * GLYPH_GAP];
     const bx = tip[0] - ux * head;
     const by = tip[1] - uy * head;
-    const points: Point[] = [
+    return [
         [sx + nx * half, sy + ny * half],
         [bx + nx * half, by + ny * half],
         [bx + nx * headHalf, by + ny * headHalf],
@@ -102,12 +103,18 @@ function arrowPath(from: Point, to: Point, width: number): string {
         [bx - nx * half, by - ny * half],
         [sx - nx * half, sy - ny * half],
     ];
+}
+
+function arrowPath(from: Point, to: Point, width: number): string {
+    const points = arrowOutline(from, to, width);
     return `M${points.map(([x, y]) => `${x.toFixed(3)} ${y.toFixed(3)}`).join(" L")} Z`;
 }
 
 const LABEL_HEIGHT = 0.32;
 const LABEL_LINE_EM = 1.1;
 const VERDICT_RADIUS = 0.21;
+/** 駒の字の、隠すと読めなくなる範囲の半径。 */
+const GLYPH_RADIUS = 0.27;
 
 const clamp = (value: number, min: number, max: number): number =>
     Math.min(max, Math.max(min, value));
@@ -131,11 +138,8 @@ const labelEm = (cellPx: number): number =>
 function labelSize(label: string, cellPx: number): { width: number; height: number } {
     const em = labelEm(cellPx);
     const border = 2 / cellPx;
-    // 全角 1 字を 1、半角（数字・記号・差のギリシャ文字）を 0.6 として数える。
-    const ems = [...label].reduce(
-        (sum, char) => sum + (/[\u0020-\u00ff\u0394\u2212]/.test(char) ? 0.6 : 1),
-        0,
-    );
+    // 全角 1 字を 1、半角を 0.6 として数える。
+    const ems = [...label].reduce((sum, char) => sum + (/[\u0020-\u00ff]/.test(char) ? 0.6 : 1), 0);
     return {
         width: (ems + 0.5) * em + border,
         height: Math.max(LABEL_HEIGHT, LABEL_LINE_EM * em + border),
@@ -185,6 +189,13 @@ function crossesBox(from: Point, to: Point, thickness: number, box: Box): boolea
     return enter < leave;
 }
 
+const inSquare = (square: Point): Box => ({
+    x: square[0],
+    y: square[1],
+    halfWidth: 0.5,
+    halfHeight: 0.5,
+});
+
 const overlaps = (a: Box, b: Box): boolean =>
     a.round && b.round
         ? Math.hypot(a.x - b.x, a.y - b.y) < a.halfWidth + b.halfWidth
@@ -194,22 +205,51 @@ const overlaps = (a: Box, b: Box): boolean =>
 const strongestFirst = (arrows: readonly ShogiBoardArrow[]): ShogiBoardArrow[] =>
     [...arrows].sort((a, b) => DRAW_ORDER.indexOf(b.emphasis) - DRAW_ORDER.indexOf(a.emphasis));
 
+/** 長い矢印の軸がマスの境の線を横切る所。矢じりと動かす駒の字に掛かる所は除く。 */
+function placesOnShaft(
+    from: Point,
+    to: Point,
+    { emphasis }: ShogiBoardArrow,
+    size: { width: number; height: number },
+): { box: Box; cost: number }[] {
+    const { width } = ARROW_STYLE[emphasis];
+    const outline = arrowOutline(from, to, width);
+    const base: Point = [(outline[2][0] + outline[4][0]) / 2, (outline[2][1] + outline[4][1]) / 2];
+    const origin = circle(from, GLYPH_RADIUS);
+    return Array.from({ length: 8 }, (_, index) => index + 1).flatMap((y) => {
+        if ((y - from[1]) * (y - to[1]) >= 0) return [];
+        const x = from[0] + ((to[0] - from[0]) * (y - from[1])) / (to[1] - from[1]);
+        const box: Box = { x, y, halfWidth: size.width / 2, halfHeight: size.height / 2 };
+        const inside = x - box.halfWidth > 0 && x + box.halfWidth < 9;
+        return inside && !crossesBox(base, to, width * HEAD_HALF, box) && !overlaps(box, origin)
+            ? [{ box, cost: 0.9 + Math.hypot(x - to[0], y - to[1]) * 0.1 }]
+            : [];
+    });
+}
+
 /**
  * 札の中心を決める。駒の字に重ねないよう、行き先のマスの上下の辺のうち矢印の来ない側の、マスの境の線に
  * またがらせる。盤の枠の側には境の線が無い（中へ寄せると駒の字を隠す）ので、反対の辺で矢印をよけて置く。
  * 先に置いた札・判定の印・矢印と重なるときは、左右にずらす。空きが無い札は出ないので、上に重ねる矢印
- * （最善だった手・第一候補）の札から置く。
+ * （最善だった手・第一候補）の札から置く。行き先の近くに空きが無いときは、どの矢印の札か分かるよう、
+ * 離れたマスではなく矢印の軸の上に置く。
  */
 function placeWords(
     arrows: readonly ShogiBoardArrow[],
     flipBoard: boolean,
     boxes: Box[],
     cellPx: number,
+    verdictSquares: readonly string[],
 ): PlacedLabel[] {
     const placed: PlacedLabel[] = [];
     for (const arrow of strongestFirst(arrows)) {
         const to = centerOf(arrow.to, flipBoard);
         if (!to || !arrow.label) continue;
+        // 判定の印の付いた駒に接する札は、その駒の手の札に見える。
+        const judged = verdictSquares.flatMap((square) => {
+            const center = centerOf(square, flipBoard);
+            return center && square !== arrow.to && square !== arrow.from ? [inSquare(center)] : [];
+        });
         const from = arrow.from === null ? null : centerOf(arrow.from, flipBoard);
         const size = labelSize(arrow.label, cellPx);
         const halfWidth = size.width / 2;
@@ -230,19 +270,22 @@ function placeWords(
         };
         // 行き先から離れるほど、どの矢印の札か分からなくなる。ほかの矢印には、少しずらしてよけられる
         // ときだけよける。
-        const places = [to[1] + side * 0.5, to[1] - side * 0.5]
+        const costAt = (box: Box): number =>
+            (arrows.some((other) => other !== arrow && crosses(box, other)) ? 0.45 : 0) +
+            (judged.some((square) => overlaps(box, square)) ? 0.6 : 0);
+        const beside = [to[1] + side * 0.5, to[1] - side * 0.5]
             .filter((y) => y > 0 && y < 9)
             .flatMap((y, edge) =>
                 nudges.map((dx) => {
                     const x = clamp(to[0] + lean + dx, halfWidth + 0.03, 9 - halfWidth - 0.03);
                     const box: Box = { x, y, halfWidth, halfHeight };
-                    const others = arrows.some((other) => other !== arrow && crosses(box, other));
-                    return { box, cost: Math.abs(dx) + edge * 0.45 + (others ? 0.45 : 0) };
+                    return { box, cost: Math.abs(dx) + edge * 0.45 };
                 }),
             )
-            .filter(
-                ({ box }) => !crosses(box, arrow) && !boxes.some((other) => overlaps(box, other)),
-            )
+            .filter(({ box }) => !crosses(box, arrow));
+        const places = [...beside, ...(from ? placesOnShaft(from, to, arrow, size) : [])]
+            .map(({ box, cost }) => ({ box, cost: cost + costAt(box) }))
+            .filter(({ box }) => !boxes.some((other) => overlaps(box, other)))
             .sort((a, b) => a.cost - b.cost);
         const box = places[0]?.box;
         if (!box) continue;
@@ -261,15 +304,53 @@ function distanceToLine(point: Point, from: Point, to: Point): number {
     return Math.hypot(point[0] - from[0] - dx * ratio, point[1] - from[1] - dy * ratio);
 }
 
+/** 閉じた輪郭の辺までの距離。番号の丸は矢印より太いので、中に入ったかは区別しなくてよい。 */
+const distanceToOutline = (point: Point, outline: readonly Point[]): number =>
+    Math.min(
+        ...outline.map((start, index) =>
+            distanceToLine(point, start, outline[(index + 1) % outline.length]),
+        ),
+    );
+
+const distanceToBox = ([x, y]: Point, box: Box): number =>
+    box.round
+        ? Math.hypot(x - box.x, y - box.y) - box.halfWidth
+        : Math.hypot(
+              Math.max(0, Math.abs(x - box.x) - box.halfWidth),
+              Math.max(0, Math.abs(y - box.y) - box.halfHeight),
+          );
+
+const permutations = <T,>(items: readonly T[]): T[][] =>
+    items.length === 0
+        ? [[]]
+        : items.flatMap((item, index) =>
+              permutations(items.filter((_, other) => other !== index)).map((rest) => [
+                  item,
+                  ...rest,
+              ]),
+          );
+
+const MARK_GAP = 0.02;
+const grown = (box: Box, by: number): Box => ({
+    ...box,
+    halfWidth: box.halfWidth + by,
+    halfHeight: box.halfHeight + by,
+});
+
+/** 駒打ちの輪の半径。 */
+const DROP_RADIUS = 0.42;
+/** 番号の置き場所を探す、行き先の中心からのずれ。 */
+const RANK_OFFSETS = Array.from({ length: 19 }, (_, index) => (index - 9) * 0.12);
+
 /**
  * 番号の中心を決める。空いた行き先では矢印の先のすぐ前、駒のある行き先では駒の字を隠さないマスの角に置く。
- * 同じマスへ向かう矢印があるときは、自分の矢印に近く、ほかの矢印から遠い角を選ぶ。どこかに重なっても、
- * 順位の分からない矢印を残さないよう、重なりのいちばん少ない所に必ず置く。
+ * そこが矢じり・駒の字・判定の印・ほかの番号に掛かるときは、自分の矢印がいちばん近い所を周りから探す。
+ * 順位の分からない矢印を残さないよう、掛かる深さのいちばん小さい所に必ず置く。
  */
 function placeRanks(
     arrows: readonly ShogiBoardArrow[],
     flipBoard: boolean,
-    boxes: Box[],
+    boxes: readonly Box[],
     cellPx: number,
     pieceSquares: ReadonlySet<string>,
 ): PlacedLabel[] {
@@ -278,73 +359,116 @@ function placeRanks(
         const to = centerOf(arrow.to, flipBoard);
         if (!to) return [];
         const from = arrow.from === null ? null : centerOf(arrow.from, flipBoard);
-        const length = from ? Math.hypot(to[0] - from[0], to[1] - from[1]) : 0;
-        const toward: Point =
-            from && length > 0 ? [(to[0] - from[0]) / length, (to[1] - from[1]) / length] : [0, 0];
-        const tip: Point = [to[0] - toward[0] * GLYPH_GAP, to[1] - toward[1] * GLYPH_GAP];
-        return [{ arrow, from, to, toward, tip }];
+        const outline = from
+            ? arrowOutline(from, to, ARROW_STYLE[arrow.emphasis].width)
+            : Array.from({ length: 16 }, (_, index): Point => {
+                  const angle = (index / 8) * Math.PI;
+                  return [
+                      to[0] + Math.cos(angle) * DROP_RADIUS,
+                      to[1] + Math.sin(angle) * DROP_RADIUS,
+                  ];
+              });
+        return [{ arrow, from, to, outline, head: from ? outline.slice(2, 5) : null }];
     });
-    const placed: PlacedLabel[] = [];
-    for (const arrow of strongestFirst(arrows)) {
+    // 打つ駒も行き先に薄く描くので、駒のあるマスと同じに扱う。
+    const glyphSquares = new Set([
+        ...pieceSquares,
+        ...arrows.filter(({ from }) => from === null).map(({ to }) => to),
+    ]);
+    const glyphs = [...glyphSquares].flatMap((square) => {
+        const center = centerOf(square, flipBoard);
+        return center ? [circle(center, GLYPH_RADIUS)] : [];
+    });
+    // 印どうしは、縁が触れないだけの隙間を空ける。
+    const marks = boxes.map((box) => grown(box, MARK_GAP));
+    const spotsOf = (shape: (typeof shapes)[number]): { box: Box; cost: number }[] => {
+        const { arrow, from, to, outline, head } = shape;
+        const hasGlyph = glyphSquares.has(arrow.to);
+        const corner = Math.max(0.38, (GLYPH_RADIUS + 0.01 + radius) / Math.SQRT2);
+        const tip = head ? head[1] : to;
+        const ahead = from ? (radius + 0.04) / Math.hypot(to[0] - from[0], to[1] - from[1]) : 0;
+        const usual: Point[] = hasGlyph
+            ? [
+                  [to[0] + corner, to[1] - corner],
+                  [to[0] - corner, to[1] - corner],
+                  [to[0] + corner, to[1] + corner],
+                  [to[0] - corner, to[1] + corner],
+              ]
+            : from
+              ? [[tip[0] + (to[0] - from[0]) * ahead, tip[1] + (to[1] - from[1]) * ahead]]
+              : [];
+        const searched = RANK_OFFSETS.flatMap((dy) =>
+            RANK_OFFSETS.map((dx): Point => [to[0] + dx, to[1] + dy]),
+        );
+        const rivals = shapes.filter((other) => other !== shape);
+        const nearby = glyphs.filter(({ x, y }) => Math.hypot(x - to[0], y - to[1]) < 2.5);
+        const within = (value: number) => value >= radius && value <= 9 - radius;
+        return [...usual, ...searched].flatMap((center, index) => {
+            if (!within(center[0]) || !within(center[1])) return [];
+            const depthOf = (distance: number) => Math.max(0, radius - distance);
+            const own = distanceToOutline(center, outline);
+            const covered = (items: readonly Box[]) =>
+                items.reduce((sum, item) => sum + depthOf(distanceToBox(center, item)), 0);
+            const crossed = rivals.reduce((sum, rival) => {
+                const distance = distanceToOutline(center, rival.outline);
+                return (
+                    sum +
+                    (depthOf(distance) / radius) * 1.2 +
+                    (rival.head
+                        ? (depthOf(distanceToOutline(center, rival.head)) / radius) * 1.6
+                        : 0) +
+                    // ほかの矢印のほうが近い番号は、その矢印の順位に見える。
+                    Math.max(0, own - distance + 0.05) * 4
+                );
+            }, 0);
+            const outside = Math.max(
+                0,
+                Math.abs(center[0] - to[0]) - 0.5,
+                Math.abs(center[1] - to[1]) - 0.5,
+            );
+            const cost =
+                Math.hypot(center[0] - tip[0], center[1] - tip[1]) +
+                own +
+                outside +
+                crossed +
+                covered(nearby) * 6 +
+                covered(marks) * 24 +
+                (head ? (depthOf(distanceToOutline(center, head)) / radius) * 1.8 : 0) +
+                (index < usual.length ? 0 : 0.15);
+            return [{ box: circle(center, radius), cost }];
+        });
+    };
+    const ranked = strongestFirst(arrows).flatMap((arrow) => {
         const shape = shapes.find((candidate) => candidate.arrow === arrow);
-        if (!shape || arrow.rank === undefined) continue;
-        const { to, toward, tip } = shape;
-        const rivals = shapes.filter((other) => other !== shape && other.arrow.to === arrow.to);
-        // 打つ駒も行き先に薄く描くので、駒のあるマスと同じに扱う。
-        const hasGlyph = arrow.from === null || pieceSquares.has(arrow.to);
-        const corner = Math.max(hasGlyph ? 0.38 : 0.48 - radius, radius + 0.01);
-        const ahead = radius + 0.04;
-        const spot = (dx: number, dy: number, outward = 0) => ({
-            x: to[0] + dx,
-            y: to[1] + dy,
-            outward,
-        });
-        const spots = [
-            ...(hasGlyph
-                ? []
-                : [spot(toward[0] * (ahead - GLYPH_GAP), toward[1] * (ahead - GLYPH_GAP))]),
-            ...[-corner, corner].flatMap((dy) => [spot(corner, dy), spot(-corner, dy)]),
-            // 隣のマスの駒に掛かるので、角がふさがっているときだけ辺の上から外へ広げる。
-            ...[0.5, 0.7, 0.9].flatMap((side) => [
-                spot(0, -side, side),
-                spot(0, side, side),
-                spot(side, 0, side),
-                spot(-side, 0, side),
-            ]),
-        ];
-        const scored = spots.map(({ x, y, outward }) => {
-            const center: Point = [clamp(x, radius, 9 - radius), clamp(y, radius, 9 - radius)];
-            const box = circle(center, radius);
-            const distance = (point: Point) =>
-                Math.hypot(center[0] - point[0], center[1] - point[1]);
-            const near =
-                rivals.length > 0
-                    ? -Math.min(0.6, ...rivals.map((rival) => distance(rival.tip)))
-                    : -0.5 * ((center[0] - to[0]) * toward[0] + (center[1] - to[1]) * toward[1]);
-            const crossed = shapes.filter(
-                (other) =>
-                    other.from !== null &&
-                    distanceToLine(center, other.from, other.tip) <
-                        radius +
-                            // 自分の矢印の先は、番号のすぐ後ろに来てよい。
-                            (other === shape
-                                ? 0
-                                : ARROW_STYLE[other.arrow.emphasis].width * HEAD_HALF),
-            ).length;
-            const covered = boxes.filter((other) => overlaps(box, other)).length;
-            // 盤の端で内側へ寄せた角は、駒の字に掛かる。
-            const pushed = distance([x, y]);
-            return {
-                box,
-                cost:
-                    distance(tip) + near + crossed * 0.45 + covered * 10 + pushed * 4 + outward * 2,
-            };
-        });
-        const { box } = scored.reduce((best, spot) => (spot.cost < best.cost ? spot : best));
-        boxes.push(box);
-        placed.push({ arrow, center: [box.x, box.y] });
-    }
-    return placed;
+        return shape && arrow.rank !== undefined ? [{ arrow, spots: spotsOf(shape) }] : [];
+    });
+    // 先に置いた番号が後の番号の唯一の空きをふさがないよう、置く順をすべて試す。
+    const layouts = permutations(ranked).map((order) => {
+        const placed: { arrow: ShogiBoardArrow; box: Box }[] = [];
+        let total = 0;
+        for (const { arrow, spots } of order) {
+            let best: { box: Box; cost: number } | null = null;
+            for (const { box, cost } of spots) {
+                const hidden = placed.reduce(
+                    (sum, other) =>
+                        sum +
+                        Math.max(0, radius + MARK_GAP - distanceToBox([box.x, box.y], other.box)),
+                    0,
+                );
+                const spot = { box, cost: cost + hidden * 24 };
+                if (!best || spot.cost < best.cost) best = spot;
+            }
+            if (!best) continue;
+            placed.push({ arrow, box: best.box });
+            total += best.cost;
+        }
+        return { placed, total };
+    });
+    const best = layouts.reduce((a, b) => (b.total < a.total ? b : a));
+    return ranked.flatMap(({ arrow }): PlacedLabel[] => {
+        const box = best.placed.find((spot) => spot.arrow === arrow)?.box;
+        return box ? [{ arrow, center: [box.x, box.y] }] : [];
+    });
 }
 
 /** 薦める手は先後によらず 1 つの色にする。ほかの手は指した側の色にする。 */
@@ -440,6 +564,7 @@ export function ShogiBoardArrows({
         ];
         return [{ mark, center }];
     });
+    const verdictSquares = verdicts.map(({ mark }) => mark.square);
     const boxes = verdicts.map(({ center }) => circle(center, VERDICT_RADIUS));
     const drawable = arrows.filter((arrow) => {
         const to = centerOf(arrow.to, flipBoard);
@@ -450,7 +575,10 @@ export function ShogiBoardArrows({
                 (arrow.from !== arrow.to && centerOf(arrow.from, flipBoard) !== null))
         );
     });
-    const words = cellPx >= WORDS_MIN_CELL_PX ? placeWords(drawable, flipBoard, boxes, cellPx) : [];
+    const words =
+        cellPx >= WORDS_MIN_CELL_PX
+            ? placeWords(drawable, flipBoard, boxes, cellPx, verdictSquares)
+            : [];
     const worded = new Set(words.map(({ arrow }) => arrow));
     // 実際に指した手は、言葉が無いと「ここに指す」という手がかりに見えるので、矢印も出さない。
     const shown = drawable.filter((arrow) => arrow.emphasis !== "played" || worded.has(arrow));
@@ -512,7 +640,7 @@ export function ShogiBoardArrows({
                                     <circle
                                         cx={to[0]}
                                         cy={to[1]}
-                                        r={0.42}
+                                        r={DROP_RADIUS}
                                         fill="none"
                                         strokeWidth={width * 0.45}
                                         strokeOpacity={opacity}

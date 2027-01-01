@@ -168,11 +168,10 @@ export function studyRetryMarks(
     // 正解した後の盤は手を進めているので、問題の局面の矢印は重ねない。
     if (!item || !played || isStudyRetryCorrect(attempt)) return [];
     const answer = revealed && best ? studyMoveArrow(best.usi, item.side, "review") : null;
-    const playedArrow = answer ? null : studyMoveArrow(played, item.side, "played");
-    const tried =
-        !answer && attempt && attempt.usi !== played
-            ? studyMoveArrow(attempt.usi, item.side, "tried")
-            : null;
+    const tried = !answer && attempt ? studyMoveArrow(attempt.usi, item.side, "tried") : null;
+    // 実戦と同じ手を答えたときは、答えた手の矢印だけにする。
+    const playedArrow =
+        answer || attempt?.usi === played ? null : studyMoveArrow(played, item.side, "played");
     const verdict =
         attempt?.outcome === "blunder" || attempt?.outcome === "dubious" ? attempt.outcome : null;
     const showsAttempt = verdict !== null && (!answer || attempt?.usi === played);

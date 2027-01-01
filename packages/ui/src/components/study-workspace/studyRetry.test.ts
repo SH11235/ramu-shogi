@@ -167,6 +167,10 @@ describe("studyRetryMarks", () => {
         expect(
             summary(studyRetryMarks({ ...base, attempt: wrong, revealed: false }, tree)),
         ).toEqual([played, ["tried", "9d", "答えた手"], "dubious"]);
+        const repeated = { usi: "3c3d", outcome: "dubious", score: cp(500) } as const;
+        expect(
+            summary(studyRetryMarks({ ...base, attempt: repeated, revealed: false }, tree)),
+        ).toEqual([["tried", "3d", "答えた手"], "dubious"]);
         expect(summary(studyRetryMarks({ ...base, attempt: wrong, revealed: true }, tree))).toEqual(
             [answer],
         );
