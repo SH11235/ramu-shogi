@@ -105,7 +105,6 @@ import {
 } from "./shogi-match/utils/matchView";
 import { isSameNnueSelection } from "./shogi-match/utils/nnueSelectionUtils";
 import { boardToGrid } from "./shogi-match/utils/positionUtils";
-import { matchTimeProblemText } from "./shogi-match/utils/searchLimits";
 import { undoMoveCount } from "./shogi-match/utils/undoMoveCount";
 import { TooltipProvider } from "./tooltip";
 
@@ -640,6 +639,7 @@ export function ShogiMatch({
 
     const {
         clocks,
+        clockTimeSettings,
         clocksRef,
         resetClocks,
         restoreClocks,
@@ -664,7 +664,7 @@ export function ShogiMatch({
         isMatchRunning &&
         clocks.ticking !== null &&
         sides[clocks.ticking].role === "human" &&
-        timeSettings[clocks.ticking].enabled
+        clockTimeSettings[clocks.ticking].enabled
             ? clocks.ticking
             : null;
     useCountdownSound({
@@ -984,11 +984,6 @@ export function ShogiMatch({
         isPaused,
         isEditMode,
         positionReady,
-        // 対局画面の一時停止中は時間を直せないので、続きは止めない。
-        startTimeProblem:
-            isPlayScreen && isPaused
-                ? null
-                : matchTimeProblemText(timeSettings, sides, engineSearchLimits),
         startSfen,
         passRightsSettings,
         sides,
@@ -1755,6 +1750,10 @@ export function ShogiMatch({
                 <MatchNnueDownloadDialog
                     state={matchNnueDownload}
                     hold={playConfig?.quitConfirmOpen}
+                    alternative={{
+                        label: t("match.setup.startWithSimpleAiButton"),
+                        onSelect: () => matchNnueDownload.proceedWith(playSetup.chooseSimpleAi),
+                    }}
                 />
                 <ShogiMatchLayout
                     // グループ化されたprops

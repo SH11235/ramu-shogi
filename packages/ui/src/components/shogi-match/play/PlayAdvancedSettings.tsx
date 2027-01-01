@@ -32,6 +32,8 @@ import {
     withCandidateArrowOption,
 } from "../displaySettingsFields";
 import { useBoardPattern } from "../hooks/useBoardPattern";
+import { useClockDraft } from "../hooks/useClockDraft";
+import type { ClockSettings } from "../hooks/useClockManager";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { DisplaySettings, EngineSearchLimit } from "../types";
@@ -43,6 +45,7 @@ import {
     SEARCH_LIMIT_DEFAULTS,
 } from "../utils/searchLimits";
 import { buildThreadOptions, clampThreads, threadCapOf } from "../utils/threadOptions";
+import { timeRuleInPlay, withTimeLimit } from "../utils/timeSettings";
 import { PLAY_OUTLINE_BUTTON } from "./playStyles";
 import { usePlaySetup } from "./usePlaySetup";
 
@@ -53,11 +56,6 @@ const DISPLAY_TOGGLES: Array<{ key: DisplayToggleKey; labelId?: SimpleMessageId 
     // 対局中は効かないので、対局の設定では効く場面を添える
     { key: "enableWheelNavigation", labelId: "match.advancedSettings.replayWheelLabel" },
 ];
-
-const MAX_SECONDS = 86_400;
-
-/** 1 日の秒数を分で書いた上限。 */
-const MAX_MINUTES = MAX_SECONDS / 60;
 
 /**
  * ダイアログの題 (`SECTION_TITLE_CLASS`) と同じ明朝で、題より一段小さくした節の見出し。
@@ -211,18 +209,94 @@ function SearchLimitInput({
                     id={hintId}
                     aria-live="polite"
                     className={cn(
-                        "col-start-2 text-xs",
+                        "col-start-2 text-xs [word-break:auto-phrase]",
                         error ? "text-destructive" : "text-wafuu-sumi-light",
                     )}
                 >
-                    {error ??
-                        t("match.advancedSettings.fixedSearchHelp", {
-                            limit: formatSearchLimit(limit) ?? "",
-                            kind,
-                        })}
+                    {error
+                        ? t("match.advancedSettings.invalidLimitDraftHelp", {
+                              problem: error,
+                              limit: formatSearchLimit(limit) ?? "",
+                          })
+                        : t("match.advancedSettings.fixedSearchHelp", {
+                              limit: formatSearchLimit(limit) ?? "",
+                              kind,
+                          })}
                 </p>
             </div>
         </>
+    );
+}
+
+const CLOCK_FIELDS = ["minutes", "seconds", "byoyomi", "increment"] as const;
+
+/** 持ち時間・秒読み・加算を数で入れる欄。 */
+function ClockFields(props: {
+    clock: ClockSettings[Player];
+    isAi: boolean;
+    disabled: boolean;
+    onChange: (clock: ClockSettings[Player]) => void;
+}): ReactElement {
+    const hintId = useId();
+    const { groupRef, hint, invalid, fieldProps } = useClockDraft({
+        ...props,
+        fields: CLOCK_FIELDS,
+    });
+    const input = (
+        field: (typeof CLOCK_FIELDS)[number],
+        options: { id?: string; label?: string; unitId?: string; className?: string },
+    ) => (
+        <input
+            {...fieldProps(field)}
+            id={options.id}
+            aria-label={options.label}
+            aria-describedby={options.unitId ? `${options.unitId} ${hintId}` : hintId}
+            className={cn(NUMBER_INPUT_CLASS, options.className)}
+        />
+    );
+    return (
+        <div ref={groupRef} className="contents">
+            <FieldRow label={t("match.advancedSettings.mainTimeLabel")}>
+                {(id) => (
+                    <>
+                        {input("minutes", {
+                            id,
+                            label: t("match.advancedSettings.mainTimeMinutesLabel"),
+                            className: "w-14 sm:w-16",
+                        })}
+                        <span>{t("match.timeDialog.minuteUnit")}</span>
+                        {input("seconds", {
+                            label: t("match.advancedSettings.mainTimeSecondsLabel"),
+                            className: "w-14 sm:w-16",
+                        })}
+                        <span>{t("match.advancedSettings.secondUnit")}</span>
+                    </>
+                )}
+            </FieldRow>
+            <FieldRow
+                label={t("match.advancedSettings.byoyomiLabel")}
+                unit={t("match.advancedSettings.secondUnit")}
+            >
+                {(id, unitId) => input("byoyomi", { id, unitId })}
+            </FieldRow>
+            <FieldRow
+                label={t("match.advancedSettings.incrementLabel")}
+                unit={t("match.advancedSettings.secondUnit")}
+            >
+                {(id, unitId) => input("increment", { id, unitId })}
+            </FieldRow>
+            {/* 案内が出入りしても下の行を動かさないよう、いつも 1 行分を取っておく。 */}
+            <p
+                id={hintId}
+                aria-live="polite"
+                className={cn(
+                    "col-span-2 min-h-4 text-xs leading-4",
+                    invalid ? "text-destructive" : "text-wafuu-sumi-light",
+                )}
+            >
+                {hint}
+            </p>
+        </div>
     );
 }
 
@@ -280,38 +354,6 @@ export function PlayAdvancedSettings({
         return mark;
     };
 
-    const setSeconds = (
-        side: Player,
-        field: "mainMs" | "byoyomiMs" | "incrementMs",
-        raw: string,
-    ) => {
-        const parsed = Number(raw);
-        if (Number.isNaN(parsed) || parsed < 0) return;
-        const seconds = Math.min(Math.floor(parsed), MAX_SECONDS);
-        // 秒読みと加算はどちらか一方の決まり。片方に秒を入れたら、もう片方は 0 にする。
-        const exclusive =
-            seconds > 0 && field === "byoyomiMs"
-                ? { incrementMs: 0 }
-                : seconds > 0 && field === "incrementMs"
-                  ? { byoyomiMs: 0 }
-                  : {};
-        onTimeSettingsChange({
-            ...timeSettings,
-            [side]: { ...timeSettings[side], ...exclusive, [field]: seconds * 1000 },
-        });
-    };
-
-    const setMainTime = (side: Player, part: "minutes" | "seconds", raw: string) => {
-        const parsed = Math.floor(Number(raw));
-        if (Number.isNaN(parsed) || parsed < 0) return;
-        const current = Math.floor(timeSettings[side].mainMs / 1000);
-        const total =
-            part === "minutes"
-                ? Math.min(parsed, MAX_MINUTES) * 60 + (current % 60)
-                : Math.floor(current / 60) * 60 + Math.min(parsed, 59);
-        setSeconds(side, "mainMs", String(total));
-    };
-
     const setSearchKind = (side: Player, kind: SearchKind) => {
         if (kind === engineSearchLimits[side].kind) return;
         const limit: EngineSearchLimit =
@@ -354,7 +396,6 @@ export function PlayAdvancedSettings({
                     const searchLimit = engineSearchLimits[side];
                     // ノード数・深さで読む AI は時計を使わないので、秒の欄の代わりに数の欄を出す。
                     const fixedSearch = isAi && searchLimit.kind !== "clock" ? searchLimit : null;
-                    const inputsDisabled = settingsLocked || !clock.enabled;
                     return (
                         <Panel key={side} label={labelOf(side)} selected={tab === side}>
                             {/* contents にして欄の行も外側の格子に乗せる (fieldset 自身は subgrid にできない)。 */}
@@ -383,15 +424,15 @@ export function PlayAdvancedSettings({
                                     <label className="col-span-2 flex min-h-10 items-center gap-2.5 text-sm">
                                         <input
                                             type="checkbox"
-                                            checked={clock.enabled}
+                                            checked={timeRuleInPlay(clock, { isAi }).enabled}
                                             disabled={settingsLocked}
                                             onChange={(event) =>
                                                 onTimeSettingsChange({
                                                     ...timeSettings,
-                                                    [side]: {
-                                                        ...clock,
-                                                        enabled: event.target.checked,
-                                                    },
+                                                    [side]: withTimeLimit(
+                                                        clock,
+                                                        event.target.checked,
+                                                    ),
                                                 })
                                             }
                                             className="h-4 w-4 accent-wafuu-shu"
@@ -437,107 +478,14 @@ export function PlayAdvancedSettings({
                                         }
                                     />
                                 ) : (
-                                    <>
-                                        <FieldRow label={t("match.advancedSettings.mainTimeLabel")}>
-                                            {(id) => (
-                                                <>
-                                                    <input
-                                                        id={id}
-                                                        aria-label={t(
-                                                            "match.advancedSettings.mainTimeMinutesLabel",
-                                                        )}
-                                                        type="number"
-                                                        inputMode="numeric"
-                                                        min={0}
-                                                        max={MAX_MINUTES}
-                                                        value={Math.floor(clock.mainMs / 60_000)}
-                                                        disabled={inputsDisabled}
-                                                        onChange={(event) =>
-                                                            setMainTime(
-                                                                side,
-                                                                "minutes",
-                                                                event.target.value,
-                                                            )
-                                                        }
-                                                        className={cn(NUMBER_INPUT_CLASS, "w-14")}
-                                                    />
-                                                    <span>{t("match.timeDialog.minuteUnit")}</span>
-                                                    <input
-                                                        aria-label={t(
-                                                            "match.advancedSettings.mainTimeSecondsLabel",
-                                                        )}
-                                                        type="number"
-                                                        inputMode="numeric"
-                                                        min={0}
-                                                        max={59}
-                                                        value={Math.floor(clock.mainMs / 1000) % 60}
-                                                        disabled={inputsDisabled}
-                                                        onChange={(event) =>
-                                                            setMainTime(
-                                                                side,
-                                                                "seconds",
-                                                                event.target.value,
-                                                            )
-                                                        }
-                                                        className={cn(NUMBER_INPUT_CLASS, "w-14")}
-                                                    />
-                                                    <span>
-                                                        {t("match.advancedSettings.secondUnit")}
-                                                    </span>
-                                                </>
-                                            )}
-                                        </FieldRow>
-                                        <FieldRow
-                                            label={t("match.advancedSettings.byoyomiLabel")}
-                                            unit={t("match.advancedSettings.secondUnit")}
-                                        >
-                                            {(id, unitId) => (
-                                                <input
-                                                    id={id}
-                                                    type="number"
-                                                    inputMode="numeric"
-                                                    min={0}
-                                                    max={MAX_SECONDS}
-                                                    value={Math.floor(clock.byoyomiMs / 1000)}
-                                                    disabled={inputsDisabled}
-                                                    onChange={(event) =>
-                                                        setSeconds(
-                                                            side,
-                                                            "byoyomiMs",
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                    aria-describedby={unitId}
-                                                    className={NUMBER_INPUT_CLASS}
-                                                />
-                                            )}
-                                        </FieldRow>
-                                        <FieldRow
-                                            label={t("match.advancedSettings.incrementLabel")}
-                                            unit={t("match.advancedSettings.secondUnit")}
-                                        >
-                                            {(id, unitId) => (
-                                                <input
-                                                    id={id}
-                                                    type="number"
-                                                    inputMode="numeric"
-                                                    min={0}
-                                                    max={MAX_SECONDS}
-                                                    value={Math.floor(clock.incrementMs / 1000)}
-                                                    disabled={inputsDisabled}
-                                                    onChange={(event) =>
-                                                        setSeconds(
-                                                            side,
-                                                            "incrementMs",
-                                                            event.target.value,
-                                                        )
-                                                    }
-                                                    aria-describedby={unitId}
-                                                    className={NUMBER_INPUT_CLASS}
-                                                />
-                                            )}
-                                        </FieldRow>
-                                    </>
+                                    <ClockFields
+                                        clock={clock}
+                                        isAi={isAi}
+                                        disabled={settingsLocked || !clock.enabled}
+                                        onChange={(next) =>
+                                            onTimeSettingsChange({ ...timeSettings, [side]: next })
+                                        }
+                                    />
                                 )}
                                 {isAi && (
                                     <FieldRow label={t("match.setup.threadsSelectLabel")}>
@@ -665,7 +613,13 @@ export function PlayAdvancedSettings({
 
                 <Panel label={labelOf("board")} selected={tab === "board"}>
                     <FieldRow label={t("match.displaySettings.moveNotationLabel")}>
-                        {(id) => <MoveNotationSelect id={id} />}
+                        {(id) => (
+                            <MoveNotationSelect
+                                id={id}
+                                wrapperClassName={SELECT_WRAPPER_CLASS}
+                                className="min-h-10 text-sm"
+                            />
+                        )}
                     </FieldRow>
                     <FieldRow label={t(SQUARE_NOTATION_LABEL)}>
                         {(id) => (

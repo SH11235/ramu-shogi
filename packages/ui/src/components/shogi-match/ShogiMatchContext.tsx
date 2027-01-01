@@ -44,6 +44,8 @@ export interface PlayScreenConfig {
     busyReason: "starting" | "resetting" | "loading" | null;
     /** 対局を始める（設定・編集から）／再開する（一時停止から）。`notice` は始めに 1 度だけ出す知らせ */
     startMatch: (notice?: string) => Promise<void>;
+    /** 始める準備（`busyReason` が "starting" の間）をやめて、同じ局面の設定に戻る */
+    cancelStart: () => void;
     /** この対局が何手目の局面から始まったか（平手・編集した局面は 0。引き継いだ棋譜はその手数） */
     startPly: number;
     /** 対局の始めに出す知らせ（振り駒の結果など）。無ければ null */

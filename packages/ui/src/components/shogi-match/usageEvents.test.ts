@@ -47,6 +47,13 @@ describe("matchStartEvent", () => {
         expect(start({ sides: { sente: engine, gote: human } }).level).toBe("20");
     });
 
+    it.each([
+        ["加算だけの持ち時間", clock({ mainMs: 0, incrementMs: 5_000 }), "fischer"],
+        ["全部 0 の持ち時間（無制限で始まる）", clock({ mainMs: 0 }), "none"],
+    ])("%sを、実際に始まる決まりで送る", (_, sente, time) => {
+        expect(start({ timeSettings: { sente, gote: clock() } }).time).toBe(time);
+    });
+
     it("人が後手なら先手の AI を送る", () => {
         expect(
             start({

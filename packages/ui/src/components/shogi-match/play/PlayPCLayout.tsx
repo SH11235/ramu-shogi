@@ -262,8 +262,14 @@ export function PlayPCLayout({
                         // 盤を隣に置けない低い窓では、スマホと同じ詰めた並びにして 1 画面に収める。
                         rows={stacked && isLowWindow}
                         boardVisible={!stacked}
-                        renderAdvancedSettings={(trigger) => (
-                            <Dialog>
+                        renderAdvancedSettings={({
+                            trigger,
+                            open,
+                            onOpenChange,
+                            startButton,
+                            startNote,
+                        }) => (
+                            <Dialog open={open} onOpenChange={onOpenChange}>
                                 <DialogTrigger asChild>{trigger}</DialogTrigger>
                                 <DialogContent
                                     className="max-h-[calc(100dvh-32px)] w-[min(460px,calc(100%-24px))]"
@@ -284,7 +290,8 @@ export function PlayPCLayout({
                                             devTools={devTools}
                                         />
                                     </DialogBody>
-                                    <DialogFooter>
+                                    {startNote}
+                                    <DialogFooter className="flex-row justify-end [&>:last-child]:flex-1 sm:[&>:last-child]:flex-none">
                                         <DialogClose asChild>
                                             <Button
                                                 type="button"
@@ -294,6 +301,7 @@ export function PlayPCLayout({
                                                 {t("common.closeButton")}
                                             </Button>
                                         </DialogClose>
+                                        {startButton}
                                     </DialogFooter>
                                 </DialogContent>
                             </Dialog>

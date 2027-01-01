@@ -312,22 +312,26 @@ describe("RoomPage", () => {
         ]);
     });
 
-    it("名前が空なら参加できない理由を 3 つのボタンに結び、入れたら名前の説明に戻す", () => {
+    it("名前が空なら名前を求める文を 3 つのボタンに結び、押したら名前の欄へ移す。入れたら説明に戻す", () => {
         render(<RoomPage />);
+        const nameField = screen.getByLabelText(/名前/);
+        expect(nameField.getAttribute("aria-invalid")).toBeNull();
         const buttons = [/^先手で参加/, /^後手で参加/, "観戦する"].map((name) =>
             screen.getByRole<HTMLButtonElement>("button", { name }),
         );
         for (const button of buttons) {
-            expect(button.disabled).toBe(true);
             expect(describedTexts(button)).toEqual(["名前を入れると参加できます"]);
+            fireEvent.click(button);
+            expect(document.activeElement).toBe(nameField);
+            expect(nameField.getAttribute("aria-invalid")).toBe("true");
+            act(() => button.focus());
         }
 
-        const nameField = screen.getByLabelText(/名前/);
         fireEvent.change(nameField, { target: { value: "Alice" } });
         for (const button of buttons) {
-            expect(button.disabled).toBe(false);
             expect(button.getAttribute("aria-describedby")).toBeNull();
         }
+        expect(nameField.getAttribute("aria-invalid")).toBeNull();
         expect(describedTexts(nameField)).toEqual(["相手と観戦する人に表示されます"]);
     });
 

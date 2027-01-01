@@ -254,8 +254,11 @@ for (const { viewport, isMobile } of [
 
             const dialog = page.getByRole("dialog", { name: "詳細設定" });
             await expect(dialog.getByRole("tab", { name: "☗ 先手" })).toBeFocused();
+            // 準備が済むまで「対局開始」は押せず、フォーカスの順にも入らない。
+            const start = dialog.getByRole("button", { name: "対局開始", exact: true });
+            await expect(start).toBeEnabled({ timeout: 15_000 });
             await page.keyboard.press("Shift+Tab");
-            await expect(dialog.getByRole("button", { name: "閉じる", exact: true })).toBeFocused();
+            await expect(start).toBeFocused();
             await page.keyboard.press("Escape");
             await expect(dialog).toBeHidden();
             await expect(trigger).toBeFocused();

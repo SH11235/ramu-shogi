@@ -9,7 +9,7 @@ import {
     useMediaQuery,
 } from "@shogi/ui/components/shogi-match/hooks/useMediaQuery";
 import { useNavigate } from "@tanstack/react-router";
-import type { ReactElement } from "react";
+import type { ChangeEvent, ReactElement } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { HeaderNav } from "../../components/HeaderNav";
 import { PageContainer } from "../../components/PageContainer";
@@ -100,27 +100,30 @@ const TIME_PRESETS = [
 ] as const satisfies ReadonlyArray<{ key: string } & Partial<RoomClockFields>>;
 
 type TimePreset = (typeof TIME_PRESETS)[number];
+type RoomTimeControl = CreateRoomRequest["settings"]["timeControl"];
 
-function roomTimeControl(settings: RoomClockFields): CreateRoomRequest["settings"]["timeControl"] {
-    // サーバーは持ち時間・秒読みとも 0 の時計を、時間切れの無い対局として扱う
-    return settings.timeType === "unlimited"
-        ? { type: "byoyomi" as const, initialMs: 0, byoyomiMs: 0 }
-        : settings.timeType === "byoyomi"
-          ? {
-                type: "byoyomi" as const,
-                initialMs: sendMs(settings.initialMinutes, 60_000),
-                byoyomiMs: sendMs(settings.byoyomiSeconds, 1000),
-            }
-          : {
-                type: "fischer" as const,
-                initialMs: sendMs(settings.initialMinutes, 60_000),
-                fischerIncrementMs: sendMs(settings.fischerIncrementSeconds, 1000),
-            };
+const UNLIMITED_TIME_CONTROL: RoomTimeControl = { type: "byoyomi", initialMs: 0, byoyomiMs: 0 };
+
+function roomTimeControl(settings: RoomClockFields): RoomTimeControl {
+    if (settings.timeType === "unlimited") return UNLIMITED_TIME_CONTROL;
+    const initialMs = sendMs(settings.initialMinutes, 60_000);
+    if (settings.timeType === "byoyomi") {
+        return { type: "byoyomi", initialMs, byoyomiMs: sendMs(settings.byoyomiSeconds, 1000) };
+    }
+    const fischerIncrementMs = sendMs(settings.fischerIncrementSeconds, 1000);
+    if (initialMs === 0 && fischerIncrementMs === 0) return UNLIMITED_TIME_CONTROL;
+    // サーバーは持ち時間 0 のフィッシャーを時間切れの無い対局として扱うので、加算の分を最初の持ち時間にする
+    return { type: "fischer", initialMs: initialMs || fischerIncrementMs, fischerIncrementMs };
+}
+
+// サーバーは持ち時間・秒読みとも 0 の時計を、時間切れの無い対局として扱う
+function isUnlimited(clock: RoomTimeControl): boolean {
+    return clock.type === "byoyomi" && clock.initialMs === 0 && !clock.byoyomiMs;
 }
 
 function matchesTimePreset(settings: RoomClockFields, preset: TimePreset): boolean {
+    if (preset.timeType === "unlimited") return isUnlimited(roomTimeControl(settings));
     if (settings.timeType !== preset.timeType) return false;
-    if (preset.timeType === "unlimited") return true;
     if (settings.initialMinutes !== preset.initialMinutes) return false;
     return preset.timeType === "byoyomi"
         ? settings.byoyomiSeconds === preset.byoyomiSeconds
@@ -157,13 +160,9 @@ function buildCreateRoomRequest(settings: RoomFormState): CreateRoomRequest {
     };
 }
 
-// 数の欄が空や数でないときは NaN を持ち、0 に置き換えずに理由を出す
+// 数の欄が空や数でないときは NaN として、0 に置き換えずに理由を出す
 function parseNumberField(text: string): number {
     return text.trim() === "" ? Number.NaN : Number(text);
-}
-
-function isIntegerIn(value: number, min: number, max: number): boolean {
-    return Number.isInteger(value) && value >= min && value <= max;
 }
 
 // 時間の欄は、入れた値をミリ秒に変えて整数になれば受け付ける（0.5 分や 0.5 秒も送れる）。
@@ -217,118 +216,73 @@ function msProblem(reading: MsReading, label: string, unit: string): string | nu
     }
 }
 
-interface TimeProblems {
-    initialMinutes: string | null;
-    perMove: string | null;
-    /** 秒読みで両方 0 のように、欄それぞれは正しくても組み合わせで止めるときの理由。両方の欄に結ぶ */
-    combination: string | null;
-}
+type NumberField = {
+    [K in keyof RoomFormState]: number extends RoomFormState[K] ? K : never;
+}[keyof RoomFormState];
 
-const TIME_ERROR_IDS: Record<keyof TimeProblems, string> = {
-    initialMinutes: "time-initial-error",
-    perMove: "time-per-move-error",
-    combination: "time-combination-error",
-};
+type ClockNumberField = "initialMinutes" | "byoyomiSeconds" | "fischerIncrementSeconds";
 
-function timeProblems(settings: RoomFormState): TimeProblems {
-    const none = { initialMinutes: null, perMove: null, combination: null };
-    if (settings.timeType === "unlimited") return none;
-    const initialReading = readMs(settings.initialMinutes, 60_000);
-    const perMoveReading = readMs(
-        settings.timeType === "byoyomi"
-            ? settings.byoyomiSeconds
-            : settings.fischerIncrementSeconds,
-        1000,
+function isClockField(field: NumberField): field is ClockNumberField {
+    return (
+        field === "initialMinutes" ||
+        field === "byoyomiSeconds" ||
+        field === "fischerIncrementSeconds"
     );
-    const initialMs = msOf(initialReading);
-    const perMoveMs = msOf(perMoveReading);
-    // 0 かどうかは送る値（ミリ秒）で決める。持ち時間 0 のフィッシャーや、持ち時間・秒読みとも 0 の
-    // 秒読みは、サーバーが時間切れの無い対局として扱ってしまう
-    const initialMinutes =
-        msProblem(
-            initialReading,
-            t("online.create.mainTimeLabel"),
-            t("online.create.minuteUnit"),
-        ) ??
-        (settings.timeType === "fischer" && initialMs === 0
-            ? t("online.create.zeroFischerError")
-            : null);
-    const perMove = msProblem(
-        perMoveReading,
-        settings.timeType === "byoyomi"
-            ? t("online.create.byoyomiInputLabel")
-            : t("online.create.incrementInputLabel"),
-        t("online.create.secondUnit"),
-    );
-    const combination =
-        settings.timeType === "byoyomi" && initialMs === 0 && perMoveMs === 0
-            ? t("online.create.zeroByoyomiError")
-            : null;
-    return { initialMinutes, perMove, combination };
 }
 
-function passRightsProblem(settings: RoomFormState): string | null {
-    if (settings.passRightsCount === null) return null;
-    return isIntegerIn(settings.passRightsCount, 1, MAX_PASS_RIGHTS)
-        ? null
-        : t("online.create.passRightsError", { maximum: MAX_PASS_RIGHTS });
-}
-
-interface AiSupportProblems {
-    aiBLimitCount: string | null;
-    aiWLimitCount: string | null;
-    aiSearchSeconds: string | null;
-}
-
-const AI_ERROR_IDS: Record<keyof AiSupportProblems, string> = {
-    aiBLimitCount: "ai-b-limit-error",
-    aiWLimitCount: "ai-w-limit-error",
-    aiSearchSeconds: "ai-search-time-error",
-};
-
-function aiSupportProblems(settings: RoomFormState): AiSupportProblems {
-    if (!settings.aiSupportEnabled)
-        return { aiBLimitCount: null, aiWLimitCount: null, aiSearchSeconds: null };
-    // 0 回は「その側は AI に聞けない」設定としてサーバーが受け付ける
-    const countProblem = (side: string, mode: RoomFormState["aiBMode"], count: number) =>
-        mode !== "limited"
-            ? null
-            : !(Number.isInteger(count) && count >= 0)
-              ? t("online.create.invalidSupportCount", { side })
-              : !Number.isSafeInteger(count)
-                ? t("online.create.supportCountTooLarge", { side })
-                : null;
-    const searchTimeReading = readMs(settings.aiSearchSeconds, 1000);
-    const searchTimeMs = msOf(searchTimeReading);
-    return {
-        aiBLimitCount: countProblem(
-            t("common.senteLabel"),
-            settings.aiBMode,
-            settings.aiBLimitCount,
-        ),
-        aiWLimitCount: countProblem(
-            t("common.goteLabel"),
-            settings.aiWMode,
-            settings.aiWLimitCount,
-        ),
-        aiSearchSeconds:
-            searchTimeReading.kind === "too-precise"
-                ? t("online.create.supportTimePrecisionError")
-                : searchTimeMs !== null &&
-                    searchTimeMs >= 1000 &&
-                    searchTimeMs <= MAX_AI_SEARCH_SECONDS * 1000
-                  ? null
-                  : t("online.create.supportTimeRangeError", { maximum: MAX_AI_SEARCH_SECONDS }),
-    };
+/** サーバーが受け付けない数なら、そのわけを返す */
+function numberProblem(field: NumberField, value: number): string | null {
+    switch (field) {
+        case "initialMinutes":
+            return msProblem(
+                readMs(value, 60_000),
+                t("online.create.mainTimeLabel"),
+                t("online.create.minuteUnit"),
+            );
+        case "byoyomiSeconds":
+        case "fischerIncrementSeconds":
+            return msProblem(
+                readMs(value, 1000),
+                field === "byoyomiSeconds"
+                    ? t("online.create.byoyomiInputLabel")
+                    : t("online.create.incrementInputLabel"),
+                t("online.create.secondUnit"),
+            );
+        case "passRightsCount":
+            return Number.isInteger(value) && value >= 1 && value <= MAX_PASS_RIGHTS
+                ? null
+                : t("online.create.passRightsError", { maximum: MAX_PASS_RIGHTS });
+        case "aiBLimitCount":
+        case "aiWLimitCount": {
+            const side = field === "aiBLimitCount" ? t("common.senteLabel") : t("common.goteLabel");
+            // 0 回は「その側は AI に聞けない」設定としてサーバーが受け付ける
+            if (!Number.isInteger(value) || value < 0)
+                return t("online.create.invalidSupportCount", { side });
+            return Number.isSafeInteger(value)
+                ? null
+                : t("online.create.supportCountTooLarge", { side });
+        }
+        case "aiSearchSeconds": {
+            const reading = readMs(value, 1000);
+            if (reading.kind === "too-precise") return t("online.create.supportTimePrecisionError");
+            return reading.kind === "ok" &&
+                reading.ms >= 1000 &&
+                reading.ms <= MAX_AI_SEARCH_SECONDS * 1000
+                ? null
+                : t("online.create.supportTimeRangeError", { maximum: MAX_AI_SEARCH_SECONDS });
+        }
+    }
 }
 
 const NAME_HINT = "online.join.nameHint";
 const NAME_REQUIRED_HINT = "online.create.nameRequiredDescription";
 const CREATE_LABEL = "online.create.createButton";
+const RESET_AND_CREATE_LABEL = "online.create.resetAndCreateButton";
 const CREATING_LABEL = "online.create.creatingMessage";
 const VERIFYING_LABEL = "online.create.confirmingMessage";
 const SUBMIT_BUTTON_LABELS = [
     CREATE_LABEL,
+    RESET_AND_CREATE_LABEL,
     CREATING_LABEL,
     VERIFYING_LABEL,
 ] satisfies SimpleMessageId[];
@@ -350,9 +304,12 @@ export default function CreateRoomPage(): ReactElement {
     const passRightsHint = t("online.create.passRightsHint", { maximum: MAX_PASS_RIGHTS });
     const aiSupportHint = t("online.create.supportHint", { maximum: MAX_AI_SEARCH_SECONDS });
     const navigate = useNavigate();
-    const blockingReasonId = useId();
+    const submitHintId = useId();
     const { session } = useAuthSession();
+    // settings には、いつもそのまま部屋を作れる数だけを入れる。打っている途中の空や範囲の外の数は
+    // draft に持ち、欄を離れたら settings の数に戻す
     const [settings, setSettings] = useState<RoomFormState>(DEFAULT_SETTINGS);
+    const [draft, setDraft] = useState<{ field: NumberField; text: string } | null>(null);
     // 「無制限」のあいだも、直前の方式の欄を無効にして残す
     const [timedType, setTimedType] = useState<Exclude<TimeType, "unlimited">>("byoyomi");
     const [openSheet, setOpenSheet] = useState<"clock" | "details" | null>(null);
@@ -365,6 +322,8 @@ export default function CreateRoomPage(): ReactElement {
     const [checkboxShown, setCheckboxShown] = useState(false);
     const verificationHintId = useId();
     const didAutofillNameRef = useRef(false);
+    const nameInputRef = useRef<HTMLInputElement>(null);
+    const [triedWithoutName, setTriedWithoutName] = useState(false);
     const turnstileContainerRef = useRef<HTMLDivElement>(null);
     // 確認を待つあいだに画面を離れたら、確認を打ち切って部屋を作らない
     const submitAbortRef = useRef<AbortController | null>(null);
@@ -375,13 +334,42 @@ export default function CreateRoomPage(): ReactElement {
     function set<K extends keyof RoomFormState>(key: K, value: RoomFormState[K]): void {
         // 断られた理由は、設定を変えたあとには当てはまらないかもしれない
         setError(null);
+        setDraft(null);
         setSettings((prev) => ({ ...prev, [key]: value }));
+    }
+
+    function setNumber(field: NumberField, text: string): void {
+        const value = parseNumberField(text);
+        if (numberProblem(field, value) === null) {
+            set(field, value);
+        } else {
+            setError(null);
+            setDraft({ field, text });
+        }
     }
 
     function setClock(clock: Partial<RoomClockFields> & Pick<RoomClockFields, "timeType">): void {
         setError(null);
+        setDraft(null);
         setSettings((prev) => ({ ...prev, ...clock }));
         if (clock.timeType !== "unlimited") setTimedType(clock.timeType);
+    }
+
+    function chooseTimeType(timeType: TimeType): void {
+        // 時間を決める方式を選んだのに全部 0 で無制限のままにならないよう、よく使う時間を入れる
+        const stillUnlimited =
+            timeType !== "unlimited" && isUnlimited(roomTimeControl({ ...settings, timeType }));
+        const { initialMinutes, byoyomiSeconds, fischerIncrementSeconds } = DEFAULT_SETTINGS;
+        setClock({
+            timeType,
+            ...(stillUnlimited && { initialMinutes, byoyomiSeconds, fischerIncrementSeconds }),
+        });
+    }
+
+    function openOrCloseSheet(sheet: "clock" | "details", open: boolean): void {
+        // 欄ごと消えると blur が出ないので、閉じるときにも打ちかけの数を捨てる
+        setDraft(null);
+        setOpenSheet(open ? sheet : null);
     }
 
     useEffect(() => {
@@ -431,59 +419,57 @@ export default function CreateRoomPage(): ReactElement {
         setSubmitPhase("idle");
     }
 
-    // "" は SFEN 直接入力の局面がまだ決まっていない印で、サーバーへ送れる開始局面ではない。
-    // 平手などに置き換えて作ると、選んだ覚えの無い局面の部屋ができる
-    const startSfenMissing = settings.startSfen === "";
-    const startSfenProblem = onlineStartSfenProblem(settings.startSfen);
-
-    const timeFieldProblems = timeProblems(settings);
-    const timeProblemList = (Object.keys(TIME_ERROR_IDS) as (keyof TimeProblems)[])
-        .map((key) => [TIME_ERROR_IDS[key], timeFieldProblems[key]] as const)
-        .filter((entry): entry is readonly [string, string] => entry[1] !== null);
-    const currentTimeProblem = timeProblemList.length > 0;
+    const draftProblem = draft && numberProblem(draft.field, parseNumberField(draft.text));
+    const clockProblem = draft && isClockField(draft.field) ? draftProblem : null;
+    const passRightsProblem = draft?.field === "passRightsCount" ? draftProblem : null;
+    const aiProblem = clockProblem || passRightsProblem ? null : draftProblem;
+    const timeControl = roomTimeControl(settings);
+    const untimed = isUnlimited(timeControl);
     const selectedPreset = TIME_PRESETS.find((preset) => matchesTimePreset(settings, preset));
 
-    // 欄の誤りを先に、組み合わせの誤りを次に結び、どちらも無ければ方式の説明に結ぶ
-    const timeFieldDescription = (field: "initialMinutes" | "perMove") =>
-        timeFieldProblems[field]
-            ? TIME_ERROR_IDS[field]
-            : timeFieldProblems.combination
-              ? TIME_ERROR_IDS.combination
-              : "time-hint";
-    const timeFieldInvalid = (field: "initialMinutes" | "perMove") =>
-        timeFieldProblems[field] !== null || timeFieldProblems.combination !== null;
-    const currentPassRightsProblem = passRightsProblem(settings);
-    const aiProblems = aiSupportProblems(settings);
-    const aiProblemList = (Object.keys(AI_ERROR_IDS) as (keyof AiSupportProblems)[])
-        .map((key) => [AI_ERROR_IDS[key], aiProblems[key]] as const)
-        .filter((entry): entry is readonly [string, string] => entry[1] !== null);
-    const currentAiProblem = aiProblemList.length > 0;
-    // スマートフォンでシートの中に入る欄の理由。シートの入口と作成ボタンの横の両方に出す
-    const clockReason = currentTimeProblem ? t("online.create.clockRequiredHint") : null;
-    const detailsReason = currentPassRightsProblem
-        ? t("online.create.passRightsRequiredHint")
-        : currentAiProblem
-          ? t("online.create.supportRequiredHint")
-          : null;
-    const trimmedName = settings.name.trim();
-    // SFEN の欄が誤りのあいだも、親には直前の正しい局面が残っているので、その局面では作らない
-    const blockingReason = !trimmedName
-        ? t("online.create.nameRequiredHint")
-        : startSfenMissing || sfenInputError
-          ? t("online.create.sfenRequiredHint")
-          : startSfenProblem
-            ? t("online.create.startPositionRequiredHint")
-            : (clockReason ?? detailsReason);
+    /** 数の欄に共通の属性。誤りは errorId の文に、正しい間は hintId の文に結ぶ */
+    const numberFieldProps = (field: NumberField, errorId: string, hintId: string, unitId = "") => {
+        const invalid = draft?.field === field;
+        return {
+            value: invalid ? draft.text : (settings[field] ?? ""),
+            onChange: (event: ChangeEvent<HTMLInputElement>) =>
+                setNumber(field, event.target.value),
+            onBlur: () => setDraft(null),
+            "aria-invalid": invalid,
+            "aria-describedby": `${invalid ? errorId : hintId} ${unitId}`.trim(),
+        };
+    };
 
-    // 押せない理由が出ているあいだは、前に断られた理由より今直すべきことを出す
-    const shownError = blockingReason ? null : error;
+    const trimmedName = settings.name.trim();
+    const nameMissing = trimmedName === "";
+    // 開いた時点では誤りとして見せず、作ろうとしてから赤くする
+    const nameRefused = nameMissing && triedWithoutName;
+    // "" は SFEN 直接入力の局面がまだ決まっていない印。欄が誤りのあいだも、親には直前の正しい局面が残る。
+    // どちらも黙って別の局面で作らず、平手に戻すことをボタンに出す
+    const startSfenProblem = onlineStartSfenProblem(settings.startSfen);
+    const startSfenHint =
+        settings.startSfen === "" || sfenInputError
+            ? t("online.create.sfenRequiredHint")
+            : startSfenProblem
+              ? t("online.create.startPositionRequiredHint")
+              : null;
+    const submitHint = nameMissing ? t("online.create.nameRequiredHint") : startSfenHint;
+
+    // 直すところがあるあいだは、前に断られた理由より今直すべきことを出す
+    const shownError = submitHint ? null : error;
 
     async function handleSubmit(): Promise<void> {
-        if (blockingReason) return;
+        if (nameMissing) {
+            setTriedWithoutName(true);
+            nameInputRef.current?.focus();
+            return;
+        }
         setSubmitPhase("savingName");
         setError(null);
         if (!session?.authenticated) saveLocalPlayerName(trimmedName);
-        const requestBody = buildCreateRoomRequest(settings);
+        const sentSettings = startSfenHint ? { ...settings, startSfen: "startpos" } : settings;
+        setSettings(sentSettings);
+        const requestBody = buildCreateRoomRequest(sentSettings);
         const abort = new AbortController();
         submitAbortRef.current = abort;
 
@@ -514,7 +500,7 @@ export default function CreateRoomPage(): ReactElement {
             .then(async (res) => {
                 if (!res) return;
                 if (!res.ok) {
-                    setError(describeCreateRoomError(res, settings));
+                    setError(describeCreateRoomError(res, sentSettings));
                     allowRetry();
                     return;
                 }
@@ -543,7 +529,6 @@ export default function CreateRoomPage(): ReactElement {
         "flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
     const numberInputClass =
         "h-10 landscape-phone:h-8 rounded-md border border-input bg-transparent px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-50 aria-[invalid=true]:border-destructive";
-    const numberValue = (value: number) => (Number.isNaN(value) ? "" : value);
     const columnClass =
         "flex min-w-0 flex-col gap-3 [@media(max-height:700px)]:gap-2 [@media(max-height:600px)]:gap-1.5";
     const messageCellClass = "col-start-1 row-start-1";
@@ -560,19 +545,27 @@ export default function CreateRoomPage(): ReactElement {
                 <span className="text-destructive">*</span>
             </label>
             <input
+                ref={nameInputRef}
                 id="player-name"
                 type="text"
                 value={settings.name}
-                onChange={(e) => set("name", e.target.value)}
+                onChange={(e) => {
+                    setTriedWithoutName(false);
+                    set("name", e.target.value);
+                }}
                 placeholder={t("online.create.playerNameLabel")}
                 maxLength={20}
                 required
+                aria-invalid={nameRefused || undefined}
                 aria-describedby="player-name-hint"
                 className={inputClass}
             />
             <div className={cn("grid", hintClass, twoColumns ? "col-start-2" : "col-span-full")}>
                 <MessageSizers messages={[t(NAME_REQUIRED_HINT)]} />
-                <p id="player-name-hint" className={messageCellClass}>
+                <p
+                    id="player-name-hint"
+                    className={cn(messageCellClass, nameRefused && "text-destructive")}
+                >
                     {t(trimmedName ? NAME_HINT : NAME_REQUIRED_HINT)}
                 </p>
             </div>
@@ -600,7 +593,6 @@ export default function CreateRoomPage(): ReactElement {
         </div>
     );
 
-    const untimed = settings.timeType === "unlimited";
     const perMoveField =
         timedType === "byoyomi"
             ? {
@@ -616,21 +608,25 @@ export default function CreateRoomPage(): ReactElement {
                   label: t("online.create.incrementLabel"),
                   name: undefined,
               };
-    // 欄を両方とも空にしたときの 2 つの理由までを、枠の高さに取る
+    const incrementOnlyHint = t("match.advancedSettings.incrementOnlyHelp", {
+        seconds: settings.fischerIncrementSeconds,
+    });
+    const unlimitedByZeroHint = t("match.timeDialog.unlimitedSummary");
+    const clockHint =
+        settings.timeType === "unlimited"
+            ? t("online.create.unlimitedClockHint")
+            : untimed
+              ? unlimitedByZeroHint
+              : settings.timeType === "fischer" && settings.initialMinutes === 0
+                ? incrementOnlyHint
+                : t(TIME_TYPE_HINTS[settings.timeType]);
     const clockMessageSizers = [
         ...Object.values(TIME_TYPE_HINTS).map((hint) => t(hint)),
-        t("online.create.zeroByoyomiError"),
-        t("online.create.zeroFischerError"),
-        ...(["byoyomi", "fischer"] as const).map((timeType) => {
-            const { initialMinutes, perMove } = timeProblems({
-                ...settings,
-                timeType,
-                initialMinutes: Number.NaN,
-                byoyomiSeconds: Number.NaN,
-                fischerIncrementSeconds: Number.NaN,
-            });
-            return [initialMinutes, perMove].join("\n");
-        }),
+        unlimitedByZeroHint,
+        incrementOnlyHint,
+        ...(["initialMinutes", "byoyomiSeconds", "fischerIncrementSeconds"] as const).flatMap(
+            (field) => numberProblem(field, Number.NaN) ?? [],
+        ),
     ];
     // 縦に並ぶ 1 列では、欄の左端をそろえる
     const clockFieldClass = twoColumns
@@ -646,7 +642,7 @@ export default function CreateRoomPage(): ReactElement {
                         name="time-type"
                         value={option.value}
                         checked={settings.timeType === option.value}
-                        onChange={() => setClock({ timeType: option.value })}
+                        onChange={() => chooseTimeType(option.value)}
                     >
                         {t(option.label)}
                     </ChoiceInput>
@@ -670,11 +666,13 @@ export default function CreateRoomPage(): ReactElement {
                         min={0}
                         max={SPINNER_MAX_INITIAL_MINUTES}
                         step="any"
-                        disabled={untimed}
-                        value={numberValue(settings.initialMinutes)}
-                        onChange={(e) => set("initialMinutes", parseNumberField(e.target.value))}
-                        aria-invalid={timeFieldInvalid("initialMinutes")}
-                        aria-describedby={`${timeFieldDescription("initialMinutes")} time-initial-unit`}
+                        disabled={settings.timeType === "unlimited"}
+                        {...numberFieldProps(
+                            "initialMinutes",
+                            "time-error",
+                            "time-hint",
+                            "time-initial-unit",
+                        )}
                         className={`w-18 ${numberInputClass}`}
                     />
                     <span id="time-initial-unit" className="text-sm text-wafuu-sumi-light">
@@ -703,11 +701,13 @@ export default function CreateRoomPage(): ReactElement {
                         min={0}
                         max={SPINNER_MAX_PER_MOVE_SECONDS}
                         step="any"
-                        disabled={untimed}
-                        value={numberValue(settings[perMoveField.key])}
-                        onChange={(e) => set(perMoveField.key, parseNumberField(e.target.value))}
-                        aria-invalid={timeFieldInvalid("perMove")}
-                        aria-describedby={`${timeFieldDescription("perMove")} time-per-move-unit`}
+                        disabled={settings.timeType === "unlimited"}
+                        {...numberFieldProps(
+                            perMoveField.key,
+                            "time-error",
+                            "time-hint",
+                            "time-per-move-unit",
+                        )}
                         className={`w-18 ${numberInputClass}`}
                     />
                     <span id="time-per-move-unit" className="text-sm text-wafuu-sumi-light">
@@ -720,25 +720,23 @@ export default function CreateRoomPage(): ReactElement {
                 <p
                     id="time-hint"
                     className={
-                        currentTimeProblem
-                            ? "sr-only"
-                            : cn(messageCellClass, "text-wafuu-sumi-light")
+                        clockProblem ? "sr-only" : cn(messageCellClass, "text-wafuu-sumi-light")
                     }
                 >
-                    {t(TIME_TYPE_HINTS[settings.timeType])}
+                    {clockHint}
                 </p>
-                <div aria-live="polite" className={messageCellClass}>
-                    {timeProblemList.map(([id, message]) => (
-                        <p key={id} id={id} className="text-destructive">
-                            {message}
-                        </p>
-                    ))}
-                </div>
+                <p
+                    id="time-error"
+                    aria-live="polite"
+                    className={cn(messageCellClass, "text-destructive")}
+                >
+                    {clockProblem}
+                </p>
             </div>
         </div>
     );
 
-    const customClockText = formatRoomTimeControl(roomTimeControl(settings), untimed);
+    const customClockText = formatRoomTimeControl(timeControl, untimed);
     const clockCardClass = (selected: boolean) =>
         cn(
             choiceButtonVariants({ size: "card", selected }),
@@ -749,7 +747,7 @@ export default function CreateRoomPage(): ReactElement {
     const clockSheet = (
         <BottomSheet
             open={openSheet === "clock"}
-            onOpenChange={(open) => setOpenSheet(open ? "clock" : null)}
+            onOpenChange={(open) => openOrCloseSheet("clock", open)}
             title={t("online.create.clockLabel")}
             trigger={
                 <button
@@ -757,17 +755,14 @@ export default function CreateRoomPage(): ReactElement {
                     aria-label={
                         selectedPreset
                             ? undefined
-                            : `${t("online.create.customClockButton")}: ${clockReason ?? customClockText}`
+                            : `${t("online.create.customClockButton")}: ${customClockText}`
                     }
                     className={cn(
                         clockCardClass(!selectedPreset),
                         "col-span-2 focus-visible:focus-ring",
-                        clockReason && "text-xs text-destructive",
                     )}
                 >
-                    {selectedPreset
-                        ? t("online.create.customClockButton")
-                        : (clockReason ?? customClockText)}
+                    {selectedPreset ? t("online.create.customClockButton") : customClockText}
                 </button>
             }
         >
@@ -845,14 +840,11 @@ export default function CreateRoomPage(): ReactElement {
                         id="pass-rights-count"
                         disabled={settings.passRightsCount === null}
                         aria-label={t("online.create.passRightsCountLabel")}
-                        value={
-                            settings.passRightsCount === null
-                                ? ""
-                                : numberValue(settings.passRightsCount)
-                        }
-                        onChange={(e) => set("passRightsCount", parseNumberField(e.target.value))}
-                        aria-invalid={currentPassRightsProblem !== null}
-                        aria-describedby="pass-rights-hint"
+                        {...numberFieldProps(
+                            "passRightsCount",
+                            "pass-rights-hint",
+                            "pass-rights-hint",
+                        )}
                         className={`w-16 ${numberInputClass}`}
                     />
                     <span className="text-sm text-wafuu-sumi-light">
@@ -872,10 +864,10 @@ export default function CreateRoomPage(): ReactElement {
                     aria-live="polite"
                     className={cn(
                         messageCellClass,
-                        currentPassRightsProblem ? "text-destructive" : "text-wafuu-sumi-light",
+                        passRightsProblem ? "text-destructive" : "text-wafuu-sumi-light",
                     )}
                 >
-                    {currentPassRightsProblem ?? passRightsHint}
+                    {passRightsProblem ?? passRightsHint}
                 </p>
             </div>
         </div>
@@ -913,26 +905,22 @@ export default function CreateRoomPage(): ReactElement {
                 />
                 {t("online.create.supportLabel")}
             </label>
-            {/* 説明と欄の誤りを同じ枠で入れ替える。見せる誤りは 1 つずつにし、直す欄がいくつあっても
-                下の欄を動かさない。隠した誤りと説明も、結んだ欄の読み上げ用に残す */}
+            {/* 説明と欄の誤りを同じ枠で入れ替え、下の欄を動かさない。隠した説明も、結んだ欄の読み上げ用に残す */}
             <div aria-live="polite" className="min-h-8 text-xs">
                 <p
                     id="ai-support-description"
-                    className={currentAiProblem ? "sr-only" : "text-wafuu-sumi-light"}
+                    className={aiProblem ? "sr-only" : "text-wafuu-sumi-light"}
                 >
                     {t("online.create.supportDescription")}
                 </p>
-                <p
-                    id="ai-support-hint"
-                    className={currentAiProblem ? "sr-only" : "text-wafuu-sumi-light"}
-                >
+                <p id="ai-support-hint" className={aiProblem ? "sr-only" : "text-wafuu-sumi-light"}>
                     {aiSupportHint}
                 </p>
-                {aiProblemList.map(([id, message], index) => (
-                    <p key={id} id={id} className={index === 0 ? "text-destructive" : "sr-only"}>
-                        {message}
+                {aiProblem && (
+                    <p id="ai-support-error" className="text-destructive">
+                        {aiProblem}
                     </p>
-                ))}
+                )}
             </div>
             {/* 子の設定は使わないときも出したまま無効にし、切り替えで下の欄を動かさない。
                 枠では囲まず、左の線と字下げでチェックボックスの下に入っていることを示す */}
@@ -1004,16 +992,11 @@ export default function CreateRoomPage(): ReactElement {
                                     min={0}
                                     max={SPINNER_MAX_AI_LIMIT_COUNT}
                                     aria-label={name}
-                                    value={numberValue(settings[countKey])}
-                                    onChange={(e) =>
-                                        set(countKey, parseNumberField(e.target.value))
-                                    }
-                                    aria-invalid={aiProblems[countKey] !== null}
-                                    aria-describedby={
-                                        aiProblems[countKey]
-                                            ? AI_ERROR_IDS[countKey]
-                                            : "ai-support-hint"
-                                    }
+                                    {...numberFieldProps(
+                                        countKey,
+                                        "ai-support-error",
+                                        "ai-support-hint",
+                                    )}
                                     className={cn(
                                         numberInputClass,
                                         "disabled:opacity-100",
@@ -1040,14 +1023,12 @@ export default function CreateRoomPage(): ReactElement {
                         min={1}
                         max={MAX_AI_SEARCH_SECONDS}
                         step="any"
-                        value={numberValue(settings.aiSearchSeconds)}
-                        onChange={(e) => set("aiSearchSeconds", parseNumberField(e.target.value))}
-                        aria-invalid={aiProblems.aiSearchSeconds !== null}
-                        aria-describedby={`${
-                            aiProblems.aiSearchSeconds
-                                ? AI_ERROR_IDS.aiSearchSeconds
-                                : "ai-support-hint"
-                        } ai-search-time-unit`}
+                        {...numberFieldProps(
+                            "aiSearchSeconds",
+                            "ai-support-error",
+                            "ai-support-hint",
+                            "ai-search-time-unit",
+                        )}
                         className={`w-16 ${numberInputClass} disabled:opacity-100`}
                     />
                     <span id="ai-search-time-unit" className="text-sm text-wafuu-sumi-light">
@@ -1072,7 +1053,7 @@ export default function CreateRoomPage(): ReactElement {
     const detailsEntry = (
         <BottomSheet
             open={openSheet === "details"}
-            onOpenChange={(open) => setOpenSheet(open ? "details" : null)}
+            onOpenChange={(open) => openOrCloseSheet("details", open)}
             title={detailsTitle}
             trigger={
                 <button
@@ -1084,14 +1065,8 @@ export default function CreateRoomPage(): ReactElement {
                     <span id="room-details-title" className="text-sm font-medium text-wafuu-sumi">
                         {detailsTitle}
                     </span>
-                    <span
-                        id="room-details-summary"
-                        className={cn(
-                            "text-xs",
-                            detailsReason ? "text-destructive" : "text-wafuu-sumi-light",
-                        )}
-                    >
-                        {detailsReason ?? <SeparatedItems items={detailsSummary} />}
+                    <span id="room-details-summary" className="text-xs text-wafuu-sumi-light">
+                        <SeparatedItems items={detailsSummary} />
                     </span>
                 </button>
             }
@@ -1203,11 +1178,12 @@ export default function CreateRoomPage(): ReactElement {
                         <button
                             type="button"
                             onClick={() => void handleSubmit()}
-                            disabled={isCreating || blockingReason !== null || verificationNeeded}
+                            // 名前が空なら、確認より先に名前を入れてもらう
+                            disabled={isCreating || (verificationNeeded && !nameMissing)}
                             aria-busy={isCreating}
                             aria-describedby={
-                                blockingReason
-                                    ? blockingReasonId
+                                submitHint
+                                    ? submitHintId
                                     : verificationNeeded
                                       ? verificationHintId
                                       : undefined
@@ -1226,7 +1202,8 @@ export default function CreateRoomPage(): ReactElement {
                                         aria-hidden="true"
                                         className="invisible col-start-1 row-start-1 flex items-center justify-center gap-2"
                                     >
-                                        {label !== CREATE_LABEL && (
+                                        {(label === CREATING_LABEL ||
+                                            label === VERIFYING_LABEL) && (
                                             <span className="size-4 shrink-0" />
                                         )}
                                         {t(label)}
@@ -1245,14 +1222,16 @@ export default function CreateRoomPage(): ReactElement {
                                             ? VERIFYING_LABEL
                                             : isCreating
                                               ? CREATING_LABEL
-                                              : CREATE_LABEL,
+                                              : startSfenHint
+                                                ? RESET_AND_CREATE_LABEL
+                                                : CREATE_LABEL,
                                     )}
                                 </span>
                             </span>
                         </button>
                         <div className="flex min-h-11 min-w-0 flex-col justify-center self-center">
                             <p
-                                id={blockingReasonId}
+                                id={submitHintId}
                                 role={shownError ? "alert" : undefined}
                                 aria-live={shownError ? undefined : "polite"}
                                 className={cn(
@@ -1261,13 +1240,13 @@ export default function CreateRoomPage(): ReactElement {
                                         ? "text-destructive sm:text-sm"
                                         : "text-wafuu-sumi-light",
                                     !shownError &&
-                                        !blockingReason &&
+                                        !submitHint &&
                                         (verificationNeeded ? "sr-only" : "invisible"),
                                 )}
                             >
-                                {shownError ?? blockingReason}
+                                {shownError ?? submitHint}
                             </p>
-                            {verificationNeeded && !blockingReason && (
+                            {verificationNeeded && !submitHint && (
                                 <p
                                     id={verificationHintId}
                                     className={cn(hintClass, shownError && "mt-1")}

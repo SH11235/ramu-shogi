@@ -735,6 +735,8 @@ const sfenInput = (page: Page) => page.locator("input.font-mono");
 async function chooseSfen(page: Page): Promise<void> {
     await startPosition(page).click();
     await page.getByRole("option").last().click();
+    // 選択肢が閉じきるまでは、画面のどこも押せない。
+    await expect(page.locator("[role='listbox']")).toHaveCount(0);
     await sfenInput(page).fill("abc");
     await expect(sfenInput(page)).toHaveAttribute("aria-invalid", "true");
 }
@@ -789,7 +791,6 @@ for (const [size, viewport] of Object.entries(FORM_SIZES)) {
                 開始局面: startPosition(page),
                 作る: submit,
             };
-            const reason = submit.locator("xpath=..").getByText("持ち時間を直すと作れます");
             await expectStill(parts, async () => {
                 await page.locator("#player-name").fill("やまだ");
                 await presets.nth(1).check();
@@ -797,18 +798,22 @@ for (const [size, viewport] of Object.entries(FORM_SIZES)) {
                 await page.getByRole("radio", { name: "無制限" }).last().check();
                 await page.getByRole("radio", { name: "秒読み", exact: true }).check();
                 await page.locator("#initial-minutes").fill("");
+                await expect(page.locator("#time-error")).toBeVisible();
                 await page.locator("#byoyomi-seconds").fill("");
+                await expect(submit).toBeEnabled();
                 if (!inline) {
                     await page.keyboard.press("Escape");
                     await details.click();
                 }
                 await page.getByRole("radio", { name: "あり" }).check();
                 await page.locator("#pass-rights-count").fill("99");
+                await expect(submit).toBeEnabled();
                 await page.locator("#ai-support").check();
                 if (!inline) await page.keyboard.press("Escape");
-                await expect(reason).toBeVisible();
             });
             await expectStill(parts, () => chooseSfen(page));
+            await expect(submit).toHaveAccessibleName("平手に戻して作る");
+            await expect(submit).toBeEnabled();
             await expectNoPageScroll(page);
             await expectReachable({ SFEN: sfenInput(page), 作る: submit });
         });

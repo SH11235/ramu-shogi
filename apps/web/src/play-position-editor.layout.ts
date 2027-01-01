@@ -585,14 +585,14 @@ for (const locale of LOCALES) {
 }
 
 for (const [size, viewport] of Object.entries(SIZES)) {
-    test(`対局できない局面でも、開始ボタンの大きさと場所が変わらず、直す操作がある ${size}`, async ({
+    test(`対局できない局面でも、開始ボタンが同じ場所で押せて、平手に戻すか局面を直すかを選べる ${size}`, async ({
         page,
         baseURL,
     }) => {
         await page.setViewportSize(viewport);
         await openPlay(page, baseURL);
         await waitForSetup(page);
-        const start = button(page, TEXTS.ja.start);
+        const start = page.locator("section button[aria-busy]");
         await expectStill({ 開始ボタン: start }, async () => {
             await page.evaluate(
                 ([key, sfen]) =>
@@ -600,7 +600,8 @@ for (const [size, viewport] of Object.entries(SIZES)) {
                 [HANDOFF_KEY, SENTE_KING_MISSING] as const,
             );
             await page.reload();
-            await expect(start).toBeDisabled({ timeout: 40_000 });
+            await expect(start).toHaveAccessibleName("平手に戻して開始", { timeout: 40_000 });
+            await expect(start).toBeEnabled();
         });
         expect((await start.boundingBox())?.height).toBe(48);
         await expect(start).toHaveAccessibleDescription(/先手の玉がない/);

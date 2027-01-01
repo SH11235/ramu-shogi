@@ -124,7 +124,7 @@
     "clock.byoyomiLabel": "每手{byoyomi}秒",
     "clock.mainIncrementLabel": "{main} + 每手加{increment}秒",
     "clock.mainByoyomiLabel": "{main} + 讀秒{byoyomi}秒",
-    "clock.suddenDeathLabel": "{main} (固定總時限)",
+    "clock.suddenDeathLabel": "{main} (包乾制)",
     "recordList.pendingResultLabel": "結果：未定",
     "recordList.drawLabel": "和局",
     "recordList.noWinnerLabel": "無勝負",

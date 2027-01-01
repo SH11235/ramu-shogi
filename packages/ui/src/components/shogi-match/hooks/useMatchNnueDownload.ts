@@ -5,7 +5,7 @@ import {
     type ResolvedNnue,
 } from "@shogi/app-core";
 import { t } from "@shogi/i18n";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createPresetManager, downloadPreset } from "../../../adapters/preset-manager";
 import { useNnueContextOptional } from "../../../providers/NnueContext";
 import { useUsageTracker } from "../../../providers/UsageContext";
@@ -104,6 +104,20 @@ export function useMatchNnueDownload({
         }
         finish(false);
     };
+    // 替えた AI が画面とエンジンの設定に行き渡ってから、待っている開始を続ける。
+    const [replaced, setReplaced] = useState(false);
+    const continueWithReplaced = useEffectEvent(() => finish(true));
+    useEffect(() => {
+        if (!replaced) return;
+        setReplaced(false);
+        continueWithReplaced();
+    }, [replaced]);
+    /** ダウンロードの要らない AI に替えて（`replace`）、待っている開始をそのまま続ける。 */
+    const proceedWith = (replace: (presetKeys: string[]) => void) => {
+        if (busyRef.current || !pending.current) return;
+        replace(presets.map((preset) => preset.presetKey));
+        setReplaced(true);
+    };
     /**
      * 対局に要る評価関数がそろっているか確かめ、無ければダウンロードの承認を待つ。`signal` で開始をやめたら、
      * 確認や承認待ちの途中でも false で解決し、あとから確認が済んでもダイアログや知らせを出さない。
@@ -176,6 +190,7 @@ export function useMatchNnueDownload({
                         ? failure.message
                         : t("match.nnueDownload.modelCheckError"),
                 type: "error",
+                aiUnavailable: true,
             });
             return false;
         } finally {
@@ -322,6 +337,7 @@ export function useMatchNnueDownload({
         completedBytes,
         error,
         cancel,
+        proceedWith,
         download,
         stop,
         ensureMatchNnue,

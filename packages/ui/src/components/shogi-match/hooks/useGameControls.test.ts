@@ -79,7 +79,6 @@ function deferred<T>() {
 function renderControls({
     isPaused = false,
     isEditMode = false,
-    startTimeProblem = null,
     passRightsSettings = { enabled: false, senteInitialCount: 0, goteInitialCount: 0 },
     // 局面と、棋譜の根に残っているパス権
     leftRights,
@@ -88,7 +87,6 @@ function renderControls({
 }: {
     isPaused?: boolean;
     isEditMode?: boolean;
-    startTimeProblem?: string | null;
     passRightsSettings?: PassRightsSettings;
     leftRights?: PassRightsState;
     rootRights?: PassRightsState;
@@ -117,7 +115,6 @@ function renderControls({
         isPaused,
         isEditMode,
         positionReady: true,
-        startTimeProblem,
         startSfen: "startpos",
         passRightsSettings,
         sides: {
@@ -311,18 +308,6 @@ describe("starting a match", () => {
         expect(c.props.setMessage).toHaveBeenCalledWith(
             expect.objectContaining({ text: "先手が二歩なので対局はできません" }),
         );
-        expect(c.props.ensureMatchNnue).not.toHaveBeenCalled();
-        expect(c.setIsMatchRunning).not.toHaveBeenCalled();
-    });
-
-    it("refuses to start with a clock that would run out at once", async () => {
-        const c = renderControls({ startTimeProblem: "時間が足りません" });
-        const started = await c.start();
-        await started();
-        expect(c.props.setMessage).toHaveBeenCalledWith({
-            text: "時間が足りません",
-            type: "warning",
-        });
         expect(c.props.ensureMatchNnue).not.toHaveBeenCalled();
         expect(c.setIsMatchRunning).not.toHaveBeenCalled();
     });

@@ -10,11 +10,9 @@
     "create.durationPrecision": "{field} can have decimals up to 0.001 {unit}.",
     "create.mainTimeLabel": "Main time",
     "create.minuteUnit": "min",
-    "create.zeroFischerError": "Main time cannot be 0 with Fischer increment. Choose \"Unlimited\" to play without a time limit.",
     "create.byoyomiInputLabel": "Byoyomi",
     "create.incrementInputLabel": "Increment/move",
     "create.secondUnit": "sec",
-    "create.zeroByoyomiError": "Main time and byoyomi cannot both be 0. Choose \"Unlimited\" to play without a time limit.",
     "create.passRightsError": "Enter a whole number from 1 to {maximum} for pass rights.",
     "create.invalidSupportCount": "Enter an integer of 0 or greater for {side}.",
     "create.supportCountTooLarge": "The count for {side} is too large. Enter a smaller number.",
@@ -33,11 +31,8 @@
     "create.saveNameError": "Could not save your name. Please check it and try again.",
     "create.networkError": "Could not create the room. Check your connection and try again.",
     "create.nameRequiredHint": "Enter a name to create",
-    "create.sfenRequiredHint": "Enter a valid SFEN to create",
-    "create.startPositionRequiredHint": "Fix position to create",
-    "create.clockRequiredHint": "Fix main time to create",
-    "create.passRightsRequiredHint": "Fix pass count to create",
-    "create.supportRequiredHint": "Fix AI support settings to create",
+    "create.sfenRequiredHint": "Enter a valid SFEN to use it",
+    "create.startPositionRequiredHint": "Fix the position to use it",
     "create.heading": "Create room",
     "create.description": "Creating a room generates an invite link. Send the link to your opponent to play in the same room.",
     "create.nameLabel": "Your name",
@@ -129,5 +124,6 @@
     "room.supportOffLabel": "No AI support",
     "room.currentStartPosition": "Now: {position}",
     "create.customClockButton": "Set another time",
-    "create.aiOnShortLabel": "AI on"
+    "create.aiOnShortLabel": "AI on",
+    "create.resetAndCreateButton": "Reset & create room"
 }

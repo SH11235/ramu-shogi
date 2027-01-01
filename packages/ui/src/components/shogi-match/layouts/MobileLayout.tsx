@@ -47,6 +47,7 @@ import { useShogiMatchConfig } from "../ShogiMatchContext";
 import { formatEval } from "../utils/kifFormat";
 import type { ImportKifHandler, ImportSfenHandler } from "../utils/kifuImport";
 import { remainingPassRights } from "../utils/passRightsSettings";
+import { matchClockSettings } from "../utils/searchLimits";
 
 // 棋譜を見るだけの画面で、盤の下の行まで最初の画面に入れるために盤を絞るときのマスの下限。
 const VIEWER_MIN_CELL_SIZE = 20;
@@ -167,6 +168,7 @@ export function MobileLayout({
         internalEngineId,
         engineOptions,
         isDevMode,
+        engineSearchLimits,
         engineThreads,
         onEngineThreadsChange,
         settingsLocked,
@@ -540,7 +542,7 @@ export function MobileLayout({
                 ) : (
                     <ClockDisplay
                         clocks={clocks}
-                        timeSettings={timeSettings}
+                        timeSettings={matchClockSettings(timeSettings, sides, engineSearchLimits)}
                         isRunning={isMatchRunning}
                         className="[&>div]:gap-0.5 [&>div]:px-0 [&_.font-mono]:text-xs"
                         centerContent={headerControls}

@@ -1,5 +1,5 @@
 import type { Hands, PositionState, Square } from "@shogi/app-core";
-import { createInitialPositionState, parseStudySfen } from "@shogi/app-core";
+import { createInitialPositionState, listLegalMoves, parseStudySfen } from "@shogi/app-core";
 import { describe, expect, it } from "vitest";
 import {
     addToHand,
@@ -274,6 +274,36 @@ describe("validateEditedPosition", () => {
                 studyable: false,
             });
         }
+    });
+
+    it("手番の側に指せる手が無い局面では、始めた瞬間に負けになるので対局できない", () => {
+        const position = createInitialPositionState();
+        for (const square of Object.keys(position.board) as Square[]) position.board[square] = null;
+        position.board["5a"] = { owner: "gote", type: "K" };
+        position.board["5b"] = { owner: "sente", type: "G" };
+        position.board["5c"] = { owner: "sente", type: "P" };
+        position.board["5i"] = { owner: "sente", type: "K" };
+        expect(matchStartProblem({ ...position, turn: "gote" })).toEqual({
+            text: "後手に指せる手がないので対局はできません",
+            studyable: true,
+        });
+        expect(
+            matchStartProblem({
+                ...position,
+                turn: "gote",
+                board: { ...position.board, "5c": null },
+            }),
+        ).toBeNull();
+    });
+
+    it("動ける手が無くても王手でなければ、パス権で指し継げるので止めない", () => {
+        const position = createInitialPositionState();
+        for (const square of Object.keys(position.board) as Square[]) position.board[square] = null;
+        position.board["1a"] = { owner: "sente", type: "K" };
+        position.board["3b"] = { owner: "gote", type: "K" };
+        position.board["3d"] = { owner: "gote", type: "B" };
+        expect(listLegalMoves(position)).toEqual([]);
+        expect(matchStartProblem(position)).toBeNull();
     });
 
     it("駒が一組より多い局面では、対局も研究もできない", () => {

@@ -10,7 +10,7 @@ import { cn } from "@shogi/design-system";
 import { SKILL_LEVEL_MAX } from "@shogi/engine-client";
 import { getLocale, type SimpleMessageId, t } from "@shogi/i18n";
 import type { ReactElement, ReactNode } from "react";
-import { Fragment, useEffect, useEffectEvent, useId, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { type PlayRecord, playRecordNames } from "../../../record/playRecord";
 import { Button } from "../../button";
 import { ChoiceGroup } from "../../choice-group";
@@ -23,11 +23,7 @@ import { randomSideNotice } from "../hooks/usePlayScreen";
 import { useShogiMatchConfig } from "../ShogiMatchContext";
 import type { EngineSearchLimit } from "../types";
 import { matchStartProblem } from "../utils/boardUtils";
-import {
-    formatSearchLimit,
-    matchTimeProblemText,
-    type SearchLimitKind,
-} from "../utils/searchLimits";
+import { formatSearchLimit, type SearchLimitKind } from "../utils/searchLimits";
 import { buildThreadOptions } from "../utils/threadOptions";
 import { formatTimeRule, isSameClock } from "../utils/timeSettings";
 import { PlayMessage } from "./PlayControls";
@@ -163,17 +159,43 @@ function TimeLabel({ text }: { text: string }): ReactElement {
 /** 時間を数で決める項目（押すと時間だけを聞くダイアログを開く）。 */
 const CUSTOM_TIME_ID = "custom";
 
-/** 時間の選択肢と「指定」。いまの時間がどれにも当たらなければ、「指定」の所にその時間を書いて選ばれた状態にする。 */
-const timeOptions = (choices: TimeChoice[], currentId: string | null, currentLabel: string) =>
-    [
-        ...choices.map((choice) => ({ id: choice.id, text: choice.label })),
+type Clock = ClockSettings[Player];
+
+/**
+ * 「指定」の札に 2 行で書ける時間か。3 行になると、札の高さが増えて下の行が動く。
+ * 桁の多い数と、語が 4 つ以上になる文（英語の秒単位の持ち時間と秒読み）は 2 行に収まらない。
+ */
+const fitsTimeLabel = (clock: Clock, text: string): boolean => {
+    const minutes = clock.mainMs / 60_000;
+    const perMove = Math.max(clock.byoyomiMs, clock.incrementMs) / 1000;
+    if (perMove === 0) return minutes < 1000;
+    if (clock.byoyomiMs > 0 && clock.incrementMs > 0) return false;
+    return minutes < 100 && perMove < 100 && text.split(" ").length <= 3;
+};
+
+/**
+ * 時間の選択肢と「指定」。いまの時間がどれにも当たらなければ、「指定」の所にその時間を書いて選ばれた状態にする。
+ * `currentClock` が null（両者の時間が違う）か、書くと札に収まらない時間なら、「指定」のまま選ばれた状態にする。
+ */
+const timeOptions = (
+    choices: TimeChoice[],
+    currentId: string | null,
+    currentClock: Clock | null,
+) => {
+    const custom = t("match.setup.customOption");
+    const current =
+        currentId === null && currentClock !== null ? formatTimeRule(currentClock) : null;
+    const text =
+        current !== null && currentClock && fitsTimeLabel(currentClock, current) ? current : custom;
+    return [
+        ...choices.map(({ id, label }) => ({ id, text: label, ariaLabel: label })),
         {
             id: CUSTOM_TIME_ID,
-            text: currentId === null ? currentLabel : t("match.setup.customOption"),
+            text,
+            ariaLabel: current === null || current === text ? text : `${text}: ${current}`,
         },
-    ].map(({ id, text }) => ({ id, label: <TimeLabel text={text} />, ariaLabel: text }));
-
-type Clock = ClockSettings[Player];
+    ].map(({ text, ...option }) => ({ ...option, label: <TimeLabel text={text} /> }));
+};
 
 /** 選択欄の値: 「自分と同じ」・選択肢に無いいまの時間・ノード数や深さで決めた読む量。 */
 const SAME_AS_MINE_ID = "same";
@@ -343,9 +365,24 @@ export function PlayResumeRow({
     );
 }
 
+/** 注記の場所に重ねる知らせと操作。注記の行の高さはそのまま残す。 */
+const NOTE_OVERLAY_CLASS =
+    "absolute inset-x-0 z-10 flex min-h-full flex-col justify-center bg-background";
+
+/** 詳細設定の箱（PC はダイアログ、スマホはシート）に渡す部品。 */
+export interface AdvancedSettingsSlot {
+    /** 詳細設定を開くボタン */
+    trigger: ReactElement;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    /** 箱の下端の「閉じる」の隣に固定する「対局開始」。どのタブを見ていても、そのまま始められるようにする */
+    startButton: ReactElement;
+    /** 平手に戻してから始めるとき、その理由（`startButton` の説明として結んである）。ボタンの段の上に出す */
+    startNote: ReactElement | null;
+}
+
 interface PlaySetupPanelProps {
-    /** 詳細設定を開く */
-    renderAdvancedSettings: (trigger: ReactElement) => ReactElement;
+    renderAdvancedSettings: (slot: AdvancedSettingsSlot) => ReactElement;
     /**
      * 項目を「左に項目名、右に選択肢」の行で並べる（スマホ用。盤を出さず、設定だけを 1 画面に収める）。
      * 対局開始は欄の下端に置く。
@@ -373,11 +410,14 @@ export function PlaySetupPanel({
     const { play } = useShogiMatchConfig();
     const { position, message } = useMatchState();
     const startProblemId = useId();
+    const advancedProblemId = useId();
     const setup = usePlaySetup();
     const { randomSide, setRandomSide } = setup;
-    const { passRightsSettings, sides, timeSettings, engineSearchLimits } = useMatchSettings();
+    const { passRightsSettings } = useMatchSettings();
+    const [advancedOpen, setAdvancedOpen] = useState(false);
     // 注記の場所に重ねた知らせは、次の操作で引っ込めて注記を見せる。
     const [dismissedMessage, setDismissedMessage] = useState<typeof message>(null);
+    const noticeRef = useRef<HTMLDivElement>(null);
     const [pendingStart, setPendingStart] = useState(false);
     const [pendingNotice, setPendingNotice] = useState<string | undefined>(undefined);
     // 閉じる間も題名と中身を保つため、開閉と対象を分けて持つ。
@@ -400,37 +440,38 @@ export function PlaySetupPanel({
         void play?.startMatch(pendingNotice);
         setPendingNotice(undefined);
     });
-    // 先後や相手を書き換えた直後は、その設定が行き渡ってから始める。
+    const busy = play?.busy === true;
+    // 先後・相手・開始局面を書き換えた直後は、それが行き渡ってから始める。
     useEffect(() => {
-        if (!pendingStart) return;
+        if (!pendingStart || busy) return;
         setPendingStart(false);
         startMatch();
-    }, [pendingStart]);
+    }, [pendingStart, busy]);
 
     const isVsAi = setup.kind === "vs-ai";
     // 対局を始める準備の最中・前の対局を片付けている最中は、設定を変えさせない。
-    const locked = setup.locked || play?.busy === true;
+    const locked = setup.locked || busy;
     const sideChoice: SideChoice = randomSide ? "random" : setup.mySide;
 
     const startSfen = play?.startSfen ?? "startpos";
     const preset = findStartPosition(startSfen);
     const startValue = !play?.isCustomStart ? "hirate" : (preset?.id ?? "custom");
 
-    const handleStart = () => {
-        if (isVsAi && randomSide) {
-            setPendingNotice(randomSideNotice(setup.drawSide()));
-            setPendingStart(true);
-            return;
-        }
-        void play?.startMatch();
-    };
+    // 引き継いだ局面・読み込んだ局面には、対局を始められないものがある。
+    const problem = busy ? null : (matchStartProblem(position)?.text ?? null);
 
-    const handleQuickStart = () => {
+    /** 対局を始める。始められない局面なら、平手に戻してから始める（押せないまま行き止まりにしない）。 */
+    const start = ({ simpleAi = false } = {}) => {
+        setAdvancedOpen(false);
+        if (problem !== null) play?.resetToStartpos();
         if (isVsAi && randomSide) {
             // 先後と相手は 1 回の更新で決める（別々に替えると、あとの更新が相手を元に戻す）。
-            setPendingNotice(randomSideNotice(setup.drawSide("material")));
-        } else {
-            setup.chooseOpponent("material");
+            setPendingNotice(randomSideNotice(setup.drawSide(simpleAi ? "material" : undefined)));
+        } else if (simpleAi) {
+            setup.chooseSimpleAi();
+        } else if (problem === null) {
+            void play?.startMatch();
+            return;
         }
         setPendingStart(true);
     };
@@ -470,20 +511,16 @@ export function PlaySetupPanel({
               : play?.busyReason === "loading"
                 ? "match.setup.loadingPositionMessage"
                 : null;
-    // 対局できない局面や時計では、始める前にボタンの中で理由を示す。
-    const problem =
-        busyMessageId === null
-            ? (matchStartProblem(position)?.text ??
-              matchTimeProblemText(timeSettings, sides, engineSearchLimits))
-            : null;
+    const startLabel = t(
+        problem === null ? "match.setup.startButton" : "match.setup.resetAndStartButton",
+    );
     const startButton = (
         <>
             <Button
                 type="button"
                 size="lg"
-                onClick={handleStart}
-                disabled={play?.busy || problem !== null}
-                aria-label={problem ? t("match.setup.startButton") : undefined}
+                onClick={() => start()}
+                disabled={busy}
                 aria-describedby={problem ? startProblemId : undefined}
                 aria-busy={busyMessageId !== null}
                 className={cn(
@@ -498,22 +535,14 @@ export function PlaySetupPanel({
                     文字を大きくして行数が文言ごとに違っても、押す前から同じ高さを取って並びを動かさない。 */}
                 <span className="grid w-full place-items-center">
                     <span
-                        aria-hidden={busyMessageId !== null || problem !== null || undefined}
+                        aria-hidden={busyMessageId !== null || undefined}
                         className={cn(
                             "col-start-1 row-start-1",
-                            (busyMessageId !== null || problem) && "invisible",
+                            busyMessageId !== null && "invisible",
                         )}
                     >
-                        {t("match.setup.startButton")}
+                        {startLabel}
                     </span>
-                    {problem && (
-                        <span
-                            id={startProblemId}
-                            className="col-start-1 row-start-1 break-keep text-balance break-words text-xs font-normal leading-tight"
-                        >
-                            {problem}
-                        </span>
-                    )}
                     {BUSY_TEXTS.map((id) => (
                         <span
                             key={id}
@@ -538,6 +567,28 @@ export function PlaySetupPanel({
             </span>
         </>
     );
+    const advancedStartButton = (
+        <Button
+            type="button"
+            onClick={() => start()}
+            disabled={busy}
+            aria-busy={busy}
+            aria-describedby={problem ? advancedProblemId : undefined}
+            className={cn(
+                "h-10 text-base font-semibold sm:min-w-52",
+                // 「平手に戻して開始」は英語で長く、狭い幅では 1 行に入らない。
+                problem && "whitespace-normal text-balance max-sm:text-sm max-sm:leading-4",
+                PLAY_PRIMARY_BUTTON,
+            )}
+        >
+            {busy ? t("match.playerBar.preparingStatus") : startLabel}
+        </Button>
+    );
+    const advancedStartNote = problem ? (
+        <span id={advancedProblemId} className="text-xs text-wafuu-sumi [word-break:auto-phrase]">
+            {problem}
+        </span>
+    ) : null;
     // 初回にダウンロードが要る AI（AI 対 AI で両方が同じなら 1 つに数える）。
     const downloads = [
         ...new Map(
@@ -567,8 +618,8 @@ export function PlaySetupPanel({
     const quickStartButton = isVsAi && downloadText !== null && (
         <button
             type="button"
-            onClick={handleQuickStart}
-            disabled={locked || problem !== null}
+            onClick={() => start({ simpleAi: true })}
+            disabled={locked}
             className={cn(
                 TEXT_LINK_CLASS,
                 "font-medium text-wafuu-ai hover:text-wafuu-ai-light disabled:opacity-50",
@@ -580,34 +631,70 @@ export function PlaySetupPanel({
             {t("match.setup.useLightweightAiButton")}
         </button>
     );
+    const usesSimpleAi = isVsAi
+        ? setup.opponentValue === "material"
+        : [setup.sideAi.sente, setup.sideAi.gote].every((ai) => ai.value === "material");
     // 注記と知らせは同じ場所に出す。注記が無くても場所を空けておき、相手を替えても・知らせが出入りしても
     // 設定の行と開始ボタンを動かさない。
-    const note = downloadText ?? (setup.kind === "humans" ? passRightsNotice : null);
+    const note = problem ?? downloadText ?? (setup.kind === "humans" ? passRightsNotice : null);
     const noteSlot = (
         <div className={cn("relative", rows ? "min-h-9" : "min-h-10")}>
             {rows ? (
                 <div className="flex min-h-9 flex-col items-center justify-end gap-0.5 text-center text-xs leading-4 text-wafuu-sumi-light max-[359px]:-mx-2 max-[359px]:tracking-tight">
-                    <span className="break-keep">{note}</span>
-                    {quickStartButton}
+                    <span
+                        id={problem ? startProblemId : undefined}
+                        className={cn("break-keep", problem && "text-balance text-wafuu-sumi")}
+                    >
+                        {note}
+                    </span>
+                    {problem === null && quickStartButton}
                 </div>
             ) : (
                 note && (
                     <p className="break-keep text-center text-xs leading-relaxed text-wafuu-sumi-light">
-                        <span className="inline-block">{note}</span>
+                        <span
+                            id={problem ? startProblemId : undefined}
+                            className={cn("inline-block", problem && "text-wafuu-sumi")}
+                        >
+                            {note}
+                        </span>
                         {/* 中国語は句点の後に空白を入れない (日本語・英語は文とボタンの間を空ける) */}
                         {getLocale().startsWith("zh") ? "" : " "}
-                        {quickStartButton}
+                        {problem === null && quickStartButton}
                     </p>
                 )
             )}
-            {message !== dismissedMessage && (
+            {play?.busyReason === "starting" && (
+                // AI の一覧やファイルの取得が応答しないままでも、設定に戻れるようにする。
+                <div className={cn(NOTE_OVERLAY_CLASS, rows ? "bottom-0" : "top-0")}>
+                    <button
+                        type="button"
+                        onClick={play.cancelStart}
+                        className={cn(TEXT_LINK_CLASS, "mx-auto text-xs")}
+                    >
+                        {t("match.setup.cancelStartButton")}
+                    </button>
+                </div>
+            )}
+            {message !== null && message !== dismissedMessage && (
                 <div
-                    className={cn(
-                        "absolute inset-x-0 z-10 flex min-h-full flex-col justify-center bg-background",
-                        rows ? "bottom-0" : "top-0",
-                    )}
+                    ref={noticeRef}
+                    className={cn(NOTE_OVERLAY_CLASS, rows ? "bottom-0" : "top-0")}
                 >
                     <PlayMessage />
+                    {message?.aiUnavailable && setup.kind !== "humans" && !usesSimpleAi && (
+                        <button
+                            type="button"
+                            onClick={() => start({ simpleAi: true })}
+                            disabled={locked}
+                            className={cn(
+                                TEXT_LINK_CLASS,
+                                "mx-auto font-medium text-xs text-wafuu-ai hover:text-wafuu-ai-light disabled:opacity-50",
+                            )}
+                        >
+                            {t("match.setup.startWithSimpleAiButton")}
+                        </button>
+                    )}
                 </div>
             )}
         </div>
@@ -629,6 +716,27 @@ export function PlaySetupPanel({
             : isAiDialog
               ? { mainMs: 0, byoyomiMs: 10_000, incrementMs: 0 }
               : { mainMs: 600_000, byoyomiMs: 30_000, incrementMs: 0 };
+    // 決めずに閉じたときに使う時間か読む量。打ちかけの間、ダイアログの中に書く。
+    const clockText = (clock: Clock, isAi: boolean) =>
+        clock.enabled ? formatTimeRule(clock, { perMove: isAi }) : t("match.setup.unlimitedOption");
+    const aiLimitText = (target: LimitTarget) => {
+        const [limit, clock] =
+            target === "ai"
+                ? [setup.aiSearchLimit, setup.aiClock]
+                : [setup.sideAi[target].searchLimit, setup.sideAi[target].clock];
+        return formatSearchLimit(limit) ?? clockText(clock, true);
+    };
+    const { sente: senteClock, gote: goteClock } = setup.clocks;
+    const currentTimeText =
+        timeDialog === "sente-ai"
+            ? aiLimitText("sente")
+            : timeDialog === "gote-ai"
+              ? aiLimitText("gote")
+              : timeDialog === "ai"
+                ? aiLimitText("ai")
+                : timeDialog === "both" && !isSameClock(senteClock, goteClock)
+                  ? `☗${clockText(senteClock, false)} ☖${clockText(goteClock, false)}`
+                  : clockText(setup.myClock, false);
     const timeDialogTitle =
         timeDialog === "sente-ai"
             ? t("match.setup.senteAiTimeDialogTitle")
@@ -813,7 +921,11 @@ export function PlaySetupPanel({
     return (
         <section
             aria-labelledby="play-setup-heading"
-            onClickCapture={() => setDismissedMessage(message)}
+            onClickCapture={(event) => {
+                // 知らせの中のボタンは、捕捉の段階で引っ込めると、押した処理が届く前に消える。
+                if (!noticeRef.current?.contains(event.target as Node))
+                    setDismissedMessage(message);
+            }}
             onChangeCapture={() => setDismissedMessage(message)}
             className={cn(
                 // 設定はこの画面の主役なので、背景付きの欄にしない（見出しと項目を、地の上に並べる）。
@@ -822,7 +934,7 @@ export function PlaySetupPanel({
                 // 設定に Tab で移ったとき、下端に留めた開始ボタンの手前までスクロールする。
                 rows
                     ? "flex flex-col landscape-phone:grid landscape-phone:grid-cols-2 landscape-phone:grid-rows-[auto_auto_1fr] landscape-phone:gap-x-4"
-                    : "flex flex-col gap-4 [@media(max-height:799px)]:gap-2.5 [&_:focus]:scroll-mb-14",
+                    : "flex flex-col gap-4 [@media(min-height:641px)_and_(max-height:799px)]:gap-2.5 [@media(max-height:640px)]:gap-1.5 [&_:focus]:scroll-mb-14",
                 className,
             )}
         >
@@ -852,7 +964,13 @@ export function PlaySetupPanel({
                 {/* 音の切り替えも、対局開始前に止められるよう見出しの行に置く（AI が先手なら初手から鳴る）。 */}
                 <span className="ml-auto flex shrink-0 items-center gap-2">
                     {!boardVisible && <SoundToggle />}
-                    {renderAdvancedSettings(advancedButton)}
+                    {renderAdvancedSettings({
+                        trigger: advancedButton,
+                        open: advancedOpen,
+                        onOpenChange: setAdvancedOpen,
+                        startButton: advancedStartButton,
+                        startNote: advancedStartNote,
+                    })}
                 </span>
             </div>
             {!boardVisible && play?.resumable && (
@@ -1148,11 +1266,7 @@ export function PlaySetupPanel({
                         rowLabel={rows ? t("match.setup.playerTimeShortLabel") : undefined}
                         labelAddon={<PlayTimeRulesHelp />}
                         wrapLabels
-                        options={timeOptions(
-                            MY_TIME_CHOICES,
-                            setup.myTimeId,
-                            formatTimeRule(setup.myClock),
-                        )}
+                        options={timeOptions(MY_TIME_CHOICES, setup.myTimeId, setup.myClock)}
                         value={setup.myTimeId ?? CUSTOM_TIME_ID}
                         onChange={(id) => {
                             if (id === CUSTOM_TIME_ID) {
@@ -1176,8 +1290,8 @@ export function PlaySetupPanel({
                             MY_TIME_CHOICES,
                             setup.bothTimeId,
                             isSameClock(setup.clocks.sente, setup.clocks.gote)
-                                ? formatTimeRule(setup.clocks.sente)
-                                : t("match.setup.customOption"),
+                                ? setup.clocks.sente
+                                : null,
                         )}
                         value={setup.bothTimeId ?? CUSTOM_TIME_ID}
                         onChange={(id) => {
@@ -1284,6 +1398,7 @@ export function PlaySetupPanel({
                 mainMs={dialogClock.mainMs}
                 byoyomiMs={dialogClock.byoyomiMs}
                 incrementMs={dialogClock.incrementMs}
+                currentText={currentTimeText}
                 onApply={(choice) => {
                     if (timeDialog === "ai") setup.chooseAiTime(choice);
                     else if (timeDialog === "sente-ai") setup.chooseSideTime("sente", choice);
@@ -1302,6 +1417,7 @@ export function PlaySetupPanel({
                         ? setup.aiSearchLimit
                         : setup.sideAi[limitDialog.target].searchLimit
                 }
+                currentText={aiLimitText(limitDialog.target)}
                 onApply={(limit) => {
                     if (limitDialog.target === "ai") setup.chooseAiSearchLimit(limit);
                     else setup.chooseSideSearchLimit(limitDialog.target, limit);
