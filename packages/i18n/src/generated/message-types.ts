@@ -2977,7 +2977,7 @@ export interface MessageArgs {
     "study.apiError.rateLimited": undefined;
     "study.boardArrow.nextLabel": { "side": string };
     "study.boardArrow.nextShortLabel": undefined;
-    "study.boardArrow.rankLabel": { "rank": string | number; "score": string | number };
+    "study.boardArrow.rankLabel": { "rank": string | number };
     "study.bookExport.approveToggleLabel": undefined;
     "study.bookExport.approvedToggleLabel": undefined;
     "study.bookExport.belowThresholdHeading": { "approved": number; "count": number };

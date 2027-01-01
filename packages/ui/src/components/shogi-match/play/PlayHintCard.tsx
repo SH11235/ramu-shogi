@@ -294,15 +294,13 @@ function HintEvaluation({ move, viewer }: { move: AiHintMove; viewer: Player }):
 }
 
 /** 盤に示すヒントの手（いちばんの候補）。無ければ null。 */
-export function usePlayHintMove(): { from: string | null; to: string; side: Player } | null {
-    const { position } = useMatchState();
+export function usePlayHintMove(): { from: string | null; to: string } | null {
     const { moves } = useShownHints();
-    const side = position.turn;
     const usi = moves[0]?.usi;
     if (!usi) return null;
     // 打つ手は "P*5e"、動かす手は "7g7f" / "7g7f+"
-    if (usi[1] === "*") return { from: null, to: usi.slice(2, 4), side };
-    return { from: usi.slice(0, 2), to: usi.slice(2, 4), side };
+    if (usi[1] === "*") return { from: null, to: usi.slice(2, 4) };
+    return { from: usi.slice(0, 2), to: usi.slice(2, 4) };
 }
 
 /** 評価値を、手番の人から見た言葉にする。 */

@@ -83,7 +83,7 @@
     "clockRule.perMove": "每手{byoyomi, plural, other {#秒}}",
     "clockRule.suddenDeath": "{minutes, plural, =0 {{rest, plural, =0 {} other {#秒}}} other {#分{rest, plural, =0 {} other {#秒}}}} 包干制",
     "displaySettings.boardPatternLabel": "棋盘纹理",
-    "displaySettings.candidateArrowCountHelp": "在研究笔记的棋盘上，按顺位用箭头标出候选着法。",
+    "displaySettings.candidateArrowCountHelp": "在研究笔记的棋盘上，用带顺位编号的箭头标出候选着法。",
     "displaySettings.candidateArrowCountLabel": "箭头显示数量",
     "displaySettings.candidateArrowsOffOption": "无",
     "displaySettings.candidateArrowsOneOption": "1",

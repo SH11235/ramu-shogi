@@ -106,7 +106,7 @@ export const Recapture: Story = {
 
 /** ヒントの手を出したまま角を選んだところ */
 export const SelectedPieceWithHint: Story = {
-    args: { ...SelectedPiece.args, hintMove: { from: "8h", to: "2b", side: "sente" } },
+    args: { ...SelectedPiece.args, hintMove: { from: "8h", to: "2b" } },
 };
 
 /** マスの幅が px の端数になる盤。行の間にすき間が出ても、罫線と同じ色に見える */

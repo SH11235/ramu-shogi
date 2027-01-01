@@ -772,6 +772,10 @@ const resign = async (page: Page, match: Match) => {
     await page.getByRole("alertdialog").getByRole("button").last().click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor();
+    // スマートフォンでは下から滑り込むので、止まるまで待たないと、動いている途中の場所を測る。
+    await dialog.evaluate((element) =>
+        Promise.all(element.getAnimations().map((animation) => animation.finished)),
+    );
     return dialog;
 };
 

@@ -87,7 +87,7 @@ interface PCBoardContentProps {
     /** 盤の下に、上の筋のラベルと同じ高さの余白を空ける（省略時は空ける）。 */
     balanceBottomLabelSpace?: boolean;
     /** ヒントとして盤に示す手（対局画面） */
-    hintMove?: { from?: string | null; to: string; side?: Player } | null;
+    hintMove?: { from?: string | null; to: string } | null;
     /** マス目の上に重ねる矢印（研究ノートの候補手）。 */
     arrows?: readonly ShogiBoardMark[];
     /** 盤の上に重ねて出すもの（終局の判子など） */

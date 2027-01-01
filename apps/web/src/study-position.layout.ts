@@ -293,7 +293,7 @@ test("研究ノートの局面を並べても、対局の設定と控えと指�
             );
         });
     await page.evaluate(() => {
-        const start = { startSfen: "4k4/9/9/9/9/9/9/4R4/4K4 b - 1", moves: [], editing: false };
+        const start = { startSfen: "4k4/9/9/9/9/9/9/3R5/4K4 b - 1", moves: [], editing: false };
         sessionStorage.setItem("ramu-play-edited-start", JSON.stringify(start));
         const both = { mainMs: 600000, byoyomiMs: 30000, incrementMs: 0, enabled: true };
         const time = JSON.stringify({ sente: both, gote: both });
@@ -310,5 +310,5 @@ test("研究ノートの局面を並べても、対局の設定と控えと指�
     expect(await playState()).toBe(before);
     await page.goto("/play");
     await button(page, "対局開始").waitFor({ timeout: 40_000 });
-    await expect(square(page, "5h")).toHaveAccessibleName(/先手の飛/);
+    await expect(square(page, "6h")).toHaveAccessibleName(/先手の飛/);
 });

@@ -1,4 +1,4 @@
-import type { Player, StudyScore } from "@shogi/app-core";
+import type { StudyScore } from "@shogi/app-core";
 import { cn } from "@shogi/design-system";
 import { t } from "@shogi/i18n";
 import type { ComponentProps, ReactElement, ReactNode } from "react";
@@ -65,7 +65,7 @@ export function StudyPositionBand({
     readMode,
     onPlayRecord,
     played,
-    arrowSide = null,
+    showsArrow = false,
     compact = false,
 }: {
     live: StudyBandLine | null;
@@ -83,8 +83,8 @@ export function StudyPositionBand({
     onPlayRecord?: () => void;
     /** この局面の値の代わりに出す内容（指した手と、盤の矢印の手の比較）。 */
     played?: ReactNode;
-    /** 盤に第一候補の矢印を出しているときの、指す側。次の手を指す言葉を同じ色にする。 */
-    arrowSide?: Player | null;
+    /** 盤に第一候補の矢印を出しているか。出していれば、次の手を指す言葉を同じ色にする。 */
+    showsArrow?: boolean;
     compact?: boolean;
 }): ReactElement {
     const statusId = useId();
@@ -131,7 +131,7 @@ export function StudyPositionBand({
         : recordSelected
           ? t("study.positionBand.recordedLabel")
           : null;
-    // 小さな盤には矢印の札が出ない。値の出どころよりも、盤の矢印と同じ次の手であることを言う。今の読みと
+    // 小さな盤には言葉の札が出ない。値の出どころよりも、盤の矢印と同じ次の手であることを言う。今の読みと
     // 並ぶときも、2 段目の「いま」との違いで、こちらが記録だと分かる。
     const firstLabel =
         compact && primary?.bestMove ? t("study.boardArrow.nextShortLabel") : sourceLabel;
@@ -209,7 +209,7 @@ export function StudyPositionBand({
                                 compact={compact}
                                 single={!split}
                                 next={mate === null}
-                                arrowSide={arrowSide}
+                                showsArrow={showsArrow}
                                 status={
                                     status ??
                                     (primary ? null : t("study.positionBand.unanalyzedLabel"))
@@ -244,7 +244,7 @@ function BandRow({
     compact = false,
     single = false,
     next = false,
-    arrowSide = null,
+    showsArrow = false,
     answered = false,
     onPlay,
 }: {
@@ -255,7 +255,7 @@ function BandRow({
     single?: boolean;
     /** 盤の第一候補と同じ、次の手の行である。 */
     next?: boolean;
-    arrowSide?: Player | null;
+    showsArrow?: boolean;
     /** `status` が、読み終えた答え（詰みの有無）である。 */
     answered?: boolean;
     onPlay?: () => void;
@@ -305,7 +305,7 @@ function BandRow({
             >
                 {next && move && !compact && (
                     <StudyNextMoveLabel
-                        arrowSide={arrowSide}
+                        showsArrow={showsArrow}
                         className={
                             single ? "flex text-xs leading-tight" : "pe-1.5 @max-[24rem]:hidden"
                         }
@@ -316,10 +316,8 @@ function BandRow({
                         data-study-band-source=""
                         className={cn(
                             "pe-1",
-                            next && compact && move && arrowSide
-                                ? arrowSide === "sente"
-                                    ? "font-medium text-wafuu-shu"
-                                    : "font-medium text-wafuu-ai"
+                            next && compact && move && showsArrow
+                                ? "font-medium text-study-best"
                                 : "text-wafuu-sumi-light",
                             single && "text-xs",
                             move &&
@@ -331,14 +329,14 @@ function BandRow({
                         {label}
                     </span>
                 )}
-                {next && (compact || !single) && move && arrowSide && (
+                {next && (compact || !single) && move && showsArrow && (
                     <span
                         className={cn(
                             "hidden pe-1 align-middle",
                             compact ? compactLabel.show : "@max-[24rem]:inline-flex",
                         )}
                     >
-                        <StudyArrowSwatch emphasis="primary" side={arrowSide} />
+                        <StudyArrowSwatch emphasis="primary" />
                     </span>
                 )}
                 {move && (

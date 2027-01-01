@@ -22,7 +22,7 @@ describe("StudyPositionBand", () => {
                 secondaryLive={secondaryLive}
                 record={line("☗7六歩(77)", 50, 20)}
                 reading={secondaryLive !== null}
-                arrowSide="sente"
+                showsArrow
                 compact
             />,
         );
@@ -30,7 +30,7 @@ describe("StudyPositionBand", () => {
         expect(labels.map((label) => label.textContent)).toEqual(
             secondaryLive ? ["次の一手", "いま"] : ["次の一手"],
         );
-        expect(labels.map((label) => label.classList.contains("text-wafuu-shu"))).toEqual(
+        expect(labels.map((label) => label.classList.contains("text-study-best"))).toEqual(
             secondaryLive ? [true, false] : [true],
         );
     });
@@ -42,7 +42,7 @@ describe("StudyPositionBand", () => {
                 secondaryLive={null}
                 record={line("☗ P-76", 50, 20)}
                 reading={false}
-                arrowSide="sente"
+                showsArrow
                 compact
             />,
         );
@@ -64,7 +64,7 @@ describe("StudyPositionBand", () => {
                 secondaryLive={line("☗2六歩(27)", -30, 5)}
                 record={line("☗7六歩(77)", 50, 20)}
                 reading
-                arrowSide="sente"
+                showsArrow
             />,
         );
         const [record, live] = container.querySelectorAll("[data-study-band-row]");

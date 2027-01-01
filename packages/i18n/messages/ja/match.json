@@ -83,7 +83,7 @@
     "clockRule.perMove": "1手{byoyomi, plural, other {#秒}}",
     "clockRule.suddenDeath": "{minutes, plural, =0 {{rest, plural, =0 {} other {#秒}}} other {#分{rest, plural, =0 {} other {#秒}}}} 切れ負け",
     "displaySettings.boardPatternLabel": "盤の模様",
-    "displaySettings.candidateArrowCountHelp": "研究ノートの盤に、候補手を上から矢印で示します。",
+    "displaySettings.candidateArrowCountHelp": "研究ノートの盤に、候補手を順位の番号を付けた矢印で示します。",
     "displaySettings.candidateArrowCountLabel": "矢印の表示数",
     "displaySettings.candidateArrowsOffOption": "なし",
     "displaySettings.candidateArrowsOneOption": "1",
