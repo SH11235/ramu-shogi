@@ -54,13 +54,14 @@ export function KifuBranchSwitch({
     disabled?: boolean;
 }): ReactElement {
     const [open, setOpen] = useState(false);
+    if (disabled && open) setOpen(false);
     const menuRef = useRef<HTMLDivElement>(null);
     const select = (index: number) => {
         onSwitch(index);
         setOpen(false);
     };
     return (
-        <Popover open={open && !disabled} onOpenChange={setOpen}>
+        <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
                 <button
                     type="button"

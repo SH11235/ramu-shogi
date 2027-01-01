@@ -44,10 +44,11 @@ export function KifuViewModeTabs({
                 )}
             </button>
             {/* 変化タブ */}
-            <button
-                type="button"
-                onClick={() => onChange("branches")}
-                className={`
+            {branchCount > 0 && (
+                <button
+                    type="button"
+                    onClick={() => onChange("branches")}
+                    className={`
                     flex-auto whitespace-nowrap py-1.5 text-xs transition-all duration-150
                     relative
                     ${
@@ -56,13 +57,14 @@ export function KifuViewModeTabs({
                             : "text-wafuu-sumi-light hover:text-wafuu-sumi hover:bg-wafuu-washi"
                     }
                 `}
-            >
-                {t("match.kifuView.branchesTab")}
-                <span className="ml-1 text-xs text-wafuu-sumi-light">({branchCount})</span>
-                {viewMode === "branches" && (
-                    <span className="absolute bottom-[-1px] left-[20%] right-[20%] h-0.5 bg-wafuu-shu rounded-t" />
-                )}
-            </button>
+                >
+                    {t("match.kifuView.branchesTab")}
+                    <span className="ml-1 text-xs text-wafuu-sumi-light">({branchCount})</span>
+                    {viewMode === "branches" && (
+                        <span className="absolute bottom-[-1px] left-[20%] right-[20%] h-0.5 bg-wafuu-shu rounded-t" />
+                    )}
+                </button>
+            )}
             {/* 選択した分岐タブ（分岐が選択されている場合のみ表示） */}
             {selectedBranch && (
                 <button
